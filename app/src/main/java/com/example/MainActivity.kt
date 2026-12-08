@@ -1,0 +1,1043 @@
+
+package com.example
+
+import android.Manifest
+import android.app.PendingIntent
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.os.Bundle
+import android.util.Rational
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.annotation.RequiresApi
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import coil.Coil
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import com.example.data.preferences.NavigationPosition
+import com.example.diagnostics.AppLogger
+import com.example.diagnostics.LogViewerFilter
+import com.example.player.ApexVideoPlayerView
+import com.example.player.PlayerUiState
+import com.example.ui.components.GlassNavigationBar
+import com.example.ui.components.LiquidAmbientBackdrop
+import com.example.ui.components.VideoThumbnailLoader
+import com.example.ui.screens.AboutScreen
+import com.example.ui.screens.DEVELOPER_AVATAR_URL
+import com.example.ui.screens.DiagnosticsScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.OnlineStreamScreen
+import com.example.ui.screens.PlaylistsScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.VideoLibraryScreen
+import com.example.ui.theme.ApexPlayerTheme
+import com.example.ui.theme.isPrismDarkTheme
+import com.example.ui.viewmodel.AppDestination
+import com.example.ui.viewmodel.PlayerViewModel
+
+internal fun isPiPAutoEnterEligible(dest: AppDestination, pState: PlayerUiState): Boolean {
+    return dest == AppDestination.PLAYER &&
+        pState.uri.isNotBlank() &&
+        pState.isPlaying &&
+        !pState.isAudioOnlyMode &&
+        pState.hasVideoTrack
+}
+
+internal fun canEnterPiPManually(dest: AppDestination, pState: PlayerUiState): Boolean {
+    return dest == AppDestination.PLAYER &&
+        pState.uri.isNotBlank() &&
+        !pState.isAudioOnlyMode &&
+        pState.hasVideoTrack
+}
+
+private fun requiredMediaPermissions(): Array<String> {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        arrayOf(
+            Manifest.permission.READ_MEDIA_VIDEO,
+            Manifest.permission.READ_MEDIA_AUDIO
+        )
+    } else {
+        arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+}
+
+private fun requiredLaunchPermissions(): Array<String> {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        arrayOf(
+            Manifest.permission.READ_MEDIA_VIDEO,
+            Manifest.permission.READ_MEDIA_AUDIO,
+            Manifest.permission.POST_NOTIFICATIONS
+        )
+    } else {
+        arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+}
+
+private fun hasAnyMediaReadPermission(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) ==
+            PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+    } else {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+}
+
+class MainActivity : ComponentActivity() {
+
+    companion object {
+        private const val ACTION_PIP_CONTROL = "com.example.ACTION_PIP_CONTROL"
+        private const val EXTRA_PIP_ACTION = "extra_pip_action"
+        private const val PIP_PLAY_PAUSE = 1
+        private const val PIP_AUDIO_ONLY = 2
+    }
+
+    private val viewModel: PlayerViewModel by viewModels()
+    private var isInPiPMode by mutableStateOf(false)
+    private var pipSourceRect: Rect? = null
+    private var playbackStopRequested = false
+
+    private val pipReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_PIP_CONTROL) return
+
+            when (intent.getIntExtra(EXTRA_PIP_ACTION, -1)) {
+                PIP_PLAY_PAUSE -> {
+                    viewModel.playerManager.togglePlayPause()
+                    updatePiPParamsIfNeeded(viewModel.playerState.value.isPlaying)
+                }
+
+                PIP_AUDIO_ONLY -> {
+                    val isCurrentlyAudioOnly =
+                        viewModel.playerState.value.isAudioOnlyMode
+
+                    if (isCurrentlyAudioOnly) {
+                        viewModel.playerManager.setAudioOnlyMode(false)
+                    } else {
+                        viewModel.playerManager.setAudioOnlyMode(true)
+                        try {
+                            moveTaskToBack(true)
+                        } catch (_: Throwable) {
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        AppLogger.init(applicationContext)
+        enableEdgeToEdge()
+        preloadDeveloperAvatar()
+
+        ContextCompat.registerReceiver(
+            this,
+            pipReceiver,
+            IntentFilter(ACTION_PIP_CONTROL),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+
+        handleIncomingIntent(intent)
+
+        setContent {
+            val playerState by viewModel.playerState.collectAsState()
+            val currentDest by viewModel.currentDestination.collectAsState()
+            val settings by viewModel.settings.collectAsState()
+            val isDarkTheme = isPrismDarkTheme(settings.themeMode)
+            val useLightSystemBarIcons =
+                isDarkTheme || currentDest == AppDestination.PLAYER
+            val view = LocalView.current
+
+            if (!view.isInEditMode) {
+                SideEffect {
+                    val controller = WindowCompat.getInsetsController(window, view)
+                    controller.isAppearanceLightStatusBars = !useLightSystemBarIcons
+                    controller.isAppearanceLightNavigationBars = !useLightSystemBarIcons
+                }
+            }
+
+            val context = LocalContext.current
+            val lifecycleOwner = LocalLifecycleOwner.current
+            var hasMediaPermission by remember {
+                mutableStateOf(hasAnyMediaReadPermission(context))
+            }
+            var askedPermissionsOnLaunch by rememberSaveable {
+                mutableStateOf(false)
+            }
+
+            val permissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestMultiplePermissions()
+            ) {
+                val grantedNow = hasAnyMediaReadPermission(context)
+                hasMediaPermission = grantedNow
+
+                if (grantedNow) {
+                    VideoThumbnailLoader.clearFailures()
+                    viewModel.loadLocalVideos()
+                }
+            }
+
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        val grantedNow = hasAnyMediaReadPermission(context)
+
+                        if (
+                            grantedNow != hasMediaPermission ||
+                            (grantedNow &&
+                                viewModel.localVideos.value.isEmpty() &&
+                                viewModel.localAudio.value.isEmpty())
+                        ) {
+                            hasMediaPermission = grantedNow
+
+                            if (grantedNow) {
+                                VideoThumbnailLoader.clearFailures()
+                                viewModel.loadLocalVideos()
+                            }
+                        }
+                    }
+                }
+
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                if (!askedPermissionsOnLaunch) {
+                    askedPermissionsOnLaunch = true
+
+                    val missing = requiredLaunchPermissions().filter { perm ->
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            perm
+                        ) != PackageManager.PERMISSION_GRANTED
+                    }
+
+                    if (missing.isNotEmpty()) {
+                        permissionLauncher.launch(missing.toTypedArray())
+                    } else if (hasMediaPermission) {
+                        viewModel.loadLocalVideos()
+                    }
+                }
+            }
+
+            LaunchedEffect(
+                playerState.uri,
+                playerState.isPlaying,
+                playerState.isAudioOnlyMode,
+                playerState.hasVideoTrack,
+                playerState.videoWidthPx,
+                playerState.videoHeightPx,
+                currentDest,
+                isInPiPMode
+            ) {
+                if (currentDest != AppDestination.PLAYER) {
+                    pipSourceRect = null
+                }
+
+                updatePiPParamsIfNeeded(playerState.isPlaying)
+            }
+
+            ApexPlayerTheme(themeMode = settings.themeMode) {
+                MainContent(
+                    viewModel = viewModel,
+                    isDarkTheme = isDarkTheme,
+                    isInPiP = isInPiPMode,
+                    hasMediaPermission = hasMediaPermission,
+                    onRequestMediaPermission = {
+                        permissionLauncher.launch(requiredMediaPermissions())
+                    },
+                    onEnterPiP = { enterPiP() },
+                    onVideoBoundsChanged = { rect ->
+                        pipSourceRect = rect
+
+                        if (viewModel.currentDestination.value == AppDestination.PLAYER) {
+                            updatePiPParamsIfNeeded(
+                                viewModel.playerState.value.isPlaying
+                            )
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        viewModel.playerManager.onAppForegrounded()
+    }
+
+    private fun stopPlaybackIfActivityFinishing() {
+        if (!isFinishing || playbackStopRequested) return
+
+        playbackStopRequested = true
+        viewModel.playerManager.stopPlaybackAndNotification()
+    }
+
+    override fun onStop() {
+        super.onStop()
+
+        val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+            isInPictureInPictureMode
+
+        if (isFinishing) {
+            stopPlaybackIfActivityFinishing()
+        } else if (!isChangingConfigurations) {
+            viewModel.playerManager.onAppBackgrounded(inPip)
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        viewModel.playerManager.onTrimMemory(level)
+    }
+
+    override fun onDestroy() {
+        try {
+            unregisterReceiver(pipReceiver)
+        } catch (_: Exception) {
+        }
+
+        stopPlaybackIfActivityFinishing()
+
+        super.onDestroy()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun preloadDeveloperAvatar() {
+        val request = ImageRequest.Builder(applicationContext)
+            .data(DEVELOPER_AVATAR_URL)
+            .memoryCachePolicy(CachePolicy.ENABLED)
+            .diskCachePolicy(CachePolicy.ENABLED)
+            .build()
+
+        Coil.imageLoader(applicationContext).enqueue(request)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        val uri = intent?.data ?: return
+        val scheme = uri.scheme
+        val isStream = scheme == "http" || scheme == "https"
+        val title = uri.lastPathSegment?.substringAfterLast("/") ?: "Opened Video"
+
+        viewModel.playMedia(
+            uri = uri.toString(),
+            title = title,
+            startPosMs = 0L,
+            isStream = isStream
+        )
+    }
+
+    @RequiresApi(Build.VERSION_CODES.M)
+    private fun createCrispPiPIcon(isPlaying: Boolean): Icon {
+        val resId = if (isPlaying) {
+            R.drawable.ic_pip_pause
+        } else {
+            R.drawable.ic_pip_play
+        }
+
+        val drawable = ContextCompat.getDrawable(this, resId)
+
+        if (drawable != null) {
+            val sizePx = 192
+            val bitmap = Bitmap.createBitmap(
+                sizePx,
+                sizePx,
+                Bitmap.Config.ARGB_8888
+            )
+            val canvas = Canvas(bitmap)
+            drawable.setBounds(0, 0, sizePx, sizePx)
+            drawable.draw(canvas)
+            return Icon.createWithBitmap(bitmap)
+        }
+
+        return Icon.createWithResource(this, resId)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.M)
+    private fun createHeadphonePiPIcon(): Icon {
+        val resId = R.drawable.ic_pip_headphones
+        val drawable = ContextCompat.getDrawable(this, resId)
+
+        if (drawable != null) {
+            val sizePx = 192
+            val bitmap = Bitmap.createBitmap(
+                sizePx,
+                sizePx,
+                Bitmap.Config.ARGB_8888
+            )
+            val canvas = Canvas(bitmap)
+            drawable.setBounds(0, 0, sizePx, sizePx)
+            drawable.draw(canvas)
+            return Icon.createWithBitmap(bitmap)
+        }
+
+        return Icon.createWithResource(this, resId)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun buildPiPParams(isPlaying: Boolean): PictureInPictureParams {
+        val playPauseIntent = PendingIntent.getBroadcast(
+            this,
+            PIP_PLAY_PAUSE,
+            Intent(ACTION_PIP_CONTROL)
+                .setPackage(packageName)
+                .putExtra(EXTRA_PIP_ACTION, PIP_PLAY_PAUSE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val audioOnlyIntent = PendingIntent.getBroadcast(
+            this,
+            PIP_AUDIO_ONLY,
+            Intent(ACTION_PIP_CONTROL)
+                .setPackage(packageName)
+                .putExtra(EXTRA_PIP_ACTION, PIP_AUDIO_ONLY),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val isAudioOnly = viewModel.playerState.value.isAudioOnlyMode
+
+        val actions = listOf(
+            RemoteAction(
+                createHeadphonePiPIcon(),
+                if (isAudioOnly) "Video Mode" else "Background Audio",
+                if (isAudioOnly) "Switch to Video" else "Play Background Audio",
+                audioOnlyIntent
+            ),
+            RemoteAction(
+                createCrispPiPIcon(isPlaying),
+                if (isPlaying) "Pause" else "Play",
+                if (isPlaying) "Pause" else "Play",
+                playPauseIntent
+            )
+        )
+
+        val currentDest = viewModel.currentDestination.value
+        val pState = viewModel.playerState.value
+
+        val aspectRatio =
+            if (pState.videoWidthPx > 0 && pState.videoHeightPx > 0) {
+                val raw =
+                    pState.videoWidthPx.toFloat() / pState.videoHeightPx.toFloat()
+
+                when {
+                    raw < 0.42f -> Rational(42, 100)
+                    raw > 2.39f -> Rational(239, 100)
+                    else -> Rational(
+                        pState.videoWidthPx,
+                        pState.videoHeightPx
+                    )
+                }
+            } else {
+                Rational(16, 9)
+            }
+
+        val builder = PictureInPictureParams.Builder()
+            .setAspectRatio(aspectRatio)
+            .setActions(actions)
+
+        if (currentDest == AppDestination.PLAYER) {
+            pipSourceRect?.let { rect ->
+                if (!rect.isEmpty && rect.width() > 0 && rect.height() > 0) {
+                    builder.setSourceRectHint(rect)
+                }
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val canAutoEnter = isPiPAutoEnterEligible(
+                currentDest,
+                pState.copy(isPlaying = isPlaying)
+            )
+
+            builder.setAutoEnterEnabled(canAutoEnter)
+            builder.setSeamlessResizeEnabled(canAutoEnter)
+        }
+
+        return builder.build()
+    }
+
+    private fun updatePiPParamsIfNeeded(isPlaying: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                setPictureInPictureParams(buildPiPParams(isPlaying))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun enterPiP() {
+        val currentDest = viewModel.currentDestination.value
+        val pState = viewModel.playerState.value
+
+        if (!canEnterPiPManually(currentDest, pState)) return
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            enterPictureInPictureMode(buildPiPParams(pState.isPlaying))
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            val currentDest = viewModel.currentDestination.value
+            val pState = viewModel.playerState.value
+
+            val alreadyInPiP =
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                    isInPictureInPictureMode
+
+            if (!alreadyInPiP && isPiPAutoEnterEligible(currentDest, pState)) {
+                enterPiP()
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+
+        viewModel.playerManager.onAppForegrounded()
+
+        val pState = viewModel.playerState.value
+        val isExplicitAudio = com.example.data.model.isAudioMediaRef(
+            pState.uri,
+            pState.title
+        )
+
+        if (!isInPiPMode && !isExplicitAudio && pState.isAudioOnlyMode) {
+            viewModel.playerManager.setAudioOnlyMode(false)
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(
+            isInPictureInPictureMode,
+            newConfig
+        )
+
+        isInPiPMode = isInPictureInPictureMode
+
+        if (!isInPictureInPictureMode) {
+            val pState = viewModel.playerState.value
+            val isExplicitAudio = com.example.data.model.isAudioMediaRef(
+                pState.uri,
+                pState.title
+            )
+
+            if (!isExplicitAudio && pState.isAudioOnlyMode) {
+                viewModel.playerManager.setAudioOnlyMode(false)
+            }
+
+            stopPlaybackIfActivityFinishing()
+        }
+    }
+}
+
+@Composable
+fun MainContent(
+    viewModel: PlayerViewModel,
+    isDarkTheme: Boolean,
+    isInPiP: Boolean,
+    hasMediaPermission: Boolean = true,
+    onRequestMediaPermission: () -> Unit = {},
+    onEnterPiP: () -> Unit,
+    onVideoBoundsChanged: (Rect) -> Unit = {}
+) {
+    val currentDestination by viewModel.currentDestination.collectAsState()
+    val playerState by viewModel.playerState.collectAsState()
+    val continueWatching by viewModel.continueWatching.collectAsState()
+    val history by viewModel.history.collectAsState()
+    val bookmarks by viewModel.bookmarks.collectAsState()
+    val favorites by viewModel.favorites.collectAsState()
+    val playlists by viewModel.playlists.collectAsState()
+    val settings by viewModel.settings.collectAsState()
+    val localVideos by viewModel.localVideos.collectAsState()
+    val localAudio by viewModel.localAudio.collectAsState()
+    val diagnosticLogs by viewModel.diagnosticLogs.collectAsState()
+    val crashReports by viewModel.crashReports.collectAsState()
+    val diagnosticsFilter by viewModel.diagnosticsFilter.collectAsState()
+
+    val saveableStateHolder = rememberSaveableStateHolder()
+
+    BackHandler(enabled = currentDestination != AppDestination.HOME) {
+        viewModel.navigateBack()
+    }
+
+    val showFloatingNav =
+        currentDestination != AppDestination.PLAYER &&
+            currentDestination != AppDestination.ABOUT &&
+            currentDestination != AppDestination.DIAGNOSTICS &&
+            !isInPiP
+
+    val navBarHeight = if (settings.navCompactMode) 68.dp else 82.dp
+    val systemBottomInset =
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    val topNavClearance =
+        if (showFloatingNav && settings.navPosition == NavigationPosition.TOP) {
+            navBarHeight
+        } else {
+            0.dp
+        }
+
+    val bottomNavClearance =
+        if (showFloatingNav && settings.navPosition == NavigationPosition.BOTTOM) {
+            navBarHeight + systemBottomInset
+        } else {
+            systemBottomInset
+        }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (currentDestination != AppDestination.PLAYER) {
+            LiquidAmbientBackdrop()
+        }
+
+        AnimatedContent(
+            targetState = currentDestination,
+            transitionSpec = {
+                (fadeIn(tween(240)) + scaleIn(
+                    initialScale = 0.985f,
+                    animationSpec = tween(240)
+                )).togetherWith(fadeOut(tween(180)))
+            },
+            label = "mainDestinationTransition",
+            modifier = Modifier.fillMaxSize()
+        ) { destination ->
+            saveableStateHolder.SaveableStateProvider(key = destination.id) {
+                when (destination) {
+                    AppDestination.HOME -> {
+                        HomeScreen(
+                            continueWatching = continueWatching,
+                            history = history,
+                            localVideos = localVideos,
+                            localAudio = localAudio,
+                            favorites = favorites,
+                            curatedStreams = viewModel.repository.getCuratedStreams(),
+                            isDarkTheme = isDarkTheme,
+                            topNavClearance = topNavClearance,
+                            bottomNavClearance = bottomNavClearance,
+                            hasMediaPermission = hasMediaPermission,
+                            onRequestMediaPermission = onRequestMediaPermission,
+                            onToggleTheme = {
+                                viewModel.toggleThemeQuick(isDarkTheme)
+                            },
+                            onPlayMedia = { uri, title, startPos, isStream ->
+                                viewModel.playMedia(
+                                    uri,
+                                    title,
+                                    startPos,
+                                    isStream = isStream
+                                )
+                            },
+                            onToggleFavorite = { uri, title, dur, res, isStream ->
+                                viewModel.toggleFavorite(
+                                    uri,
+                                    title,
+                                    dur,
+                                    res,
+                                    isStream
+                                )
+                            },
+                            onNavigateToOnline = {
+                                viewModel.navigateTo(AppDestination.ONLINE)
+                            },
+                            onNavigateToLibrary = {
+                                viewModel.navigateTo(AppDestination.LIBRARY)
+                            },
+                            onNavigateToPlaylists = {
+                                viewModel.navigateTo(AppDestination.PLAYLISTS)
+                            }
+                        )
+                    }
+
+                    AppDestination.LIBRARY -> {
+                        VideoLibraryScreen(
+                            videos = localVideos,
+                            audioItems = localAudio,
+                            favorites = favorites,
+                            playlists = playlists,
+                            topNavClearance = topNavClearance,
+                            bottomNavClearance = bottomNavClearance,
+                            hasMediaPermission = hasMediaPermission,
+                            onRequestMediaPermission = onRequestMediaPermission,
+                            onPlayVideo = { uri, title, queue, idx ->
+                                viewModel.playMedia(
+                                    uri = uri,
+                                    title = title,
+                                    startPosMs = 0L,
+                                    isStream = false,
+                                    queue = queue,
+                                    queueIndex = idx
+                                )
+                            },
+                            onToggleFavorite = { video ->
+                                viewModel.toggleFavorite(
+                                    uri = video.uri,
+                                    title = video.title,
+                                    durationMs = video.durationMs,
+                                    resolution = video.resolution,
+                                    isStream = false
+                                )
+                            },
+                            onAddToPlaylist = { playlistId, video ->
+                                viewModel.addToPlaylist(
+                                    playlistId,
+                                    video.uri,
+                                    video.title,
+                                    video.durationMs
+                                )
+                            },
+                            onCreatePlaylist = { name ->
+                                viewModel.createPlaylist(name)
+                            },
+                            onRefresh = {
+                                viewModel.loadLocalVideos()
+                            }
+                        )
+                    }
+
+                    AppDestination.ONLINE -> {
+                        OnlineStreamScreen(
+                            bookmarks = bookmarks,
+                            history = history,
+                            topNavClearance = topNavClearance,
+                            bottomNavClearance = bottomNavClearance,
+                            onPlayStream = { url, title, headers ->
+                                viewModel.playMedia(
+                                    url,
+                                    title,
+                                    0L,
+                                    headers = headers,
+                                    isStream = true
+                                )
+                            },
+                            onAddBookmark = { url, title, ua, ref, auth ->
+                                viewModel.addBookmark(url, title, ua, ref, auth)
+                            },
+                            onDeleteBookmark = { id ->
+                                viewModel.deleteBookmark(id)
+                            },
+                            onDeleteHistoryItem = { uri ->
+                                viewModel.deleteHistoryItem(uri)
+                            }
+                        )
+                    }
+
+                    AppDestination.PLAYLISTS -> {
+                        PlaylistsScreen(
+                            playlists = playlists,
+                            favorites = favorites,
+                            history = history,
+                            localVideos = localVideos + localAudio,
+                            curatedStreams = viewModel.repository.getCuratedStreams(),
+                            topNavClearance = topNavClearance,
+                            bottomNavClearance = bottomNavClearance,
+                            getPlaylistItems = { id ->
+                                viewModel.getPlaylistItems(id)
+                            },
+                            onCreatePlaylist = { name ->
+                                viewModel.createPlaylist(name)
+                            },
+                            onDeletePlaylist = { id ->
+                                viewModel.deletePlaylist(id)
+                            },
+                            onAddToPlaylist = { playlistId, uri, title, dur ->
+                                viewModel.addToPlaylist(
+                                    playlistId,
+                                    uri,
+                                    title,
+                                    dur
+                                )
+                            },
+                            onRemovePlaylistItem = { itemId ->
+                                viewModel.removePlaylistItem(itemId)
+                            },
+                            onPlayMedia = {
+                                    uri, title, startPos, isStream, queue, idx ->
+                                viewModel.playMedia(
+                                    uri = uri,
+                                    title = title,
+                                    startPosMs = startPos,
+                                    isStream = isStream,
+                                    queue = queue,
+                                    queueIndex = idx
+                                )
+                            },
+                            onToggleFavorite = { uri, title, dur, res, isStream ->
+                                viewModel.toggleFavorite(
+                                    uri,
+                                    title,
+                                    dur,
+                                    res,
+                                    isStream
+                                )
+                            },
+                            onDeleteHistoryItem = { uri ->
+                                viewModel.deleteHistoryItem(uri)
+                            },
+                            onClearAllHistory = {
+                                viewModel.clearAllHistory()
+                            }
+                        )
+                    }
+
+                    AppDestination.SETTINGS -> {
+                        SettingsScreen(
+                            settings = settings,
+                            topNavClearance = topNavClearance,
+                            bottomNavClearance = bottomNavClearance,
+                            onUpdateThemeMode = {
+                                viewModel.updateThemeMode(it)
+                            },
+                            onUpdateNavStyle = {
+                                viewModel.updateNavStyle(it)
+                            },
+                            onUpdateNavPosition = {
+                                viewModel.updateNavPosition(it)
+                            },
+                            onUpdateNavCompactMode = {
+                                viewModel.updateNavCompactMode(it)
+                            },
+                            onUpdateNavShowLabels = {
+                                viewModel.updateNavShowLabels(it)
+                            },
+                            onMoveNavItem = { id, dir ->
+                                viewModel.moveNavItem(id, dir)
+                            },
+                            onToggleNavItemVisibility = { id ->
+                                viewModel.toggleNavItemVisibility(id)
+                            },
+                            onUpdateStreamBufferMode = {
+                                viewModel.updateStreamBufferMode(it)
+                            },
+                            onUpdateSpeed = {
+                                viewModel.updateDefaultSpeed(it)
+                            },
+                            onUpdateTempSpeed = {
+                                viewModel.updateTempSpeed(it)
+                            },
+                            onUpdateSeekDuration = {
+                                viewModel.updateSeekDuration(it)
+                            },
+                            onUpdateBrightnessGesture = {
+                                viewModel.updateBrightnessGesture(it)
+                            },
+                            onUpdateVolumeGesture = {
+                                viewModel.updateVolumeGesture(it)
+                            },
+                            onUpdateSeekGesture = {
+                                viewModel.updateSeekGesture(it)
+                            },
+                            onUpdateKeepAwake = {
+                                viewModel.updateKeepAwake(it)
+                            },
+                            onUpdateResumePlayback = {
+                                viewModel.updateResumePlayback(it)
+                            },
+                            onUpdateControlsTimeout = {
+                                viewModel.updateControlsTimeout(it)
+                            },
+                            onUpdateSubtitleFontSize = {
+                                viewModel.updateSubtitleFontSize(it)
+                            },
+                            onUpdateSubtitleTextColor = {
+                                viewModel.updateSubtitleTextColor(it)
+                            },
+                            onUpdateSubtitleBackgroundColor = {
+                                viewModel.updateSubtitleBackgroundColor(it)
+                            },
+                            onUpdateSubtitlePosition = {
+                                viewModel.updateSubtitlePosition(it)
+                            },
+                            onUpdateSubtitleEdgeType = {
+                                viewModel.updateSubtitleEdgeType(it)
+                            },
+                            onUpdateSubtitleFont = {
+                                viewModel.updateSubtitleFont(it)
+                            },
+                            onUpdateAspectRatio = {
+                                viewModel.updateAspectRatio(it)
+                            },
+                            onUpdateVideoUnderNotch = {
+                                viewModel.updateVideoUnderNotch(it)
+                            },
+                            onUpdateStreamingQualityLimit = {
+                                viewModel.updateStreamingQualityLimit(it)
+                            },
+                            logCount = diagnosticLogs.size,
+                            crashReportCount = crashReports.size,
+                            onOpenDiagnostics = {
+                                viewModel.openDiagnostics(LogViewerFilter.ALL)
+                            },
+                            onOpenCrashReports = {
+                                viewModel.openDiagnostics(LogViewerFilter.CRASHES)
+                            },
+                            onClearDiagnosticLogs = {
+                                viewModel.clearDiagnosticLogs()
+                            },
+                            onNavigateToAbout = {
+                                viewModel.navigateTo(AppDestination.ABOUT)
+                            }
+                        )
+                    }
+
+                    AppDestination.DIAGNOSTICS -> {
+                        DiagnosticsScreen(
+                            logs = diagnosticLogs,
+                            crashReports = crashReports,
+                            selectedFilter = diagnosticsFilter,
+                            onSelectFilter = {
+                                viewModel.updateDiagnosticsFilter(it)
+                            },
+                            onClearLogs = {
+                                viewModel.clearDiagnosticLogs()
+                            },
+                            onBack = {
+                                viewModel.navigateBack()
+                            },
+                            bottomNavClearance = bottomNavClearance
+                        )
+                    }
+
+                    AppDestination.ABOUT -> {
+                        AboutScreen(
+                            onBack = {
+                                viewModel.navigateBack()
+                            }
+                        )
+                    }
+
+                    AppDestination.PLAYER -> {
+                        ApexVideoPlayerView(
+                            playerManager = viewModel.playerManager,
+                            state = playerState,
+                            settings = settings,
+                            isInPiP = isInPiP,
+                            onUpdateTempSpeed = {
+                                viewModel.updateTempSpeed(it)
+                            },
+                            onUpdateSubtitleFontSize = {
+                                viewModel.updateSubtitleFontSize(it)
+                            },
+                            onUpdateSubtitleTextColor = {
+                                viewModel.updateSubtitleTextColor(it)
+                            },
+                            onUpdateSubtitleBackgroundColor = {
+                                viewModel.updateSubtitleBackgroundColor(it)
+                            },
+                            onUpdateSubtitlePosition = {
+                                viewModel.updateSubtitlePosition(it)
+                            },
+                            onUpdateSubtitleEdgeType = {
+                                viewModel.updateSubtitleEdgeType(it)
+                            },
+                            onUpdateSubtitleFont = {
+                                viewModel.updateSubtitleFont(it)
+                            },
+                            onUpdateVideoUnderNotch = {
+                                viewModel.updateVideoUnderNotch(it)
+                            },
+                            onUpdateStreamBufferMode = {
+                                viewModel.updateStreamBufferMode(it)
+                            },
+                            onBack = {
+                                viewModel.navigateBack()
+                            },
+                            onEnterPiP = onEnterPiP,
+                            onVideoBoundsChanged = onVideoBoundsChanged
+                        )
+                    }
+                }
+            }
+        }
+
+        val navAlignment =
+            if (settings.navPosition == NavigationPosition.TOP) {
+                Alignment.TopCenter
+            } else {
+                Alignment.BottomCenter
+            }
+
+        AnimatedVisibility(
+            visible = showFloatingNav,
+            enter = fadeIn(tween(220)) + slideInVertically(tween(220)) {
+                if (settings.navPosition == NavigationPosition.TOP) -it else it
+            },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) {
+                if (settings.navPosition == NavigationPosition.TOP) -it else it
+            },
+            modifier = Modifier.align(navAlignment)
+        ) {
+            GlassNavigationBar(
+                currentDestination = currentDestination,
+                settings = settings,
+                onNavigate = {
+                    viewModel.navigateTo(it)
+                }
+            )
+        }
+    }
+}

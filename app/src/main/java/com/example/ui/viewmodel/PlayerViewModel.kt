@@ -1,0 +1,465 @@
+package com.example.ui.viewmodel
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.model.FavoriteVideoEntity
+import com.example.data.model.MediaItemModel
+import com.example.data.model.PlaylistEntity
+import com.example.data.model.PlaylistItemEntity
+import com.example.data.model.StreamBookmarkEntity
+import com.example.data.model.WatchHistoryEntity
+import com.example.data.preferences.NavigationPosition
+import com.example.data.preferences.NavigationStyle
+import com.example.data.preferences.PlayerSettings
+import com.example.data.preferences.StreamBufferMode
+import com.example.data.preferences.StreamingQualityLimit
+import com.example.data.repository.PlayerRepository
+import com.example.diagnostics.AppLogger
+import com.example.diagnostics.CrashReport
+import com.example.diagnostics.DiagnosticLogEntry
+import com.example.diagnostics.LogCategory
+import com.example.diagnostics.LogViewerFilter
+import com.example.player.ApexPlayerManager
+import com.example.player.PlayerUiState
+import com.example.player.PrismMediaSessionBridge
+import com.example.player.PrismQueueNavigator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+enum class AppDestination(val id: String, val label: String) {
+    HOME("HOME", "Home"),
+    LIBRARY("LIBRARY", "Library"),
+    ONLINE("ONLINE", "Online"),
+    PLAYLISTS("PLAYLISTS", "Playlists"),
+    SETTINGS("SETTINGS", "Settings"),
+    ABOUT("ABOUT", "About"),
+    DIAGNOSTICS("DIAGNOSTICS", "Diagnostics"),
+    PLAYER("PLAYER", "Player")
+}
+
+class PlayerViewModel(application: Application) : AndroidViewModel(application) {
+
+    init {
+        AppLogger.init(application)
+    }
+
+    val repository = PlayerRepository(application)
+    val playerManager = ApexPlayerManager(application)
+
+    val playerState: StateFlow<PlayerUiState> = playerManager.uiState
+    val diagnosticLogs: StateFlow<List<DiagnosticLogEntry>> = AppLogger.logs
+    val crashReports: StateFlow<List<CrashReport>> = AppLogger.crashReports
+
+    val history: StateFlow<List<WatchHistoryEntity>> = repository.history
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val continueWatching: StateFlow<List<WatchHistoryEntity>> = repository.continueWatching
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val bookmarks: StateFlow<List<StreamBookmarkEntity>> = repository.bookmarks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val favorites: StateFlow<List<FavoriteVideoEntity>> = repository.favorites
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val playlists: StateFlow<List<PlaylistEntity>> = repository.playlists
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val settings: StateFlow<PlayerSettings> = repository.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PlayerSettings())
+
+    private val _localVideos = MutableStateFlow<List<MediaItemModel>>(emptyList())
+    val localVideos: StateFlow<List<MediaItemModel>> = _localVideos.asStateFlow()
+
+    private val _localAudio = MutableStateFlow<List<MediaItemModel>>(emptyList())
+    val localAudio: StateFlow<List<MediaItemModel>> = _localAudio.asStateFlow()
+
+    private val _currentDestination = MutableStateFlow(AppDestination.HOME)
+    val currentDestination: StateFlow<AppDestination> = _currentDestination.asStateFlow()
+
+    private val _diagnosticsFilter = MutableStateFlow(LogViewerFilter.ALL)
+    val diagnosticsFilter: StateFlow<LogViewerFilter> = _diagnosticsFilter.asStateFlow()
+
+    private var previousDestination: AppDestination = AppDestination.HOME
+    private var historySaveJob: Job? = null
+
+    private var activeQueue: List<MediaItemModel> = emptyList()
+    private var activeQueueIndex: Int = -1
+
+    private val queueNavigator = object : PrismQueueNavigator {
+        override fun hasNextMediaItem(): Boolean =
+            activeQueue.isNotEmpty() && activeQueueIndex + 1 in activeQueue.indices
+
+        override fun hasPreviousMediaItem(): Boolean =
+            activeQueue.isNotEmpty() && activeQueueIndex - 1 in activeQueue.indices
+
+        override fun seekToNextMediaItem() {
+            playNextInQueue()
+        }
+
+        override fun seekToPreviousMediaItem() {
+            playPreviousInQueue()
+        }
+    }
+
+    init {
+        loadLocalVideos()
+        startHistoryProgressRecorder()
+
+        viewModelScope.launch {
+            settings
+                .map { it.streamBufferMode to it.streamingQualityLimit }
+                .distinctUntilChanged()
+                .collect { (bufferMode, qualityLimit) ->
+                    playerManager.setStreamingQualityLimit(qualityLimit)
+                    playerManager.setStreamBufferMode(bufferMode)
+                }
+        }
+
+        playerManager.onMediaCompleted = {
+            playNextInQueue()
+        }
+        PrismMediaSessionBridge.registerQueueNavigator(queueNavigator)
+    }
+
+    fun loadLocalVideos() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _localVideos.value = repository.scanLocalVideos()
+            _localAudio.value = repository.scanLocalAudio()
+        }
+    }
+
+    fun navigateTo(destination: AppDestination) {
+        if (destination == AppDestination.PLAYER) {
+            val currentUri = playerState.value.uri
+            if (currentUri.isNotBlank() && !com.example.data.model.isAudioMediaRef(currentUri, playerState.value.title)) {
+                playerManager.setAudioOnlyMode(false)
+            }
+        }
+        if (_currentDestination.value != AppDestination.PLAYER) {
+            previousDestination = _currentDestination.value
+        }
+        _currentDestination.value = destination
+    }
+
+    fun openDiagnostics(initialFilter: LogViewerFilter = LogViewerFilter.ALL) {
+        _diagnosticsFilter.value = initialFilter
+        navigateTo(AppDestination.DIAGNOSTICS)
+    }
+
+    fun updateDiagnosticsFilter(filter: LogViewerFilter) {
+        _diagnosticsFilter.value = filter
+    }
+
+    fun clearDiagnosticLogs() {
+        AppLogger.clearAll()
+        AppLogger.info(
+            category = LogCategory.SYSTEM,
+            component = "Diagnostics",
+            message = "Diagnostic logs cleared by user"
+        )
+    }
+
+    fun navigateBack(): Boolean {
+        return when {
+            _currentDestination.value == AppDestination.PLAYER -> {
+                recordCurrentProgress()
+                playerManager.stopPlaybackAndNotification()
+                _currentDestination.value = previousDestination
+                true
+            }
+            _currentDestination.value == AppDestination.ABOUT ||
+                _currentDestination.value == AppDestination.DIAGNOSTICS -> {
+                _currentDestination.value = AppDestination.SETTINGS
+                true
+            }
+            _currentDestination.value != AppDestination.HOME -> {
+                _currentDestination.value = AppDestination.HOME
+                true
+            }
+            else -> false
+        }
+    }
+
+    fun playMedia(
+        uri: String,
+        title: String,
+        startPosMs: Long = 0L,
+        headers: Map<String, String> = emptyMap(),
+        isStream: Boolean = false,
+        queue: List<MediaItemModel>? = null,
+        queueIndex: Int = -1
+    ) {
+        if (queue != null && queueIndex >= 0) {
+            activeQueue = queue
+            activeQueueIndex = queueIndex
+        } else {
+            activeQueue = emptyList()
+            activeQueueIndex = -1
+        }
+
+        viewModelScope.launch {
+            var actualStartPos = startPosMs
+            if (actualStartPos == 0L && settings.value.resumePlayback) {
+                actualStartPos = repository.getResumePosition(uri)
+            }
+
+            playerManager.setStreamingQualityLimit(settings.value.streamingQualityLimit)
+            playerManager.setStreamBufferMode(settings.value.streamBufferMode)
+            playerManager.playMedia(
+                uriString = uri,
+                title = title,
+                startPositionMs = actualStartPos,
+                headers = headers
+            )
+
+            playerManager.setPlaybackSpeed(settings.value.defaultSpeed)
+            playerManager.setTemporarySpeedValue(settings.value.temporarySpeed)
+            playerManager.setSubtitleFontSize(settings.value.subtitleFontSize)
+            val mappedRatio = when (settings.value.defaultAspectRatio) {
+                "BEST_FIT", "FIT" -> com.example.player.AspectRatioMode.BEST_FIT
+                "FIT_SCREEN", "STRETCH" -> com.example.player.AspectRatioMode.FIT_SCREEN
+                "FILL" -> com.example.player.AspectRatioMode.FILL
+                "16:9", "RATIO_16_9" -> com.example.player.AspectRatioMode.RATIO_16_9
+                "4:3", "RATIO_4_3" -> com.example.player.AspectRatioMode.RATIO_4_3
+                "CENTER" -> com.example.player.AspectRatioMode.CENTER
+                else -> com.example.player.AspectRatioMode.BEST_FIT
+            }
+            playerManager.setAspectRatio(mappedRatio)
+
+            if (_currentDestination.value != AppDestination.PLAYER) {
+                previousDestination = _currentDestination.value
+            }
+            _currentDestination.value = AppDestination.PLAYER
+        }
+    }
+
+    private fun playNextInQueue() {
+        if (activeQueue.isNotEmpty() && activeQueueIndex + 1 in activeQueue.indices) {
+            activeQueueIndex++
+            val next = activeQueue[activeQueueIndex]
+            playMedia(
+                uri = next.uri,
+                title = next.title,
+                startPosMs = 0L,
+                headers = next.headers,
+                isStream = next.isStream,
+                queue = activeQueue,
+                queueIndex = activeQueueIndex
+            )
+        }
+    }
+
+    private fun playPreviousInQueue() {
+        if (activeQueue.isNotEmpty() && activeQueueIndex - 1 in activeQueue.indices) {
+            activeQueueIndex--
+            val prev = activeQueue[activeQueueIndex]
+            playMedia(
+                uri = prev.uri,
+                title = prev.title,
+                startPosMs = 0L,
+                headers = prev.headers,
+                isStream = prev.isStream,
+                queue = activeQueue,
+                queueIndex = activeQueueIndex
+            )
+        }
+    }
+
+    fun recordCurrentProgress() {
+        val s = playerManager.uiState.value
+        if (s.uri.isNotBlank()) {
+            viewModelScope.launch {
+                repository.recordProgress(
+                    uri = s.uri,
+                    title = s.title,
+                    durationMs = s.durationMs,
+                    positionMs = s.currentPositionMs,
+                    isStream = s.uri.startsWith("http://") || s.uri.startsWith("https://")
+                )
+            }
+        }
+    }
+
+    private fun startHistoryProgressRecorder() {
+        historySaveJob?.cancel()
+        historySaveJob = viewModelScope.launch {
+            while (isActive) {
+                delay(5000L)
+                val s = playerManager.uiState.value
+                if (s.isPlaying && s.uri.isNotBlank()) {
+                    repository.recordProgress(
+                        uri = s.uri,
+                        title = s.title,
+                        durationMs = s.durationMs,
+                        positionMs = s.currentPositionMs,
+                        isStream = s.uri.startsWith("http://") || s.uri.startsWith("https://")
+                    )
+                }
+            }
+        }
+    }
+
+    // History
+    fun deleteHistoryItem(uri: String) = viewModelScope.launch { repository.deleteHistory(uri) }
+    fun clearAllHistory() = viewModelScope.launch { repository.clearHistory() }
+
+    // Favorites
+    fun toggleFavorite(
+        uri: String,
+        title: String,
+        durationMs: Long = 0L,
+        resolution: String? = null,
+        isStream: Boolean = false
+    ) = viewModelScope.launch {
+        repository.toggleFavorite(uri, title, durationMs, resolution, isStream)
+    }
+
+    // Bookmarks
+    fun addBookmark(
+        url: String,
+        title: String,
+        userAgent: String? = null,
+        referer: String? = null,
+        auth: String? = null
+    ) = viewModelScope.launch {
+        repository.addBookmark(
+            url = url,
+            title = title,
+            userAgent = userAgent,
+            referer = referer,
+            authHeader = auth
+        )
+    }
+
+    fun deleteBookmark(id: Long) = viewModelScope.launch { repository.removeBookmarkById(id) }
+
+    // Playlists
+    fun createPlaylist(name: String) = viewModelScope.launch {
+        if (name.isNotBlank()) repository.createPlaylist(name.trim())
+    }
+
+    fun deletePlaylist(playlistId: Long) = viewModelScope.launch {
+        repository.deletePlaylist(playlistId)
+    }
+
+    fun getPlaylistItems(playlistId: Long): Flow<List<PlaylistItemEntity>> =
+        repository.getPlaylistItems(playlistId)
+
+    fun addToPlaylist(playlistId: Long, uri: String, title: String, durationMs: Long) =
+        viewModelScope.launch {
+            repository.addToPlaylist(playlistId, uri, title, durationMs)
+        }
+
+    fun removePlaylistItem(itemId: Long) = viewModelScope.launch {
+        repository.removePlaylistItem(itemId)
+    }
+
+    // Playback Settings
+    fun updateDefaultSpeed(speed: Float) = viewModelScope.launch { repository.setSpeed(speed) }
+    fun updateTempSpeed(speed: Float) = viewModelScope.launch {
+        repository.setTempSpeed(speed)
+        playerManager.setTemporarySpeedValue(speed)
+    }
+
+    fun updateSubtitleFontSize(sizeSp: Int) = viewModelScope.launch {
+        repository.setSubtitleFontSize(sizeSp)
+        playerManager.setSubtitleFontSize(sizeSp)
+    }
+
+    fun updateSubtitleTextColor(color: String) = viewModelScope.launch {
+        repository.setSubtitleTextColor(color)
+    }
+
+    fun updateSubtitleBackgroundColor(bgColor: String) = viewModelScope.launch {
+        repository.setSubtitleBackgroundColor(bgColor)
+    }
+
+    fun updateSubtitlePosition(pos: String) = viewModelScope.launch {
+        repository.setSubtitlePosition(pos)
+    }
+
+    fun updateSubtitleEdgeType(edge: String) = viewModelScope.launch {
+        repository.setSubtitleEdgeType(edge)
+    }
+
+    fun updateSubtitleFont(fontId: String) = viewModelScope.launch {
+        repository.setSubtitleFont(fontId)
+    }
+
+    fun updateThemeMode(mode: com.example.ui.theme.AppThemeMode) = viewModelScope.launch {
+        repository.setThemeMode(mode)
+    }
+
+    fun updateStreamBufferMode(mode: StreamBufferMode) = viewModelScope.launch {
+        repository.setStreamBufferMode(mode)
+        playerManager.setStreamBufferMode(mode)
+    }
+
+    fun updateStreamingQualityLimit(limit: StreamingQualityLimit) = viewModelScope.launch {
+        repository.setStreamingQualityLimit(limit)
+        playerManager.setStreamingQualityLimit(limit)
+    }
+
+    fun toggleThemeQuick(currentlyDark: Boolean) = viewModelScope.launch {
+        val next = if (currentlyDark) {
+            com.example.ui.theme.AppThemeMode.LIGHT
+        } else {
+            com.example.ui.theme.AppThemeMode.DARK
+        }
+        repository.setThemeMode(next)
+    }
+
+    fun updateSeekDuration(sec: Int) = viewModelScope.launch { repository.setSeekDuration(sec) }
+    fun updateBrightnessGesture(en: Boolean) = viewModelScope.launch { repository.setBrightnessGesture(en) }
+    fun updateVolumeGesture(en: Boolean) = viewModelScope.launch { repository.setVolumeGesture(en) }
+    fun updateSeekGesture(en: Boolean) = viewModelScope.launch { repository.setSeekGesture(en) }
+    fun updateKeepAwake(en: Boolean) = viewModelScope.launch { repository.setKeepAwake(en) }
+    fun updateResumePlayback(en: Boolean) = viewModelScope.launch { repository.setResumePlayback(en) }
+    fun updateControlsTimeout(sec: Int) = viewModelScope.launch { repository.setControlsTimeout(sec) }
+    fun updateAspectRatio(ratio: String) = viewModelScope.launch { repository.setAspectRatio(ratio) }
+    fun updateVideoUnderNotch(enabled: Boolean) = viewModelScope.launch { repository.setVideoUnderNotch(enabled) }
+
+    // Navigation Customization Settings
+    fun updateNavStyle(style: NavigationStyle) = viewModelScope.launch { repository.setNavStyle(style) }
+    fun updateNavPosition(pos: NavigationPosition) = viewModelScope.launch { repository.setNavPosition(pos) }
+    fun updateNavCompactMode(compact: Boolean) = viewModelScope.launch { repository.setNavCompactMode(compact) }
+    fun updateNavShowLabels(showLabels: Boolean) = viewModelScope.launch { repository.setNavShowLabels(showLabels) }
+
+    fun moveNavItem(id: String, direction: Int) = viewModelScope.launch {
+        val current = settings.value.navOrder.toMutableList()
+        val index = current.indexOf(id)
+        val target = index + direction
+        if (index >= 0 && target in current.indices) {
+            val item = current.removeAt(index)
+            current.add(target, item)
+            repository.setNavOrder(current)
+        }
+    }
+
+    fun toggleNavItemVisibility(id: String) = viewModelScope.launch {
+        if (id == "HOME" || id == "SETTINGS") return@launch
+        val current = settings.value.navHiddenItems.toMutableSet()
+        if (id in current) current.remove(id) else current.add(id)
+        repository.setNavHiddenItems(current)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        PrismMediaSessionBridge.registerQueueNavigator(null)
+        recordCurrentProgress()
+        playerManager.release()
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "PrismPlay",
+  "description": "Prism Glassmorphism Android media player & streaming engine with gesture HUD, audio booster, and multi-track support",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

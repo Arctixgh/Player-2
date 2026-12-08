@@ -1,0 +1,26 @@
+package com.example.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import com.example.data.model.StreamBookmarkEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface StreamBookmarkDao {
+    @Query("SELECT * FROM stream_bookmarks ORDER BY createdAt DESC")
+    fun getAllBookmarks(): Flow<List<StreamBookmarkEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(bookmark: StreamBookmarkEntity): Long
+
+    @Query("DELETE FROM stream_bookmarks WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM stream_bookmarks WHERE url = :url")
+    suspend fun deleteByUrl(url: String)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM stream_bookmarks WHERE url = :url)")
+    fun isBookmarked(url: String): Flow<Boolean>
+}

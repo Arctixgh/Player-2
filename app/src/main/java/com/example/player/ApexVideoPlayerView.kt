@@ -1,0 +1,1165 @@
+package com.example.player
+
+import android.app.Activity
+import android.content.ContentValues
+import android.content.Context
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.util.TypedValue
+import android.view.PixelCopy
+import android.view.SurfaceView
+import android.view.TextureView
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
+import kotlin.math.roundToInt
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.PlayerView
+import com.example.data.preferences.PlayerSettings
+import com.example.data.preferences.StreamBufferMode
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassDialog
+import com.example.ui.components.GlassSurface
+import com.example.ui.components.LiquidAmbientBackdrop
+import com.example.ui.theme.ApexPlayerTheme
+import com.example.ui.theme.AppThemeMode
+import com.example.ui.theme.GlassBorderTop
+import com.example.ui.theme.GlassFillDark
+import com.example.ui.theme.GlassFillMedium
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LiquidAccent
+import com.example.ui.theme.LiquidAccentBright
+import com.example.ui.theme.LiquidAccentSoft
+import com.example.ui.theme.LiquidCoral
+import com.example.ui.theme.LiquidTextPrimary
+import com.example.ui.theme.LiquidTextSecondary
+import com.example.ui.theme.SpaceGroteskFontFamily
+import com.example.ui.theme.SubtitleFontOption
+import com.example.ui.theme.resolveSubtitleTypeface
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.coroutines.resume
+
+@OptIn(UnstableApi::class)
+@Composable
+fun ApexVideoPlayerView(
+    playerManager: ApexPlayerManager,
+    state: PlayerUiState,
+    settings: PlayerSettings,
+    isInPiP: Boolean,
+    onUpdateTempSpeed: (Float) -> Unit,
+    onUpdateSubtitleFontSize: (Int) -> Unit,
+    onUpdateSubtitleTextColor: (String) -> Unit,
+    onUpdateSubtitleBackgroundColor: (String) -> Unit,
+    onUpdateSubtitlePosition: (String) -> Unit,
+    onUpdateSubtitleEdgeType: (String) -> Unit,
+    onUpdateSubtitleFont: (String) -> Unit,
+    onUpdateVideoUnderNotch: (Boolean) -> Unit,
+    onUpdateStreamBufferMode: (StreamBufferMode) -> Unit,
+    onBack: () -> Unit,
+    onEnterPiP: () -> Unit,
+    onVideoBoundsChanged: ((android.graphics.Rect) -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    ApexPlayerTheme(themeMode = AppThemeMode.DARK) {
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val coroutineScope = rememberCoroutineScope()
+
+    var controlsVisible by remember { mutableStateOf(true) }
+    var userInteractedTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    var showAudioSheet by remember { mutableStateOf(false) }
+    var showSubtitleSheet by remember { mutableStateOf(false) }
+    var showQualitySheet by remember { mutableStateOf(false) }
+    var showSpeedSheet by remember { mutableStateOf(false) }
+    var showDisplaySheet by remember { mutableStateOf(false) }
+    var showToolsSheet by remember { mutableStateOf(false) }
+
+    var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+    var screenshotMessage by remember { mutableStateOf<String?>(null) }
+    var screenshotPreview by remember { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(isInPiP) {
+        if (isInPiP) {
+            controlsVisible = false
+            showAudioSheet = false
+            showSubtitleSheet = false
+            showQualitySheet = false
+            showSpeedSheet = false
+            showDisplaySheet = false
+            showToolsSheet = false
+        } else {
+            if (state.uri.isNotBlank() && !com.example.data.model.isAudioMediaRef(state.uri, state.title) && state.isAudioOnlyMode) {
+                playerManager.setAudioOnlyMode(false)
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        if (!isInPiP && state.uri.isNotBlank() && !com.example.data.model.isAudioMediaRef(state.uri, state.title) && state.isAudioOnlyMode) {
+            playerManager.setAudioOnlyMode(false)
+        }
+        onDispose { }
+    }
+
+    LaunchedEffect(screenshotMessage) {
+        if (screenshotMessage != null) {
+            delay(2400L)
+            screenshotMessage = null
+            screenshotPreview = null
+        }
+    }
+
+    LaunchedEffect(controlsVisible, userInteractedTime, state.isPlaying, state.isLocked, settings.controlsTimeoutSec) {
+        if (controlsVisible && state.isPlaying && !state.isLocked) {
+            delay(settings.controlsTimeoutSec.coerceAtLeast(2) * 1000L)
+            controlsVisible = false
+        }
+    }
+
+    DisposableEffect(state.isPlaying, settings.keepScreenAwake) {
+        val window = activity?.window
+        if (state.isPlaying && settings.keepScreenAwake) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    // Apply Notch Display (video under notch vs safe below notch)
+    DisposableEffect(settings.videoUnderNotch) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val window = activity?.window
+            if (window != null) {
+                val attrs = window.attributes
+                attrs.layoutInDisplayCutoutMode = if (settings.videoUnderNotch) {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                } else {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+                }
+                window.attributes = attrs
+            }
+        }
+        onDispose {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                activity?.window?.let { w ->
+                    val attrs = w.attributes
+                    attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+                    w.attributes = attrs
+                }
+            }
+        }
+    }
+
+    // Apply Screen Rotation Lock
+    LaunchedEffect(state.isRotationLocked) {
+        activity?.let { act ->
+            if (state.isRotationLocked) {
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
+            } else {
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+    }
+
+    var lastSystemBrightness by remember { mutableFloatStateOf(state.brightnessPercent) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            activity?.window?.attributes = activity?.window?.attributes?.apply {
+                screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
+        }
+    }
+
+    LaunchedEffect(state.brightnessPercent, state.isNightMode) {
+        if (!state.isNightMode && state.brightnessPercent != lastSystemBrightness) {
+            lastSystemBrightness = state.brightnessPercent
+            activity?.window?.attributes = activity?.window?.attributes?.apply {
+                screenBrightness = state.brightnessPercent.coerceIn(0.01f, 1f)
+            }
+        }
+    }
+
+    fun rotateScreen() {
+        val wasLocked = state.isRotationLocked
+        val nextOrientation = if (isLandscape) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+        activity?.requestedOrientation = nextOrientation
+        if (wasLocked) {
+            playerManager.setRotationLocked(false)
+        }
+        userInteractedTime = System.currentTimeMillis()
+    }
+
+    fun captureAndSaveScreenshot() {
+        val pv = playerViewRef
+        coroutineScope.launch {
+            val captured = captureVideoFrame(context, pv, state.uri, state.currentPositionMs)
+            if (captured != null) {
+                val savedOk = saveBitmapToGallery(context, captured)
+                if (savedOk) {
+                    screenshotPreview = captured
+                    screenshotMessage = "Screenshot saved to Pictures/PrismPlay"
+                } else {
+                    screenshotMessage = "Could not save screenshot to storage"
+                }
+            } else {
+                screenshotMessage = "No active video frame to capture"
+            }
+        }
+    }
+
+    val cutoutContainerModifier = if (settings.videoUnderNotch || isInPiP) {
+        Modifier.fillMaxSize()
+    } else {
+        Modifier
+            .fillMaxSize()
+            .displayCutoutPadding()
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFF040508))
+            .testTag("player_screen_root")
+    ) {
+        // Video Thumbnail Preview Overlay when buffering or loading frames
+        if (!state.isAudioOnlyMode && (state.isBuffering || state.videoWidthPx == 0)) {
+            val cachedThumb = remember(state.uri) { com.example.ui.components.VideoThumbnailLoader.getCached(state.uri, false) }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF040508)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (cachedThumb != null) {
+                    Image(
+                        bitmap = cachedThumb.asImageBitmap(),
+                        contentDescription = "Playing Thumbnail",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.5f))
+                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        color = LiquidAccentBright,
+                        modifier = Modifier.size(44.dp),
+                        strokeWidth = 3.5.dp
+                    )
+                    Text(
+                        text = if (state.isBuffering) "Buffering ${state.title}..." else "Loading ${state.title}...",
+                        color = LiquidTextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = SpaceGroteskFontFamily
+                    )
+                }
+            }
+        }
+
+        // VIDEO SURFACE CONTAINER (with Aspect Ratio & Notch Display handling)
+        BoxWithConstraints(
+            modifier = cutoutContainerModifier.onGloballyPositioned { coords ->
+                if (!isInPiP && onVideoBoundsChanged != null) {
+                    val b = coords.boundsInWindow()
+                    if (b.width > 0f && b.height > 0f) {
+                        onVideoBoundsChanged(
+                            android.graphics.Rect(
+                                b.left.roundToInt(),
+                                b.top.roundToInt(),
+                                b.right.roundToInt(),
+                                b.bottom.roundToInt()
+                            )
+                        )
+                    }
+                }
+            },
+            contentAlignment = Alignment.Center
+        ) {
+            val density = LocalDensity.current
+            val videoSurfaceModifier = when (state.aspectRatio) {
+                AspectRatioMode.BEST_FIT,
+                AspectRatioMode.FIT_SCREEN,
+                AspectRatioMode.FILL -> Modifier.fillMaxSize()
+                AspectRatioMode.RATIO_16_9 -> Modifier.aspectRatio(16f / 9f)
+                AspectRatioMode.RATIO_4_3 -> Modifier.aspectRatio(4f / 3f)
+                AspectRatioMode.CENTER -> {
+                    val wDp = if (state.videoWidthPx > 0) {
+                        with(density) { state.videoWidthPx.toDp() }.coerceAtMost(maxWidth)
+                    } else {
+                        maxWidth * 0.72f
+                    }
+                    val hDp = if (state.videoHeightPx > 0) {
+                        with(density) { state.videoHeightPx.toDp() }.coerceAtMost(maxHeight)
+                    } else {
+                        maxHeight * 0.72f
+                    }
+                    Modifier.size(width = wDp, height = hDp)
+                }
+            }
+
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        layoutParams = FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        useController = false
+                        setShutterBackgroundColor(AndroidColor.TRANSPARENT)
+                        player = playerManager.player
+
+                        subtitleView?.apply {
+                            val fgColor = try { AndroidColor.parseColor(settings.subtitleTextColor) } catch (_: Exception) { AndroidColor.WHITE }
+                            val bgColor = try { AndroidColor.parseColor(settings.subtitleBackgroundColor) } catch (_: Exception) { AndroidColor.argb(180, 9, 11, 16) }
+                            val edgeType = when(settings.subtitleEdgeType) {
+                                "DROP_SHADOW" -> CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+                                "NONE" -> CaptionStyleCompat.EDGE_TYPE_NONE
+                                else -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
+                            }
+                            setStyle(
+                                CaptionStyleCompat(
+                                    fgColor,
+                                    bgColor,
+                                    AndroidColor.TRANSPARENT,
+                                    edgeType,
+                                    AndroidColor.BLACK,
+                                    resolveSubtitleTypeface(ctx, settings.subtitleFont)
+                                )
+                            )
+                            setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, state.subtitleFontSizeSp.toFloat())
+                            val bottomMargin = when(settings.subtitlePosition) {
+                                "TOP" -> (height * 0.7f).toInt().coerceAtLeast(32)
+                                "CENTER" -> (height * 0.35f).toInt().coerceAtLeast(32)
+                                else -> 32
+                            }
+                            setPadding(32, 0, 32, bottomMargin)
+                            visibility = if (isInPiP || !isLandscape) View.GONE else View.VISIBLE
+                        }
+                        playerViewRef = this
+                    }
+                },
+                update = { playerView ->
+                    playerViewRef = playerView
+                    playerView.player = playerManager.player
+                    playerView.resizeMode = when (state.aspectRatio) {
+                        AspectRatioMode.BEST_FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        AspectRatioMode.FIT_SCREEN -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                        AspectRatioMode.FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        AspectRatioMode.RATIO_16_9 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                        AspectRatioMode.RATIO_4_3 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                        AspectRatioMode.CENTER -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    }
+                    playerView.subtitleView?.apply {
+                        val fgColor = try { AndroidColor.parseColor(settings.subtitleTextColor) } catch (_: Exception) { AndroidColor.WHITE }
+                        val bgColor = try { AndroidColor.parseColor(settings.subtitleBackgroundColor) } catch (_: Exception) { AndroidColor.argb(180, 9, 11, 16) }
+                        val edgeType = when(settings.subtitleEdgeType) {
+                            "DROP_SHADOW" -> CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+                            "NONE" -> CaptionStyleCompat.EDGE_TYPE_NONE
+                            else -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
+                        }
+                        setStyle(
+                            CaptionStyleCompat(
+                                fgColor,
+                                bgColor,
+                                AndroidColor.TRANSPARENT,
+                                edgeType,
+                                AndroidColor.BLACK,
+                                resolveSubtitleTypeface(playerView.context, settings.subtitleFont)
+                            )
+                        )
+                        setFixedTextSize(
+                            TypedValue.COMPLEX_UNIT_SP,
+                            state.subtitleFontSizeSp.toFloat()
+                        )
+                        val bottomMargin = when(settings.subtitlePosition) {
+                            "TOP" -> (height * 0.7f).toInt().coerceAtLeast(32)
+                            "CENTER" -> (height * 0.35f).toInt().coerceAtLeast(32)
+                            else -> 32
+                        }
+                        setPadding(32, 0, 32, bottomMargin)
+                        visibility = if (isInPiP || !isLandscape) View.GONE else View.VISIBLE
+                    }
+                },
+                modifier = videoSurfaceModifier
+            )
+
+            // NIGHT MODE: Dynamic software video dimming independent of system brightness (video surface only)
+            val targetNightDim = if (state.isNightMode && !state.isAudioOnlyMode) {
+                (1f - state.nightModeBrightness).coerceIn(0.12f, 0.88f)
+            } else {
+                0f
+            }
+            val nightDimAlpha by animateFloatAsState(
+                targetValue = targetNightDim,
+                animationSpec = tween(durationMillis = 120),
+                label = "nightModeVideoDim"
+            )
+            if (nightDimAlpha > 0.001f) {
+                Box(
+                    modifier = videoSurfaceModifier
+                        .background(Color.Black.copy(alpha = nightDimAlpha))
+                        .background(Color(0xFFFF8F24).copy(alpha = (nightDimAlpha * 0.12f).coerceIn(0f, 0.09f)))
+                )
+            }
+        }
+
+        // PLAY AS AUDIO (AUDIO-ONLY) VISUALIZER SURFACE
+        if (state.isAudioOnlyMode) {
+            AudioOnlyPlayerBackdrop(
+                title = state.title,
+                isPlaying = state.isPlaying,
+                audioFormat = state.stats.audioFormat,
+                hasVideoTrack = state.hasVideoTrack,
+                onSwitchToVideo = {
+                    playerManager.setAudioOnlyMode(false)
+                    userInteractedTime = System.currentTimeMillis()
+                }
+            )
+        }
+
+        if (!isInPiP) {
+            PlayerGestureOverlay(
+                isLocked = state.isLocked,
+                isPlaying = state.isPlaying,
+                currentPositionMs = state.currentPositionMs,
+                durationMs = state.durationMs,
+                isTemporarySpeedActive = state.isTemporarySpeedActive,
+                temporarySpeedValue = state.temporarySpeedValue,
+                volumePercent = if (state.audioBoostPercent > 100) {
+                    1f + ((state.audioBoostPercent - 100) / 100f)
+                } else {
+                    state.volumePercent
+                },
+                brightnessPercent = if (state.isNightMode) state.nightModeBrightness else state.brightnessPercent,
+                seekStepSec = settings.seekDurationSec,
+                enableBrightnessGesture = settings.gestureBrightness,
+                enableVolumeGesture = settings.gestureVolume,
+                enableSeekGesture = settings.gestureSeek,
+                onToggleControls = {
+                    controlsVisible = !controlsVisible
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onDoubleTapSeek = { delta ->
+                    playerManager.seekBy(delta)
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onDoubleTapPlayPause = {
+                    playerManager.togglePlayPause()
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onTemporarySpeed = { active ->
+                    playerManager.setTemporarySpeedActive(active, state.temporarySpeedValue)
+                },
+                onAdjustBrightness = { newBrightness ->
+                    playerManager.setBrightnessPercent(newBrightness)
+                },
+                onAdjustVolume = { newVolume ->
+                    playerManager.setVolumePercent(newVolume)
+                },
+                onSeekConfirm = { targetMs ->
+                    playerManager.seekTo(targetMs)
+                    userInteractedTime = System.currentTimeMillis()
+                }
+            )
+
+            // VERTICAL MODE SUBTITLES: Positioned at the bottom of the screen (not on video)
+            if (!isLandscape && !isInPiP && state.currentSubtitleText.isNotBlank()) {
+                VerticalModeSubtitleOverlay(
+                    text = state.currentSubtitleText,
+                    fontSizeSp = state.subtitleFontSizeSp,
+                    textColorHex = settings.subtitleTextColor,
+                    backgroundColorHex = settings.subtitleBackgroundColor,
+                    edgeType = settings.subtitleEdgeType,
+                    position = settings.subtitlePosition,
+                    subtitleFontId = settings.subtitleFont,
+                    controlsVisible = controlsVisible,
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .displayCutoutPadding()
+                )
+            }
+
+            PlayerControlsOverlay(
+                visible = controlsVisible,
+                state = state,
+                isLandscape = isLandscape,
+                videoUnderNotch = settings.videoUnderNotch,
+                seekStepSec = settings.seekDurationSec,
+                onBack = onBack,
+                onPlayPause = {
+                    playerManager.togglePlayPause()
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onSeekTo = { pos ->
+                    playerManager.seekTo(pos)
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onSeekBy = { delta ->
+                    playerManager.seekBy(delta)
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onStepFrame = { forward ->
+                    playerManager.stepFrame(forward)
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onToggleLock = {
+                    playerManager.setLocked(!state.isLocked)
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onToggleOrientation = { rotateScreen() },
+                onToggleRotationLock = {
+                    playerManager.toggleRotationLocked()
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onToggleNightMode = {
+                    playerManager.toggleNightMode()
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onToggleAudioOnly = {
+                    playerManager.toggleAudioOnlyMode()
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onTakeScreenshot = {
+                    captureAndSaveScreenshot()
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onToggleVideoUnderNotch = {
+                    onUpdateVideoUnderNotch(!settings.videoUnderNotch)
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onOpenAudioSheet = { showAudioSheet = true },
+                onOpenSubtitleSheet = { showSubtitleSheet = true },
+                onOpenQualitySheet = { showQualitySheet = true },
+                onOpenSpeedSheet = { showSpeedSheet = true },
+                onOpenDisplaySheet = { showDisplaySheet = true },
+                onOpenToolsSheet = { showToolsSheet = true },
+                onToggleRepeat = {
+                    val options = RepeatOption.entries
+                    val nextIndex = (state.repeatOption.ordinal + 1) % options.size
+                    playerManager.setRepeatOption(options[nextIndex])
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onEnterPiP = onEnterPiP,
+                onUserInteraction = { userInteractedTime = System.currentTimeMillis() }
+            )
+
+            // Screenshot Saved Liquid Glass Toast Pill
+            AnimatedVisibility(
+                visible = screenshotMessage != null,
+                enter = fadeIn() + scaleIn(initialScale = 0.92f),
+                exit = fadeOut() + scaleOut(targetScale = 0.92f),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .safeDrawingPadding()
+                    .padding(top = 82.dp)
+            ) {
+                GlassSurface(
+                    shape = RoundedCornerShape(18.dp),
+                    fillColor = GlassFillDark,
+                    accentHighlight = true
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        val bmp = screenshotPreview
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = "Screenshot Preview",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(width = 48.dp, height = 30.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.CameraAlt,
+                                contentDescription = null,
+                                tint = LiquidAccentBright,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = screenshotMessage.orEmpty(),
+                            color = LiquidTextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = SpaceGroteskFontFamily
+                        )
+                    }
+                }
+            }
+
+            if (state.errorMessage != null) {
+                GlassDialog(onDismissRequest = { playerManager.clearErrorMessage() }) {
+                    Text(
+                        text = "Playback Interrupted",
+                        color = LiquidCoral,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = SpaceGroteskFontFamily
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = state.errorMessage,
+                        color = LiquidTextSecondary,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        GlassButton(
+                            text = "Exit",
+                            isPrimary = false,
+                            onClick = {
+                                playerManager.clearErrorMessage()
+                                onBack()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GlassButton(
+                            text = "Retry",
+                            onClick = { playerManager.retryPlayback() },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+        if (!isInPiP && showAudioSheet) {
+            AudioTrackSheet(
+                tracks = state.audioTracks,
+                isMuted = state.isMuted,
+                audioDelayMs = state.audioDelayMs,
+                audioBoostPercent = state.audioBoostPercent,
+                onSelectTrack = { playerManager.selectAudioTrack(it) },
+                onToggleMute = { playerManager.toggleMute() },
+                onAdjustAudioDelay = { playerManager.adjustAudioDelay(it) },
+                onChangeAudioBoost = { playerManager.setAudioBoostPercent(it) },
+                onDismiss = { showAudioSheet = false }
+            )
+        }
+
+        if (!isInPiP && showSubtitleSheet) {
+            SubtitleSheet(
+                tracks = state.subtitleTracks,
+                subtitleDelayMs = state.subtitleDelayMs,
+                fontSize = settings.subtitleFontSize,
+                textColor = settings.subtitleTextColor,
+                backgroundColor = settings.subtitleBackgroundColor,
+                subtitlePosition = settings.subtitlePosition,
+                subtitleEdgeType = settings.subtitleEdgeType,
+                subtitleFont = settings.subtitleFont,
+                onSelectTrack = { playerManager.selectSubtitleTrack(it) },
+                onLoadExternalSubtitle = { uri -> playerManager.addExternalSubtitle(uri) },
+                onLoadUrlSubtitle = { url -> playerManager.addExternalSubtitle(Uri.parse(url)) },
+                onAdjustSubtitleDelay = { playerManager.adjustSubtitleDelay(it) },
+                onChangeFontSize = onUpdateSubtitleFontSize,
+                onChangeTextColor = onUpdateSubtitleTextColor,
+                onChangeBackgroundColor = onUpdateSubtitleBackgroundColor,
+                onChangePosition = onUpdateSubtitlePosition,
+                onChangeEdgeType = onUpdateSubtitleEdgeType,
+                onChangeSubtitleFont = onUpdateSubtitleFont,
+                onDismiss = { showSubtitleSheet = false }
+            )
+        }
+
+        if (!isInPiP && showQualitySheet) {
+            QualitySheet(
+                tracks = state.videoTracks,
+                isAutoQuality = state.isAutoQuality,
+                streamBufferMode = settings.streamBufferMode,
+                onSelectBufferMode = onUpdateStreamBufferMode,
+                onSelectQuality = { playerManager.selectVideoQuality(it) },
+                onDismiss = { showQualitySheet = false }
+            )
+        }
+
+        if (!isInPiP && showSpeedSheet) {
+            SpeedSheet(
+                currentSpeed = state.playbackSpeed,
+                tempSpeedSetting = state.temporarySpeedValue,
+                onSelectSpeed = { playerManager.setPlaybackSpeed(it) },
+                onSelectTempSpeedSetting = onUpdateTempSpeed,
+                onDismiss = { showSpeedSheet = false }
+            )
+        }
+
+        if (!isInPiP && showDisplaySheet) {
+            DisplayAspectSheet(
+                currentAspectRatio = state.aspectRatio,
+                videoUnderNotch = settings.videoUnderNotch,
+                isRotationLocked = state.isRotationLocked,
+                onSelectAspectRatio = { playerManager.setAspectRatio(it) },
+                onToggleVideoUnderNotch = onUpdateVideoUnderNotch,
+                onRotateScreen = { rotateScreen() },
+                onToggleRotationLock = { playerManager.toggleRotationLocked() },
+                onDismiss = { showDisplaySheet = false }
+            )
+        }
+
+        if (!isInPiP && showToolsSheet) {
+            PlaybackToolsSheet(
+                state = state,
+                videoUnderNotch = settings.videoUnderNotch,
+                onRotateScreen = { rotateScreen() },
+                onToggleRotationLock = { playerManager.toggleRotationLocked() },
+                onToggleNightMode = { playerManager.toggleNightMode() },
+                onToggleAudioOnly = { playerManager.toggleAudioOnlyMode() },
+                onTakeScreenshot = { captureAndSaveScreenshot() },
+                onToggleVideoUnderNotch = onUpdateVideoUnderNotch,
+                onOpenAudioSheet = { showAudioSheet = true },
+                onOpenDisplaySheet = { showDisplaySheet = true },
+                onSetPointA = { playerManager.setPointA() },
+                onSetPointB = { playerManager.setPointB() },
+                onClearABRepeat = { playerManager.clearABRepeat() },
+                onSetSleepTimer = { playerManager.setSleepTimer(it) },
+                onJumpToTimestamp = { playerManager.seekTo(it) },
+                onDismiss = { showToolsSheet = false }
+            )
+        }
+    }
+}
+
+@Composable
+private fun AudioOnlyPlayerBackdrop(
+    title: String,
+    isPlaying: Boolean,
+    audioFormat: String,
+    hasVideoTrack: Boolean,
+    onSwitchToVideo: () -> Unit
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "audioPulse")
+    val pulse by infiniteTransition.animateFloat(
+        initialValue = 0.97f,
+        targetValue = 1.05f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1500, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "audioOrbScale"
+    )
+    val barPhase by infiniteTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(680, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "eqPhase"
+    )
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LiquidAmbientBackdrop()
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Layered Prism Crystal Sound Stage
+            Box(
+                modifier = Modifier
+                    .size(168.dp)
+                    .scale(if (isPlaying) pulse else 1f),
+                contentAlignment = Alignment.Center
+            ) {
+                GlassSurface(
+                    modifier = Modifier.size(168.dp),
+                    shape = CircleShape,
+                    fillColor = Color(0x2800D4FF)
+                ) {}
+
+                GlassSurface(
+                    modifier = Modifier
+                        .size(124.dp)
+                        .clickable(onClick = onSwitchToVideo),
+                    shape = CircleShape,
+                    fillColor = Color(0xAA061422),
+                    accentHighlight = true
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Headphones,
+                        contentDescription = "Audio Only Mode - Tap to Play Video",
+                        tint = LiquidAccentBright,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(48.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Prism Cyan-Mint Animated Equalizer Strip
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier.height(24.dp)
+            ) {
+                val weights = listOf(0.45f, 0.9f, 0.65f, 1.0f, 0.7f, 0.85f, 0.5f)
+                weights.forEachIndexed { idx, base ->
+                    val factor = if (!isPlaying) {
+                        0.28f
+                    } else if (idx % 2 == 0) {
+                        (base * barPhase).coerceIn(0.25f, 1f)
+                    } else {
+                        (base * (1.25f - barPhase)).coerceIn(0.25f, 1f)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(4.dp)
+                            .height((22.dp * factor).coerceAtLeast(5.dp))
+                            .clip(CircleShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        LiquidAccentBright.copy(alpha = if (isPlaying) 0.92f else 0.35f),
+                                        com.example.ui.theme.PrismMint.copy(alpha = if (isPlaying) 0.88f else 0.3f)
+                                    )
+                                )
+                            )
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = title.ifEmpty { "Media Stream" },
+                color = LiquidTextPrimary,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = SpaceGroteskFontFamily,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            GlassSurface(
+                shape = CircleShape,
+                fillColor = GlassFillMedium
+            ) {
+                Text(
+                    text = if (audioFormat != "--") "PRISM AUDIO • $audioFormat" else "PRISM AUDIO ENGINE",
+                    color = com.example.ui.theme.PrismMint,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
+
+            if (hasVideoTrack) {
+                Spacer(modifier = Modifier.height(16.dp))
+                GlassButton(
+                    text = "Switch Back to Video",
+                    icon = Icons.Default.Videocam,
+                    isPrimary = false,
+                    onClick = onSwitchToVideo
+                )
+            }
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+private suspend fun captureVideoFrame(
+    context: Context,
+    playerView: PlayerView?,
+    uriString: String,
+    positionMs: Long
+): Bitmap? {
+    val videoSurface = playerView?.videoSurfaceView
+    if (videoSurface is TextureView) {
+        videoSurface.bitmap?.let { return it }
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && videoSurface is SurfaceView) {
+        val w = videoSurface.width
+        val h = videoSurface.height
+        if (w > 0 && h > 0 && videoSurface.holder.surface.isValid) {
+            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val result = suspendCancellableCoroutine<Bitmap?> { cont ->
+                try {
+                    PixelCopy.request(
+                        videoSurface,
+                        bitmap,
+                        { copyResult ->
+                            if (cont.isActive) {
+                                if (copyResult == PixelCopy.SUCCESS) cont.resume(bitmap)
+                                else cont.resume(null)
+                            }
+                        },
+                        Handler(Looper.getMainLooper())
+                    )
+                } catch (_: Exception) {
+                    if (cont.isActive) cont.resume(null)
+                }
+            }
+            if (result != null) return result
+        }
+    }
+
+    // Fallback via MediaMetadataRetriever for local media
+    return withContext(Dispatchers.IO) {
+        if (uriString.isBlank() || uriString.startsWith("http")) return@withContext null
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(context, Uri.parse(uriString))
+            retriever.getFrameAtTime(positionMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        } catch (_: Exception) {
+            null
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+}
+
+private suspend fun saveBitmapToGallery(context: Context, bitmap: Bitmap): Boolean =
+    withContext(Dispatchers.IO) {
+        val fileName = "PrismPlay_${System.currentTimeMillis()}.png"
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/PrismPlay")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = context.contentResolver.insert(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    values
+                ) ?: return@withContext false
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                context.contentResolver.update(uri, values, null, null)
+                true
+            } else {
+                val dir = File(
+                    context.getExternalFilesDir(Environment.DIRECTORY_PICTURES),
+                    "PrismPlay"
+                )
+                if (!dir.exists()) dir.mkdirs()
+                val file = File(dir, fileName)
+                FileOutputStream(file).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+@Composable
+private fun VerticalModeSubtitleOverlay(
+    text: String,
+    fontSizeSp: Int,
+    textColorHex: String,
+    backgroundColorHex: String,
+    edgeType: String,
+    position: String,
+    subtitleFontId: String,
+    controlsVisible: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val subFontOption = SubtitleFontOption.fromId(subtitleFontId)
+    val fgColor = try {
+        Color(AndroidColor.parseColor(textColorHex))
+    } catch (_: Exception) {
+        Color.White
+    }
+
+    val bgColor = try {
+        Color(AndroidColor.parseColor(backgroundColorHex))
+    } catch (_: Exception) {
+        Color(0xCC080A10)
+    }
+
+    val textShadow = when (edgeType) {
+        "DROP_SHADOW" -> Shadow(
+            color = Color.Black.copy(alpha = 0.9f),
+            offset = Offset(3f, 3f),
+            blurRadius = 4f
+        )
+        "NONE" -> null
+        else -> Shadow( // OUTLINE
+            color = Color.Black.copy(alpha = 0.95f),
+            offset = Offset(0f, 0f),
+            blurRadius = 6f
+        )
+    }
+
+    val isTop = position.equals("TOP", ignoreCase = true)
+    val isCenter = position.equals("CENTER", ignoreCase = true)
+
+    val animatedBottomPadding by animateDpAsState(
+        targetValue = if (isTop || isCenter) 0.dp else if (controlsVisible) 96.dp else 28.dp,
+        animationSpec = tween(durationMillis = 220),
+        label = "verticalSubtitleBottomPadding"
+    )
+
+    val boxAlignment = when {
+        isTop -> Alignment.TopCenter
+        isCenter -> Alignment.Center
+        else -> Alignment.BottomCenter
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(
+                start = 20.dp,
+                end = 20.dp,
+                bottom = if (!isTop && !isCenter) animatedBottomPadding else 20.dp,
+                top = if (isTop) 72.dp else 20.dp
+            ),
+        contentAlignment = boxAlignment
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(bgColor)
+                .padding(horizontal = 14.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = text,
+                color = fgColor,
+                fontSize = fontSizeSp.sp,
+                lineHeight = (fontSizeSp * 1.35f).sp,
+                fontFamily = subFontOption.fontFamily,
+                fontWeight = subFontOption.fontWeight,
+                textAlign = TextAlign.Center,
+                style = textShadow?.let { TextStyle(shadow = it) } ?: TextStyle.Default,
+                modifier = Modifier.testTag("vertical_subtitle_text")
+            )
+        }
+    }
+}

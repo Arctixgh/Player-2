@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">PrismPlay</string>
+    <string name="notification_channel_playback">Media Playback</string>
+</resources>
+
