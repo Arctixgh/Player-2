@@ -6,8 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,25 +22,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -58,25 +53,15 @@ import com.example.R
 import com.example.data.model.FavoriteVideoEntity
 import com.example.data.model.MediaItemModel
 import com.example.data.model.WatchHistoryEntity
-import com.example.data.model.isAudioMediaRef
 import com.example.player.formatDuration
-import com.example.ui.components.GlassButton
-import com.example.ui.components.GlassSurface
-import com.example.ui.components.GlassVideoCard
-import com.example.ui.theme.GlassBorderTop
-import com.example.ui.theme.GlassFillLight
-import com.example.ui.theme.GlassFillMedium
-import com.example.ui.theme.GlassFillSubtle
+import com.example.ui.components.PrismCard
+import com.example.ui.components.PrismEmptyState
+import com.example.ui.components.PrismIconButton
+import com.example.ui.components.PrismMediaCard
+import com.example.ui.components.PrismSectionHeader
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.LiquidAccent
-import com.example.ui.theme.LiquidAccentBright
-import com.example.ui.theme.LiquidAccentSoft
-import com.example.ui.theme.LiquidTextPrimary
-import com.example.ui.theme.LiquidTextSecondary
 import com.example.ui.theme.OutfitFontFamily
-import com.example.ui.theme.PlusJakartaFontFamily
-import com.example.ui.theme.PrismMagenta
-import com.example.ui.theme.PrismMint
+import com.example.ui.theme.PrismTheme
 
 @Composable
 fun HomeScreen(
@@ -89,23 +74,20 @@ fun HomeScreen(
     isDarkTheme: Boolean,
     topNavClearance: Dp,
     bottomNavClearance: Dp,
-    hasMediaPermission: Boolean = true,
-    onRequestMediaPermission: () -> Unit = {},
+    hasMediaPermission: Boolean,
+    onRequestMediaPermission: () -> Unit,
     onToggleTheme: () -> Unit,
-    onPlayMedia: (uri: String, title: String, startPosMs: Long, isStream: Boolean) -> Unit,
-    onToggleFavorite: (uri: String, title: String, durationMs: Long, resolution: String?, isStream: Boolean) -> Unit,
+    onPlayMedia: (String, String, Long, Boolean) -> Unit,
+    onToggleFavorite: (String, String, Long, String, Boolean) -> Unit,
     onNavigateToOnline: () -> Unit,
     onNavigateToLibrary: () -> Unit,
-    onNavigateToPlaylists: () -> Unit,
-    modifier: Modifier = Modifier
+    onNavigateToPlaylists: () -> Unit
 ) {
     val context = LocalContext.current
+    val colors = PrismTheme.colors
     val favoriteUris = remember(favorites) { favorites.map { it.uri }.toSet() }
-    val recentlyAddedLocal = remember(localVideos) {
-        localVideos.sortedByDescending { it.dateAddedSec }
-    }
 
-    val openMediaPicker = rememberLauncherForActivityResult(
+    val openDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
@@ -122,22 +104,22 @@ fun HomeScreen(
     }
 
     LazyColumn(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .testTag("home_screen"),
         contentPadding = PaddingValues(
-            top = topNavClearance + 14.dp,
+            top = topNavClearance + 12.dp,
             bottom = bottomNavClearance + 24.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(22.dp)
+        verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        // 1. PrismPlay Frosted Crystal Header
+        // 1. Clean Editorial Header (Logo + Brand + Theme + Quick File Open)
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -145,570 +127,331 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    GlassSurface(
-                        modifier = Modifier.size(46.dp),
-                        shape = RoundedCornerShape(15.dp),
-                        fillColor = GlassFillMedium,
-                        accentHighlight = true
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_app_logo),
-                            contentDescription = "PrismPlay",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_app_logo),
+                        contentDescription = "PrismPlay Logo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                    )
                     Column {
                         Text(
                             text = "PrismPlay",
-                            color = LiquidTextPrimary,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontFamily = OutfitFontFamily
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.headlineMedium
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.linearGradient(listOf(LiquidAccent, PrismMint))
-                                    )
-                            )
-                            Text(
-                                text = "AURORA PRISM ENGINE",
-                                color = LiquidAccentBright,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = JetBrainsMonoFontFamily
-                            )
-                        }
+                        Text(
+                            text = "Local media & network streams",
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassSurface(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clickable { onToggleTheme() }
-                            .testTag("quick_theme_toggle_button"),
-                        shape = CircleShape,
-                        fillColor = GlassFillLight
-                    ) {
-                        Icon(
-                            imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                            contentDescription = if (isDarkTheme) "Switch to Light Theme" else "Switch to Dark Theme",
-                            tint = if (isDarkTheme) Color(0xFFFFD166) else LiquidAccentBright,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .size(20.dp)
-                        )
-                    }
-
-                    GlassSurface(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clickable { openMediaPicker.launch(arrayOf("video/*", "audio/*")) }
-                            .testTag("quick_open_file_button"),
-                        shape = CircleShape,
-                        fillColor = GlassFillLight
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.FolderOpen,
-                            contentDescription = "Open Local File",
-                            tint = LiquidTextPrimary,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .size(20.dp)
-                        )
-                    }
-
-                    GlassSurface(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clickable { onNavigateToOnline() }
-                            .testTag("quick_online_button"),
-                        shape = CircleShape,
-                        fillColor = LiquidAccentSoft,
-                        accentHighlight = true
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Public,
-                            contentDescription = "Online Streaming",
-                            tint = LiquidAccentBright,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .size(20.dp)
-                        )
-                    }
+                    PrismIconButton(
+                        icon = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                        contentDescription = "Switch theme",
+                        onClick = onToggleTheme,
+                        modifier = Modifier.testTag("home_theme_toggle")
+                    )
+                    PrismIconButton(
+                        icon = Icons.Default.FolderOpen,
+                        contentDescription = "Open local file",
+                        onClick = { openDocumentLauncher.launch(arrayOf("video/*", "audio/*")) },
+                        containerColor = colors.accentSoft,
+                        contentColor = colors.accent,
+                        borderColor = colors.accent.copy(alpha = 0.3f),
+                        modifier = Modifier.testTag("home_open_file_button")
+                    )
                 }
             }
         }
 
-        // 2. Refractive Glass Cinema Stage Card
-        item {
-            GlassSurface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .clickable { onNavigateToOnline() }
-                    .testTag("home_online_banner"),
-                shape = RoundedCornerShape(26.dp),
-                fillColor = LiquidAccentSoft,
-                accentHighlight = true
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(178.dp)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_default_video_thumb_1796633410732),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alpha = 0.56f,
-                        modifier = Modifier.fillMaxSize()
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        Color(0xE0040B14),
-                                        Color(0x99071726),
-                                        Color(0x4400D4FF)
-                                    )
-                                )
-                            )
-                    )
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(Color(0x3814F195))
-                                    .border(0.75.dp, Color(0xAA14F195), CircleShape)
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = "PRISM NETWORK STAGE",
-                                    color = Color(0xFF14F195),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = JetBrainsMonoFontFamily
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.linearGradient(listOf(LiquidAccent, PrismMint))
-                                    )
-                                    .border(1.dp, Color(0xAAFFFFFF), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = "Open Online Streamer",
-                                    tint = Color(0xFF031520),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-
-                        Column {
-                            Text(
-                                text = "Stream Any Cinema URL",
-                                color = Color(0xFFF6FBFF),
-                                fontSize = 21.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontFamily = OutfitFontFamily
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "HLS, DASH, MKV & lossless audio with custom headers and 200% boost",
-                                color = Color(0xFFC4DEEE),
-                                fontSize = 12.sp,
-                                fontFamily = PlusJakartaFontFamily,
-                                maxLines = 2
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Frosted Media Telemetry Bento Row
+        // 2. Concise Overview Strip (3 Clean Actionable Summary Cards)
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                PrismBentoStatTile(
-                    label = "Videos",
-                    count = localVideos.size,
+                OverviewMetricCard(
+                    title = "Library",
+                    value = "${localVideos.size + localAudio.size}",
                     icon = Icons.Default.VideoLibrary,
-                    accentColor = LiquidAccentBright,
+                    accent = colors.accent,
+                    accentSoft = colors.accentSoft,
                     onClick = onNavigateToLibrary,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_stat_library")
                 )
-                PrismBentoStatTile(
-                    label = "Audio",
-                    count = localAudio.size,
-                    icon = Icons.Default.MusicNote,
-                    accentColor = PrismMint,
-                    onClick = onNavigateToLibrary,
-                    modifier = Modifier.weight(1f)
-                )
-                PrismBentoStatTile(
-                    label = "Favorites",
-                    count = favorites.size,
+                OverviewMetricCard(
+                    title = "Vault",
+                    value = "${favorites.size + history.size}",
                     icon = Icons.Default.Favorite,
-                    accentColor = PrismMagenta,
+                    accent = colors.danger,
+                    accentSoft = colors.dangerSoft,
                     onClick = onNavigateToPlaylists,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_stat_vault")
+                )
+                OverviewMetricCard(
+                    title = "Stream",
+                    value = "URL",
+                    icon = Icons.Default.Public,
+                    accent = colors.success,
+                    accentSoft = colors.successSoft,
+                    onClick = onNavigateToOnline,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_stat_online")
                 )
             }
         }
 
-        // 4. Continue Watching Carousel
+        // 3. Continue Watching (Resume Playback)
         if (continueWatching.isNotEmpty()) {
             item {
-                HomeSectionHeader(
-                    title = "Continue Watching",
-                    accentColor = LiquidAccent,
-                    actionLabel = "Vault",
-                    onAction = onNavigateToPlaylists
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(continueWatching, key = { "cw_${it.uri}" }) { item ->
-                        GlassVideoCard(
-                            title = item.title,
-                            uri = item.uri,
-                            durationMs = item.durationMs,
-                            isStream = item.isStream,
-                            isAudio = isAudioMediaRef(item.uri, item.title),
-                            progressPercent = item.progressPercent,
-                            resolution = if (item.lastPositionMs > 0) "Resume ${formatDuration(item.lastPositionMs)}" else null,
-                            isFavorite = item.uri in favoriteUris,
-                            onToggleFavorite = {
-                                onToggleFavorite(item.uri, item.title, item.durationMs, null, item.isStream)
-                            },
-                            onClick = {
-                                onPlayMedia(item.uri, item.title, item.lastPositionMs, item.isStream)
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        // 5. Recently Played Carousel
-        if (history.isNotEmpty()) {
-            item {
-                HomeSectionHeader(
-                    title = "Recently Played",
-                    accentColor = PrismMint,
-                    actionLabel = "All",
-                    onAction = onNavigateToPlaylists
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(history.take(12), key = { "hist_${it.uri}" }) { item ->
-                        GlassVideoCard(
-                            title = item.title,
-                            uri = item.uri,
-                            durationMs = item.durationMs,
-                            isStream = item.isStream,
-                            isAudio = isAudioMediaRef(item.uri, item.title),
-                            progressPercent = item.progressPercent,
-                            resolution = if (item.isStream) "STREAM" else "LOCAL",
-                            isFavorite = item.uri in favoriteUris,
-                            onToggleFavorite = {
-                                onToggleFavorite(item.uri, item.title, item.durationMs, null, item.isStream)
-                            },
-                            onClick = {
-                                onPlayMedia(item.uri, item.title, item.lastPositionMs, item.isStream)
-                            },
-                            width = 186.dp,
-                            thumbnailHeight = 104.dp
-                        )
-                    }
-                }
-            }
-        }
-
-        // 6. Local Videos Carousel
-        item {
-            HomeSectionHeader(
-                title = "Local Videos",
-                accentColor = LiquidAccentBright,
-                actionLabel = if (localVideos.isNotEmpty()) "Browse All" else "Open File",
-                onAction = {
-                    if (localVideos.isNotEmpty()) onNavigateToLibrary()
-                    else openMediaPicker.launch(arrayOf("video/*", "audio/*"))
-                }
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-
-            if (localVideos.isEmpty()) {
-                GlassSurface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    fillColor = GlassFillSubtle
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PrismSectionHeader(
+                        title = "Continue Watching",
+                        actionLabel = "History",
+                        onActionClick = onNavigateToPlaylists,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            GlassSurface(
-                                modifier = Modifier.size(44.dp),
-                                shape = RoundedCornerShape(13.dp),
-                                fillColor = LiquidAccentSoft,
-                                accentHighlight = true
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.VideoLibrary,
-                                    contentDescription = null,
-                                    tint = LiquidAccentBright,
-                                    modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .size(22.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = if (!hasMediaPermission) "Allow Media Access" else "Open Local Video or Audio",
-                                    color = LiquidTextPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = OutfitFontFamily
-                                )
-                                Text(
-                                    text = if (!hasMediaPermission) {
-                                        "Grant library permission to auto-index all device videos, audio & thumbnails"
-                                    } else {
-                                        "MP4, MKV, E-AC-3, FLAC, WAV, AAC & Opus ready"
-                                    },
-                                    color = LiquidTextSecondary,
-                                    fontSize = 12.sp,
-                                    fontFamily = PlusJakartaFontFamily,
-                                    maxLines = 2
-                                )
-                            }
+                        items(continueWatching.take(10), key = { it.uri }) { entry ->
+                            val progress = if (entry.durationMs > 0L) {
+                                (entry.lastPositionMs.toFloat() / entry.durationMs.toFloat()).coerceIn(0f, 1f)
+                            } else 0f
+                            val remaining = (entry.durationMs - entry.lastPositionMs).coerceAtLeast(0L)
+                            PrismMediaCard(
+                                title = entry.title,
+                                subtitle = if (remaining > 0L) "${formatDuration(remaining)} left" else "Resume",
+                                uriString = entry.uri,
+                                durationMs = entry.durationMs,
+                                isStream = entry.isStream,
+                                progressFraction = progress,
+                                isFavorite = entry.uri in favoriteUris,
+                                onFavoriteClick = {
+                                    onToggleFavorite(
+                                        entry.uri,
+                                        entry.title,
+                                        entry.durationMs,
+                                        "",
+                                        entry.isStream
+                                    )
+                                },
+                                onClick = {
+                                    onPlayMedia(entry.uri, entry.title, entry.lastPositionMs, entry.isStream)
+                                },
+                                modifier = Modifier.width(232.dp)
+                            )
                         }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        GlassButton(
-                            text = if (!hasMediaPermission) "Allow" else "Browse",
-                            onClick = {
-                                if (!hasMediaPermission) {
-                                    onRequestMediaPermission()
-                                } else {
-                                    openMediaPicker.launch(arrayOf("video/*", "audio/*"))
-                                }
-                            },
-                            isPrimary = !hasMediaPermission
-                        )
-                    }
-                }
-            } else {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(localVideos.take(15), key = { "loc_${it.uri}" }) { video ->
-                        GlassVideoCard(
-                            title = video.title,
-                            uri = video.uri,
-                            durationMs = video.durationMs,
-                            isStream = false,
-                            resolution = video.resolution,
-                            isFavorite = video.uri in favoriteUris,
-                            onToggleFavorite = {
-                                onToggleFavorite(video.uri, video.title, video.durationMs, video.resolution, false)
-                            },
-                            onClick = {
-                                onPlayMedia(video.uri, video.title, 0L, false)
-                            }
-                        )
                     }
                 }
             }
         }
 
-        // 7. Local Audio Carousel
+        // 4. Local Device Media (Videos + Permission Prompt when needed)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PrismSectionHeader(
+                    title = "On Your Device",
+                    subtitle = if (localVideos.isNotEmpty()) "${localVideos.size} videos available" else null,
+                    actionLabel = if (localVideos.isNotEmpty()) "See All" else null,
+                    onActionClick = if (localVideos.isNotEmpty()) onNavigateToLibrary else null,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+
+                if (!hasMediaPermission) {
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        PrismEmptyState(
+                            icon = Icons.Default.VideoLibrary,
+                            title = "Access Device Media",
+                            description = "Grant media access to automatically index your local videos and audio files, or open any file directly.",
+                            actionLabel = "Grant Access",
+                            onActionClick = onRequestMediaPermission
+                        )
+                    }
+                } else if (localVideos.isEmpty()) {
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        PrismEmptyState(
+                            icon = Icons.Default.FolderOpen,
+                            title = "No Local Videos Found",
+                            description = "Open a video or audio file from device storage using the file picker.",
+                            actionLabel = "Browse Files",
+                            onActionClick = { openDocumentLauncher.launch(arrayOf("video/*", "audio/*")) }
+                        )
+                    }
+                } else {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(localVideos.take(12), key = { it.uri }) { video ->
+                            val subtitle = listOfNotNull(
+                                video.folderName?.takeIf { it.isNotBlank() },
+                                video.resolution?.takeIf { it.isNotBlank() && it != "HD" }
+                            ).joinToString(" • ").ifBlank { video.format }
+
+                            PrismMediaCard(
+                                title = video.title,
+                                subtitle = subtitle,
+                                uriString = video.uri,
+                                durationMs = video.durationMs,
+                                isStream = false,
+                                isAudio = video.isAudio,
+                                badgeLabel = video.format.takeIf { it.isNotBlank() },
+                                isFavorite = video.uri in favoriteUris,
+                                onFavoriteClick = {
+                                    onToggleFavorite(
+                                        video.uri,
+                                        video.title,
+                                        video.durationMs,
+                                        video.resolution.orEmpty(),
+                                        false
+                                    )
+                                },
+                                onClick = {
+                                    onPlayMedia(video.uri, video.title, 0L, false)
+                                },
+                                modifier = Modifier.width(216.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Local Audio Tracks (only when device has audio)
         if (localAudio.isNotEmpty()) {
             item {
-                HomeSectionHeader(
-                    title = "Local Audio",
-                    accentColor = PrismMint,
-                    actionLabel = "Library",
-                    onAction = onNavigateToLibrary
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(localAudio.take(15), key = { "aud_${it.uri}" }) { audio ->
-                        GlassVideoCard(
-                            title = audio.title,
-                            uri = audio.uri,
-                            durationMs = audio.durationMs,
-                            isStream = false,
-                            isAudio = true,
-                            albumId = audio.albumId,
-                            resolution = audio.format ?: audio.folderName ?: "AUDIO",
-                            isFavorite = audio.uri in favoriteUris,
-                            onToggleFavorite = {
-                                onToggleFavorite(audio.uri, audio.title, audio.durationMs, audio.format, false)
-                            },
-                            onClick = {
-                                onPlayMedia(audio.uri, audio.title, 0L, false)
-                            },
-                            width = 186.dp,
-                            thumbnailHeight = 104.dp
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PrismSectionHeader(
+                        title = "Audio Library",
+                        subtitle = "${localAudio.size} tracks",
+                        actionLabel = "See All",
+                        onActionClick = onNavigateToLibrary,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(localAudio.take(10), key = { it.uri }) { audio ->
+                            PrismMediaCard(
+                                title = audio.title,
+                                subtitle = audio.folderName?.takeIf { it.isNotBlank() } ?: audio.format,
+                                uriString = audio.uri,
+                                durationMs = audio.durationMs,
+                                isStream = false,
+                                isAudio = true,
+                                badgeLabel = audio.format,
+                                isFavorite = audio.uri in favoriteUris,
+                                onFavoriteClick = {
+                                    onToggleFavorite(
+                                        audio.uri,
+                                        audio.title,
+                                        audio.durationMs,
+                                        audio.format,
+                                        false
+                                    )
+                                },
+                                onClick = { onPlayMedia(audio.uri, audio.title, 0L, false) },
+                                modifier = Modifier.width(196.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // 8. Recently Added Local Videos
-        if (recentlyAddedLocal.isNotEmpty()) {
-            item {
-                HomeSectionHeader(
-                    title = "Recently Added",
-                    accentColor = LiquidAccent,
-                    actionLabel = "Library",
-                    onAction = onNavigateToLibrary
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(recentlyAddedLocal.take(12), key = { "new_${it.uri}" }) { video ->
-                        GlassVideoCard(
-                            title = video.title,
-                            uri = video.uri,
-                            durationMs = video.durationMs,
-                            isStream = false,
-                            resolution = video.folderName,
-                            isFavorite = video.uri in favoriteUris,
-                            onToggleFavorite = {
-                                onToggleFavorite(video.uri, video.title, video.durationMs, video.resolution, false)
-                            },
-                            onClick = {
-                                onPlayMedia(video.uri, video.title, 0L, false)
-                            },
-                            width = 186.dp,
-                            thumbnailHeight = 104.dp
-                        )
-                    }
-                }
-            }
-        }
-
-        // 9. Favorite Videos
+        // 6. Favorites (only when populated)
         if (favorites.isNotEmpty()) {
             item {
-                HomeSectionHeader(
-                    title = "Favorite Videos",
-                    accentColor = PrismMagenta,
-                    actionLabel = "Vault",
-                    onAction = onNavigateToPlaylists
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(favorites, key = { "fav_${it.uri}" }) { fav ->
-                        GlassVideoCard(
-                            title = fav.title,
-                            uri = fav.uri,
-                            durationMs = fav.durationMs,
-                            isStream = fav.isStream,
-                            isAudio = isAudioMediaRef(fav.uri, fav.title),
-                            resolution = fav.resolution,
-                            isFavorite = true,
-                            onToggleFavorite = {
-                                onToggleFavorite(fav.uri, fav.title, fav.durationMs, fav.resolution, fav.isStream)
-                            },
-                            onClick = {
-                                onPlayMedia(fav.uri, fav.title, 0L, fav.isStream)
-                            }
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PrismSectionHeader(
+                        title = "Favorites",
+                        actionLabel = "Vault",
+                        onActionClick = onNavigateToPlaylists,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(favorites.take(10), key = { it.uri }) { fav ->
+                            PrismMediaCard(
+                                title = fav.title,
+                                subtitle = if (fav.isStream) "Network Stream" else fav.resolution?.takeIf { it.isNotBlank() } ?: "Saved",
+                                uriString = fav.uri,
+                                durationMs = fav.durationMs,
+                                isStream = fav.isStream,
+                                isFavorite = true,
+                                onFavoriteClick = {
+                                    onToggleFavorite(
+                                        fav.uri,
+                                        fav.title,
+                                        fav.durationMs,
+                                        fav.resolution.orEmpty(),
+                                        fav.isStream
+                                    )
+                                },
+                                onClick = { onPlayMedia(fav.uri, fav.title, 0L, fav.isStream) },
+                                modifier = Modifier.width(210.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // 10. Curated Test Streams
-        item {
-            HomeSectionHeader(
-                title = "Featured Test Streams",
-                accentColor = PrismMint,
-                actionLabel = "Online",
-                onAction = onNavigateToOnline
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(curatedStreams, key = { "cur_${it.uri}" }) { stream ->
-                    GlassVideoCard(
-                        title = stream.title,
-                        uri = stream.uri,
-                        durationMs = stream.durationMs,
-                        isStream = true,
-                        resolution = "${stream.format} • ${stream.resolution ?: "HD"}",
-                        isFavorite = stream.uri in favoriteUris,
-                        onToggleFavorite = {
-                            onToggleFavorite(stream.uri, stream.title, stream.durationMs, stream.resolution, true)
-                        },
-                        onClick = {
-                            onPlayMedia(stream.uri, stream.title, 0L, true)
-                        }
+        // 7. Curated Reference Streams
+        if (curatedStreams.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PrismSectionHeader(
+                        title = "Reference Streams",
+                        subtitle = "Test HLS, DASH, and progressive playback",
+                        actionLabel = "Custom URL",
+                        onActionClick = onNavigateToOnline,
+                        modifier = Modifier.padding(horizontal = 16.dp)
                     )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(curatedStreams, key = { it.uri }) { stream ->
+                            PrismMediaCard(
+                                title = stream.title,
+                                subtitle = "${stream.format} • ${stream.resolution ?: "Adaptive"}",
+                                uriString = stream.uri,
+                                durationMs = stream.durationMs,
+                                isStream = true,
+                                badgeLabel = stream.format,
+                                isFavorite = stream.uri in favoriteUris,
+                                onFavoriteClick = {
+                                    onToggleFavorite(
+                                        stream.uri,
+                                        stream.title,
+                                        stream.durationMs,
+                                        stream.resolution.orEmpty(),
+                                        true
+                                    )
+                                },
+                                onClick = { onPlayMedia(stream.uri, stream.title, 0L, true) },
+                                modifier = Modifier.width(224.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -716,120 +459,59 @@ fun HomeScreen(
 }
 
 @Composable
-private fun PrismBentoStatTile(
-    label: String,
-    count: Int,
+private fun OverviewMetricCard(
+    title: String,
+    value: String,
     icon: ImageVector,
-    accentColor: Color,
+    accent: Color,
+    accentSoft: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    GlassSurface(
-        modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        fillColor = GlassFillSubtle
+    val colors = PrismTheme.colors
+    PrismCard(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        onClick = onClick
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-                Text(
-                    text = "$count",
-                    color = LiquidTextPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontFamily = JetBrainsMonoFontFamily
-                )
-            }
-            Text(
-                text = label,
-                color = LiquidTextSecondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = PlusJakartaFontFamily,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeSectionHeader(
-    title: String,
-    accentColor: Color = LiquidAccent,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1f)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .width(4.dp)
-                    .height(18.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.verticalGradient(listOf(accentColor, PrismMint))
-                    )
-            )
-            Text(
-                text = title,
-                color = LiquidTextPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = OutfitFontFamily,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        if (actionLabel != null && onAction != null) {
-            GlassSurface(
-                modifier = Modifier.clickable(onClick = onAction),
-                shape = CircleShape,
-                fillColor = GlassFillSubtle
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accentSoft),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = actionLabel,
-                        color = LiquidAccentBright,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = OutfitFontFamily
-                    )
-                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column {
+                Text(
+                    text = value,
+                    color = colors.textPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    maxLines = 1
+                )
+                Text(
+                    text = title,
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = OutfitFontFamily,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

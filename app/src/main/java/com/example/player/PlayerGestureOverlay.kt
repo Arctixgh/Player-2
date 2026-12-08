@@ -12,9 +12,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,15 +33,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NavigateBefore
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeMute
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.VolumeDown
-import androidx.compose.material.icons.filled.VolumeMute
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,16 +71,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.components.GlassSurface
-import com.example.ui.theme.GlassFillDark
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.LiquidAccent
-import com.example.ui.theme.LiquidAccentBright
-import com.example.ui.theme.LiquidAmber
-import com.example.ui.theme.LiquidTextPrimary
-import com.example.ui.theme.LiquidTextSecondary
 import com.example.ui.theme.OutfitFontFamily
-import com.example.ui.theme.PrismMint
+import com.example.ui.theme.PlayerPalette
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -131,7 +124,7 @@ fun PlayerGestureOverlay(
     var startX by remember { mutableFloatStateOf(0f) }
     var startY by remember { mutableFloatStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
-    var dragDirection by remember { mutableIntStateOf(0) } // 0: None, 1: Horizontal seek, 2: Left vertical, 3: Right vertical
+    var dragDirection by remember { mutableIntStateOf(0) }
     var seekDeltaMs by remember { mutableLongStateOf(0L) }
     var initialPositionOnDrag by remember { mutableLongStateOf(0L) }
     var initialBrightnessOnDrag by remember { mutableFloatStateOf(brightnessPercent) }
@@ -144,7 +137,7 @@ fun PlayerGestureOverlay(
     var longPressTriggered by remember { mutableStateOf(false) }
     var accumulatedSeekSec by remember { mutableIntStateOf(0) }
     var lastDoubleTapTime by remember { mutableLongStateOf(0L) }
-    var lastDoubleTapSide by remember { mutableIntStateOf(0) } // 1: left, 2: right
+    var lastDoubleTapSide by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(activeHud, hudText) {
         if (activeHud != GestureHudType.NONE && activeHud != GestureHudType.SEEK) {
@@ -256,7 +249,7 @@ fun PlayerGestureOverlay(
 
                         if (isDragging) {
                             when (dragDirection) {
-                                1 -> { // Horizontal seek
+                                1 -> {
                                     val delta = ((dx / width) * 90_000f).toLong()
                                     seekDeltaMs = delta
                                     val dur = latestDurationMs
@@ -273,7 +266,7 @@ fun PlayerGestureOverlay(
                                     hudProgress = if (dur > 0L) target.toFloat() / dur.toFloat() else 0f
                                 }
 
-                                2 -> { // Vertical left: Brightness
+                                2 -> {
                                     val deltaRatio = -dy / (height * 0.6f)
                                     val newBrightness = (initialBrightnessOnDrag + deltaRatio).coerceIn(0.01f, 1f)
                                     latestOnAdjustBrightness(newBrightness)
@@ -283,7 +276,7 @@ fun PlayerGestureOverlay(
                                     hudProgress = newBrightness
                                 }
 
-                                3 -> { // Vertical right: Volume (0..100%) + Audio Boost (101..200%)
+                                3 -> {
                                     val deltaRatio = -dy / (height * 0.5f)
                                     val newVol = (initialVolumeOnDrag + deltaRatio).coerceIn(0f, 2f)
                                     latestOnAdjustVolume(newVol)
@@ -328,7 +321,6 @@ fun PlayerGestureOverlay(
                             val timeSinceDoubleTap = now - lastDoubleTapTime
                             val stepSec = latestSeekStepSec
 
-                            // Rapid consecutive tap while seek HUD is already active on same side
                             if (timeSinceDoubleTap < 750L && lastDoubleTapSide != 0) {
                                 val isLeft = tapX < width * 0.38f && lastDoubleTapSide == 1
                                 val isRight = tapX > width * 0.62f && lastDoubleTapSide == 2
@@ -389,35 +381,28 @@ fun PlayerGestureOverlay(
                 }
             }
     ) {
-        // 1. TOP PRISM GLASS PILL FOR HOLD-TO-2X SPEED
+        // 1. Hold-to-Speed Pill
         AnimatedVisibility(
             visible = isTemporarySpeedActive,
-            enter = fadeIn() + scaleIn(initialScale = 0.92f),
-            exit = fadeOut() + scaleOut(targetScale = 0.92f),
+            enter = fadeIn() + scaleIn(initialScale = 0.94f),
+            exit = fadeOut() + scaleOut(targetScale = 0.94f),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .safeDrawingPadding()
                 .padding(top = 18.dp)
         ) {
-            GlassSurface(
+            Surface(
                 shape = CircleShape,
-                fillColor = GlassFillDark,
-                accentHighlight = true
+                color = PlayerPalette.overlayPill,
+                border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.6f))
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(LiquidAccent, PrismMint)))
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "${temporarySpeedValue}x Speed",
-                        color = LiquidTextPrimary,
+                        color = PlayerPalette.textPrimary,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         fontFamily = OutfitFontFamily
@@ -426,14 +411,14 @@ fun PlayerGestureOverlay(
                     Icon(
                         imageVector = Icons.Default.FastForward,
                         contentDescription = null,
-                        tint = LiquidAccentBright,
+                        tint = PlayerPalette.accent,
                         modifier = Modifier.size(16.dp)
                     )
                 }
             }
         }
 
-        // 2. LEFT-EDGE VERTICAL GLASS BRIGHTNESS PILL
+        // 2. Left Brightness Vertical Meter
         AnimatedVisibility(
             visible = activeHud == GestureHudType.BRIGHTNESS,
             enter = fadeIn() + scaleIn(initialScale = 0.94f),
@@ -443,22 +428,22 @@ fun PlayerGestureOverlay(
                 .safeDrawingPadding()
                 .padding(start = 24.dp)
         ) {
-            GlassVerticalMeter(
+            PrismVerticalMeter(
                 valueText = hudText,
                 progress = hudProgress,
-                accentColor = LiquidAmber,
+                accentColor = PlayerPalette.warning,
                 icon = {
                     Icon(
                         imageVector = Icons.Default.BrightnessMedium,
                         contentDescription = "Brightness",
-                        tint = LiquidAmber,
+                        tint = PlayerPalette.warning,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             )
         }
 
-        // 3. RIGHT-EDGE VERTICAL GLASS VOLUME / AUDIO BOOSTER PILL (0% - 200%)
+        // 3. Right Volume / 200% Audio Booster Vertical Meter
         AnimatedVisibility(
             visible = activeHud == GestureHudType.VOLUME,
             enter = fadeIn() + scaleIn(initialScale = 0.94f),
@@ -470,17 +455,17 @@ fun PlayerGestureOverlay(
         ) {
             val isBoosted = hudProgress > 1.005f
             val volIcon = when {
-                hudProgress <= 0.01f -> Icons.Default.VolumeMute
-                hudProgress < 0.5f -> Icons.Default.VolumeDown
-                else -> Icons.Default.VolumeUp
+                hudProgress <= 0.01f -> Icons.AutoMirrored.Filled.VolumeMute
+                hudProgress < 0.5f -> Icons.AutoMirrored.Filled.VolumeDown
+                else -> Icons.AutoMirrored.Filled.VolumeUp
             }
-            val volColor = if (isBoosted) LiquidAmber else LiquidAccentBright
-            GlassVerticalMeter(
+            val volColor = if (isBoosted) PlayerPalette.warning else PlayerPalette.accent
+            PrismVerticalMeter(
                 valueText = hudText,
                 subBadge = if (isBoosted) "BOOST" else null,
                 progress = hudProgress,
-                accentColor = LiquidAccentBright,
-                boostColor = LiquidAmber,
+                accentColor = PlayerPalette.accent,
+                boostColor = PlayerPalette.warning,
                 icon = {
                     Icon(
                         imageVector = volIcon,
@@ -492,44 +477,38 @@ fun PlayerGestureOverlay(
             )
         }
 
-        // 4. LEFT DOUBLE-TAP REWIND PRISM RIPPLE
+        // 4. Left Double-Tap Rewind Indicator
         AnimatedVisibility(
             visible = activeHud == GestureHudType.DOUBLE_TAP_REWIND,
-            enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.92f),
+            enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.94f),
             exit = fadeOut(tween(180)),
             modifier = Modifier.align(Alignment.CenterStart)
         ) {
-            DoubleTapSeekRipple(
-                isForward = false,
-                text = hudText
-            )
+            DoubleTapSeekRipple(isForward = false, text = hudText)
         }
 
-        // 5. RIGHT DOUBLE-TAP FORWARD PRISM RIPPLE
+        // 5. Right Double-Tap Forward Indicator
         AnimatedVisibility(
             visible = activeHud == GestureHudType.DOUBLE_TAP_FORWARD,
-            enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.92f),
+            enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.94f),
             exit = fadeOut(tween(180)),
             modifier = Modifier.align(Alignment.CenterEnd)
         ) {
-            DoubleTapSeekRipple(
-                isForward = true,
-                text = hudText
-            )
+            DoubleTapSeekRipple(isForward = true, text = hudText)
         }
 
-        // 6. CENTER SEEK / PLAY-PAUSE PRISM GLASS READOUT
+        // 6. Center Seek / Play-Pause HUD
         AnimatedVisibility(
             visible = activeHud == GestureHudType.SEEK || activeHud == GestureHudType.DOUBLE_TAP_PLAY_PAUSE,
-            enter = fadeIn() + scaleIn(initialScale = 0.92f),
+            enter = fadeIn() + scaleIn(initialScale = 0.94f),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.Center)
         ) {
             if (activeHud == GestureHudType.SEEK) {
-                GlassSurface(
-                    shape = RoundedCornerShape(22.dp),
-                    fillColor = Color(0xD4061220),
-                    accentHighlight = true
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = PlayerPalette.overlayPill,
+                    border = BorderStroke(1.dp, PlayerPalette.borderStrong)
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -537,7 +516,7 @@ fun PlayerGestureOverlay(
                     ) {
                         Text(
                             text = hudText,
-                            color = LiquidAccentBright,
+                            color = PlayerPalette.accent,
                             fontWeight = FontWeight.Bold,
                             fontSize = 22.sp,
                             fontFamily = JetBrainsMonoFontFamily
@@ -545,13 +524,11 @@ fun PlayerGestureOverlay(
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = hudSubText,
-                            color = LiquidTextSecondary,
+                            color = PlayerPalette.textSecondary,
                             fontSize = 11.sp,
                             fontFamily = JetBrainsMonoFontFamily
                         )
                         Spacer(modifier = Modifier.height(10.dp))
-                        val seekStartColor = LiquidAccent
-                        val seekEndColor = PrismMint
                         Canvas(
                             modifier = Modifier
                                 .width(164.dp)
@@ -559,12 +536,12 @@ fun PlayerGestureOverlay(
                         ) {
                             val r = CornerRadius(2.dp.toPx(), 2.dp.toPx())
                             drawRoundRect(
-                                color = Color(0x33FFFFFF),
+                                color = PlayerPalette.trackInactive,
                                 size = size,
                                 cornerRadius = r
                             )
                             drawRoundRect(
-                                brush = Brush.horizontalGradient(listOf(seekStartColor, seekEndColor)),
+                                color = PlayerPalette.accent,
                                 size = Size(size.width * hudProgress.coerceIn(0f, 1f), size.height),
                                 cornerRadius = r
                             )
@@ -572,20 +549,20 @@ fun PlayerGestureOverlay(
                     }
                 }
             } else {
-                GlassSurface(
+                Surface(
                     modifier = Modifier.size(58.dp),
                     shape = CircleShape,
-                    fillColor = Color(0xD4061220),
-                    accentHighlight = true
+                    color = PlayerPalette.overlayPill,
+                    border = BorderStroke(1.dp, PlayerPalette.borderStrong)
                 ) {
-                    Icon(
-                        imageVector = if (hudText == "Paused") Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = hudText,
-                        tint = Color.White,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(28.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (hudText == "Paused") Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = hudText,
+                            tint = PlayerPalette.textPrimary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
                 }
             }
         }
@@ -593,22 +570,23 @@ fun PlayerGestureOverlay(
 }
 
 @Composable
-private fun GlassVerticalMeter(
+private fun PrismVerticalMeter(
     valueText: String,
     progress: Float,
     accentColor: Color,
     subBadge: String? = null,
-    boostColor: Color = LiquidAmber,
+    boostColor: Color = PlayerPalette.warning,
     icon: @Composable () -> Unit
 ) {
-    GlassSurface(
-        shape = CircleShape,
-        fillColor = Color(0xCC061220)
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = PlayerPalette.overlayPill,
+        border = BorderStroke(1.dp, PlayerPalette.border)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 14.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
         ) {
             icon()
             Canvas(
@@ -618,7 +596,7 @@ private fun GlassVerticalMeter(
             ) {
                 val r = CornerRadius(3.dp.toPx(), 3.dp.toPx())
                 drawRoundRect(
-                    color = Color(0x30FFFFFF),
+                    color = PlayerPalette.trackInactive,
                     size = size,
                     cornerRadius = r
                 )
@@ -644,7 +622,7 @@ private fun GlassVerticalMeter(
             }
             Text(
                 text = valueText,
-                color = if (progress > 1.005f) boostColor else LiquidTextPrimary,
+                color = if (progress > 1.005f) boostColor else PlayerPalette.textPrimary,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = JetBrainsMonoFontFamily
@@ -687,19 +665,11 @@ private fun DoubleTapSeekRipple(
 
     val gradientBrush = if (isForward) {
         Brush.horizontalGradient(
-            colors = listOf(
-                Color.Transparent,
-                LiquidAccent.copy(alpha = 0.08f),
-                PrismMint.copy(alpha = 0.24f)
-            )
+            colors = listOf(Color.Transparent, Color(0x400A0D12))
         )
     } else {
         Brush.horizontalGradient(
-            colors = listOf(
-                PrismMint.copy(alpha = 0.24f),
-                LiquidAccent.copy(alpha = 0.08f),
-                Color.Transparent
-            )
+            colors = listOf(Color(0x400A0D12), Color.Transparent)
         )
     }
 
@@ -724,13 +694,13 @@ private fun DoubleTapSeekRipple(
                     val chevronIndex = if (isForward) i else (2 - i)
                     val diff = (waveStep - chevronIndex + 3f) % 3f
                     val alpha = if (diff < 1.15f) 1f else 0.3f
-                    val scale = if (diff < 1.15f) 1.25f else 0.95f
+                    val scale = if (diff < 1.15f) 1.2f else 0.95f
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = LiquidAccentBright.copy(alpha = alpha),
+                        tint = PlayerPalette.accent.copy(alpha = alpha),
                         modifier = Modifier
-                            .size(30.dp)
+                            .size(28.dp)
                             .scale(scale)
                     )
                 }
@@ -740,7 +710,7 @@ private fun DoubleTapSeekRipple(
 
             Text(
                 text = text,
-                color = LiquidTextPrimary,
+                color = PlayerPalette.textPrimary,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
                 fontFamily = OutfitFontFamily,
@@ -750,9 +720,6 @@ private fun DoubleTapSeekRipple(
     }
 }
 
-/**
- * Format milliseconds into HH:MM:SS or MM:SS strings.
- */
 fun formatDuration(ms: Long): String {
     if (ms <= 0) return "00:00"
     val totalSeconds = ms / 1000

@@ -164,6 +164,7 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertNotNull(context.getDrawable(R.drawable.ic_pip_play))
         assertNotNull(context.getDrawable(R.drawable.ic_pip_pause))
+        assertNotNull(context.getDrawable(R.drawable.ic_pip_headphones))
         val manager = ApexPlayerManager(context)
         try {
             manager.setAudioBoostPercent(175)

@@ -101,25 +101,19 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.Surface
 import com.example.data.preferences.PlayerSettings
 import com.example.data.preferences.StreamBufferMode
-import com.example.ui.components.GlassButton
-import com.example.ui.components.GlassDialog
-import com.example.ui.components.GlassSurface
-import com.example.ui.components.LiquidAmbientBackdrop
+import com.example.ui.components.PrismButton
+import com.example.ui.components.PrismButtonStyle
+import com.example.ui.components.PrismDialog
 import com.example.ui.theme.ApexPlayerTheme
 import com.example.ui.theme.AppThemeMode
-import com.example.ui.theme.GlassBorderTop
-import com.example.ui.theme.GlassFillDark
-import com.example.ui.theme.GlassFillMedium
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.LiquidAccent
-import com.example.ui.theme.LiquidAccentBright
-import com.example.ui.theme.LiquidAccentSoft
-import com.example.ui.theme.LiquidCoral
-import com.example.ui.theme.LiquidTextPrimary
-import com.example.ui.theme.LiquidTextSecondary
-import com.example.ui.theme.SpaceGroteskFontFamily
+import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.PlayerPalette
+import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.SubtitleFontOption
 import com.example.ui.theme.resolveSubtitleTypeface
 import kotlinx.coroutines.Dispatchers
@@ -172,6 +166,17 @@ fun ApexVideoPlayerView(
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     var screenshotMessage by remember { mutableStateOf<String?>(null) }
     var screenshotPreview by remember { mutableStateOf<Bitmap?>(null) }
+
+    val triggerPiP = {
+        controlsVisible = false
+        showAudioSheet = false
+        showSubtitleSheet = false
+        showQualitySheet = false
+        showSpeedSheet = false
+        showDisplaySheet = false
+        showToolsSheet = false
+        onEnterPiP()
+    }
 
     LaunchedEffect(isInPiP) {
         if (isInPiP) {
@@ -352,16 +357,16 @@ fun ApexVideoPlayerView(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     androidx.compose.material3.CircularProgressIndicator(
-                        color = LiquidAccentBright,
+                        color = PlayerPalette.accent,
                         modifier = Modifier.size(44.dp),
-                        strokeWidth = 3.5.dp
+                        strokeWidth = 3.dp
                     )
                     Text(
                         text = if (state.isBuffering) "Buffering ${state.title}..." else "Loading ${state.title}...",
-                        color = LiquidTextPrimary,
+                        color = PlayerPalette.textPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
-                        fontFamily = SpaceGroteskFontFamily
+                        fontFamily = PlusJakartaFontFamily
                     )
                 }
             }
@@ -369,21 +374,7 @@ fun ApexVideoPlayerView(
 
         // VIDEO SURFACE CONTAINER (with Aspect Ratio & Notch Display handling)
         BoxWithConstraints(
-            modifier = cutoutContainerModifier.onGloballyPositioned { coords ->
-                if (!isInPiP && onVideoBoundsChanged != null) {
-                    val b = coords.boundsInWindow()
-                    if (b.width > 0f && b.height > 0f) {
-                        onVideoBoundsChanged(
-                            android.graphics.Rect(
-                                b.left.roundToInt(),
-                                b.top.roundToInt(),
-                                b.right.roundToInt(),
-                                b.bottom.roundToInt()
-                            )
-                        )
-                    }
-                }
-            },
+            modifier = cutoutContainerModifier,
             contentAlignment = Alignment.Center
         ) {
             val density = LocalDensity.current
@@ -491,7 +482,21 @@ fun ApexVideoPlayerView(
                         visibility = if (isInPiP || !isLandscape) View.GONE else View.VISIBLE
                     }
                 },
-                modifier = videoSurfaceModifier
+                modifier = videoSurfaceModifier.onGloballyPositioned { coords ->
+                    if (!isInPiP && onVideoBoundsChanged != null) {
+                        val b = coords.boundsInWindow()
+                        if (b.width > 0f && b.height > 0f) {
+                            onVideoBoundsChanged(
+                                android.graphics.Rect(
+                                    b.left.roundToInt(),
+                                    b.top.roundToInt(),
+                                    b.right.roundToInt(),
+                                    b.bottom.roundToInt()
+                                )
+                            )
+                        }
+                    }
+                }
             )
 
             // NIGHT MODE: Dynamic software video dimming independent of system brightness (video surface only)
@@ -650,24 +655,25 @@ fun ApexVideoPlayerView(
                     playerManager.setRepeatOption(options[nextIndex])
                     userInteractedTime = System.currentTimeMillis()
                 },
-                onEnterPiP = onEnterPiP,
+                onEnterPiP = triggerPiP,
                 onUserInteraction = { userInteractedTime = System.currentTimeMillis() }
             )
 
-            // Screenshot Saved Liquid Glass Toast Pill
+            // Screenshot Saved Toast Pill
             AnimatedVisibility(
                 visible = screenshotMessage != null,
-                enter = fadeIn() + scaleIn(initialScale = 0.92f),
-                exit = fadeOut() + scaleOut(targetScale = 0.92f),
+                enter = fadeIn() + scaleIn(initialScale = 0.94f),
+                exit = fadeOut() + scaleOut(targetScale = 0.94f),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .safeDrawingPadding()
-                    .padding(top = 82.dp)
+                    .padding(top = 80.dp)
             ) {
-                GlassSurface(
-                    shape = RoundedCornerShape(18.dp),
-                    fillColor = GlassFillDark,
-                    accentHighlight = true
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = PlayerPalette.overlayPill,
+                    border = BorderStroke(1.dp, PlayerPalette.border),
+                    shadowElevation = 8.dp
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -687,53 +693,57 @@ fun ApexVideoPlayerView(
                             Icon(
                                 imageVector = Icons.Default.CameraAlt,
                                 contentDescription = null,
-                                tint = LiquidAccentBright,
+                                tint = PlayerPalette.accent,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = screenshotMessage.orEmpty(),
-                            color = LiquidTextPrimary,
+                            color = PlayerPalette.textPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            fontFamily = SpaceGroteskFontFamily
+                            fontFamily = PlusJakartaFontFamily
                         )
                     }
                 }
             }
 
             if (state.errorMessage != null) {
-                GlassDialog(onDismissRequest = { playerManager.clearErrorMessage() }) {
+                PrismDialog(
+                    onDismissRequest = { playerManager.clearErrorMessage() },
+                    darkSurface = true
+                ) {
                     Text(
                         text = "Playback Interrupted",
-                        color = LiquidCoral,
+                        color = PlayerPalette.danger,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = SpaceGroteskFontFamily
+                        fontFamily = OutfitFontFamily
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = state.errorMessage,
-                        color = LiquidTextSecondary,
+                        color = PlayerPalette.textSecondary,
                         fontSize = 13.sp,
-                        lineHeight = 19.sp
+                        lineHeight = 19.sp,
+                        fontFamily = PlusJakartaFontFamily
                     )
                     Spacer(modifier = Modifier.height(18.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        GlassButton(
+                        PrismButton(
                             text = "Exit",
-                            isPrimary = false,
+                            style = PrismButtonStyle.TONAL,
                             onClick = {
                                 playerManager.clearErrorMessage()
                                 onBack()
                             },
                             modifier = Modifier.weight(1f)
                         )
-                        GlassButton(
+                        PrismButton(
                             text = "Retry",
                             onClick = { playerManager.retryPlayback() },
                             modifier = Modifier.weight(1f)
@@ -849,13 +859,13 @@ private fun AudioOnlyPlayerBackdrop(
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "audioPulse")
     val pulse by infiniteTransition.animateFloat(
-        initialValue = 0.97f,
-        targetValue = 1.05f,
+        initialValue = 0.98f,
+        targetValue = 1.04f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1500, easing = LinearEasing),
+            animation = tween(1600, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "audioOrbScale"
+        label = "audioRingScale"
     )
     val barPhase by infiniteTransition.animateFloat(
         initialValue = 0.25f,
@@ -867,50 +877,49 @@ private fun AudioOnlyPlayerBackdrop(
         label = "eqPhase"
     )
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LiquidAmbientBackdrop()
-
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PlayerPalette.background),
+        contentAlignment = Alignment.Center
+    ) {
         Column(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 32.dp),
+            modifier = Modifier.padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Layered Prism Crystal Sound Stage
             Box(
                 modifier = Modifier
-                    .size(168.dp)
+                    .size(152.dp)
                     .scale(if (isPlaying) pulse else 1f),
                 contentAlignment = Alignment.Center
             ) {
-                GlassSurface(
-                    modifier = Modifier.size(168.dp),
+                Surface(
+                    modifier = Modifier.size(152.dp),
                     shape = CircleShape,
-                    fillColor = Color(0x2800D4FF)
+                    color = PlayerPalette.accentSoft.copy(alpha = 0.35f),
+                    border = BorderStroke(1.dp, PlayerPalette.border)
                 ) {}
 
-                GlassSurface(
-                    modifier = Modifier
-                        .size(124.dp)
-                        .clickable(onClick = onSwitchToVideo),
+                Surface(
+                    onClick = onSwitchToVideo,
+                    modifier = Modifier.size(112.dp),
                     shape = CircleShape,
-                    fillColor = Color(0xAA061422),
-                    accentHighlight = true
+                    color = PlayerPalette.surfaceElevated,
+                    border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.6f))
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Headphones,
-                        contentDescription = "Audio Only Mode - Tap to Play Video",
-                        tint = LiquidAccentBright,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(48.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Headphones,
+                            contentDescription = "Audio Only Mode",
+                            tint = PlayerPalette.accent,
+                            modifier = Modifier.size(44.dp)
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            // Prism Cyan-Mint Animated Equalizer Strip
             Row(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.Bottom,
@@ -931,25 +940,20 @@ private fun AudioOnlyPlayerBackdrop(
                             .height((22.dp * factor).coerceAtLeast(5.dp))
                             .clip(CircleShape)
                             .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        LiquidAccentBright.copy(alpha = if (isPlaying) 0.92f else 0.35f),
-                                        com.example.ui.theme.PrismMint.copy(alpha = if (isPlaying) 0.88f else 0.3f)
-                                    )
-                                )
+                                if (isPlaying) PlayerPalette.accent else PlayerPalette.textMuted
                             )
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Text(
                 text = title.ifEmpty { "Media Stream" },
-                color = LiquidTextPrimary,
+                color = PlayerPalette.textPrimary,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = SpaceGroteskFontFamily,
+                fontFamily = OutfitFontFamily,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
@@ -957,13 +961,14 @@ private fun AudioOnlyPlayerBackdrop(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            GlassSurface(
-                shape = CircleShape,
-                fillColor = GlassFillMedium
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = PlayerPalette.surfaceElevated,
+                border = BorderStroke(1.dp, PlayerPalette.border)
             ) {
                 Text(
-                    text = if (audioFormat != "--") "PRISM AUDIO • $audioFormat" else "PRISM AUDIO ENGINE",
-                    color = com.example.ui.theme.PrismMint,
+                    text = if (audioFormat != "--") "AUDIO • $audioFormat" else "AUDIO ENGINE",
+                    color = PlayerPalette.success,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = JetBrainsMonoFontFamily,
@@ -972,11 +977,11 @@ private fun AudioOnlyPlayerBackdrop(
             }
 
             if (hasVideoTrack) {
-                Spacer(modifier = Modifier.height(16.dp))
-                GlassButton(
-                    text = "Switch Back to Video",
+                Spacer(modifier = Modifier.height(18.dp))
+                PrismButton(
+                    text = "Return to Video",
                     icon = Icons.Default.Videocam,
-                    isPrimary = false,
+                    style = PrismButtonStyle.TONAL,
                     onClick = onSwitchToVideo
                 )
             }

@@ -4,8 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,30 +15,30 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,13 +47,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -64,37 +57,26 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.FavoriteVideoEntity
 import com.example.data.model.MediaItemModel
 import com.example.data.model.PlaylistEntity
-import com.example.data.model.isAudioMediaRef
-import com.example.player.formatDuration
-import com.example.ui.components.GlassBottomSheet
-import com.example.ui.components.GlassButton
-import com.example.ui.components.GlassMenuItem
-import com.example.ui.components.GlassPopupMenu
-import com.example.ui.components.GlassSurface
-import com.example.ui.components.VideoThumbnailLoader
-import com.example.ui.components.VideoThumbnailPreview
-import com.example.ui.theme.GlassBorderTop
-import com.example.ui.theme.GlassFillLight
-import com.example.ui.theme.GlassFillMedium
-import com.example.ui.theme.GlassFillSubtle
-import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.LiquidAccent
-import com.example.ui.theme.LiquidAccentBright
-import com.example.ui.theme.LiquidAccentSoft
-import com.example.ui.theme.LiquidTextMuted
-import com.example.ui.theme.LiquidTextPrimary
-import com.example.ui.theme.LiquidTextSecondary
-import com.example.ui.theme.LocalPrismColors
+import com.example.ui.components.PrismBottomSheet
+import com.example.ui.components.PrismButton
+import com.example.ui.components.PrismCard
+import com.example.ui.components.PrismChip
+import com.example.ui.components.PrismEmptyState
+import com.example.ui.components.PrismIconButton
+import com.example.ui.components.PrismMediaListRow
+import com.example.ui.components.PrismPopupMenu
+import com.example.ui.components.PrismSearchField
+import com.example.ui.components.PrismSegmentedControl
+import com.example.ui.components.PrismTextField
+import com.example.ui.components.PrismTopBar
 import com.example.ui.theme.OutfitFontFamily
-import com.example.ui.theme.PlusJakartaFontFamily
-import com.example.ui.theme.PrismMagenta
-import com.example.ui.theme.PrismMint
+import com.example.ui.theme.PrismTheme
 
 private enum class LibrarySortOption(val label: String) {
-    RECENT("Recent"),
-    NAME("Name"),
+    RECENT("Recently Added"),
+    NAME("Title (A-Z)"),
     DURATION("Duration"),
-    SIZE("Size")
+    SIZE("File Size")
 }
 
 private enum class LibraryMediaFilter(val label: String) {
@@ -106,31 +88,32 @@ private enum class LibraryMediaFilter(val label: String) {
 @Composable
 fun VideoLibraryScreen(
     videos: List<MediaItemModel>,
-    audioItems: List<MediaItemModel> = emptyList(),
+    audioItems: List<MediaItemModel>,
     favorites: List<FavoriteVideoEntity>,
     playlists: List<PlaylistEntity>,
     topNavClearance: Dp,
     bottomNavClearance: Dp,
-    hasMediaPermission: Boolean = true,
-    onRequestMediaPermission: () -> Unit = {},
-    onPlayVideo: (uri: String, title: String, queue: List<MediaItemModel>, index: Int) -> Unit,
+    hasMediaPermission: Boolean,
+    onRequestMediaPermission: () -> Unit,
+    onPlayVideo: (String, String, List<MediaItemModel>, Int) -> Unit,
     onToggleFavorite: (MediaItemModel) -> Unit,
-    onAddToPlaylist: (playlistId: Long, video: MediaItemModel) -> Unit,
+    onAddToPlaylist: (Long, MediaItemModel) -> Unit,
     onCreatePlaylist: (String) -> Unit,
-    onRefresh: () -> Unit,
-    modifier: Modifier = Modifier
+    onRefresh: () -> Unit
 ) {
     val context = LocalContext.current
+    val colors = PrismTheme.colors
+
     var searchQuery by remember { mutableStateOf("") }
-    var mediaFilter by remember { mutableStateOf(LibraryMediaFilter.ALL) }
-    var selectedFolder by remember { mutableStateOf("All") }
+    var selectedMediaFilter by remember { mutableStateOf(LibraryMediaFilter.ALL) }
+    var selectedFolder by remember { mutableStateOf("All Folders") }
     var sortOption by remember { mutableStateOf(LibrarySortOption.RECENT) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var playlistTargetVideo by remember { mutableStateOf<MediaItemModel?>(null) }
+    var playlistTargetMedia by remember { mutableStateOf<MediaItemModel?>(null) }
 
     val favoriteUris = remember(favorites) { favorites.map { it.uri }.toSet() }
 
-    val openSafMediaPicker = rememberLauncherForActivityResult(
+    val openDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
@@ -141,598 +124,387 @@ fun VideoLibraryScreen(
                 )
             } catch (_: Exception) {
             }
-            val title = uri.lastPathSegment?.substringAfterLast("/") ?: "Selected Media"
-            val item = MediaItemModel(
-                uri = uri.toString(),
-                title = title,
-                isStream = false,
-                isAudio = isAudioMediaRef(uri.toString(), title)
-            )
-            onPlayVideo(item.uri, item.title, listOf(item), 0)
+            val title = uri.lastPathSegment?.substringAfterLast("/") ?: "Local File"
+            onPlayVideo(uri.toString(), title, emptyList(), 0)
         }
     }
 
-    val allMediaItems = remember(videos, audioItems, mediaFilter) {
-        when (mediaFilter) {
+    val combinedItems = remember(videos, audioItems, selectedMediaFilter) {
+        when (selectedMediaFilter) {
             LibraryMediaFilter.ALL -> videos + audioItems
             LibraryMediaFilter.VIDEOS -> videos
             LibraryMediaFilter.AUDIO -> audioItems
         }
     }
 
-    val folders = remember(allMediaItems) {
-        listOf("All") + allMediaItems.mapNotNull { it.folderName }.distinct().sorted()
+    val folders = remember(combinedItems) {
+        val names = combinedItems.mapNotNull { it.folderName?.takeIf { name -> name.isNotBlank() } }
+            .distinct()
+            .sorted()
+        listOf("All Folders") + names
     }
 
-    val filteredVideos = remember(allMediaItems, searchQuery, selectedFolder, sortOption) {
-        val base = allMediaItems.filter { item ->
-            val matchesSearch = searchQuery.isBlank() || item.title.contains(searchQuery, ignoreCase = true)
-            val matchesFolder = selectedFolder == "All" || item.folderName == selectedFolder
-            matchesSearch && matchesFolder
+    val filteredItems = remember(combinedItems, searchQuery, selectedFolder, sortOption) {
+        val query = searchQuery.trim().lowercase()
+        val matched = combinedItems.filter { item ->
+            val folderOk = selectedFolder == "All Folders" || item.folderName == selectedFolder
+            val queryOk = query.isEmpty() ||
+                item.title.lowercase().contains(query) ||
+                (item.folderName?.lowercase()?.contains(query) == true) ||
+                item.format.lowercase().contains(query)
+            folderOk && queryOk
         }
         when (sortOption) {
-            LibrarySortOption.RECENT -> base.sortedByDescending { it.dateAddedSec }
-            LibrarySortOption.NAME -> base.sortedBy { it.title.lowercase() }
-            LibrarySortOption.DURATION -> base.sortedByDescending { it.durationMs }
-            LibrarySortOption.SIZE -> base.sortedByDescending { it.sizeBytes }
+            LibrarySortOption.RECENT -> matched.sortedByDescending { it.dateAddedSec }
+            LibrarySortOption.NAME -> matched.sortedBy { it.title.lowercase() }
+            LibrarySortOption.DURATION -> matched.sortedByDescending { it.durationMs }
+            LibrarySortOption.SIZE -> matched.sortedByDescending { it.sizeBytes }
         }
     }
 
-    LazyColumn(
-        modifier = modifier
+    Column(
+        modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .testTag("video_library_screen"),
-        contentPadding = PaddingValues(
-            top = topNavClearance + 14.dp,
-            bottom = bottomNavClearance + 24.dp,
-            start = 20.dp,
-            end = 20.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(13.dp)
+            .padding(top = topNavClearance)
+            .testTag("library_screen")
     ) {
-        // Frosted Library Header Deck
-        item {
-            GlassSurface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                fillColor = GlassFillLight,
-                accentHighlight = true
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Prism Library",
-                            color = LiquidTextPrimary,
-                            fontSize = 23.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontFamily = OutfitFontFamily
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = "${filteredVideos.size} media files • ${sortOption.label}",
-                            color = PrismMint,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = JetBrainsMonoFontFamily
-                        )
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        GlassSurface(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clickable {
-                                    VideoThumbnailLoader.clearFailures()
-                                    if (!hasMediaPermission) onRequestMediaPermission()
-                                    onRefresh()
-                                }
-                                .testTag("refresh_library_button"),
-                            shape = CircleShape,
-                            fillColor = GlassFillMedium
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Refresh Library",
-                                tint = LiquidTextPrimary,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .size(20.dp)
-                            )
-                        }
-
-                        Box {
-                            GlassSurface(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clickable { showSortMenu = true }
-                                    .testTag("sort_library_button"),
-                                shape = CircleShape,
-                                fillColor = GlassFillMedium
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Sort,
-                                    contentDescription = "Sort Library",
-                                    tint = LiquidAccentBright,
-                                    modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .size(20.dp)
-                                )
-                            }
-                            GlassPopupMenu(
-                                expanded = showSortMenu,
-                                onDismissRequest = { showSortMenu = false },
-                                items = LibrarySortOption.entries.map { opt ->
-                                    GlassMenuItem(
-                                        label = "Sort: ${opt.label}" + if (opt == sortOption) " ✓" else "",
-                                        onClick = { sortOption = opt }
+        PrismTopBar(
+            title = "Library",
+            subtitle = "${videos.size} videos • ${audioItems.size} audio",
+            applyStatusBarPadding = false,
+            actions = {
+                PrismIconButton(
+                    icon = Icons.Default.Refresh,
+                    contentDescription = "Rescan library",
+                    onClick = onRefresh,
+                    modifier = Modifier.testTag("library_refresh_button")
+                )
+                Box {
+                    PrismIconButton(
+                        icon = Icons.AutoMirrored.Filled.Sort,
+                        contentDescription = "Sort media",
+                        onClick = { showSortMenu = true },
+                        modifier = Modifier.testTag("library_sort_button")
+                    )
+                    PrismPopupMenu(
+                        expanded = showSortMenu,
+                        onDismissRequest = { showSortMenu = false }
+                    ) {
+                        LibrarySortOption.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = option.label,
+                                        color = if (sortOption == option) colors.accent else colors.textPrimary,
+                                        fontWeight = if (sortOption == option) FontWeight.SemiBold else FontWeight.Normal
                                     )
+                                },
+                                trailingIcon = if (sortOption == option) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            tint = colors.accent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                } else null,
+                                onClick = {
+                                    sortOption = option
+                                    showSortMenu = false
                                 }
-                            )
-                        }
-
-                        GlassSurface(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clickable { openSafMediaPicker.launch(arrayOf("video/*", "audio/*")) }
-                                .testTag("saf_picker_button"),
-                            shape = CircleShape,
-                            fillColor = LiquidAccentSoft,
-                            accentHighlight = true
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.FolderOpen,
-                                contentDescription = "Open File",
-                                tint = LiquidAccentBright,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .size(20.dp)
                             )
                         }
                     }
                 }
+                PrismIconButton(
+                    icon = Icons.Default.FolderOpen,
+                    contentDescription = "Open file from storage",
+                    onClick = { openDocumentLauncher.launch(arrayOf("video/*", "audio/*")) },
+                    containerColor = colors.accentSoft,
+                    contentColor = colors.accent,
+                    borderColor = colors.accent.copy(alpha = 0.3f),
+                    modifier = Modifier.testTag("library_open_file_button")
+                )
             }
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            PrismSearchField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = "Search videos, audio, or folders...",
+                modifier = Modifier.testTag("library_search_input")
+            )
+
+            PrismSegmentedControl(
+                items = LibraryMediaFilter.entries,
+                selectedItem = selectedMediaFilter,
+                labelProvider = { it.label },
+                onSelect = {
+                    selectedMediaFilter = it
+                    selectedFolder = "All Folders"
+                },
+                testTagPrefix = "library_filter"
+            )
         }
 
-        // Translucent Search Capsule
-        item {
-            GlassSurface(
+        if (folders.size > 1) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("library_search_input"),
-                shape = RoundedCornerShape(18.dp),
-                fillColor = GlassFillSubtle,
-                accentHighlight = searchQuery.isNotEmpty()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        tint = LiquidAccentBright,
-                        modifier = Modifier.size(18.dp)
+                folders.forEach { folder ->
+                    PrismChip(
+                        label = folder,
+                        selected = selectedFolder == folder,
+                        onClick = { selectedFolder = folder }
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (searchQuery.isEmpty()) {
-                            Text(
-                                text = "Search videos, lossless audio, or folders...",
-                                color = LiquidTextMuted,
-                                fontSize = 13.sp,
-                                fontFamily = PlusJakartaFontFamily
-                            )
-                        }
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            textStyle = TextStyle(
-                                color = LiquidTextPrimary,
-                                fontSize = 14.sp,
-                                fontFamily = PlusJakartaFontFamily
-                            ),
-                            cursorBrush = SolidColor(LiquidAccent),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(
-                            onClick = { searchQuery = "" },
-                            modifier = Modifier.size(30.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Clear,
-                                contentDescription = "Clear Search",
-                                tint = LiquidTextSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
                 }
             }
         }
 
-        // Segmented Media Type Deck
-        item {
-            GlassSurface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                fillColor = GlassFillSubtle
+        Spacer(modifier = Modifier.height(10.dp))
+
+        if (!hasMediaPermission) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    val palette = LocalPrismColors.current
-                    LibraryMediaFilter.entries.forEach { filter ->
-                        val selected = mediaFilter == filter
-                        val count = when (filter) {
-                            LibraryMediaFilter.ALL -> videos.size + audioItems.size
-                            LibraryMediaFilter.VIDEOS -> videos.size
-                            LibraryMediaFilter.AUDIO -> audioItems.size
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .then(
-                                    if (selected) {
-                                        Modifier
-                                            .background(
-                                                Brush.linearGradient(
-                                                    colors = listOf(
-                                                        palette.accent.copy(alpha = if (palette.isDark) 0.28f else 0.18f),
-                                                        palette.mint.copy(alpha = if (palette.isDark) 0.20f else 0.14f)
-                                                    )
-                                                )
-                                            )
-                                            .border(0.8.dp, GlassBorderTop, RoundedCornerShape(14.dp))
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .clickable {
-                                    mediaFilter = filter
-                                    selectedFolder = "All"
-                                }
-                                .padding(vertical = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "${filter.label} ($count)",
-                                color = if (selected) LiquidTextPrimary else LiquidTextSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                fontFamily = OutfitFontFamily
-                            )
-                        }
-                    }
-                }
+                PrismEmptyState(
+                    icon = Icons.Default.VideoLibrary,
+                    title = "Media Permission Required",
+                    description = "Allow PrismPlay to scan your device videos and audio tracks, or open files manually.",
+                    actionLabel = "Grant Permission",
+                    onActionClick = onRequestMediaPermission
+                )
             }
-        }
-
-        // Folder Crystal Chips
-        if (folders.size > 1) {
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    folders.forEach { folder ->
-                        val selected = selectedFolder == folder
-                        GlassSurface(
-                            modifier = Modifier.clickable { selectedFolder = folder },
-                            shape = CircleShape,
-                            fillColor = if (selected) LiquidAccentSoft else GlassFillSubtle,
-                            accentHighlight = selected
-                        ) {
-                            Text(
-                                text = folder,
-                                color = if (selected) LiquidAccentBright else LiquidTextSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                fontFamily = PlusJakartaFontFamily,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Empty State or Frosted Media Rows
-        if (filteredVideos.isEmpty()) {
-            item {
-                GlassSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    fillColor = GlassFillSubtle
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        GlassSurface(
-                            modifier = Modifier.size(60.dp),
-                            shape = CircleShape,
-                            fillColor = LiquidAccentSoft,
-                            accentHighlight = true
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.VideoLibrary,
-                                contentDescription = null,
-                                tint = LiquidAccentBright,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .size(28.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = when {
-                                !hasMediaPermission -> "Media Permission Required"
-                                videos.isEmpty() && audioItems.isEmpty() -> "No Indexed Media Yet"
-                                else -> "No Matching Media"
-                            },
-                            color = LiquidTextPrimary,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = OutfitFontFamily
-                        )
-                        Spacer(modifier = Modifier.height(5.dp))
-                        Text(
-                            text = if (!hasMediaPermission) {
-                                "Allow video & audio access so PrismPlay can list your local files and extract thumbnails."
-                            } else {
-                                "Open any MP4, MKV, MP3, FLAC, WAV, OGG, AAC, or Opus file via system picker."
-                            },
-                            color = LiquidTextSecondary,
-                            fontSize = 13.sp,
-                            fontFamily = PlusJakartaFontFamily
-                        )
-                        Spacer(modifier = Modifier.height(18.dp))
-                        if (!hasMediaPermission) {
-                            GlassButton(
-                                text = "Grant Media Access",
-                                onClick = onRequestMediaPermission,
-                                modifier = Modifier.testTag("grant_media_permission_button")
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                        }
-                        GlassButton(
-                            text = "Open Media File",
-                            icon = Icons.Default.FolderOpen,
-                            onClick = { openSafMediaPicker.launch(arrayOf("video/*", "audio/*")) },
-                            isPrimary = hasMediaPermission,
-                            modifier = Modifier.testTag("empty_open_file_button")
-                        )
-                    }
-                }
+        } else if (filteredItems.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                PrismEmptyState(
+                    icon = Icons.Default.FolderOpen,
+                    title = if (searchQuery.isNotBlank()) "No Matching Media" else "Library is Empty",
+                    description = if (searchQuery.isNotBlank()) {
+                        "Try another search term or switch the active folder filter."
+                    } else {
+                        "No local media files were found on this device. You can open files directly from storage."
+                    },
+                    actionLabel = "Open File",
+                    onActionClick = { openDocumentLauncher.launch(arrayOf("video/*", "audio/*")) }
+                )
             }
         } else {
-            itemsIndexed(filteredVideos, key = { _, v -> v.uri }) { index, video ->
-                var showItemMenu by remember { mutableStateOf(false) }
-                val isFav = video.uri in favoriteUris
-                val sizeMb = if (video.sizeBytes > 0) "${video.sizeBytes / (1024 * 1024)} MB" else ""
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 4.dp,
+                    bottom = bottomNavClearance + 24.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                itemsIndexed(filteredItems, key = { _, item -> item.uri }) { index, item ->
+                    val isFav = item.uri in favoriteUris
+                    var menuOpen by remember(item.uri) { mutableStateOf(false) }
 
-                GlassSurface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onPlayVideo(video.uri, video.title, filteredVideos, index) },
-                    shape = RoundedCornerShape(20.dp),
-                    fillColor = GlassFillSubtle
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(110.dp)
-                                .height(66.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .border(0.6.dp, GlassBorderTop, RoundedCornerShape(14.dp))
-                        ) {
-                            VideoThumbnailPreview(
-                                uri = video.uri,
-                                isStream = false,
-                                isAudio = video.isAudio,
-                                albumId = video.albumId,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            if (video.durationMs > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(5.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xBA040A12))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = formatDuration(video.durationMs),
-                                        color = Color.White,
-                                        fontSize = 9.sp,
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
+                    val metaParts = listOfNotNull(
+                        item.folderName?.takeIf { it.isNotBlank() },
+                        item.format.takeIf { it.isNotBlank() },
+                        formatFileSize(item.sizeBytes).takeIf { it.isNotBlank() }
+                    )
+
+                    PrismMediaListRow(
+                        title = item.title,
+                        subtitle = metaParts.joinToString(" • "),
+                        uriString = item.uri,
+                        durationMs = item.durationMs,
+                        isStream = false,
+                        isAudio = item.isAudio,
+                        isFavorite = isFav,
+                        onFavoriteClick = { onToggleFavorite(item) },
+                        onMoreClick = { menuOpen = true },
+                        trailing = {
+                            PrismPopupMenu(
+                                expanded = menuOpen,
+                                onDismissRequest = { menuOpen = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Play Now", color = colors.textPrimary) },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.PlayArrow, null, tint = colors.accent)
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onPlayVideo(item.uri, item.title, filteredItems, index)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Add to Playlist", color = colors.textPrimary) },
+                                    leadingIcon = {
+                                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, tint = colors.textSecondary)
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        playlistTargetMedia = item
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (isFav) "Remove Favorite" else "Add to Favorites",
+                                            color = colors.textPrimary
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                            null,
+                                            tint = if (isFav) colors.danger else colors.textSecondary
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onToggleFavorite(item)
+                                    }
+                                )
                             }
-                        }
+                        },
+                        onClick = { onPlayVideo(item.uri, item.title, filteredItems, index) }
+                    )
+                }
+            }
+        }
+    }
 
-                        Spacer(modifier = Modifier.width(12.dp))
+    playlistTargetMedia?.let { media ->
+        AddToPlaylistSheet(
+            media = media,
+            playlists = playlists,
+            onSelectPlaylist = { playlistId ->
+                onAddToPlaylist(playlistId, media)
+                playlistTargetMedia = null
+            },
+            onCreatePlaylist = onCreatePlaylist,
+            onDismiss = { playlistTargetMedia = null }
+        )
+    }
+}
 
-                        Column(modifier = Modifier.weight(1f)) {
+@Composable
+private fun AddToPlaylistSheet(
+    media: MediaItemModel,
+    playlists: List<PlaylistEntity>,
+    onSelectPlaylist: (Long) -> Unit,
+    onCreatePlaylist: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    var newPlaylistName by remember { mutableStateOf("") }
+
+    PrismBottomSheet(
+        title = "Add to Playlist",
+        subtitle = media.title,
+        onDismiss = onDismiss
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PrismTextField(
+                value = newPlaylistName,
+                onValueChange = { newPlaylistName = it },
+                placeholder = "New playlist name...",
+                modifier = Modifier.weight(1f)
+            )
+            PrismButton(
+                text = "Create",
+                icon = Icons.Default.Add,
+                onClick = {
+                    val trimmed = newPlaylistName.trim()
+                    if (trimmed.isNotEmpty()) {
+                        onCreatePlaylist(trimmed)
+                        newPlaylistName = ""
+                    }
+                }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        if (playlists.isEmpty()) {
+            Text(
+                text = "No playlists yet. Create one above to organize your media.",
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(vertical = 8.dp)
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(playlists, key = { it.id }) { playlist ->
+                    PrismCard(
+                        shape = RoundedCornerShape(12.dp),
+                        containerColor = colors.surfaceSubtle,
+                        onClick = { onSelectPlaylist(playlist.id) }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Text(
-                                text = video.title,
-                                color = LiquidTextPrimary,
+                                text = playlist.name,
+                                color = colors.textPrimary,
                                 fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 fontFamily = OutfitFontFamily,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            val metaParts = listOfNotNull(
-                                video.resolution ?: if (video.isAudio) (video.format ?: "AUDIO") else null,
-                                video.folderName,
-                                sizeMb.takeIf { it.isNotEmpty() }
-                            )
-                            Text(
-                                text = metaParts.joinToString(" • "),
-                                color = if (video.isAudio) PrismMint else LiquidTextSecondary,
-                                fontSize = 11.sp,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        IconButton(
-                            onClick = { onToggleFavorite(video) },
-                            modifier = Modifier.size(42.dp)
-                        ) {
                             Icon(
-                                imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                contentDescription = "Favorite",
-                                tint = if (isFav) PrismMagenta else LiquidTextSecondary,
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Add",
+                                tint = colors.accent,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-
-                        Box {
-                            IconButton(
-                                onClick = { showItemMenu = true },
-                                modifier = Modifier.size(42.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = "More Options",
-                                    tint = LiquidTextSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            GlassPopupMenu(
-                                expanded = showItemMenu,
-                                onDismissRequest = { showItemMenu = false },
-                                items = listOf(
-                                    GlassMenuItem(
-                                        label = "Play Now",
-                                        icon = Icons.Default.PlayArrow,
-                                        onClick = {
-                                            onPlayVideo(video.uri, video.title, filteredVideos, index)
-                                        }
-                                    ),
-                                    GlassMenuItem(
-                                        label = if (isFav) "Remove Favorite" else "Add to Favorites",
-                                        icon = Icons.Default.Favorite,
-                                        onClick = { onToggleFavorite(video) }
-                                    ),
-                                    GlassMenuItem(
-                                        label = "Add to Playlist",
-                                        icon = Icons.Default.QueueMusic,
-                                        onClick = { playlistTargetVideo = video }
-                                    )
-                                )
-                            )
-                        }
                     }
                 }
             }
         }
     }
+}
 
-    playlistTargetVideo?.let { video ->
-        GlassBottomSheet(onDismissRequest = { playlistTargetVideo = null }) {
-            Text(
-                text = "Add to Playlist",
-                color = LiquidTextPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = OutfitFontFamily
-            )
-            Text(
-                text = video.title,
-                color = LiquidTextSecondary,
-                fontSize = 12.sp,
-                fontFamily = PlusJakartaFontFamily,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-
-            if (playlists.isEmpty()) {
-                Text(
-                    text = "No playlists created yet.",
-                    color = LiquidTextSecondary,
-                    fontSize = 13.sp
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                GlassButton(
-                    text = "Create 'Watch Later' & Add",
-                    onClick = {
-                        onCreatePlaylist("Watch Later")
-                        playlistTargetVideo = null
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    playlists.forEach { playlist ->
-                        GlassSurface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onAddToPlaylist(playlist.id, video)
-                                    playlistTargetVideo = null
-                                },
-                            shape = RoundedCornerShape(14.dp),
-                            fillColor = GlassFillMedium
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.QueueMusic,
-                                    contentDescription = null,
-                                    tint = LiquidAccentBright,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = playlist.name,
-                                    color = LiquidTextPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = OutfitFontFamily
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-        }
+private fun formatFileSize(bytes: Long): String {
+    if (bytes <= 0L) return ""
+    val mb = bytes / (1024.0 * 1024.0)
+    return if (mb >= 1024.0) {
+        String.format("%.1f GB", mb / 1024.0)
+    } else {
+        String.format("%.1f MB", mb)
     }
 }

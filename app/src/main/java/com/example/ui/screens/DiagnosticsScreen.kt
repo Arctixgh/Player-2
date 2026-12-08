@@ -1,10 +1,10 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,24 +19,20 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,10 +43,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -63,25 +57,19 @@ import com.example.diagnostics.DiagnosticsShareHelper
 import com.example.diagnostics.LogCategory
 import com.example.diagnostics.LogLevel
 import com.example.diagnostics.LogViewerFilter
-import com.example.ui.components.GlassButton
-import com.example.ui.components.GlassDialog
-import com.example.ui.components.GlassSurface
-import com.example.ui.theme.GlassFillLight
-import com.example.ui.theme.GlassFillMedium
-import com.example.ui.theme.GlassFillSubtle
+import com.example.ui.components.PrismBadge
+import com.example.ui.components.PrismButton
+import com.example.ui.components.PrismButtonStyle
+import com.example.ui.components.PrismCard
+import com.example.ui.components.PrismChip
+import com.example.ui.components.PrismDialog
+import com.example.ui.components.PrismEmptyState
+import com.example.ui.components.PrismIconButton
+import com.example.ui.components.PrismSearchField
+import com.example.ui.components.PrismTopBar
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.LiquidAccent
-import com.example.ui.theme.LiquidAccentBright
-import com.example.ui.theme.LiquidAccentSoft
-import com.example.ui.theme.LiquidAmber
-import com.example.ui.theme.LiquidCoral
-import com.example.ui.theme.LiquidTextMuted
-import com.example.ui.theme.LiquidTextPrimary
-import com.example.ui.theme.LiquidTextSecondary
 import com.example.ui.theme.OutfitFontFamily
-import com.example.ui.theme.PlusJakartaFontFamily
-import com.example.ui.theme.PrismMagenta
-import com.example.ui.theme.PrismMint
+import com.example.ui.theme.PrismTheme
 
 @Composable
 fun DiagnosticsScreen(
@@ -91,10 +79,11 @@ fun DiagnosticsScreen(
     onSelectFilter: (LogViewerFilter) -> Unit,
     onClearLogs: () -> Unit,
     onBack: () -> Unit,
-    bottomNavClearance: Dp = 24.dp,
-    modifier: Modifier = Modifier
+    bottomNavClearance: Dp
 ) {
     val context = LocalContext.current
+    val colors = PrismTheme.colors
+
     var searchQuery by remember { mutableStateOf("") }
     var inspectedLog by remember { mutableStateOf<DiagnosticLogEntry?>(null) }
     var inspectedCrash by remember { mutableStateOf<CrashReport?>(null) }
@@ -102,7 +91,7 @@ fun DiagnosticsScreen(
 
     val exportTxtLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain")
-    ) { uri ->
+    ) { uri: Uri? ->
         if (uri != null) {
             DiagnosticsShareHelper.writeDiagnosticToUri(context, uri, useJson = false)
         }
@@ -110,245 +99,122 @@ fun DiagnosticsScreen(
 
     val exportJsonLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
+    ) { uri: Uri? ->
         if (uri != null) {
             DiagnosticsShareHelper.writeDiagnosticToUri(context, uri, useJson = true)
         }
     }
 
     val filteredLogs = remember(logs, selectedFilter, searchQuery) {
-        val base = when (selectedFilter) {
-            LogViewerFilter.ALL -> logs
-            LogViewerFilter.ERRORS -> logs.filter { it.level == LogLevel.ERROR || it.level == LogLevel.CRASH }
-            LogViewerFilter.WARNINGS -> logs.filter { it.level == LogLevel.WARN }
-            LogViewerFilter.PLAYBACK -> logs.filter {
-                it.category == LogCategory.PLAYER ||
-                    it.category == LogCategory.STREAMING ||
-                    it.category == LogCategory.BUFFER ||
-                    it.category == LogCategory.TRACK ||
-                    it.category == LogCategory.DECODER
-            }
-            LogViewerFilter.NETWORK -> logs.filter { it.category == LogCategory.NETWORK }
-            LogViewerFilter.CRASHES -> logs.filter { it.level == LogLevel.CRASH || it.category == LogCategory.CRASH }
-        }
         val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) base
-        else base.filter {
-            it.message.lowercase().contains(q) ||
-                it.component.lowercase().contains(q) ||
-                it.details.lowercase().contains(q) ||
-                it.protocol.lowercase().contains(q) ||
-                it.level.label.lowercase().contains(q)
+        logs.filter { entry ->
+            val categoryOk = when (selectedFilter) {
+                LogViewerFilter.ALL -> true
+                LogViewerFilter.ERRORS -> entry.level == LogLevel.ERROR || entry.level == LogLevel.CRASH
+                LogViewerFilter.WARNINGS -> entry.level == LogLevel.WARN
+                LogViewerFilter.NETWORK -> entry.category == LogCategory.NETWORK || entry.category == LogCategory.STREAMING
+                LogViewerFilter.PLAYBACK -> entry.category == LogCategory.PLAYER || entry.category == LogCategory.BUFFER || entry.category == LogCategory.TRACK || entry.category == LogCategory.DECODER
+                LogViewerFilter.CRASHES -> false
+            }
+            val queryOk = q.isEmpty() ||
+                entry.message.lowercase().contains(q) ||
+                entry.component.lowercase().contains(q) ||
+                entry.details.lowercase().contains(q) ||
+                entry.protocol.lowercase().contains(q)
+            categoryOk && queryOk
         }
     }
 
     val filteredCrashes = remember(crashReports, searchQuery) {
         val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) crashReports
-        else crashReports.filter {
-            it.exceptionType.lowercase().contains(q) ||
-                it.message.lowercase().contains(q) ||
-                it.stackTrace.lowercase().contains(q) ||
-                it.lastPlaybackState.lowercase().contains(q)
+        crashReports.filter { report ->
+            q.isEmpty() ||
+                report.exceptionType.lowercase().contains(q) ||
+                report.message.lowercase().contains(q) ||
+                report.stackTrace.lowercase().contains(q)
         }
     }
 
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .padding(top = 12.dp)
             .testTag("diagnostics_screen")
     ) {
-        // Header Row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                GlassSurface(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clickable(onClick = onBack)
-                        .testTag("diagnostics_back_button"),
-                    shape = CircleShape,
-                    fillColor = GlassFillLight
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = LiquidTextPrimary,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(20.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = "Logs & Diagnostics",
-                        color = LiquidTextPrimary,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontFamily = OutfitFontFamily
-                    )
-                    Text(
-                        text = "${logs.size} events • ${crashReports.size} crash reports (local only)",
-                        color = PrismMint,
-                        fontSize = 11.sp,
-                        fontFamily = JetBrainsMonoFontFamily
-                    )
-                }
-            }
-
-            IconButton(
-                onClick = { showClearConfirm = true },
-                modifier = Modifier
-                    .size(44.dp)
-                    .testTag("diagnostics_clear_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.DeleteSweep,
-                    contentDescription = "Clear Logs",
-                    tint = LiquidCoral
+        PrismTopBar(
+            title = "Diagnostics",
+            subtitle = "${logs.size} logs • ${crashReports.size} crashes",
+            applyStatusBarPadding = false,
+            leading = {
+                PrismIconButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    onClick = onBack,
+                    modifier = Modifier.testTag("diagnostics_back_button")
+                )
+            },
+            actions = {
+                PrismIconButton(
+                    icon = Icons.Default.DeleteSweep,
+                    contentDescription = "Clear logs",
+                    onClick = { showClearConfirm = true },
+                    containerColor = colors.dangerSoft,
+                    contentColor = colors.danger,
+                    borderColor = colors.danger.copy(alpha = 0.3f),
+                    modifier = Modifier.testTag("diagnostics_clear_button")
                 )
             }
-        }
+        )
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Export & Native Share Actions Strip
+        // Export & Share Action Row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            GlassSurface(
+            PrismButton(
+                text = "TXT",
+                icon = Icons.Default.Download,
+                style = PrismButtonStyle.TONAL,
+                onClick = { exportTxtLauncher.launch("prismplay_diagnostics.txt") },
                 modifier = Modifier
                     .weight(1f)
-                    .clickable { exportTxtLauncher.launch("prismplay_diagnostics.txt") }
-                    .testTag("diagnostics_export_txt_button"),
-                shape = RoundedCornerShape(14.dp),
-                fillColor = GlassFillSubtle
-            ) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 10.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(Icons.Default.Download, null, tint = LiquidAccentBright, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Export TXT", color = LiquidTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-
-            GlassSurface(
+                    .testTag("diagnostics_export_txt_button")
+            )
+            PrismButton(
+                text = "JSON",
+                icon = Icons.Default.Download,
+                style = PrismButtonStyle.TONAL,
+                onClick = { exportJsonLauncher.launch("prismplay_diagnostics.json") },
                 modifier = Modifier
                     .weight(1f)
-                    .clickable { exportJsonLauncher.launch("prismplay_diagnostics.json") }
-                    .testTag("diagnostics_export_json_button"),
-                shape = RoundedCornerShape(14.dp),
-                fillColor = GlassFillSubtle
-            ) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 10.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(Icons.Default.Download, null, tint = PrismMint, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Export JSON", color = LiquidTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-
-            GlassSurface(
+                    .testTag("diagnostics_export_json_button")
+            )
+            PrismButton(
+                text = "Share",
+                icon = Icons.Default.Share,
+                onClick = { DiagnosticsShareHelper.shareDiagnosticReport(context, useJson = false) },
                 modifier = Modifier
                     .weight(1f)
-                    .clickable { DiagnosticsShareHelper.shareDiagnosticReport(context, useJson = false) }
-                    .testTag("diagnostics_share_button"),
-                shape = RoundedCornerShape(14.dp),
-                fillColor = LiquidAccentSoft,
-                accentHighlight = true
-            ) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 10.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(Icons.Default.Share, null, tint = LiquidAccentBright, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Share", color = LiquidAccentBright, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-            }
+                    .testTag("diagnostics_share_button")
+            )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Search Input
-        GlassSurface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .testTag("diagnostics_search_input"),
-            shape = RoundedCornerShape(15.dp),
-            fillColor = GlassFillSubtle
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Default.Search, null, tint = LiquidTextSecondary, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (searchQuery.isEmpty()) {
-                        Text(
-                            text = "Search logs, HTTP codes, codecs, errors...",
-                            color = LiquidTextMuted,
-                            fontSize = 12.sp,
-                            fontFamily = PlusJakartaFontFamily
-                        )
-                    }
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        textStyle = TextStyle(
-                            color = LiquidTextPrimary,
-                            fontSize = 13.sp,
-                            fontFamily = JetBrainsMonoFontFamily
-                        ),
-                        cursorBrush = SolidColor(LiquidAccent),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (searchQuery.isNotEmpty()) {
-                    Icon(
-                        imageVector = Icons.Default.Clear,
-                        contentDescription = "Clear search",
-                        tint = LiquidTextSecondary,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clickable { searchQuery = "" }
-                    )
-                }
-            }
+        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+            PrismSearchField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = "Search logs, HTTP codes, codecs, errors...",
+                useMonospace = true,
+                modifier = Modifier.testTag("diagnostics_search_input")
+            )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Filter Chips Strip
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -357,39 +223,26 @@ fun DiagnosticsScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             LogViewerFilter.entries.forEach { filter ->
-                val selected = selectedFilter == filter
                 val countSuffix = if (filter == LogViewerFilter.CRASHES && crashReports.isNotEmpty()) {
                     " (${crashReports.size})"
                 } else ""
-                GlassSurface(
-                    modifier = Modifier
-                        .clickable { onSelectFilter(filter) }
-                        .testTag("diagnostics_filter_${filter.name.lowercase()}"),
-                    shape = CircleShape,
-                    fillColor = if (selected) LiquidAccentSoft else GlassFillSubtle,
-                    accentHighlight = selected
-                ) {
-                    Text(
-                        text = "${filter.label}$countSuffix",
-                        color = if (selected) LiquidAccentBright else LiquidTextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        fontFamily = OutfitFontFamily,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                    )
-                }
+                PrismChip(
+                    label = "${filter.label}$countSuffix",
+                    selected = selectedFilter == filter,
+                    onClick = { onSelectFilter(filter) },
+                    modifier = Modifier.testTag("diagnostics_filter_${filter.name.lowercase()}")
+                )
             }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Main Feed (Crash Reports view vs Log Entries view)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = 4.dp,
+                top = 2.dp,
                 bottom = bottomNavClearance + 24.dp
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -397,57 +250,57 @@ fun DiagnosticsScreen(
             if (selectedFilter == LogViewerFilter.CRASHES) {
                 if (filteredCrashes.isEmpty()) {
                     item {
-                        EmptyDiagnosticsState(
-                            title = "No Crash Reports Recorded",
-                            subtitle = "Uncaught exceptions and fatal memory errors are captured safely on device for inspection."
+                        PrismEmptyState(
+                            icon = Icons.Default.BugReport,
+                            title = "No Crash Reports",
+                            description = "Uncaught exceptions and fatal playback errors are captured locally for safe inspection."
                         )
                     }
                 } else {
                     items(filteredCrashes, key = { it.id }) { report ->
-                        CrashReportCard(
-                            report = report,
-                            onClick = { inspectedCrash = report }
-                        )
+                        CrashReportCard(report = report, onClick = { inspectedCrash = report })
                     }
                 }
             } else {
                 if (filteredLogs.isEmpty()) {
                     item {
-                        EmptyDiagnosticsState(
+                        PrismEmptyState(
+                            icon = Icons.Default.Description,
                             title = "No Matching Logs",
-                            subtitle = "Playback events, network status transitions, ABR switches, and decoder errors appear here."
+                            description = "Playback transitions, stream buffering events, ABR switches, and decoder messages appear here."
                         )
                     }
                 } else {
                     items(filteredLogs, key = { it.id }) { entry ->
-                        DiagnosticLogCard(
-                            entry = entry,
-                            onClick = { inspectedLog = entry }
-                        )
+                        DiagnosticLogCard(entry = entry, onClick = { inspectedLog = entry })
                     }
                 }
             }
         }
     }
 
-    // Full Log Entry Detail Modal
     inspectedLog?.let { entry ->
-        GlassDialog(onDismissRequest = { inspectedLog = null }) {
-            Text(
-                text = "${entry.level.label} • ${entry.category.label}",
-                color = levelAccentColor(entry.level),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = OutfitFontFamily
-            )
+        val (accent, accentSoft) = levelColors(entry.level)
+        PrismDialog(onDismissRequest = { inspectedLog = null }) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PrismBadge(text = entry.level.label, color = accent, containerColor = accentSoft)
+                Text(
+                    text = entry.category.label,
+                    color = colors.textPrimary,
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "${AppLogger.formatTimestamp(entry.timestampMs)} • ${entry.component}",
-                color = LiquidTextSecondary,
+                color = colors.textSecondary,
                 fontSize = 11.sp,
                 fontFamily = JetBrainsMonoFontFamily
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -457,10 +310,9 @@ fun DiagnosticsScreen(
             ) {
                 Text(
                     text = entry.message,
-                    color = LiquidTextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = PlusJakartaFontFamily
+                    color = colors.textPrimary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
                 )
                 if (entry.protocol.isNotBlank() || entry.positionMs >= 0L) {
                     Text(
@@ -468,7 +320,7 @@ fun DiagnosticsScreen(
                             if (entry.protocol.isNotBlank()) append("Protocol: ${entry.protocol}  ")
                             if (entry.positionMs >= 0L) append("Pos: ${entry.positionMs}ms  Buf: ${entry.bufferedMs}ms")
                         },
-                        color = PrismMint,
+                        color = colors.success,
                         fontSize = 11.sp,
                         fontFamily = JetBrainsMonoFontFamily
                     )
@@ -477,21 +329,21 @@ fun DiagnosticsScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0x66040A12))
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surfaceSubtle)
                             .padding(10.dp)
                     ) {
                         Text(
                             text = entry.details,
-                            color = LiquidTextSecondary,
+                            color = colors.textSecondary,
                             fontSize = 11.sp,
                             fontFamily = JetBrainsMonoFontFamily
                         )
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(14.dp))
-            GlassButton(
+            Spacer(modifier = Modifier.height(16.dp))
+            PrismButton(
                 text = "Close",
                 onClick = { inspectedLog = null },
                 modifier = Modifier.fillMaxWidth()
@@ -499,20 +351,17 @@ fun DiagnosticsScreen(
         }
     }
 
-    // Full Crash Report Detail Modal
     inspectedCrash?.let { report ->
-        GlassDialog(onDismissRequest = { inspectedCrash = null }) {
+        PrismDialog(onDismissRequest = { inspectedCrash = null }) {
             Text(
                 text = report.exceptionType.substringAfterLast('.'),
-                color = PrismMagenta,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = OutfitFontFamily
+                color = colors.danger,
+                style = MaterialTheme.typography.titleLarge
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "${AppLogger.formatTimestamp(report.timestampMs)} • ${report.appVersion} (${report.buildNumber})",
-                color = LiquidTextSecondary,
+                color = colors.textSecondary,
                 fontSize = 11.sp,
                 fontFamily = JetBrainsMonoFontFamily
             )
@@ -520,56 +369,56 @@ fun DiagnosticsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 360.dp)
+                    .heightIn(max = 340.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = report.message,
-                    color = LiquidTextPrimary,
-                    fontSize = 13.sp,
+                    color = colors.textPrimary,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = "Device: ${report.deviceModel} • ${report.androidVersion}\n" +
                         "Config: ${report.playbackConfig} • Proto: ${report.streamingProtocol}\n" +
                         "Memory: ${report.memorySummary}\n" +
-                        "Playback State: ${report.lastPlaybackState}" +
+                        "State: ${report.lastPlaybackState}" +
                         if (!report.lastPlaybackError.isNullOrBlank()) "\nLast Error: ${report.lastPlaybackError}" else "",
-                    color = PrismMint,
+                    color = colors.success,
                     fontSize = 11.sp,
                     fontFamily = JetBrainsMonoFontFamily
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x66040A12))
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.surfaceSubtle)
                         .padding(10.dp)
                 ) {
                     Text(
                         text = report.stackTrace,
-                        color = LiquidTextSecondary,
+                        color = colors.textSecondary,
                         fontSize = 10.sp,
                         fontFamily = JetBrainsMonoFontFamily
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                GlassButton(
+                PrismButton(
                     text = "Share",
-                    isPrimary = false,
+                    style = PrismButtonStyle.TONAL,
                     onClick = {
                         inspectedCrash = null
                         DiagnosticsShareHelper.shareDiagnosticReport(context, useJson = false)
                     },
                     modifier = Modifier.weight(1f)
                 )
-                GlassButton(
+                PrismButton(
                     text = "Close",
                     onClick = { inspectedCrash = null },
                     modifier = Modifier.weight(1f)
@@ -578,36 +427,33 @@ fun DiagnosticsScreen(
         }
     }
 
-    // Clear Confirmation Dialog
     if (showClearConfirm) {
-        GlassDialog(onDismissRequest = { showClearConfirm = false }) {
+        PrismDialog(onDismissRequest = { showClearConfirm = false }) {
             Text(
                 text = "Clear Diagnostic Data?",
-                color = LiquidTextPrimary,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = OutfitFontFamily
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.titleLarge
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = "This permanently deletes all locally stored playback logs and crash reports from this device.",
-                color = LiquidTextSecondary,
-                fontSize = 13.sp,
-                fontFamily = PlusJakartaFontFamily
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodyMedium
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                GlassButton(
+                PrismButton(
                     text = "Cancel",
-                    isPrimary = false,
+                    style = PrismButtonStyle.TONAL,
                     onClick = { showClearConfirm = false },
                     modifier = Modifier.weight(1f)
                 )
-                GlassButton(
+                PrismButton(
                     text = "Clear All",
+                    style = PrismButtonStyle.DESTRUCTIVE,
                     onClick = {
                         showClearConfirm = false
                         onClearLogs()
@@ -626,44 +472,33 @@ private fun DiagnosticLogCard(
     entry: DiagnosticLogEntry,
     onClick: () -> Unit
 ) {
-    val accent = levelAccentColor(entry.level)
-    GlassSurface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        fillColor = GlassFillSubtle
+    val colors = PrismTheme.colors
+    val (accent, accentSoft) = levelColors(entry.level)
+
+    PrismCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        onClick = onClick
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(accent.copy(alpha = 0.2f))
-                            .border(0.6.dp, accent.copy(alpha = 0.65f), CircleShape)
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = entry.level.label,
-                            color = accent,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = JetBrainsMonoFontFamily
-                        )
-                    }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PrismBadge(text = entry.level.label, color = accent, containerColor = accentSoft)
                     Text(
                         text = "${entry.category.label} • ${entry.component}",
-                        color = LiquidAccentBright,
+                        color = colors.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = OutfitFontFamily
@@ -671,20 +506,20 @@ private fun DiagnosticLogCard(
                 }
                 Text(
                     text = AppLogger.formatTimestamp(entry.timestampMs).substringAfter(" "),
-                    color = LiquidTextMuted,
+                    color = colors.textMuted,
                     fontSize = 10.sp,
                     fontFamily = JetBrainsMonoFontFamily
                 )
             }
+
             Text(
                 text = entry.message,
-                color = LiquidTextPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                fontFamily = PlusJakartaFontFamily,
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+
             if (entry.details.isNotBlank() || entry.protocol.isNotBlank()) {
                 val meta = listOfNotNull(
                     entry.protocol.takeIf { it.isNotBlank() },
@@ -692,7 +527,7 @@ private fun DiagnosticLogCard(
                 ).joinToString(" • ")
                 Text(
                     text = meta,
-                    color = LiquidTextSecondary,
+                    color = colors.textSecondary,
                     fontSize = 11.sp,
                     fontFamily = JetBrainsMonoFontFamily,
                     maxLines = 1,
@@ -708,13 +543,12 @@ private fun CrashReportCard(
     report: CrashReport,
     onClick: () -> Unit
 ) {
-    GlassSurface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        fillColor = GlassFillMedium,
-        accentHighlight = true
+    val colors = PrismTheme.colors
+    PrismCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        borderColor = colors.danger.copy(alpha = 0.4f),
+        onClick = onClick
     ) {
         Column(
             modifier = Modifier
@@ -727,33 +561,34 @@ private fun CrashReportCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Default.BugReport, null, tint = PrismMagenta, modifier = Modifier.size(16.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.BugReport, null, tint = colors.danger, modifier = Modifier.size(16.dp))
                     Text(
                         text = report.exceptionType.substringAfterLast('.'),
-                        color = PrismMagenta,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = OutfitFontFamily
+                        color = colors.danger,
+                        style = MaterialTheme.typography.titleMedium
                     )
                 }
                 Text(
                     text = AppLogger.formatTimestamp(report.timestampMs),
-                    color = LiquidTextMuted,
+                    color = colors.textMuted,
                     fontSize = 10.sp,
                     fontFamily = JetBrainsMonoFontFamily
                 )
             }
             Text(
                 text = report.message,
-                color = LiquidTextPrimary,
-                fontSize = 12.sp,
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.bodySmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = "${report.streamingProtocol} • ${report.playbackConfig}",
-                color = PrismMint,
+                color = colors.success,
                 fontSize = 11.sp,
                 fontFamily = JetBrainsMonoFontFamily
             )
@@ -762,41 +597,12 @@ private fun CrashReportCard(
 }
 
 @Composable
-private fun EmptyDiagnosticsState(title: String, subtitle: String) {
-    GlassSurface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        fillColor = GlassFillSubtle
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = title,
-                color = LiquidTextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = OutfitFontFamily
-            )
-            Text(
-                text = subtitle,
-                color = LiquidTextSecondary,
-                fontSize = 12.sp,
-                fontFamily = PlusJakartaFontFamily
-            )
-        }
+private fun levelColors(level: LogLevel): Pair<Color, Color> {
+    val c = PrismTheme.colors
+    return when (level) {
+        LogLevel.CRASH, LogLevel.ERROR -> c.danger to c.dangerSoft
+        LogLevel.WARN -> c.warning to c.warningSoft
+        LogLevel.INFO -> c.success to c.successSoft
+        LogLevel.DEBUG -> c.accent to c.accentSoft
     }
-}
-
-@Composable
-private fun levelAccentColor(level: LogLevel): Color = when (level) {
-    LogLevel.CRASH -> PrismMagenta
-    LogLevel.ERROR -> LiquidCoral
-    LogLevel.WARN -> LiquidAmber
-    LogLevel.INFO -> PrismMint
-    LogLevel.DEBUG -> LiquidAccentBright
 }

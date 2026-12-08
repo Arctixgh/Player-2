@@ -35,6 +35,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -53,25 +54,31 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 import coil.Coil
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.example.data.preferences.NavigationPosition
 import com.example.diagnostics.AppLogger
+import com.example.diagnostics.LogCategory
 import com.example.diagnostics.LogViewerFilter
 import com.example.player.ApexVideoPlayerView
 import com.example.player.PlayerUiState
-import com.example.ui.components.GlassNavigationBar
-import com.example.ui.components.LiquidAmbientBackdrop
+import com.example.ui.components.PrismNavigationBar
 import com.example.ui.components.VideoThumbnailLoader
+import com.example.ui.components.prismNavClearance
+import com.example.ui.theme.PrismTheme
 import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.DEVELOPER_AVATAR_URL
 import com.example.ui.screens.DiagnosticsScreen
@@ -155,8 +162,9 @@ class MainActivity : ComponentActivity() {
 
             when (intent.getIntExtra(EXTRA_PIP_ACTION, -1)) {
                 PIP_PLAY_PAUSE -> {
+                    val targetPlaying = !viewModel.playerState.value.isPlaying
                     viewModel.playerManager.togglePlayPause()
-                    updatePiPParamsIfNeeded(viewModel.playerState.value.isPlaying)
+                    updatePiPParamsIfNeeded(targetPlaying)
                 }
 
                 PIP_AUDIO_ONLY -> {
@@ -172,6 +180,7 @@ class MainActivity : ComponentActivity() {
                         } catch (_: Throwable) {
                         }
                     }
+                    updatePiPParamsIfNeeded(viewModel.playerState.value.isPlaying)
                 }
             }
         }
@@ -189,6 +198,16 @@ class MainActivity : ComponentActivity() {
             IntentFilter(ACTION_PIP_CONTROL),
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.playerState.collect { state ->
+                    if (isInPiPMode) {
+                        updatePiPParamsIfNeeded(state.isPlaying)
+                    }
+                }
+            }
+        }
 
         handleIncomingIntent(intent)
 
@@ -293,7 +312,10 @@ class MainActivity : ComponentActivity() {
                 updatePiPParamsIfNeeded(playerState.isPlaying)
             }
 
-            ApexPlayerTheme(themeMode = settings.themeMode) {
+            ApexPlayerTheme(
+                themeMode = settings.themeMode,
+                forceDarkSystemBars = currentDest == AppDestination.PLAYER
+            ) {
                 MainContent(
                     viewModel = viewModel,
                     isDarkTheme = isDarkTheme,
@@ -517,7 +539,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updatePiPParamsIfNeeded(isPlaying: Boolean) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        ) {
             try {
                 setPictureInPictureParams(buildPiPParams(isPlaying))
             } catch (_: Exception) {
@@ -526,30 +550,33 @@ class MainActivity : ComponentActivity() {
     }
 
     fun enterPiP() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+
         val currentDest = viewModel.currentDestination.value
         val pState = viewModel.playerState.value
 
         if (!canEnterPiPManually(currentDest, pState)) return
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        try {
             enterPictureInPictureMode(buildPiPParams(pState.isPlaying))
+        } catch (e: Exception) {
+            AppLogger.warn(LogCategory.PLAYER, "MainActivity", "Failed to enter Picture-in-Picture", e.message.orEmpty())
         }
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
 
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            val currentDest = viewModel.currentDestination.value
-            val pState = viewModel.playerState.value
+        val alreadyInPiP =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                isInPictureInPictureMode
 
-            val alreadyInPiP =
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
-                    isInPictureInPictureMode
+        val currentDest = viewModel.currentDestination.value
+        val pState = viewModel.playerState.value
 
-            if (!alreadyInPiP && isPiPAutoEnterEligible(currentDest, pState)) {
-                enterPiP()
-            }
+        if (!alreadyInPiP && isPiPAutoEnterEligible(currentDest, pState)) {
+            enterPiP()
         }
     }
 
@@ -592,6 +619,8 @@ class MainActivity : ComponentActivity() {
             }
 
             stopPlaybackIfActivityFinishing()
+        } else {
+            updatePiPParamsIfNeeded(viewModel.playerState.value.isPlaying)
         }
     }
 }
@@ -632,7 +661,11 @@ fun MainContent(
             currentDestination != AppDestination.DIAGNOSTICS &&
             !isInPiP
 
-    val navBarHeight = if (settings.navCompactMode) 68.dp else 82.dp
+    val navBarHeight = prismNavClearance(
+        style = settings.navStyle,
+        compactMode = settings.navCompactMode,
+        showLabels = settings.navShowLabels
+    )
     val systemBottomInset =
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -650,10 +683,17 @@ fun MainContent(
             systemBottomInset
         }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (currentDestination != AppDestination.PLAYER) {
-            LiquidAmbientBackdrop()
-        }
+    val rootBackground = if (currentDestination == AppDestination.PLAYER) {
+        Color.Black
+    } else {
+        PrismTheme.colors.background
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(rootBackground)
+    ) {
 
         AnimatedContent(
             targetState = currentDestination,
@@ -1031,10 +1071,15 @@ fun MainContent(
             },
             modifier = Modifier.align(navAlignment)
         ) {
-            GlassNavigationBar(
+            PrismNavigationBar(
                 currentDestination = currentDestination,
-                settings = settings,
-                onNavigate = {
+                style = settings.navStyle,
+                position = settings.navPosition,
+                compactMode = settings.navCompactMode,
+                showLabels = settings.navShowLabels,
+                navOrder = settings.navOrder,
+                hiddenItems = settings.navHiddenItems,
+                onSelectDestination = {
                     viewModel.navigateTo(it)
                 }
             )

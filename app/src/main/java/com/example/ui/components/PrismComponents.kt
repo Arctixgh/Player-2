@@ -1,0 +1,1340 @@
+package com.example.ui.components
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.R
+import com.example.player.formatDuration
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.PlayerPalette
+import com.example.ui.theme.PlusJakartaFontFamily
+import com.example.ui.theme.PrismTheme
+
+// ==========================================
+// 1. Unified Surface & Card Primitives
+// ==========================================
+
+@Composable
+fun PrismCard(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(16.dp),
+    containerColor: Color = PrismTheme.colors.surface,
+    borderColor: Color = PrismTheme.colors.borderSubtle,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            modifier = modifier,
+            shape = shape,
+            color = containerColor,
+            border = BorderStroke(1.dp, borderColor),
+            tonalElevation = 0.dp
+        ) {
+            Column(content = content)
+        }
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = containerColor,
+            border = BorderStroke(1.dp, borderColor),
+            tonalElevation = 0.dp
+        ) {
+            Column(content = content)
+        }
+    }
+}
+
+@Composable
+fun PrismDivider(modifier: Modifier = Modifier) {
+    HorizontalDivider(
+        modifier = modifier,
+        thickness = 1.dp,
+        color = PrismTheme.colors.borderSubtle
+    )
+}
+
+// ==========================================
+// 2. Unified Screen Top Bar & Section Header
+// ==========================================
+
+@Composable
+fun PrismTopBar(
+    title: String,
+    subtitle: String? = null,
+    leading: (@Composable () -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    modifier: Modifier = Modifier,
+    applyStatusBarPadding: Boolean = true
+) {
+    val colors = PrismTheme.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (applyStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (leading != null) {
+            leading()
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.headlineMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = colors.textSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            content = actions
+        )
+    }
+}
+
+@Composable
+fun PrismSectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    actionLabel: String? = null,
+    onActionClick: (() -> Unit)? = null
+) {
+    val colors = PrismTheme.colors
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = colors.textSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (actionLabel != null && onActionClick != null) {
+            TextButton(
+                onClick = onActionClick,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = actionLabel,
+                    color = colors.accent,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
+    }
+}
+
+// ==========================================
+// 3. Buttons, Icon Buttons, Chips, Segments
+// ==========================================
+
+enum class PrismButtonStyle {
+    PRIMARY,
+    TONAL,
+    OUTLINED,
+    DESTRUCTIVE
+}
+
+@Composable
+fun PrismButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    style: PrismButtonStyle = PrismButtonStyle.PRIMARY,
+    enabled: Boolean = true
+) {
+    val colors = PrismTheme.colors
+    val shape = RoundedCornerShape(12.dp)
+    val contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+
+    when (style) {
+        PrismButtonStyle.OUTLINED -> {
+            OutlinedButton(
+                onClick = onClick,
+                enabled = enabled,
+                modifier = modifier.height(48.dp),
+                shape = shape,
+                border = BorderStroke(1.dp, colors.border),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = colors.textPrimary
+                ),
+                contentPadding = contentPadding
+            ) {
+                PrismButtonInner(text = text, icon = icon)
+            }
+        }
+
+        else -> {
+            val containerColor = when (style) {
+                PrismButtonStyle.PRIMARY -> colors.accent
+                PrismButtonStyle.TONAL -> colors.surfaceContainer
+                PrismButtonStyle.DESTRUCTIVE -> colors.danger
+                PrismButtonStyle.OUTLINED -> Color.Transparent
+            }
+            val contentColor = when (style) {
+                PrismButtonStyle.PRIMARY -> colors.onAccent
+                PrismButtonStyle.TONAL -> colors.textPrimary
+                PrismButtonStyle.DESTRUCTIVE -> Color.White
+                PrismButtonStyle.OUTLINED -> colors.textPrimary
+            }
+            Button(
+                onClick = onClick,
+                enabled = enabled,
+                modifier = modifier.height(48.dp),
+                shape = shape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = containerColor,
+                    contentColor = contentColor,
+                    disabledContainerColor = colors.surfaceContainer.copy(alpha = 0.5f),
+                    disabledContentColor = colors.textMuted
+                ),
+                elevation = ButtonDefaults.buttonElevation(
+                    defaultElevation = 0.dp,
+                    pressedElevation = 0.dp
+                ),
+                contentPadding = contentPadding
+            ) {
+                PrismButtonInner(text = text, icon = icon)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrismButtonInner(text: String, icon: ImageVector?) {
+    if (icon != null) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
+fun PrismIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = PrismTheme.colors.surface,
+    contentColor: Color = PrismTheme.colors.textPrimary,
+    borderColor: Color = PrismTheme.colors.borderSubtle,
+    size: Dp = 44.dp,
+    iconSize: Dp = 20.dp
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.size(size),
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        border = if (borderColor != Color.Transparent) BorderStroke(1.dp, borderColor) else null
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = contentColor,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+    }
+}
+
+@Composable
+fun PrismChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    useMonospace: Boolean = false
+) {
+    val colors = PrismTheme.colors
+    val bg = if (selected) colors.accentSoft else colors.surface
+    val border = if (selected) colors.accent else colors.borderSubtle
+    val fg = if (selected) colors.accent else colors.textSecondary
+
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(36.dp),
+        shape = RoundedCornerShape(10.dp),
+        color = bg,
+        border = BorderStroke(1.dp, border)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(
+                text = label,
+                color = fg,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                fontFamily = if (useMonospace) JetBrainsMonoFontFamily else PlusJakartaFontFamily,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+fun <T> PrismSegmentedControl(
+    items: List<T>,
+    selectedItem: T,
+    labelProvider: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    testTagPrefix: String? = null
+) {
+    val colors = PrismTheme.colors
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = colors.surfaceContainer,
+        border = BorderStroke(1.dp, colors.borderSubtle)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            items.forEach { item ->
+                val selected = item == selectedItem
+                val label = labelProvider(item)
+                Surface(
+                    onClick = { onSelect(item) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .then(
+                            if (testTagPrefix != null) {
+                                Modifier.testTag("${testTagPrefix}_${label.lowercase().replace(" ", "_")}")
+                            } else Modifier
+                        ),
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (selected) colors.surface else Color.Transparent,
+                    border = if (selected) BorderStroke(1.dp, colors.borderSubtle) else null
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            color = if (selected) colors.textPrimary else colors.textSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            fontFamily = PlusJakartaFontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ==========================================
+// 4. Unified Search & Text Inputs
+// ==========================================
+
+@Composable
+fun PrismSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    useMonospace: Boolean = false
+) {
+    val colors = PrismTheme.colors
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(48.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.borderSubtle)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = null,
+                tint = colors.textMuted,
+                modifier = Modifier.size(19.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Box(modifier = Modifier.weight(1f)) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        color = colors.textMuted,
+                        fontSize = 14.sp,
+                        fontFamily = PlusJakartaFontFamily,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = colors.textPrimary,
+                        fontSize = 14.sp,
+                        fontFamily = if (useMonospace) JetBrainsMonoFontFamily else PlusJakartaFontFamily
+                    ),
+                    cursorBrush = SolidColor(colors.accent),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (value.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .clickable { onValueChange("") },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Clear,
+                        contentDescription = "Clear search",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PrismTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    singleLine: Boolean = true,
+    useMonospace: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    darkSurface: Boolean = false
+) {
+    val bg = if (darkSurface) PlayerPalette.surfaceSubtle else PrismTheme.colors.surfaceSubtle
+    val border = if (darkSurface) PlayerPalette.border else PrismTheme.colors.border
+    val textPrimary = if (darkSurface) PlayerPalette.textPrimary else PrismTheme.colors.textPrimary
+    val textMuted = if (darkSurface) PlayerPalette.textMuted else PrismTheme.colors.textMuted
+    val accent = if (darkSurface) PlayerPalette.accent else PrismTheme.colors.accent
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (singleLine) Modifier.height(48.dp) else Modifier),
+        shape = RoundedCornerShape(12.dp),
+        color = bg,
+        border = BorderStroke(1.dp, border)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = if (singleLine) 0.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = textMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        color = textMuted,
+                        fontSize = 13.sp,
+                        fontFamily = if (useMonospace) JetBrainsMonoFontFamily else PlusJakartaFontFamily,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = singleLine,
+                    textStyle = TextStyle(
+                        color = textPrimary,
+                        fontSize = 13.sp,
+                        fontFamily = if (useMonospace) JetBrainsMonoFontFamily else PlusJakartaFontFamily
+                    ),
+                    cursorBrush = SolidColor(accent),
+                    keyboardOptions = keyboardOptions,
+                    keyboardActions = keyboardActions,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (trailing != null) {
+                Spacer(modifier = Modifier.width(6.dp))
+                trailing()
+            }
+        }
+    }
+}
+
+// ==========================================
+// 5. Dialogs, Bottom Sheets, Popups, Empty State
+// ==========================================
+
+@Composable
+fun PrismDialog(
+    onDismissRequest: () -> Unit,
+    darkSurface: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val bg = if (darkSurface) PlayerPalette.surface else PrismTheme.colors.surfaceElevated
+    val border = if (darkSurface) PlayerPalette.border else PrismTheme.colors.border
+
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+                .padding(horizontal = 20.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = bg,
+            border = BorderStroke(1.dp, border),
+            shadowElevation = 12.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp),
+                content = content
+            )
+        }
+    }
+}
+
+@Composable
+fun PrismBottomSheet(
+    title: String,
+    subtitle: String? = null,
+    onDismiss: () -> Unit,
+    darkSurface: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val bg = if (darkSurface) PlayerPalette.surface else PrismTheme.colors.surfaceElevated
+    val border = if (darkSurface) PlayerPalette.border else PrismTheme.colors.borderSubtle
+    val textPrimary = if (darkSurface) PlayerPalette.textPrimary else PrismTheme.colors.textPrimary
+    val textSecondary = if (darkSurface) PlayerPalette.textSecondary else PrismTheme.colors.textSecondary
+    val handleColor = if (darkSurface) Color(0x4DFFFFFF) else PrismTheme.colors.border
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0x99000000))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                ),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    ),
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                color = bg,
+                border = BorderStroke(1.dp, border),
+                shadowElevation = 16.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(handleColor)
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = title,
+                                color = textPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = OutfitFontFamily
+                            )
+                            if (!subtitle.isNullOrBlank()) {
+                                Text(
+                                    text = subtitle,
+                                    color = textSecondary,
+                                    fontSize = 12.sp,
+                                    fontFamily = PlusJakartaFontFamily
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(if (darkSurface) PlayerPalette.surfaceElevated else PrismTheme.colors.surfaceContainer)
+                                .clickable(onClick = onDismiss),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    content()
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PrismPopupMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    darkSurface: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val bg = if (darkSurface) PlayerPalette.surfaceElevated else PrismTheme.colors.surfaceElevated
+    val border = if (darkSurface) PlayerPalette.border else PrismTheme.colors.border
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = modifier
+            .background(bg, RoundedCornerShape(14.dp))
+            .border(1.dp, border, RoundedCornerShape(14.dp)),
+        shape = RoundedCornerShape(14.dp),
+        containerColor = bg,
+        shadowElevation = 8.dp,
+        content = content
+    )
+}
+
+@Composable
+fun PrismEmptyState(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onActionClick: (() -> Unit)? = null
+) {
+    val colors = PrismTheme.colors
+    PrismCard(
+        modifier = modifier.fillMaxWidth(),
+        containerColor = colors.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(colors.accentSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Text(
+                text = title,
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = description,
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center
+            )
+            if (actionLabel != null && onActionClick != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                PrismButton(
+                    text = actionLabel,
+                    onClick = onActionClick
+                )
+            }
+        }
+    }
+}
+
+// ==========================================
+// 6. Precision Slider (Player & Settings)
+// ==========================================
+
+@Composable
+fun PrismSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    onValueChangeFinished: (() -> Unit)? = null,
+    bufferedValue: Float = 0f,
+    accentColor: Color = PrismTheme.colors.accent,
+    trackColor: Color = PrismTheme.colors.border,
+    bufferedColor: Color = PrismTheme.colors.textMuted.copy(alpha = 0.45f),
+    thumbColor: Color = Color.White,
+    trackHeight: Dp = 4.dp
+) {
+    var trackWidthPx by remember { mutableFloatStateOf(1f) }
+    var isDragging by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val fraction = (offset.x / trackWidthPx).coerceIn(0f, 1f)
+                    onValueChange(fraction)
+                    onValueChangeFinished?.invoke()
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { isDragging = true },
+                    onDragEnd = {
+                        isDragging = false
+                        onValueChangeFinished?.invoke()
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        onValueChangeFinished?.invoke()
+                    }
+                ) { change, _ ->
+                    change.consume()
+                    val fraction = (change.position.x / trackWidthPx).coerceIn(0f, 1f)
+                    onValueChange(fraction)
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(22.dp)
+        ) {
+            val h = if (isDragging) (trackHeight + 1.5.dp).toPx() else trackHeight.toPx()
+            val y = (size.height - h) / 2f
+            val r = CornerRadius(h / 2f, h / 2f)
+
+            drawRoundRect(
+                color = trackColor,
+                topLeft = Offset(0f, y),
+                size = Size(size.width, h),
+                cornerRadius = r
+            )
+
+            val bufW = size.width * bufferedValue.coerceIn(0f, 1f)
+            if (bufW > 0f) {
+                drawRoundRect(
+                    color = bufferedColor,
+                    topLeft = Offset(0f, y),
+                    size = Size(bufW, h),
+                    cornerRadius = r
+                )
+            }
+
+            val fillW = size.width * value.coerceIn(0f, 1f)
+            if (fillW > 0f) {
+                drawRoundRect(
+                    color = accentColor,
+                    topLeft = Offset(0f, y),
+                    size = Size(fillW, h),
+                    cornerRadius = r
+                )
+            }
+
+            val thumbR = if (isDragging) 8.5.dp.toPx() else 6.5.dp.toPx()
+            val thumbX = fillW.coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR))
+            val cy = size.height / 2f
+            if (isDragging) {
+                drawCircle(
+                    color = accentColor.copy(alpha = 0.25f),
+                    radius = thumbR * 1.65f,
+                    center = Offset(thumbX, cy)
+                )
+            }
+            drawCircle(
+                color = thumbColor,
+                radius = thumbR,
+                center = Offset(thumbX, cy)
+            )
+            drawCircle(
+                color = accentColor,
+                radius = thumbR * 0.45f,
+                center = Offset(thumbX, cy)
+            )
+        }
+    }
+}
+
+// ==========================================
+// 7. Media Thumbnails & Cards
+// ==========================================
+
+@Composable
+fun VideoThumbnailPreview(
+    uriString: String,
+    isStream: Boolean,
+    isAudio: Boolean = false,
+    title: String = "",
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null
+) {
+    val context = LocalContext.current
+    var bitmap by remember(uriString) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(uriString, isStream, isAudio) {
+        bitmap = VideoThumbnailLoader.loadThumbnail(
+            context = context,
+            uriString = uriString,
+            isStream = isStream,
+            isAudio = isAudio
+        )
+    }
+
+    Box(
+        modifier = modifier.background(PrismTheme.colors.surfaceContainer),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap!!.asImageBitmap(),
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else if (isAudio) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                PrismTheme.colors.accentSoft,
+                                PrismTheme.colors.successSoft
+                            )
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MusicNote,
+                    contentDescription = contentDescription,
+                    tint = PrismTheme.colors.accent,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+        } else {
+            Image(
+                painter = painterResource(id = R.drawable.img_default_video_thumb_1796633410732),
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+@Composable
+fun PrismMediaCard(
+    title: String,
+    subtitle: String,
+    uriString: String,
+    durationMs: Long,
+    isStream: Boolean = false,
+    isAudio: Boolean = false,
+    badgeLabel: String? = null,
+    progressFraction: Float? = null,
+    isFavorite: Boolean = false,
+    onFavoriteClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = PrismTheme.colors
+    PrismCard(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        onClick = onClick
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+        ) {
+            VideoThumbnailPreview(
+                uriString = uriString,
+                isStream = isStream,
+                isAudio = isAudio,
+                title = title,
+                contentDescription = title,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color(0xAA000000)),
+                            startY = 90f
+                        )
+                    )
+            )
+
+            if (!badgeLabel.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xCC0A0D12))
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = badgeLabel,
+                        color = if (isStream) PlayerPalette.accent else PlayerPalette.success,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = JetBrainsMonoFontFamily
+                    )
+                }
+            }
+
+            if (onFavoriteClick != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x990A0D12))
+                        .clickable(onClick = onFavoriteClick),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
+                        tint = if (isFavorite) PlayerPalette.danger else Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            if (durationMs > 0L) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xCC0A0D12))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = formatDuration(durationMs),
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = JetBrainsMonoFontFamily
+                    )
+                }
+            }
+
+            if (progressFraction != null && progressFraction > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(Color(0x55FFFFFF))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progressFraction.coerceIn(0f, 1f))
+                            .height(3.dp)
+                            .background(colors.accent)
+                    )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+fun PrismMediaListRow(
+    title: String,
+    subtitle: String,
+    uriString: String,
+    durationMs: Long,
+    isStream: Boolean = false,
+    isAudio: Boolean = false,
+    progressFraction: Float? = null,
+    isFavorite: Boolean? = null,
+    onFavoriteClick: (() -> Unit)? = null,
+    onMoreClick: (() -> Unit)? = null,
+    trailing: (@Composable BoxScope.() -> Unit)? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = PrismTheme.colors
+    PrismCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(104.dp)
+                    .aspectRatio(16f / 10f)
+                    .clip(RoundedCornerShape(10.dp))
+            ) {
+                VideoThumbnailPreview(
+                    uriString = uriString,
+                    isStream = isStream,
+                    isAudio = isAudio,
+                    title = title,
+                    contentDescription = title,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (durationMs > 0L) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(4.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xCC0A0D12))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = formatDuration(durationMs),
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontFamily = JetBrainsMonoFontFamily
+                        )
+                    }
+                }
+                if (progressFraction != null && progressFraction > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .background(Color(0x55FFFFFF))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progressFraction.coerceIn(0f, 1f))
+                                .height(3.dp)
+                                .background(colors.accent)
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = title,
+                    color = colors.textPrimary,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    color = colors.textSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isFavorite != null && onFavoriteClick != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onFavoriteClick),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
+                            tint = if (isFavorite) colors.danger else colors.textMuted,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+                if (onMoreClick != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onMoreClick),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "More options",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+                if (trailing != null) {
+                    Box(content = trailing)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PrismBadge(
+    text: String,
+    color: Color = PrismTheme.colors.accent,
+    containerColor: Color = PrismTheme.colors.accentSoft,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(containerColor)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(
+            text = text,
+            color = color,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = JetBrainsMonoFontFamily,
+            maxLines = 1
+        )
+    }
+}

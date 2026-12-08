@@ -3,11 +3,13 @@ package com.example.player
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,9 +22,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CameraAlt
@@ -34,9 +37,8 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.ScreenLockRotation
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Smartphone
-import androidx.compose.material.icons.filled.VolumeMute
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,7 +51,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -59,28 +60,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.preferences.StreamBufferMode
-import com.example.ui.components.GlassButton
-import com.example.ui.components.GlassSettingsPanel
-import com.example.ui.components.GlassSlider
-import com.example.ui.components.GlassSurface
-import com.example.ui.theme.GlassFillMedium
-import com.example.ui.theme.GlassFillSubtle
+import com.example.ui.components.PrismBottomSheet
+import com.example.ui.components.PrismButton
+import com.example.ui.components.PrismButtonStyle
+import com.example.ui.components.PrismSlider
+import com.example.ui.components.PrismTextField
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.LiquidAccent
-import com.example.ui.theme.LiquidAccentBright
-import com.example.ui.theme.LiquidAccentSoft
-import com.example.ui.theme.LiquidAmber
-import com.example.ui.theme.LiquidCoral
-import com.example.ui.theme.LiquidTextMuted
-import com.example.ui.theme.LiquidTextPrimary
-import com.example.ui.theme.LiquidTextSecondary
-import com.example.ui.theme.SpaceGroteskFontFamily
+import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.PlayerPalette
+import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.SubtitleFontOption
 import kotlin.math.roundToInt
 
 // ==========================================
-// 1. Audio Track Panel
+// 1. Audio Tracks, Sync & 200% Booster Sheet
 // ==========================================
+
 @Composable
 fun AudioTrackSheet(
     tracks: List<AudioTrackItem>,
@@ -93,100 +88,99 @@ fun AudioTrackSheet(
     onChangeAudioBoost: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    GlassSettingsPanel(
+    PrismBottomSheet(
         title = "Audio & Booster",
-        subtitle = "Switch audio streams, boost volume up to 200%, or fine-tune sync",
-        onDismiss = onDismiss
+        subtitle = "Switch tracks, adjust sync offset, or boost up to 200%",
+        onDismiss = onDismiss,
+        darkSurface = true
     ) {
-        GlassSurface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            fillColor = GlassFillSubtle
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable { onToggleMute() }
-                ) {
-                    Icon(
-                        imageVector = if (isMuted) Icons.Default.VolumeMute else Icons.Default.VolumeUp,
-                        contentDescription = "Mute",
-                        tint = if (isMuted) LiquidCoral else LiquidAccentBright,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (isMuted) "Muted" else "Sound On",
-                        color = LiquidTextPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = SpaceGroteskFontFamily
-                    )
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "${audioDelayMs}ms",
-                        color = LiquidAccentBright,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = JetBrainsMonoFontFamily
-                    )
-                    SmallGlassAction("-50ms") { onAdjustAudioDelay(-50L) }
-                    SmallGlassAction("+50ms") { onAdjustAudioDelay(50L) }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Audio Booster (100% - 200%)
-        val boostActive = audioBoostPercent > 100
-        GlassSurface(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("audio_booster_card"),
-            shape = RoundedCornerShape(16.dp),
-            fillColor = if (boostActive) LiquidAccentSoft.copy(alpha = 0.45f) else GlassFillSubtle,
-            accentHighlight = boostActive
+                .heightIn(max = 480.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            // Mute & Sync Offset Card
+            PlayerSheetCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.GraphicEq,
-                            contentDescription = "Audio Booster",
-                            tint = if (boostActive) LiquidAmber else LiquidAccentBright,
-                            modifier = Modifier.size(19.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Audio Booster",
-                            color = LiquidTextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = SpaceGroteskFontFamily
-                        )
+                    Surface(
+                        onClick = onToggleMute,
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isMuted) PlayerPalette.danger.copy(alpha = 0.2f) else PlayerPalette.surfaceElevated,
+                        border = BorderStroke(1.dp, if (isMuted) PlayerPalette.danger else PlayerPalette.border)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = "Toggle mute",
+                                tint = if (isMuted) PlayerPalette.danger else PlayerPalette.accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (isMuted) "Muted" else "Audio On",
+                                color = PlayerPalette.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = PlusJakartaFontFamily
+                            )
+                        }
                     }
 
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Sync ${audioDelayMs}ms",
+                            color = PlayerPalette.accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = JetBrainsMonoFontFamily
+                        )
+                        PlayerStepButton("-50") { onAdjustAudioDelay(-50L) }
+                        PlayerStepButton("+50") { onAdjustAudioDelay(50L) }
+                    }
+                }
+            }
+
+            // 100% - 200% Audio Booster Card
+            val boostActive = audioBoostPercent > 100
+            PlayerSheetCard(accentBorder = boostActive) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.GraphicEq,
+                            contentDescription = null,
+                            tint = if (boostActive) PlayerPalette.warning else PlayerPalette.accent,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = "Audio Booster",
+                            color = PlayerPalette.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = OutfitFontFamily
+                        )
+                    }
                     Text(
                         text = if (boostActive) "$audioBoostPercent% Boost" else "100% Standard",
-                        color = if (boostActive) LiquidAmber else LiquidTextSecondary,
+                        color = if (boostActive) PlayerPalette.warning else PlayerPalette.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = JetBrainsMonoFontFamily,
@@ -195,13 +189,14 @@ fun AudioTrackSheet(
                 }
 
                 val sliderRatio = ((audioBoostPercent - 100).coerceIn(0, 100) / 100f)
-                GlassSlider(
+                PrismSlider(
                     value = sliderRatio,
                     onValueChange = { ratio ->
                         val nextPct = (100 + (ratio.coerceIn(0f, 1f) * 100f).roundToInt()).coerceIn(100, 200)
                         onChangeAudioBoost(nextPct)
                     },
-                    accentColor = if (boostActive) LiquidAmber else LiquidAccent,
+                    accentColor = if (boostActive) PlayerPalette.warning else PlayerPalette.accent,
+                    trackColor = PlayerPalette.trackInactive,
                     modifier = Modifier.testTag("audio_booster_slider")
                 )
 
@@ -210,96 +205,41 @@ fun AudioTrackSheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(100, 125, 150, 175, 200).forEach { preset ->
-                        val selected = audioBoostPercent == preset
-                        GlassSurface(
+                        PlayerOptionChip(
+                            label = "$preset%",
+                            selected = audioBoostPercent == preset,
+                            selectedColor = if (preset > 100) PlayerPalette.warning else PlayerPalette.accent,
+                            onClick = { onChangeAudioBoost(preset) },
+                            useMonospace = true,
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { onChangeAudioBoost(preset) }
-                                .testTag("audio_boost_$preset"),
-                            shape = RoundedCornerShape(10.dp),
-                            fillColor = if (selected) LiquidAccentSoft else GlassFillMedium,
-                            accentHighlight = selected
-                        ) {
-                            Text(
-                                text = "${preset}%",
-                                color = if (selected) {
-                                    if (preset > 100) LiquidAmber else LiquidTextPrimary
-                                } else {
-                                    LiquidTextSecondary
-                                },
-                                fontSize = 11.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .padding(vertical = 6.dp)
-                            )
-                        }
+                                .testTag("audio_boost_$preset")
+                        )
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(14.dp))
-
-        if (tracks.isEmpty()) {
-            Text(
-                text = "Single default audio track detected.",
-                color = LiquidTextSecondary,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 260.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(tracks) { item ->
-                    val isSelected = item.isSelected
-                    GlassSurface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
+            // Track List
+            PlayerSheetSectionLabel("Audio Tracks")
+            if (tracks.isEmpty()) {
+                Text(
+                    text = "Single default audio track detected.",
+                    color = PlayerPalette.textSecondary,
+                    fontSize = 13.sp,
+                    fontFamily = PlusJakartaFontFamily
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    tracks.forEach { item ->
+                        PlayerTrackRow(
+                            title = item.name,
+                            subtitle = "${item.language ?: "Auto"} • ${formatAudioCodecLabel(item.format.sampleMimeType)} • ${formatChannelLayout(item.format.channelCount)}",
+                            selected = item.isSelected,
+                            onClick = {
                                 onSelectTrack(item)
                                 onDismiss()
-                            },
-                        shape = RoundedCornerShape(14.dp),
-                        fillColor = if (isSelected) LiquidAccentSoft else GlassFillSubtle,
-                        accentHighlight = isSelected
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column {
-                                Text(
-                                    text = item.name,
-                                    color = LiquidTextPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = SpaceGroteskFontFamily
-                                )
-                                Text(
-                                    text = "${item.language ?: "Auto"} • ${formatAudioCodecLabel(item.format.sampleMimeType)} • ${formatChannelLayout(item.format.channelCount)}",
-                                    color = LiquidTextSecondary,
-                                    fontSize = 11.sp,
-                                    fontFamily = JetBrainsMonoFontFamily
-                                )
                             }
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = "Selected",
-                                    tint = LiquidAccentBright,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
+                        )
                     }
                 }
             }
@@ -308,8 +248,9 @@ fun AudioTrackSheet(
 }
 
 // ==========================================
-// 2. Subtitle Panel
+// 2. Subtitle Tracks & Appearance Sheet
 // ==========================================
+
 @Composable
 fun SubtitleSheet(
     tracks: List<SubtitleTrackItem>,
@@ -344,235 +285,204 @@ fun SubtitleSheet(
         }
     }
 
-    GlassSettingsPanel(
-        title = "Subtitles & Customization",
-        subtitle = "Style, positioning, sync delay & caption tracks",
-        onDismiss = onDismiss
+    PrismBottomSheet(
+        title = "Subtitles",
+        subtitle = "Tracks, sync delay, external captions & styling",
+        onDismiss = onDismiss,
+        darkSurface = true
     ) {
-        // Sync & Customization Panel
-        GlassSurface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            fillColor = GlassFillSubtle
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 500.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            // Track Selector + External Load
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                PrismButton(
+                    text = "Load File",
+                    icon = Icons.Default.FolderOpen,
+                    style = PrismButtonStyle.TONAL,
+                    onClick = { subtitlePicker.launch(arrayOf("*/*")) },
+                    modifier = Modifier.weight(1f)
+                )
+                PrismButton(
+                    text = "Load URL",
+                    icon = Icons.Default.Link,
+                    style = PrismButtonStyle.TONAL,
+                    onClick = { showUrlInput = !showUrlInput },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (showUrlInput) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PrismTextField(
+                        value = subtitleUrl,
+                        onValueChange = { subtitleUrl = it },
+                        placeholder = "https://example.com/subs.vtt",
+                        useMonospace = true,
+                        darkSurface = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    PrismButton(
+                        text = "Load",
+                        onClick = {
+                            if (subtitleUrl.isNotBlank()) {
+                                onLoadUrlSubtitle(subtitleUrl.trim())
+                                onDismiss()
+                            }
+                        }
+                    )
+                }
+            }
+
+            PlayerSheetSectionLabel("Caption Tracks")
+            val noneSelected = tracks.none { it.isSelected }
+            PlayerTrackRow(
+                title = "Subtitles Off",
+                subtitle = "Disable on-screen captions",
+                selected = noneSelected,
+                onClick = {
+                    onSelectTrack(null)
+                    onDismiss()
+                }
+            )
+            tracks.forEach { item ->
+                PlayerTrackRow(
+                    title = item.name,
+                    subtitle = "Language: ${item.language ?: "Auto"}",
+                    selected = item.isSelected,
+                    onClick = {
+                        onSelectTrack(item)
+                        onDismiss()
+                    }
+                )
+            }
+
+            // Styling & Sync Controls
+            PlayerSheetSectionLabel("Sync & Appearance")
+            PlayerSheetCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(text = "Sync Delay", color = LiquidTextSecondary, fontSize = 12.sp)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Sync Delay", color = PlayerPalette.textSecondary, fontSize = 12.sp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Text(
                             text = "${subtitleDelayMs}ms",
-                            color = LiquidAccentBright,
+                            color = PlayerPalette.accent,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = JetBrainsMonoFontFamily
                         )
-                        SmallGlassAction("-50") { onAdjustSubtitleDelay(-50L) }
-                        SmallGlassAction("+50") { onAdjustSubtitleDelay(50L) }
+                        PlayerStepButton("-50") { onAdjustSubtitleDelay(-50L) }
+                        PlayerStepButton("+50") { onAdjustSubtitleDelay(50L) }
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(text = "Font Size", color = LiquidTextSecondary, fontSize = 12.sp)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(14, 18, 24, 30).forEach { size ->
-                            val active = fontSize == size
-                            GlassSurface(
-                                modifier = Modifier.clickable { onChangeFontSize(size) },
-                                shape = RoundedCornerShape(8.dp),
-                                fillColor = if (active) LiquidAccentSoft else GlassFillMedium,
-                                accentHighlight = active
-                            ) {
-                                Text(
-                                    text = "${size}sp",
-                                    color = LiquidTextPrimary,
-                                    fontSize = 11.sp,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+                PlayerLabeledChipRow(
+                    label = "Size",
+                    options = listOf(14 to "14sp", 18 to "18sp", 24 to "24sp", 30 to "30sp"),
+                    isSelected = { fontSize == it.first },
+                    onSelect = { onChangeFontSize(it.first) },
+                    useMonospace = true
+                )
 
-                // Text Color Customizer
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(text = "Text Color", color = LiquidTextSecondary, fontSize = 12.sp)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("#FFFFFF" to "White", "#FFFF00" to "Yellow", "#00FFFF" to "Cyan", "#00FF00" to "Green").forEach { (hex, label) ->
-                            val active = textColor.equals(hex, ignoreCase = true)
-                            GlassSurface(
-                                modifier = Modifier.clickable { onChangeTextColor(hex) },
-                                shape = RoundedCornerShape(8.dp),
-                                fillColor = if (active) LiquidAccentSoft else GlassFillMedium,
-                                accentHighlight = active
-                            ) {
-                                Text(
-                                    text = label,
-                                    color = LiquidTextPrimary,
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+                PlayerLabeledChipRow(
+                    label = "Color",
+                    options = listOf("#FFFFFF" to "White", "#FFFF00" to "Yellow", "#00FFFF" to "Cyan", "#00FF00" to "Green"),
+                    isSelected = { textColor.equals(it.first, ignoreCase = true) },
+                    onSelect = { onChangeTextColor(it.first) }
+                )
 
-                // Position Customizer (Where to show)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(text = "Position", color = LiquidTextSecondary, fontSize = 12.sp)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("TOP" to "Top", "CENTER" to "Center", "BOTTOM" to "Bottom").forEach { (pos, label) ->
-                            val active = subtitlePosition.equals(pos, ignoreCase = true)
-                            GlassSurface(
-                                modifier = Modifier.clickable { onChangePosition(pos) },
-                                shape = RoundedCornerShape(8.dp),
-                                fillColor = if (active) LiquidAccentSoft else GlassFillMedium,
-                                accentHighlight = active
-                            ) {
-                                Text(
-                                    text = label,
-                                    color = LiquidTextPrimary,
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+                PlayerLabeledChipRow(
+                    label = "Position",
+                    options = listOf("TOP" to "Top", "CENTER" to "Center", "BOTTOM" to "Bottom"),
+                    isSelected = { subtitlePosition.equals(it.first, ignoreCase = true) },
+                    onSelect = { onChangePosition(it.first) }
+                )
 
-                // Backdrop Style Customizer
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(text = "Backdrop", color = LiquidTextSecondary, fontSize = 12.sp)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("#99090B10" to "Glass", "#CC040A12" to "Dark", "#00000000" to "Clear").forEach { (hex, label) ->
-                            val active = backgroundColor.equals(hex, ignoreCase = true)
-                            GlassSurface(
-                                modifier = Modifier.clickable { onChangeBackgroundColor(hex) },
-                                shape = RoundedCornerShape(8.dp),
-                                fillColor = if (active) LiquidAccentSoft else GlassFillMedium,
-                                accentHighlight = active
-                            ) {
-                                Text(
-                                    text = label,
-                                    color = LiquidTextPrimary,
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+                PlayerLabeledChipRow(
+                    label = "Backdrop",
+                    options = listOf("#80000000" to "Soft", "#CC040A12" to "Dark", "#00000000" to "Clear"),
+                    isSelected = { backgroundColor.equals(it.first, ignoreCase = true) },
+                    onSelect = { onChangeBackgroundColor(it.first) }
+                )
 
-                // Edge Style Customizer
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(text = "Edge Style", color = LiquidTextSecondary, fontSize = 12.sp)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("OUTLINE" to "Outline", "DROP_SHADOW" to "Shadow", "NONE" to "None").forEach { (edge, label) ->
-                            val active = subtitleEdgeType.equals(edge, ignoreCase = true)
-                            GlassSurface(
-                                modifier = Modifier.clickable { onChangeEdgeType(edge) },
-                                shape = RoundedCornerShape(8.dp),
-                                fillColor = if (active) LiquidAccentSoft else GlassFillMedium,
-                                accentHighlight = active
-                            ) {
-                                Text(
-                                    text = label,
-                                    color = LiquidTextPrimary,
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+                PlayerLabeledChipRow(
+                    label = "Edge",
+                    options = listOf("OUTLINE" to "Outline", "DROP_SHADOW" to "Shadow", "NONE" to "None"),
+                    isSelected = { subtitleEdgeType.equals(it.first, ignoreCase = true) },
+                    onSelect = { onChangeEdgeType(it.first) }
+                )
 
-                // Bold Subtitle Font Customizer
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(text = "Bold Font Style", color = LiquidTextSecondary, fontSize = 12.sp)
-                    SubtitleFontOption.entries.chunked(2).forEach { rowFonts ->
+                    Text("Typeface", color = PlayerPalette.textSecondary, fontSize = 12.sp)
+                    SubtitleFontOption.entries.chunked(2).forEach { pair ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            rowFonts.forEach { fontOpt ->
+                            pair.forEach { fontOpt ->
                                 val active = subtitleFont.equals(fontOpt.id, ignoreCase = true)
-                                GlassSurface(
+                                Surface(
+                                    onClick = { onChangeSubtitleFont(fontOpt.id) },
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clickable { onChangeSubtitleFont(fontOpt.id) }
                                         .testTag("sheet_subtitle_font_${fontOpt.id.lowercase()}"),
                                     shape = RoundedCornerShape(9.dp),
-                                    fillColor = if (active) LiquidAccentSoft else GlassFillMedium,
-                                    accentHighlight = active
+                                    color = if (active) PlayerPalette.accentSoft else PlayerPalette.surfaceElevated,
+                                    border = BorderStroke(1.dp, if (active) PlayerPalette.accent else PlayerPalette.border)
                                 ) {
                                     Text(
                                         text = fontOpt.label,
-                                        color = if (active) LiquidAccentBright else LiquidTextPrimary,
+                                        color = if (active) PlayerPalette.accent else PlayerPalette.textPrimary,
                                         fontSize = 11.sp,
                                         fontFamily = fontOpt.fontFamily,
                                         fontWeight = fontOpt.fontWeight,
                                         maxLines = 1,
-                                        modifier = Modifier
-                                            .align(Alignment.Center)
-                                            .padding(horizontal = 6.dp, vertical = 7.dp)
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
                                     )
                                 }
                             }
-                            if (rowFonts.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
+                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                         }
                     }
 
-                    // Compact live preview pill inside player sheet
+                    // Live Subtitle Preview
                     val previewOpt = SubtitleFontOption.fromId(subtitleFont)
                     val previewFg = try { Color(android.graphics.Color.parseColor(textColor)) } catch (_: Exception) { Color.White }
-                    val previewBg = try { Color(android.graphics.Color.parseColor(backgroundColor)) } catch (_: Exception) { Color(0x99090B10) }
+                    val previewBg = try { Color(android.graphics.Color.parseColor(backgroundColor)) } catch (_: Exception) { Color(0x80000000) }
                     val previewShadow = when (subtitleEdgeType) {
-                        "DROP_SHADOW" -> Shadow(color = Color.Black.copy(alpha = 0.9f), offset = Offset(3f, 3f), blurRadius = 4f)
+                        "DROP_SHADOW" -> Shadow(Color.Black.copy(alpha = 0.9f), Offset(3f, 3f), 4f)
                         "NONE" -> null
-                        else -> Shadow(color = Color.Black.copy(alpha = 0.95f), offset = Offset(0f, 0f), blurRadius = 6f)
+                        else -> Shadow(Color.Black.copy(alpha = 0.95f), Offset(0f, 0f), 6f)
                     }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF040911))
-                            .padding(vertical = 8.dp, horizontal = 10.dp),
+                            .background(PlayerPalette.background)
+                            .padding(vertical = 10.dp, horizontal = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(7.dp))
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(previewBg)
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
@@ -590,167 +500,13 @@ fun SubtitleSheet(
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            GlassButton(
-                text = "Load File",
-                icon = Icons.Default.FolderOpen,
-                isPrimary = false,
-                onClick = { subtitlePicker.launch(arrayOf("*/*")) },
-                modifier = Modifier.weight(1f)
-            )
-            GlassButton(
-                text = "Load URL",
-                icon = Icons.Default.Link,
-                isPrimary = false,
-                onClick = { showUrlInput = !showUrlInput },
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        if (showUrlInput) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                GlassSurface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    fillColor = GlassFillSubtle
-                ) {
-                    Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
-                        if (subtitleUrl.isEmpty()) {
-                            Text("https://example.com/subs.vtt", color = LiquidTextMuted, fontSize = 12.sp)
-                        }
-                        BasicTextField(
-                            value = subtitleUrl,
-                            onValueChange = { subtitleUrl = it },
-                            textStyle = TextStyle(color = LiquidTextPrimary, fontSize = 12.sp),
-                            cursorBrush = SolidColor(LiquidAccent),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-                GlassButton(
-                    text = "Apply",
-                    onClick = {
-                        if (subtitleUrl.isNotBlank()) {
-                            onLoadUrlSubtitle(subtitleUrl.trim())
-                            onDismiss()
-                        }
-                    }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        val noneSelected = tracks.none { it.isSelected }
-        GlassSurface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable {
-                    onSelectTrack(null)
-                    onDismiss()
-                },
-            shape = RoundedCornerShape(14.dp),
-            fillColor = if (noneSelected) LiquidAccentSoft else GlassFillSubtle,
-            accentHighlight = noneSelected
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Subtitles Off",
-                    color = LiquidTextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = SpaceGroteskFontFamily
-                )
-                if (noneSelected) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "Selected",
-                        tint = LiquidAccentBright,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-
-        if (tracks.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(8.dp))
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 200.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(tracks) { item ->
-                    val isSelected = item.isSelected
-                    GlassSurface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onSelectTrack(item)
-                                onDismiss()
-                            },
-                        shape = RoundedCornerShape(14.dp),
-                        fillColor = if (isSelected) LiquidAccentSoft else GlassFillSubtle,
-                        accentHighlight = isSelected
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column {
-                                Text(
-                                    text = item.name,
-                                    color = LiquidTextPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Language: ${item.language ?: "Auto"}",
-                                    color = LiquidTextSecondary,
-                                    fontSize = 11.sp,
-                                    fontFamily = JetBrainsMonoFontFamily
-                                )
-                            }
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = "Selected",
-                                    tint = LiquidAccentBright,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
 // ==========================================
-// 3. Quality & Resolution Panel
+// 3. Quality & Buffer Profile Sheet
 // ==========================================
+
 @Composable
 fun QualitySheet(
     tracks: List<VideoTrackItem>,
@@ -760,158 +516,73 @@ fun QualitySheet(
     onSelectQuality: (VideoTrackItem?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    GlassSettingsPanel(
-        title = "Stream Quality & Buffer",
-        subtitle = "Adaptive resolution and anti-buffering profile",
-        onDismiss = onDismiss
+    PrismBottomSheet(
+        title = "Quality & Buffer",
+        subtitle = "Adaptive resolution and network anti-buffer profile",
+        onDismiss = onDismiss,
+        darkSurface = true
     ) {
-        Text(
-            text = "Network Anti-Buffer Mode",
-            color = LiquidAccentBright,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            StreamBufferMode.entries.forEach { mode ->
-                val active = streamBufferMode == mode
-                GlassSurface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onSelectBufferMode(mode) }
-                        .testTag("sheet_buffer_${mode.name.lowercase()}"),
-                    shape = RoundedCornerShape(12.dp),
-                    fillColor = if (active) LiquidAccentSoft else GlassFillSubtle,
-                    accentHighlight = active
-                ) {
-                    Text(
-                        text = mode.shortLabel,
-                        color = if (active) LiquidAccentBright else LiquidTextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        fontFamily = JetBrainsMonoFontFamily,
+            PlayerSheetSectionLabel("Anti-Buffer Mode")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StreamBufferMode.entries.forEach { mode ->
+                    PlayerOptionChip(
+                        label = mode.shortLabel,
+                        selected = streamBufferMode == mode,
+                        onClick = { onSelectBufferMode(mode) },
+                        useMonospace = true,
                         modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(horizontal = 6.dp, vertical = 9.dp)
+                            .weight(1f)
+                            .testTag("sheet_buffer_${mode.name.lowercase()}")
                     )
                 }
             }
-        }
-        Text(
-            text = streamBufferMode.description,
-            color = LiquidTextSecondary,
-            fontSize = 11.sp,
-            modifier = Modifier.padding(top = 5.dp, bottom = 12.dp)
-        )
+            Text(
+                text = streamBufferMode.description,
+                color = PlayerPalette.textSecondary,
+                fontSize = 11.sp,
+                fontFamily = PlusJakartaFontFamily
+            )
 
-        GlassSurface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable {
+            PlayerSheetSectionLabel("Video Resolution")
+            PlayerTrackRow(
+                title = "Auto (Adaptive Bitrate)",
+                subtitle = "Matches available bandwidth automatically",
+                selected = isAutoQuality,
+                onClick = {
                     onSelectQuality(null)
                     onDismiss()
-                },
-            shape = RoundedCornerShape(14.dp),
-            fillColor = if (isAutoQuality) LiquidAccentSoft else GlassFillSubtle,
-            accentHighlight = isAutoQuality
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text(
-                        text = "Auto (Adaptive Bitrate)",
-                        color = LiquidTextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = SpaceGroteskFontFamily
-                    )
-                    Text(
-                        text = "Matches bandwidth automatically",
-                        color = LiquidTextSecondary,
-                        fontSize = 11.sp
-                    )
                 }
-                if (isAutoQuality) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "Selected",
-                        tint = LiquidAccentBright,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 240.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(tracks) { item ->
-                val isSelected = !isAutoQuality && item.isSelected
-                GlassSurface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            onSelectQuality(item)
-                            onDismiss()
-                        },
-                    shape = RoundedCornerShape(14.dp),
-                    fillColor = if (isSelected) LiquidAccentSoft else GlassFillSubtle,
-                    accentHighlight = isSelected
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text(
-                                text = "${item.height}p (${item.width}x${item.height})",
-                                color = LiquidTextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            if (item.bitrate > 0) {
-                                Text(
-                                    text = "${item.bitrate / 1000} kbps",
-                                    color = LiquidTextSecondary,
-                                    fontSize = 11.sp,
-                                    fontFamily = JetBrainsMonoFontFamily
-                                )
-                            }
-                        }
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "Selected",
-                                tint = LiquidAccentBright,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+            )
+            tracks.forEach { item ->
+                val selected = !isAutoQuality && item.isSelected
+                PlayerTrackRow(
+                    title = "${item.height}p (${item.width}x${item.height})",
+                    subtitle = if (item.bitrate > 0) "${item.bitrate / 1000} kbps" else "Adaptive video track",
+                    selected = selected,
+                    onClick = {
+                        onSelectQuality(item)
+                        onDismiss()
                     }
-                }
+                )
             }
         }
     }
 }
 
 // ==========================================
-// 4. Speed Panel
+// 4. Playback Speed Sheet
 // ==========================================
+
 @Composable
 fun SpeedSheet(
     currentSpeed: Float,
@@ -922,83 +593,48 @@ fun SpeedSheet(
 ) {
     val speeds = listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f)
 
-    GlassSettingsPanel(
+    PrismBottomSheet(
         title = "Playback Speed",
         subtitle = "Adjust playback rate and long-press hold speed",
-        onDismiss = onDismiss
+        onDismiss = onDismiss,
+        darkSurface = true
     ) {
-        Text(
-            text = "Hold-to-Speed Gesture",
-            color = LiquidTextSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(1.5f, 2.0f, 3.0f).forEach { speed ->
-                val active = tempSpeedSetting == speed
-                GlassSurface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onSelectTempSpeedSetting(speed) },
-                    shape = RoundedCornerShape(12.dp),
-                    fillColor = if (active) LiquidAccentSoft else GlassFillSubtle,
-                    accentHighlight = active
-                ) {
-                    Text(
-                        text = "${speed}x Hold",
-                        color = LiquidTextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(vertical = 10.dp)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = "Playback Rate",
-            color = LiquidTextSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            speeds.chunked(5).forEach { rowSpeeds ->
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PlayerSheetSectionLabel("Hold-to-Speed Gesture")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    rowSpeeds.forEach { speed ->
-                        val active = currentSpeed == speed
-                        GlassSurface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable {
+                    listOf(1.5f, 2.0f, 3.0f).forEach { speed ->
+                        PlayerOptionChip(
+                            label = "${speed}x Hold",
+                            selected = tempSpeedSetting == speed,
+                            onClick = { onSelectTempSpeedSetting(speed) },
+                            useMonospace = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PlayerSheetSectionLabel("Playback Rate")
+                speeds.chunked(5).forEach { rowSpeeds ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowSpeeds.forEach { speed ->
+                            PlayerOptionChip(
+                                label = "${speed}x",
+                                selected = currentSpeed == speed,
+                                onClick = {
                                     onSelectSpeed(speed)
                                     onDismiss()
                                 },
-                            shape = RoundedCornerShape(12.dp),
-                            fillColor = if (active) LiquidAccentSoft else GlassFillSubtle,
-                            accentHighlight = active
-                        ) {
-                            Text(
-                                text = "${speed}x",
-                                color = LiquidTextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .padding(vertical = 11.dp)
+                                useMonospace = true,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -1011,6 +647,7 @@ fun SpeedSheet(
 // ==========================================
 // 5. Display, Notch & Aspect Ratio Sheet
 // ==========================================
+
 @Composable
 fun DisplayAspectSheet(
     currentAspectRatio: AspectRatioMode,
@@ -1022,168 +659,88 @@ fun DisplayAspectSheet(
     onToggleRotationLock: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    GlassSettingsPanel(
+    PrismBottomSheet(
         title = "Display & Aspect Ratio",
-        subtitle = "Adjust video fit, notch display, and screen rotation",
-        onDismiss = onDismiss
+        subtitle = "Video framing, display cutout, and orientation",
+        onDismiss = onDismiss,
+        darkSurface = true
     ) {
-        // Notch Display Option
-        Text(
-            text = "Notch Display",
-            color = LiquidAccentBright,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            GlassSurface(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { onToggleVideoUnderNotch(true) },
-                shape = RoundedCornerShape(14.dp),
-                fillColor = if (videoUnderNotch) LiquidAccentSoft else GlassFillSubtle,
-                accentHighlight = videoUnderNotch
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Smartphone,
-                        contentDescription = null,
-                        tint = if (videoUnderNotch) LiquidAccentBright else LiquidTextSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Video Under Notch",
-                        color = LiquidTextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = if (videoUnderNotch) FontWeight.Bold else FontWeight.Medium,
-                        fontFamily = SpaceGroteskFontFamily
-                    )
-                }
-            }
-
-            GlassSurface(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { onToggleVideoUnderNotch(false) },
-                shape = RoundedCornerShape(14.dp),
-                fillColor = if (!videoUnderNotch) LiquidAccentSoft else GlassFillSubtle,
-                accentHighlight = !videoUnderNotch
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AspectRatio,
-                        contentDescription = null,
-                        tint = if (!videoUnderNotch) LiquidAccentBright else LiquidTextSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Safe Below Notch",
-                        color = LiquidTextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = if (!videoUnderNotch) FontWeight.Bold else FontWeight.Medium,
-                        fontFamily = SpaceGroteskFontFamily
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Aspect Ratio Grid: Best Fit, Fit Screen, Fill, 16:9, 4:3, Center
-        Text(
-            text = "Aspect Ratio",
-            color = LiquidAccentBright,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AspectRatioMode.entries.chunked(3).forEach { rowModes ->
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PlayerSheetSectionLabel("Display Cutout")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    rowModes.forEach { mode ->
-                        val active = currentAspectRatio == mode
-                        GlassSurface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable {
+                    PlayerToolTile(
+                        label = "Under Notch",
+                        icon = Icons.Default.Smartphone,
+                        active = videoUnderNotch,
+                        onClick = { onToggleVideoUnderNotch(true) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    PlayerToolTile(
+                        label = "Safe Area",
+                        icon = Icons.Default.AspectRatio,
+                        active = !videoUnderNotch,
+                        onClick = { onToggleVideoUnderNotch(false) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PlayerSheetSectionLabel("Aspect Ratio")
+                AspectRatioMode.entries.chunked(3).forEach { rowModes ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowModes.forEach { mode ->
+                            PlayerOptionChip(
+                                label = mode.label,
+                                selected = currentAspectRatio == mode,
+                                onClick = {
                                     onSelectAspectRatio(mode)
                                     onDismiss()
                                 },
-                            shape = RoundedCornerShape(12.dp),
-                            fillColor = if (active) LiquidAccentSoft else GlassFillSubtle,
-                            accentHighlight = active
-                        ) {
-                            Text(
-                                text = mode.label,
-                                color = if (active) LiquidTextPrimary else LiquidTextSecondary,
-                                fontSize = 13.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                fontFamily = SpaceGroteskFontFamily,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .padding(vertical = 12.dp)
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Screen Rotation & Rotate Lock
-        Text(
-            text = "Screen Orientation",
-            color = LiquidAccentBright,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            GlassButton(
-                text = "Screen Rotate",
-                icon = Icons.Default.ScreenRotation,
-                isPrimary = false,
-                onClick = { onRotateScreen() },
-                modifier = Modifier.weight(1f)
-            )
-            GlassButton(
-                text = if (isRotationLocked) "Rotate Locked" else "Rotate Lock",
-                icon = Icons.Default.ScreenLockRotation,
-                isPrimary = isRotationLocked,
-                onClick = { onToggleRotationLock() },
-                modifier = Modifier.weight(1f)
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PlayerSheetSectionLabel("Orientation")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PrismButton(
+                        text = "Rotate",
+                        icon = Icons.Default.ScreenRotation,
+                        style = PrismButtonStyle.TONAL,
+                        onClick = onRotateScreen,
+                        modifier = Modifier.weight(1f)
+                    )
+                    PrismButton(
+                        text = if (isRotationLocked) "Locked" else "Lock",
+                        icon = Icons.Default.ScreenLockRotation,
+                        style = if (isRotationLocked) PrismButtonStyle.PRIMARY else PrismButtonStyle.TONAL,
+                        onClick = onToggleRotationLock,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
         }
     }
 }
 
 // ==========================================
-// 6. Floating Glass Settings & Tools Panel
+// 6. Playback Tools & Stream Telemetry Sheet
 // ==========================================
+
 @Composable
 fun PlaybackToolsSheet(
     state: PlayerUiState,
@@ -1205,42 +762,39 @@ fun PlaybackToolsSheet(
 ) {
     var jumpInput by remember { mutableStateOf("") }
 
-    GlassSettingsPanel(
-        title = "Playback Tools & Info",
-        subtitle = "Display, night mode, audio mode, screenshot & stream telemetry",
-        onDismiss = onDismiss
+    PrismBottomSheet(
+        title = "Playback Tools",
+        subtitle = "Modes, A-B loop, sleep timer, timestamp & telemetry",
+        onDismiss = onDismiss,
+        darkSurface = true
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 460.dp)
+                .heightIn(max = 480.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Quick Feature Toggles
+            // Quick Toggles
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Quick Modes & Capture",
-                    color = LiquidAccentBright,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                PlayerSheetSectionLabel("Quick Utilities")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ToolToggleTile(
+                    PlayerToolTile(
                         label = if (state.isNightMode) "Night: On" else "Night Mode",
                         icon = Icons.Default.Bedtime,
                         active = state.isNightMode,
+                        activeTint = PlayerPalette.warning,
                         onClick = {
                             onToggleNightMode()
                             onDismiss()
                         },
                         modifier = Modifier.weight(1f)
                     )
-                    ToolToggleTile(
-                        label = if (state.isAudioOnlyMode) "Video Mode" else "Play as Audio",
+                    PlayerToolTile(
+                        label = if (state.isAudioOnlyMode) "Video Mode" else "Audio Only",
                         icon = Icons.Default.Headphones,
                         active = state.isAudioOnlyMode,
                         onClick = {
@@ -1254,7 +808,7 @@ fun PlaybackToolsSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ToolToggleTile(
+                    PlayerToolTile(
                         label = "Screenshot",
                         icon = Icons.Default.CameraAlt,
                         active = false,
@@ -1264,7 +818,7 @@ fun PlaybackToolsSheet(
                         },
                         modifier = Modifier.weight(1f)
                     )
-                    ToolToggleTile(
+                    PlayerToolTile(
                         label = if (videoUnderNotch) "Notch: Full" else "Notch: Safe",
                         icon = Icons.Default.Smartphone,
                         active = videoUnderNotch,
@@ -1276,14 +830,14 @@ fun PlaybackToolsSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ToolToggleTile(
-                        label = "Screen Rotate",
+                    PlayerToolTile(
+                        label = "Rotate",
                         icon = Icons.Default.ScreenRotation,
                         active = false,
                         onClick = onRotateScreen,
                         modifier = Modifier.weight(1f)
                     )
-                    ToolToggleTile(
+                    PlayerToolTile(
                         label = if (state.isRotationLocked) "Rotate Locked" else "Rotate Lock",
                         icon = Icons.Default.ScreenLockRotation,
                         active = state.isRotationLocked,
@@ -1295,18 +849,19 @@ fun PlaybackToolsSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ToolToggleTile(
-                        label = "Audio Booster • ${state.audioBoostPercent}%",
+                    PlayerToolTile(
+                        label = "Boost ${state.audioBoostPercent}%",
                         icon = Icons.Default.GraphicEq,
                         active = state.audioBoostPercent > 100,
+                        activeTint = PlayerPalette.warning,
                         onClick = {
                             onDismiss()
                             onOpenAudioSheet()
                         },
                         modifier = Modifier.weight(1f)
                     )
-                    ToolToggleTile(
-                        label = "Fit & Ratio • ${state.aspectRatio.shortLabel}",
+                    PlayerToolTile(
+                        label = "Ratio • ${state.aspectRatio.shortLabel}",
                         icon = Icons.Default.AspectRatio,
                         active = state.aspectRatio != AspectRatioMode.BEST_FIT,
                         onClick = {
@@ -1318,33 +873,28 @@ fun PlaybackToolsSheet(
                 }
             }
 
-            // A-B Repeat
+            // A-B Repeat Loop
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "A-B Repeat Loop",
-                    color = LiquidAccentBright,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                PlayerSheetSectionLabel("A-B Repeat Loop")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    GlassButton(
+                    PrismButton(
                         text = state.abRepeat.pointA?.let { "A: ${formatDuration(it)}" } ?: "Set A",
-                        isPrimary = false,
+                        style = PrismButtonStyle.TONAL,
                         onClick = onSetPointA,
                         modifier = Modifier.weight(1f)
                     )
-                    GlassButton(
+                    PrismButton(
                         text = state.abRepeat.pointB?.let { "B: ${formatDuration(it)}" } ?: "Set B",
-                        isPrimary = false,
+                        style = PrismButtonStyle.TONAL,
                         onClick = onSetPointB,
                         modifier = Modifier.weight(1f)
                     )
-                    GlassButton(
+                    PrismButton(
                         text = "Clear",
-                        isPrimary = false,
+                        style = PrismButtonStyle.TONAL,
                         onClick = onClearABRepeat,
                         modifier = Modifier.weight(1f)
                     )
@@ -1353,78 +903,43 @@ fun PlaybackToolsSheet(
 
             // Sleep Timer
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Sleep Timer",
-                    color = LiquidAccentBright,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                PlayerSheetSectionLabel("Sleep Timer")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(0 to "Off", 15 to "15m", 30 to "30m", 45 to "45m", 60 to "60m").forEach { (min, label) ->
-                        GlassSurface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable {
-                                    onSetSleepTimer(min)
-                                    onDismiss()
-                                },
-                            shape = RoundedCornerShape(12.dp),
-                            fillColor = GlassFillSubtle
-                        ) {
-                            Text(
-                                text = label,
-                                color = LiquidTextPrimary,
-                                fontSize = 12.sp,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .padding(vertical = 10.dp)
-                            )
-                        }
+                        PlayerOptionChip(
+                            label = label,
+                            selected = (min == 0 && (state.sleepTimerRemainingSec ?: 0L) <= 0L),
+                            onClick = {
+                                onSetSleepTimer(min)
+                                onDismiss()
+                            },
+                            useMonospace = true,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
 
             // Jump to Timestamp
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Jump to Timestamp (MM:SS)",
-                    color = LiquidAccentBright,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                PlayerSheetSectionLabel("Jump to Timestamp (MM:SS)")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    GlassSurface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
-                        fillColor = GlassFillSubtle
-                    ) {
-                        Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                            if (jumpInput.isEmpty()) {
-                                Text("05:30", color = LiquidTextMuted, fontSize = 13.sp)
-                            }
-                            BasicTextField(
-                                value = jumpInput,
-                                onValueChange = { jumpInput = it },
-                                textStyle = TextStyle(
-                                    color = LiquidTextPrimary,
-                                    fontSize = 13.sp,
-                                    fontFamily = JetBrainsMonoFontFamily
-                                ),
-                                cursorBrush = SolidColor(LiquidAccent),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                    GlassButton(
+                    PrismTextField(
+                        value = jumpInput,
+                        onValueChange = { jumpInput = it },
+                        placeholder = "05:30",
+                        useMonospace = true,
+                        darkSurface = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    PrismButton(
                         text = "Jump",
                         onClick = {
                             val parts = jumpInput.split(":")
@@ -1439,65 +954,202 @@ fun PlaybackToolsSheet(
                 }
             }
 
-            // Playback & Stream Statistics
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Playback Information",
-                    color = LiquidAccentBright,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                GlassSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    fillColor = GlassFillSubtle
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        TelemetryRow("Resolution", state.stats.resolution)
-                        TelemetryRow("Video Codec", state.stats.codec)
-                        TelemetryRow("Audio Format", state.stats.audioFormat)
-                        TelemetryRow("Bitrate", "${state.stats.bitrateKbps} kbps")
-                        TelemetryRow("Buffered", formatDuration(state.stats.bufferedDurationMs))
-                    }
+            // Telemetry Info
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PlayerSheetSectionLabel("Stream Information")
+                PlayerSheetCard {
+                    TelemetryRow("Resolution", state.stats.resolution)
+                    TelemetryRow("Video Codec", state.stats.codec)
+                    TelemetryRow("Audio Format", state.stats.audioFormat)
+                    TelemetryRow("Bitrate", "${state.stats.bitrateKbps} kbps")
+                    TelemetryRow("Buffered", formatDuration(state.stats.bufferedDurationMs))
                 }
             }
         }
     }
 }
 
+// ==========================================
+// Shared Dark-Cinema Sheet Building Blocks
+// ==========================================
+
 @Composable
-private fun SmallGlassAction(label: String, onClick: () -> Unit) {
-    GlassSurface(
-        modifier = Modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(8.dp),
-        fillColor = GlassFillMedium
+private fun PlayerSheetSectionLabel(text: String) {
+    Text(
+        text = text.uppercase(),
+        color = PlayerPalette.textMuted,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = JetBrainsMonoFontFamily,
+        letterSpacing = 0.7.sp
+    )
+}
+
+@Composable
+private fun PlayerSheetCard(
+    accentBorder: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = PlayerPalette.surfaceSubtle,
+        border = BorderStroke(1.dp, if (accentBorder) PlayerPalette.warning.copy(alpha = 0.6f) else PlayerPalette.border)
     ) {
-        Text(
-            text = label,
-            color = LiquidTextPrimary,
-            fontSize = 11.sp,
-            fontFamily = JetBrainsMonoFontFamily,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            content = content
         )
     }
 }
 
 @Composable
-private fun ToolToggleTile(
+private fun PlayerTrackRow(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) PlayerPalette.accentSoft else PlayerPalette.surfaceSubtle,
+        border = BorderStroke(1.dp, if (selected) PlayerPalette.accent else PlayerPalette.border)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = PlayerPalette.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = OutfitFontFamily,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    color = PlayerPalette.textSecondary,
+                    fontSize = 11.sp,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (selected) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = "Selected",
+                    tint = PlayerPalette.accent,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerOptionChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selectedColor: Color = PlayerPalette.accent,
+    useMonospace: Boolean = false
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(38.dp),
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) selectedColor.copy(alpha = 0.18f) else PlayerPalette.surfaceElevated,
+        border = BorderStroke(1.dp, if (selected) selectedColor else PlayerPalette.border)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                color = if (selected) selectedColor else PlayerPalette.textPrimary,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontFamily = if (useMonospace) JetBrainsMonoFontFamily else PlusJakartaFontFamily,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun <T> PlayerLabeledChipRow(
+    label: String,
+    options: List<Pair<T, String>>,
+    isSelected: (Pair<T, String>) -> Boolean,
+    onSelect: (Pair<T, String>) -> Unit,
+    useMonospace: Boolean = false
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, color = PlayerPalette.textSecondary, fontSize = 12.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            options.forEach { option ->
+                PlayerOptionChip(
+                    label = option.second,
+                    selected = isSelected(option),
+                    onClick = { onSelect(option) },
+                    useMonospace = useMonospace,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerStepButton(label: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        color = PlayerPalette.surfaceElevated,
+        border = BorderStroke(1.dp, PlayerPalette.border)
+    ) {
+        Text(
+            text = label,
+            color = PlayerPalette.textPrimary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = JetBrainsMonoFontFamily,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun PlayerToolTile(
     label: String,
     icon: ImageVector,
     active: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    activeTint: Color = PlayerPalette.accent
 ) {
-    GlassSurface(
-        modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        fillColor = if (active) LiquidAccentSoft else GlassFillSubtle,
-        accentHighlight = active
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = if (active) activeTint.copy(alpha = 0.16f) else PlayerPalette.surfaceElevated,
+        border = BorderStroke(1.dp, if (active) activeTint else PlayerPalette.border)
     ) {
         Row(
             modifier = Modifier
@@ -1509,15 +1161,15 @@ private fun ToolToggleTile(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (active) LiquidAccentBright else LiquidTextSecondary,
+                tint = if (active) activeTint else PlayerPalette.textSecondary,
                 modifier = Modifier.size(17.dp)
             )
             Text(
                 text = label,
-                color = if (active) LiquidTextPrimary else LiquidTextSecondary,
+                color = if (active) PlayerPalette.textPrimary else PlayerPalette.textSecondary,
                 fontSize = 12.sp,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                fontFamily = SpaceGroteskFontFamily,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                fontFamily = PlusJakartaFontFamily,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1531,10 +1183,15 @@ private fun TelemetryRow(label: String, value: String) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = label, color = LiquidTextSecondary, fontSize = 12.sp)
+        Text(
+            text = label,
+            color = PlayerPalette.textSecondary,
+            fontSize = 12.sp,
+            fontFamily = PlusJakartaFontFamily
+        )
         Text(
             text = value,
-            color = LiquidTextPrimary,
+            color = PlayerPalette.textPrimary,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = JetBrainsMonoFontFamily

@@ -15,14 +15,14 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore by preferencesDataStore(name = "player_preferences")
 
 enum class NavigationStyle(val label: String, val description: String) {
-    FLOATING_PILL("Floating Glass Pill", "Horizontal glass pill with fluid indicator"),
-    FLOATING_DOCK("Floating Glass Dock", "Compact icon dock with minimal labels"),
-    EXPANDABLE_BAR("Expandable Glass Bar", "Compact floating capsule that expands on tap")
+    FLOATING_PILL("Floating Pill", "Elevated pill bar with active highlight"),
+    FLOATING_DOCK("Docked Bar", "Edge-aligned bar with top active indicator"),
+    EXPANDABLE_BAR("Compact Switcher", "Collapsible capsule that expands on tap")
 }
 
 enum class NavigationPosition(val label: String) {
-    BOTTOM("Bottom Floating"),
-    TOP("Top Floating")
+    BOTTOM("Bottom"),
+    TOP("Top")
 }
 
 enum class StreamBufferMode(
