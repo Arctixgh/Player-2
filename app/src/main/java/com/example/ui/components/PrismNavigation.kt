@@ -127,7 +127,8 @@ fun PrismNavigationBar(
     navOrder: List<String>,
     hiddenItems: Set<String>,
     onSelectDestination: (AppDestination) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    applySystemInsets: Boolean = true
 ) {
     val visibleItems = remember(navOrder, hiddenItems) {
         resolveVisibleNavItems(navOrder, hiddenItems)
@@ -135,6 +136,7 @@ fun PrismNavigationBar(
 
     val insetModifier = when {
         style == NavigationStyle.FLOATING_DOCK || style == NavigationStyle.MINIMAL_LINE -> Modifier
+        !applySystemInsets -> Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         position == NavigationPosition.BOTTOM -> Modifier
             .navigationBarsPadding()
             .padding(bottom = 12.dp, start = 16.dp, end = 16.dp)
@@ -164,7 +166,8 @@ fun PrismNavigationBar(
                 position = position,
                 compactMode = compactMode,
                 showLabels = showLabels,
-                onSelectDestination = onSelectDestination
+                onSelectDestination = onSelectDestination,
+                applySystemInsets = applySystemInsets
             )
 
             NavigationStyle.GLASS_CAPSULE -> GlassCapsuleNav(
@@ -205,7 +208,8 @@ fun PrismNavigationBar(
                 position = position,
                 compactMode = compactMode,
                 showLabels = showLabels,
-                onSelectDestination = onSelectDestination
+                onSelectDestination = onSelectDestination,
+                applySystemInsets = applySystemInsets
             )
 
             NavigationStyle.EXPANDABLE_BAR -> ExpandableSwitcherNav(
@@ -306,7 +310,8 @@ private fun DockedNavBar(
     position: NavigationPosition,
     compactMode: Boolean,
     showLabels: Boolean,
-    onSelectDestination: (AppDestination) -> Unit
+    onSelectDestination: (AppDestination) -> Unit,
+    applySystemInsets: Boolean = true
 ) {
     val colors = PrismTheme.colors
     val expandActiveLabel = showLabels && !compactMode
@@ -333,10 +338,10 @@ private fun DockedNavBar(
     } else {
         RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
     }
-    val internalInsetModifier = if (position == NavigationPosition.BOTTOM) {
-        Modifier.navigationBarsPadding()
-    } else {
-        Modifier.statusBarsPadding()
+    val internalInsetModifier = when {
+        !applySystemInsets -> Modifier
+        position == NavigationPosition.BOTTOM -> Modifier.navigationBarsPadding()
+        else -> Modifier.statusBarsPadding()
     }
 
     val visualStyle = PrismTheme.visualStyle
@@ -1123,7 +1128,8 @@ private fun MinimalLineNav(
     position: NavigationPosition,
     compactMode: Boolean,
     showLabels: Boolean,
-    onSelectDestination: (AppDestination) -> Unit
+    onSelectDestination: (AppDestination) -> Unit,
+    applySystemInsets: Boolean = true
 ) {
     val colors = PrismTheme.colors
     val visualStyle = PrismTheme.visualStyle
@@ -1137,10 +1143,10 @@ private fun MinimalLineNav(
         ),
         label = "minimalLineSlide"
     )
-    val insetMod = if (position == NavigationPosition.BOTTOM) {
-        Modifier.navigationBarsPadding()
-    } else {
-        Modifier.statusBarsPadding()
+    val insetMod = when {
+        !applySystemInsets -> Modifier
+        position == NavigationPosition.BOTTOM -> Modifier.navigationBarsPadding()
+        else -> Modifier.statusBarsPadding()
     }
 
     Surface(

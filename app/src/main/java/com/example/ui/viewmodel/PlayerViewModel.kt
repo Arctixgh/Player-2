@@ -52,6 +52,7 @@ enum class AppDestination(val id: String, val label: String) {
     PLAYLISTS("PLAYLISTS", "Playlists"),
     SETTINGS("SETTINGS", "Settings"),
     COLOR_THEME("COLOR_THEME", "Color Theme"),
+    NAV_BAR_STYLE("NAV_BAR_STYLE", "Bar Style"),
     ABOUT("ABOUT", "About"),
     DIAGNOSTICS("DIAGNOSTICS", "Diagnostics"),
     PLAYER("PLAYER", "Player")
@@ -174,7 +175,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 playerManager.setAudioOnlyMode(false)
             }
         }
-        if (_currentDestination.value != AppDestination.PLAYER) {
+        if (
+            _currentDestination.value == AppDestination.HOME ||
+            _currentDestination.value == AppDestination.LIBRARY ||
+            _currentDestination.value == AppDestination.ONLINE ||
+            _currentDestination.value == AppDestination.IPTV
+        ) {
             previousDestination = _currentDestination.value
         }
         _currentDestination.value = destination
@@ -208,7 +214,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
             _currentDestination.value == AppDestination.ABOUT ||
                 _currentDestination.value == AppDestination.DIAGNOSTICS ||
-                _currentDestination.value == AppDestination.COLOR_THEME -> {
+                _currentDestination.value == AppDestination.COLOR_THEME ||
+                _currentDestination.value == AppDestination.NAV_BAR_STYLE -> {
                 _currentDestination.value = AppDestination.SETTINGS
                 true
             }

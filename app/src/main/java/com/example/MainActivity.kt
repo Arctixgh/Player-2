@@ -89,6 +89,7 @@ import com.example.ui.screens.DEVELOPER_AVATAR_URL
 import com.example.ui.screens.DiagnosticsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.IptvScreen
+import com.example.ui.screens.NavBarStyleScreen
 import com.example.ui.screens.OnlineStreamScreen
 import com.example.ui.screens.PlaylistsScreen
 import com.example.ui.screens.SettingsScreen
@@ -739,6 +740,7 @@ fun MainContent(
             currentDestination != AppDestination.ABOUT &&
             currentDestination != AppDestination.DIAGNOSTICS &&
             currentDestination != AppDestination.COLOR_THEME &&
+            currentDestination != AppDestination.NAV_BAR_STYLE &&
             !isInPiP
 
     val navBarHeight = prismNavClearance(
@@ -1020,6 +1022,9 @@ fun MainContent(
                             onOpenColorThemes = {
                                 viewModel.navigateTo(AppDestination.COLOR_THEME)
                             },
+                            onOpenNavBarStyles = {
+                                viewModel.navigateTo(AppDestination.NAV_BAR_STYLE)
+                            },
                             onUpdateNavStyle = {
                                 viewModel.updateNavStyle(it)
                             },
@@ -1139,6 +1144,24 @@ fun MainContent(
                             },
                             onSelectVisualStyle = {
                                 viewModel.updateVisualStyle(it)
+                            },
+                            onBack = {
+                                viewModel.navigateBack()
+                            }
+                        )
+                    }
+
+                    AppDestination.NAV_BAR_STYLE -> {
+                        NavBarStyleScreen(
+                            settings = settings,
+                            onSelectNavStyle = {
+                                viewModel.updateNavStyle(it)
+                            },
+                            onUpdateCompactMode = {
+                                viewModel.updateNavCompactMode(it)
+                            },
+                            onUpdateShowLabels = {
+                                viewModel.updateNavShowLabels(it)
                             },
                             onBack = {
                                 viewModel.navigateBack()

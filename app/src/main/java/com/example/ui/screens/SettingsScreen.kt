@@ -101,6 +101,7 @@ fun SettingsScreen(
     topNavClearance: Dp,
     bottomNavClearance: Dp,
     onOpenColorThemes: () -> Unit,
+    onOpenNavBarStyles: () -> Unit = {},
     onUpdateNavStyle: (NavigationStyle) -> Unit,
     onUpdateNavCompactMode: (Boolean) -> Unit,
     onUpdateNavShowLabels: (Boolean) -> Unit,
@@ -239,50 +240,52 @@ fun SettingsScreen(
         // 2. NAVIGATION BAR
         item {
             SettingsGroup(title = "Navigation Bar") {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenNavBarStyles)
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("settings_bar_style_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "Bar Style",
-                        color = colors.textPrimary,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NavigationStyle.entries.forEach { style ->
-                            val selected = settings.navStyle == style
-                            PrismCard(
-                                shape = RoundedCornerShape(12.dp),
-                                containerColor = if (selected) colors.accentSoft else colors.surfaceSubtle,
-                                borderColor = if (selected) colors.accent else colors.borderSubtle,
-                                onClick = { onUpdateNavStyle(style) }
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = style.label,
-                                            color = if (selected) colors.accent else colors.textPrimary,
-                                            style = MaterialTheme.typography.titleSmall
-                                        )
-                                        Text(
-                                            text = style.description,
-                                            color = colors.textSecondary,
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
-                                    if (selected) {
-                                        PrismBadge(text = "Active")
-                                    }
-                                }
-                            }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(54.dp)
+                                .height(34.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            NavStyleMiniPreviewGraphic(
+                                style = settings.navStyle,
+                                selected = true
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Bar Style",
+                                color = colors.textPrimary,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "${settings.navStyle.label} · ${settings.navStyle.description}",
+                                color = colors.textSecondary,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Choose Navigation Bar Style",
+                        tint = colors.textSecondary
+                    )
                 }
 
                 PrismDivider()
