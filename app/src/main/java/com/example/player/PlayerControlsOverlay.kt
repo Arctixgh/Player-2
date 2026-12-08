@@ -253,7 +253,7 @@ fun PlayerControlsOverlay(
                     .fillMaxHeight(if (isCompactHeight) 0.30f else 0.22f)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color(0xCC07090D), Color.Transparent)
+                            colors = listOf(PlayerPalette.scrimTop, Color.Transparent)
                         )
                     )
             )
@@ -264,7 +264,7 @@ fun PlayerControlsOverlay(
                     .fillMaxHeight(if (isCompactHeight) 0.42f else 0.30f)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color(0xE007090D))
+                            colors = listOf(Color.Transparent, PlayerPalette.scrimBottom)
                         )
                     )
             )

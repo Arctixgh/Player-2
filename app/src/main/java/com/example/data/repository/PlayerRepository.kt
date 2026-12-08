@@ -11,6 +11,7 @@ import com.example.data.model.PlaylistItemEntity
 import com.example.data.model.StreamBookmarkEntity
 import com.example.data.model.WatchHistoryEntity
 import com.example.ui.theme.AppThemeMode
+import com.example.ui.theme.PrismColorTheme
 import com.example.data.preferences.NavigationPosition
 import com.example.data.preferences.NavigationStyle
 import com.example.data.preferences.PlayerPreferences
@@ -165,6 +166,7 @@ class PlayerRepository(
     suspend fun setSubtitleEdgeType(edge: String) = preferences.updateSubtitleEdgeType(edge)
     suspend fun setSubtitleFont(fontId: String) = preferences.updateSubtitleFont(fontId)
     suspend fun setThemeMode(mode: AppThemeMode) = preferences.updateThemeMode(mode)
+    suspend fun setColorTheme(theme: PrismColorTheme) = preferences.updateColorTheme(theme)
     suspend fun setStreamBufferMode(mode: StreamBufferMode) = preferences.updateStreamBufferMode(mode)
     suspend fun setStreamingQualityLimit(limit: StreamingQualityLimit) = preferences.updateStreamingQualityLimit(limit)
 

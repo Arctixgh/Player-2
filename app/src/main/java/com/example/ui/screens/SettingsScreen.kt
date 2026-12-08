@@ -6,7 +6,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -29,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
@@ -84,8 +88,12 @@ import com.example.ui.components.PrismTopBar
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.PlayerPalette
+import com.example.ui.theme.PrismColorTheme
+import com.example.ui.theme.PrismColorTokens
 import com.example.ui.theme.PrismTheme
 import com.example.ui.theme.SubtitleFontOption
+import com.example.ui.theme.previewTokensForTheme
 
 @Composable
 fun SettingsScreen(
@@ -93,6 +101,7 @@ fun SettingsScreen(
     topNavClearance: Dp,
     bottomNavClearance: Dp,
     onUpdateThemeMode: (AppThemeMode) -> Unit,
+    onUpdateColorTheme: (PrismColorTheme) -> Unit,
     onUpdateNavStyle: (NavigationStyle) -> Unit,
     onUpdateNavCompactMode: (Boolean) -> Unit,
     onUpdateNavShowLabels: (Boolean) -> Unit,
@@ -161,7 +170,66 @@ fun SettingsScreen(
 
         // 1. APPEARANCE
         item {
+            val systemDark = isSystemInDarkTheme()
             SettingsGroup(title = "Appearance") {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Color Theme",
+                                color = colors.textPrimary,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "Tap any palette to recolor the entire app",
+                                color = colors.textSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        PrismBadge(text = settings.colorTheme.label)
+                    }
+
+                    val themeRows = remember { PrismColorTheme.entries.chunked(2) }
+                    Column(
+                        modifier = Modifier.testTag("color_theme_grid"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        themeRows.forEach { rowThemes ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowThemes.forEach { theme ->
+                                    val preview = previewTokensForTheme(
+                                        colorTheme = theme,
+                                        systemDark = systemDark,
+                                        themeMode = settings.themeMode
+                                    )
+                                    ColorThemePreviewCard(
+                                        theme = theme,
+                                        preview = preview,
+                                        selected = settings.colorTheme == theme,
+                                        onClick = { onUpdateColorTheme(theme) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (rowThemes.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                PrismDivider()
+
                 Column(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -533,7 +601,7 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .height(78.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF0A0D12)),
+                            .background(PlayerPalette.background),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
@@ -992,3 +1060,98 @@ private fun SmallSquareIconAction(
         )
     }
 }
+
+@Composable
+private fun ColorThemePreviewCard(
+    theme: PrismColorTheme,
+    preview: PrismColorTokens,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = PrismTheme.colors
+
+    PrismCard(
+        modifier = modifier
+            .heightIn(min = 84.dp)
+            .testTag("color_theme_${theme.name.lowercase()}"),
+        shape = RoundedCornerShape(12.dp),
+        containerColor = if (selected) colors.accentSoft else colors.surfaceSubtle,
+        borderColor = if (selected) colors.accent else colors.borderSubtle,
+        onClick = onClick
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Compact palette preview strip: background, surface card, primary accent & secondary accent
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(24.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(preview.background)
+                    .border(1.dp, preview.border, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 5.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1.2f)
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(preview.surfaceElevated)
+                        .border(0.5.dp, preview.borderSubtle, RoundedCornerShape(4.dp))
+                )
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(preview.accent)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(preview.secondaryAccent)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = theme.label,
+                        color = if (selected) colors.accent else colors.textPrimary,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = theme.subtitle,
+                        color = colors.textSecondary,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (selected) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = "Selected theme",
+                        tint = colors.accent,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+

@@ -715,10 +715,11 @@ fun PrismDialog(
         )
     ) {
         ConfigureFullBleedDialogWindow(darkSurface = darkSurface)
+        val scrimColor = if (darkSurface) PlayerPalette.scrimTop else PrismTheme.colors.scrim
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0x99000000))
+                .background(scrimColor)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -826,7 +827,8 @@ private fun PrismBottomSheetContent(
     val border = if (darkSurface) PlayerPalette.border else PrismTheme.colors.borderSubtle
     val textPrimary = if (darkSurface) PlayerPalette.textPrimary else PrismTheme.colors.textPrimary
     val textSecondary = if (darkSurface) PlayerPalette.textSecondary else PrismTheme.colors.textSecondary
-    val handleColor = if (darkSurface) Color(0x4DFFFFFF) else PrismTheme.colors.border
+    val handleColor = if (darkSurface) PlayerPalette.borderStrong else PrismTheme.colors.border
+    val scrimColor = if (darkSurface) PlayerPalette.scrimTop else PrismTheme.colors.scrim
 
     val layoutDirection = LocalLayoutDirection.current
     val safeDrawingPadding = WindowInsets.safeDrawing.asPaddingValues()
@@ -844,7 +846,7 @@ private fun PrismBottomSheetContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0x99000000))
+                .background(scrimColor)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -1293,7 +1295,7 @@ fun PrismMediaCard(
                         .align(Alignment.TopStart)
                         .padding(8.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xCC0A0D12))
+                        .background(PlayerPalette.overlayPill)
                         .padding(horizontal = 7.dp, vertical = 3.dp)
                 ) {
                     Text(
@@ -1313,7 +1315,7 @@ fun PrismMediaCard(
                         .padding(6.dp)
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(Color(0x990A0D12))
+                        .background(PlayerPalette.overlayPill)
                         .clickable(onClick = onFavoriteClick),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1332,7 +1334,7 @@ fun PrismMediaCard(
                         .align(Alignment.BottomEnd)
                         .padding(8.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xCC0A0D12))
+                        .background(PlayerPalette.overlayPill)
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
@@ -1436,7 +1438,7 @@ fun PrismMediaListRow(
                             .align(Alignment.BottomEnd)
                             .padding(4.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xCC0A0D12))
+                            .background(PlayerPalette.overlayPill)
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
                         Text(

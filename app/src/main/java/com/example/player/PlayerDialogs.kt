@@ -832,7 +832,7 @@ private data class SheetToolAction(
     val label: String,
     val icon: ImageVector,
     val active: Boolean,
-    val activeTint: Color = PlayerPalette.accent,
+    val activeTint: Color? = null,
     val testTag: String? = null,
     val onClick: () -> Unit
 )
@@ -951,7 +951,7 @@ fun PlaybackToolsSheet(
                             label = tool.label,
                             icon = tool.icon,
                             active = tool.active,
-                            activeTint = tool.activeTint,
+                            activeTint = tool.activeTint ?: PlayerPalette.accent,
                             onClick = tool.onClick,
                             modifier = cellModifier
                         )
@@ -1276,7 +1276,7 @@ fun PlayerOptionsSheet(
                     label = action.label,
                     icon = action.icon,
                     active = action.active,
-                    activeTint = action.activeTint,
+                    activeTint = action.activeTint ?: PlayerPalette.accent,
                     onClick = action.onClick,
                     modifier = if (action.testTag != null) cellModifier.testTag(action.testTag) else cellModifier
                 )

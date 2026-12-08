@@ -113,8 +113,6 @@ import com.example.ui.components.LocalUseInWindowSheetOverlay
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
 import com.example.ui.components.PrismDialog
-import com.example.ui.theme.ApexPlayerTheme
-import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlayerPalette
@@ -151,7 +149,6 @@ fun ApexVideoPlayerView(
     onVideoBoundsChanged: ((android.graphics.Rect) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    ApexPlayerTheme(themeMode = AppThemeMode.DARK) {
     val context = LocalContext.current
     val activity = context as? Activity
     val configuration = LocalConfiguration.current
@@ -359,7 +356,7 @@ fun ApexVideoPlayerView(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF040508))
+            .background(PlayerPalette.background)
             .testTag("player_screen_root")
     ) {
         // Video Thumbnail Preview Overlay when buffering or loading frames
@@ -368,7 +365,7 @@ fun ApexVideoPlayerView(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF040508)),
+                    .background(PlayerPalette.background),
                 contentAlignment = Alignment.Center
             ) {
                 if (cachedThumb != null) {
@@ -924,7 +921,6 @@ fun ApexVideoPlayerView(
                 }
             }
         }
-    }
     }
 }
 

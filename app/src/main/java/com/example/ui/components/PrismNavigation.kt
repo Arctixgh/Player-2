@@ -1,11 +1,18 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +22,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -46,6 +55,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -112,22 +126,14 @@ fun PrismNavigationBar(
         resolveVisibleNavItems(navOrder, hiddenItems)
     }
 
-    val insetModifier = if (position == NavigationPosition.BOTTOM) {
-        Modifier
+    val insetModifier = when {
+        style == NavigationStyle.FLOATING_DOCK -> Modifier
+        position == NavigationPosition.BOTTOM -> Modifier
             .navigationBarsPadding()
-            .padding(
-                bottom = if (style == NavigationStyle.FLOATING_DOCK) 0.dp else 12.dp,
-                start = if (style == NavigationStyle.FLOATING_DOCK) 0.dp else 16.dp,
-                end = if (style == NavigationStyle.FLOATING_DOCK) 0.dp else 16.dp
-            )
-    } else {
-        Modifier
+            .padding(bottom = 12.dp, start = 16.dp, end = 16.dp)
+        else -> Modifier
             .statusBarsPadding()
-            .padding(
-                top = if (style == NavigationStyle.FLOATING_DOCK) 0.dp else 8.dp,
-                start = if (style == NavigationStyle.FLOATING_DOCK) 0.dp else 16.dp,
-                end = if (style == NavigationStyle.FLOATING_DOCK) 0.dp else 16.dp
-            )
+            .padding(top = 8.dp, start = 16.dp, end = 16.dp)
     }
 
     Box(
@@ -247,74 +253,220 @@ private fun DockedNavBar(
     onSelectDestination: (AppDestination) -> Unit
 ) {
     val colors = PrismTheme.colors
-    val height = if (compactMode || !showLabels) 56.dp else 64.dp
+    val expandActiveLabel = showLabels && !compactMode
+    val barHeight = if (expandActiveLabel) 66.dp else 58.dp
+    val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val activeWeight = if (expandActiveLabel && items.size > 1) 1.85f else 1f
+    val totalWeight = (items.size - 1).coerceAtLeast(0) * 1f + activeWeight
+    val targetCenterFraction = if (items.isNotEmpty() && totalWeight > 0f) {
+        (selectedIndex.toFloat() + (activeWeight / 2f)) / totalWeight
+    } else {
+        0.5f
+    }
+    val animatedCenterFraction by animateFloatAsState(
+        targetValue = targetCenterFraction,
+        animationSpec = spring(
+            dampingRatio = 0.72f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "dockSpotlightCenter"
+    )
+
+    val dockShape = if (position == NavigationPosition.BOTTOM) {
+        RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    } else {
+        RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+    }
+    val internalInsetModifier = if (position == NavigationPosition.BOTTOM) {
+        Modifier.navigationBarsPadding()
+    } else {
+        Modifier.statusBarsPadding()
+    }
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("prism_nav_dock"),
-        color = colors.surface,
-        shadowElevation = 4.dp
+        shape = dockShape,
+        color = colors.surfaceElevated,
+        border = BorderStroke(1.dp, colors.border.copy(alpha = if (colors.isDark) 0.85f else 0.7f)),
+        shadowElevation = 14.dp
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            if (position == NavigationPosition.BOTTOM) {
-                PrismDivider()
-            }
-            Row(
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(colors.surfaceElevated, colors.surface)
+                    )
+                )
+                .then(internalInsetModifier),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
                 modifier = Modifier
+                    .widthIn(max = 520.dp)
                     .fillMaxWidth()
-                    .height(height)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .height(barHeight)
             ) {
-                items.forEach { item ->
-                    val selected = currentDestination == item.destination
-                    val itemTint = if (selected) colors.accent else colors.textSecondary
+                // Spring-gliding luminous accent beam & ambient spotlight wash
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(barHeight)
+                ) {
+                    val horizontalInsetPx = 12.dp.toPx()
+                    val trackWidth = (size.width - horizontalInsetPx * 2f).coerceAtLeast(1f)
+                    val centerX = horizontalInsetPx + trackWidth * animatedCenterFraction
+                    val beamWidth = 34.dp.toPx()
+                    val beamHeight = 3.dp.toPx()
+                    val beamY = if (position == NavigationPosition.BOTTOM) 0f else size.height - beamHeight
 
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(height)
-                            .clickable { onSelectDestination(item.destination) }
-                            .testTag("nav_${item.id.lowercase()}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                    val glowRadius = 56.dp.toPx()
+                    val glowCenterY = if (position == NavigationPosition.BOTTOM) 6.dp.toPx() else size.height - 6.dp.toPx()
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                colors.accent.copy(alpha = if (colors.isDark) 0.22f else 0.14f),
+                                Color.Transparent
+                            ),
+                            center = Offset(centerX, glowCenterY),
+                            radius = glowRadius
+                        ),
+                        radius = glowRadius,
+                        center = Offset(centerX, glowCenterY)
+                    )
+
+                    drawRoundRect(
+                        color = colors.accent,
+                        topLeft = Offset(centerX - beamWidth / 2f, beamY),
+                        size = Size(beamWidth, beamHeight),
+                        cornerRadius = CornerRadius(beamHeight / 2f, beamHeight / 2f)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(barHeight)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items.forEach { item ->
+                        val selected = currentDestination == item.destination
+                        val targetItemWeight = if (selected) activeWeight else 1f
+                        val animatedWeight by animateFloatAsState(
+                            targetValue = targetItemWeight,
+                            animationSpec = spring(
+                                dampingRatio = 0.78f,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            label = "dockTabWeight_${item.id}"
+                        )
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (selected) 1.06f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "dockIconScale_${item.id}"
+                        )
+                        val iconLift by animateDpAsState(
+                            targetValue = if (selected && !expandActiveLabel) (-1.5).dp else 0.dp,
+                            animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                            label = "dockIconLift_${item.id}"
+                        )
+                        val pillContainerColor by animateColorAsState(
+                            targetValue = when {
+                                selected && expandActiveLabel -> colors.accent
+                                selected -> colors.accentSoft
+                                else -> Color.Transparent
+                            },
+                            animationSpec = tween(200),
+                            label = "dockPillBg_${item.id}"
+                        )
+                        val activeForegroundColor by animateColorAsState(
+                            targetValue = when {
+                                selected && expandActiveLabel -> colors.onAccent
+                                selected -> colors.accent
+                                else -> colors.textSecondary
+                            },
+                            animationSpec = tween(180),
+                            label = "dockFg_${item.id}"
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .weight(animatedWeight.coerceAtLeast(0.5f))
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(pillContainerColor)
+                                .clickable { onSelectDestination(item.destination) }
+                                .padding(horizontal = if (selected && expandActiveLabel) 12.dp else 6.dp)
+                                .testTag("nav_${item.id.lowercase()}"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(44.dp)
-                                    .height(28.dp)
-                                    .clip(CircleShape)
-                                    .background(if (selected) colors.accentSoft else Color.Transparent),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                    contentDescription = item.label,
-                                    tint = itemTint,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            if (showLabels && !compactMode) {
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = item.label,
-                                    color = itemTint,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    fontFamily = PlusJakartaFontFamily,
-                                    maxLines = 1
-                                )
+                            if (expandActiveLabel) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                        contentDescription = item.label,
+                                        tint = activeForegroundColor,
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .scale(iconScale)
+                                    )
+                                    AnimatedVisibility(
+                                        visible = selected,
+                                        enter = fadeIn(tween(180)) + expandHorizontally(
+                                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                                        ),
+                                        exit = fadeOut(tween(110)) + shrinkHorizontally(tween(140))
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = item.label,
+                                                color = activeForegroundColor,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = PlusJakartaFontFamily,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier.offset(y = iconLift),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                        contentDescription = item.label,
+                                        tint = activeForegroundColor,
+                                        modifier = Modifier
+                                            .size(21.dp)
+                                            .scale(iconScale)
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = if (selected) 14.dp else 0.dp, height = 3.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.accent)
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
-            if (position == NavigationPosition.TOP) {
-                PrismDivider()
             }
         }
     }

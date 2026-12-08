@@ -93,6 +93,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val diagnosticsFilter: StateFlow<LogViewerFilter> = _diagnosticsFilter.asStateFlow()
 
     private var previousDestination: AppDestination = AppDestination.HOME
+    private var lastDarkColorTheme: com.example.ui.theme.PrismColorTheme = com.example.ui.theme.PrismColorTheme.MIDNIGHT_BLUE
     private var historySaveJob: Job? = null
 
     private var activeQueue: List<MediaItemModel> = emptyList()
@@ -399,8 +400,36 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         repository.setSubtitleFont(fontId)
     }
 
+    fun updateColorTheme(theme: com.example.ui.theme.PrismColorTheme) = viewModelScope.launch {
+        if (theme != com.example.ui.theme.PrismColorTheme.MINIMAL_LIGHT) {
+            lastDarkColorTheme = theme
+        }
+        repository.setColorTheme(theme)
+    }
+
     fun updateThemeMode(mode: com.example.ui.theme.AppThemeMode) = viewModelScope.launch {
-        repository.setThemeMode(mode)
+        val currentTheme = settings.value.colorTheme
+        when (mode) {
+            com.example.ui.theme.AppThemeMode.SYSTEM -> {
+                repository.setColorTheme(com.example.ui.theme.PrismColorTheme.PRISM_CLASSIC)
+                repository.setThemeMode(mode)
+            }
+            com.example.ui.theme.AppThemeMode.LIGHT -> {
+                if (currentTheme != com.example.ui.theme.PrismColorTheme.PRISM_CLASSIC) {
+                    if (currentTheme != com.example.ui.theme.PrismColorTheme.MINIMAL_LIGHT) {
+                        lastDarkColorTheme = currentTheme
+                    }
+                    repository.setColorTheme(com.example.ui.theme.PrismColorTheme.MINIMAL_LIGHT)
+                }
+                repository.setThemeMode(mode)
+            }
+            com.example.ui.theme.AppThemeMode.DARK -> {
+                if (currentTheme == com.example.ui.theme.PrismColorTheme.MINIMAL_LIGHT) {
+                    repository.setColorTheme(lastDarkColorTheme)
+                }
+                repository.setThemeMode(mode)
+            }
+        }
     }
 
     fun updateStreamBufferMode(mode: StreamBufferMode) = viewModelScope.launch {
@@ -414,12 +443,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleThemeQuick(currentlyDark: Boolean) = viewModelScope.launch {
-        val next = if (currentlyDark) {
-            com.example.ui.theme.AppThemeMode.LIGHT
+        val currentTheme = settings.value.colorTheme
+        if (currentTheme == com.example.ui.theme.PrismColorTheme.PRISM_CLASSIC) {
+            val next = if (currentlyDark) {
+                com.example.ui.theme.AppThemeMode.LIGHT
+            } else {
+                com.example.ui.theme.AppThemeMode.DARK
+            }
+            repository.setThemeMode(next)
+        } else if (currentlyDark) {
+            lastDarkColorTheme = currentTheme
+            repository.setColorTheme(com.example.ui.theme.PrismColorTheme.MINIMAL_LIGHT)
         } else {
-            com.example.ui.theme.AppThemeMode.DARK
+            repository.setColorTheme(lastDarkColorTheme)
         }
-        repository.setThemeMode(next)
     }
 
     fun updateSeekDuration(sec: Int) = viewModelScope.launch { repository.setSeekDuration(sec) }

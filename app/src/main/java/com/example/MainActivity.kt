@@ -89,6 +89,7 @@ import com.example.ui.screens.PlaylistsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VideoLibraryScreen
 import com.example.ui.theme.ApexPlayerTheme
+import com.example.ui.theme.PlayerPalette
 import com.example.ui.theme.isPrismDarkTheme
 import com.example.ui.viewmodel.AppDestination
 import com.example.ui.viewmodel.PlayerViewModel
@@ -242,7 +243,7 @@ class MainActivity : ComponentActivity() {
             val playerState by viewModel.playerState.collectAsState()
             val currentDest by viewModel.currentDestination.collectAsState()
             val settings by viewModel.settings.collectAsState()
-            val isDarkTheme = isPrismDarkTheme(settings.themeMode)
+            val isDarkTheme = isPrismDarkTheme(settings.themeMode, settings.colorTheme)
             val useLightSystemBarIcons =
                 isDarkTheme || currentDest == AppDestination.PLAYER
             val view = LocalView.current
@@ -340,6 +341,7 @@ class MainActivity : ComponentActivity() {
             }
 
             ApexPlayerTheme(
+                colorTheme = settings.colorTheme,
                 themeMode = settings.themeMode,
                 forceDarkSystemBars = currentDest == AppDestination.PLAYER
             ) {
@@ -745,7 +747,7 @@ fun MainContent(
         }
 
     val rootBackground = if (currentDestination == AppDestination.PLAYER) {
-        Color.Black
+        PlayerPalette.background
     } else {
         PrismTheme.colors.background
     }
@@ -952,6 +954,9 @@ fun MainContent(
                             bottomNavClearance = bottomNavClearance,
                             onUpdateThemeMode = {
                                 viewModel.updateThemeMode(it)
+                            },
+                            onUpdateColorTheme = {
+                                viewModel.updateColorTheme(it)
                             },
                             onUpdateNavStyle = {
                                 viewModel.updateNavStyle(it)

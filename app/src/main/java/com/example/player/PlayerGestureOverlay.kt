@@ -547,6 +547,8 @@ fun PlayerGestureOverlay(
                             fontFamily = JetBrainsMonoFontFamily
                         )
                         Spacer(modifier = Modifier.height(10.dp))
+                        val seekTrackInactive = PlayerPalette.trackInactive
+                        val seekTrackAccent = PlayerPalette.accent
                         Canvas(
                             modifier = Modifier
                                 .width(164.dp)
@@ -554,12 +556,12 @@ fun PlayerGestureOverlay(
                         ) {
                             val r = CornerRadius(2.dp.toPx(), 2.dp.toPx())
                             drawRoundRect(
-                                color = PlayerPalette.trackInactive,
+                                color = seekTrackInactive,
                                 size = size,
                                 cornerRadius = r
                             )
                             drawRoundRect(
-                                color = PlayerPalette.accent,
+                                color = seekTrackAccent,
                                 size = Size(size.width * hudProgress.coerceIn(0f, 1f), size.height),
                                 cornerRadius = r
                             )
@@ -607,6 +609,7 @@ private fun PrismVerticalMeter(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
         ) {
             icon()
+            val meterTrackInactive = PlayerPalette.trackInactive
             Canvas(
                 modifier = Modifier
                     .width(5.dp)
@@ -614,7 +617,7 @@ private fun PrismVerticalMeter(
             ) {
                 val r = CornerRadius(3.dp.toPx(), 3.dp.toPx())
                 drawRoundRect(
-                    color = PlayerPalette.trackInactive,
+                    color = meterTrackInactive,
                     size = size,
                     cornerRadius = r
                 )
@@ -681,13 +684,14 @@ private fun DoubleTapSeekRipple(
         RoundedCornerShape(topEndPercent = 100, bottomEndPercent = 100)
     }
 
+    val rippleBackdrop = PlayerPalette.background.copy(alpha = 0.28f)
     val gradientBrush = if (isForward) {
         Brush.horizontalGradient(
-            colors = listOf(Color.Transparent, Color(0x400A0D12))
+            colors = listOf(Color.Transparent, rippleBackdrop)
         )
     } else {
         Brush.horizontalGradient(
-            colors = listOf(Color(0x400A0D12), Color.Transparent)
+            colors = listOf(rippleBackdrop, Color.Transparent)
         )
     }
 
