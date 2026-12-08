@@ -37,10 +37,12 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -72,6 +74,7 @@ import com.example.data.preferences.NavigationPosition
 import com.example.data.preferences.NavigationStyle
 import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.PrismTheme
+import com.example.ui.theme.PrismVisualStyle
 import com.example.ui.viewmodel.AppDestination
 
 data class PrismNavItem(
@@ -87,6 +90,7 @@ val ALL_PRISM_NAV_ITEMS = listOf(
     PrismNavItem("HOME", AppDestination.HOME, "Home", Icons.Filled.Home, Icons.Outlined.Home, canHide = false),
     PrismNavItem("LIBRARY", AppDestination.LIBRARY, "Library", Icons.Filled.VideoLibrary, Icons.Outlined.VideoLibrary),
     PrismNavItem("ONLINE", AppDestination.ONLINE, "Stream", Icons.Filled.Public, Icons.Outlined.Public),
+    PrismNavItem("IPTV", AppDestination.IPTV, "IPTV", Icons.Filled.LiveTv, Icons.Outlined.LiveTv),
     PrismNavItem("PLAYLISTS", AppDestination.PLAYLISTS, "Vault", Icons.AutoMirrored.Filled.QueueMusic, Icons.AutoMirrored.Outlined.QueueMusic),
     PrismNavItem("SETTINGS", AppDestination.SETTINGS, "Settings", Icons.Filled.Settings, Icons.Outlined.Settings, canHide = false)
 )
@@ -179,18 +183,26 @@ private fun FloatingPillNav(
     onSelectDestination: (AppDestination) -> Unit
 ) {
     val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
     val height = if (compactMode || !showLabels) 56.dp else 64.dp
+    val pillShape = RoundedCornerShape(20.dp)
 
     Surface(
         modifier = Modifier
             .widthIn(max = 460.dp)
             .fillMaxWidth()
+            .prismVisualShadow(
+                visualStyle = visualStyle,
+                shape = pillShape,
+                shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                offsetDp = 3.dp
+            )
             .height(height)
             .testTag("prism_nav_pill"),
-        shape = RoundedCornerShape(20.dp),
-        color = colors.surfaceElevated,
-        border = BorderStroke(1.dp, colors.border),
-        shadowElevation = 8.dp
+        shape = pillShape,
+        color = styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark),
+        border = styledBorderStroke(colors.border, visualStyle, colors.isDark, colors.textPrimary),
+        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 8.dp
     ) {
         Row(
             modifier = Modifier
@@ -283,23 +295,33 @@ private fun DockedNavBar(
         Modifier.statusBarsPadding()
     }
 
+    val visualStyle = PrismTheme.visualStyle
+    val dockTopColor = styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark)
+    val dockBottomColor = styledSurfaceColor(colors.surface, visualStyle, colors.isDark)
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("prism_nav_dock"),
         shape = dockShape,
-        color = colors.surfaceElevated,
-        border = BorderStroke(1.dp, colors.border.copy(alpha = if (colors.isDark) 0.85f else 0.7f)),
-        shadowElevation = 14.dp
+        color = dockTopColor,
+        border = styledBorderStroke(
+            colors.border.copy(alpha = if (colors.isDark) 0.85f else 0.7f),
+            visualStyle,
+            colors.isDark,
+            colors.textPrimary
+        ),
+        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 14.dp
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(colors.surfaceElevated, colors.surface)
+                        colors = listOf(dockTopColor, dockBottomColor)
                     )
                 )
+                .prismGlassSheen(visualStyle, colors.isDark)
                 .then(internalInsetModifier),
             contentAlignment = Alignment.Center
         ) {
@@ -480,15 +502,23 @@ private fun ExpandableSwitcherNav(
     onSelectDestination: (AppDestination) -> Unit
 ) {
     val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
     var expanded by remember { mutableStateOf(false) }
     val activeItem = items.firstOrNull { it.destination == currentDestination } ?: items.first()
 
     Surface(
-        modifier = Modifier.testTag("prism_nav_expandable"),
+        modifier = Modifier
+            .prismVisualShadow(
+                visualStyle = visualStyle,
+                shape = CircleShape,
+                shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                offsetDp = 3.dp
+            )
+            .testTag("prism_nav_expandable"),
         shape = CircleShape,
-        color = colors.surfaceElevated,
-        border = BorderStroke(1.dp, colors.border),
-        shadowElevation = 8.dp
+        color = styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark),
+        border = styledBorderStroke(colors.border, visualStyle, colors.isDark, colors.textPrimary),
+        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 8.dp
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),

@@ -55,6 +55,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -81,16 +84,18 @@ import com.example.ui.components.VideoThumbnailLoader
 import com.example.ui.components.prismNavClearance
 import com.example.ui.theme.PrismTheme
 import com.example.ui.screens.AboutScreen
+import com.example.ui.screens.ColorThemeScreen
 import com.example.ui.screens.DEVELOPER_AVATAR_URL
 import com.example.ui.screens.DiagnosticsScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.IptvScreen
 import com.example.ui.screens.OnlineStreamScreen
 import com.example.ui.screens.PlaylistsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VideoLibraryScreen
 import com.example.ui.theme.ApexPlayerTheme
 import com.example.ui.theme.PlayerPalette
-import com.example.ui.theme.isPrismDarkTheme
+import com.example.ui.theme.PrismVisualStyle
 import com.example.ui.viewmodel.AppDestination
 import com.example.ui.viewmodel.PlayerViewModel
 
@@ -242,8 +247,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val playerState by viewModel.playerState.collectAsState()
             val currentDest by viewModel.currentDestination.collectAsState()
-            val settings by viewModel.settings.collectAsState()
-            val isDarkTheme = isPrismDarkTheme(settings.themeMode, settings.colorTheme)
+            val selectedColorTheme by viewModel.selectedColorTheme.collectAsState()
+            val selectedVisualStyle by viewModel.selectedVisualStyle.collectAsState()
+            val isDarkTheme = selectedColorTheme.palette.isDark
             val useLightSystemBarIcons =
                 isDarkTheme || currentDest == AppDestination.PLAYER
             val view = LocalView.current
@@ -341,8 +347,9 @@ class MainActivity : ComponentActivity() {
             }
 
             ApexPlayerTheme(
-                colorTheme = settings.colorTheme,
-                themeMode = settings.themeMode,
+                colorTheme = selectedColorTheme,
+                visualStyle = selectedVisualStyle,
+                themeProvider = viewModel.themeProvider,
                 forceDarkSystemBars = currentDest == AppDestination.PLAYER
             ) {
                 MainContent(
@@ -713,6 +720,8 @@ fun MainContent(
     val settings by viewModel.settings.collectAsState()
     val localVideos by viewModel.localVideos.collectAsState()
     val localAudio by viewModel.localAudio.collectAsState()
+    val selectedColorTheme by viewModel.selectedColorTheme.collectAsState()
+    val selectedVisualStyle by viewModel.selectedVisualStyle.collectAsState()
     val diagnosticLogs by viewModel.diagnosticLogs.collectAsState()
     val crashReports by viewModel.crashReports.collectAsState()
     val diagnosticsFilter by viewModel.diagnosticsFilter.collectAsState()
@@ -727,6 +736,7 @@ fun MainContent(
         currentDestination != AppDestination.PLAYER &&
             currentDestination != AppDestination.ABOUT &&
             currentDestination != AppDestination.DIAGNOSTICS &&
+            currentDestination != AppDestination.COLOR_THEME &&
             !isInPiP
 
     val navBarHeight = prismNavClearance(
@@ -746,16 +756,47 @@ fun MainContent(
             systemBottomInset
         }
 
+    val themeColors = PrismTheme.colors
     val rootBackground = if (currentDestination == AppDestination.PLAYER) {
         PlayerPalette.background
     } else {
-        PrismTheme.colors.background
+        themeColors.background
     }
+    val showGlassBackdrop = selectedVisualStyle == PrismVisualStyle.GLASSY &&
+        currentDestination != AppDestination.PLAYER
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(rootBackground)
+            .then(
+                if (showGlassBackdrop) {
+                    val primaryGlow = themeColors.accent.copy(alpha = if (themeColors.isDark) 0.16f else 0.14f)
+                    val secondaryGlow = themeColors.secondaryAccent.copy(alpha = if (themeColors.isDark) 0.11f else 0.10f)
+                    Modifier.drawBehind {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(primaryGlow, Color.Transparent),
+                                center = Offset(size.width * 0.18f, size.height * 0.12f),
+                                radius = size.maxDimension * 0.55f
+                            ),
+                            radius = size.maxDimension * 0.55f,
+                            center = Offset(size.width * 0.18f, size.height * 0.12f)
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(secondaryGlow, Color.Transparent),
+                                center = Offset(size.width * 0.86f, size.height * 0.82f),
+                                radius = size.maxDimension * 0.52f
+                            ),
+                            radius = size.maxDimension * 0.52f,
+                            center = Offset(size.width * 0.86f, size.height * 0.82f)
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
     ) {
 
         AnimatedContent(
@@ -785,7 +826,7 @@ fun MainContent(
                             hasMediaPermission = hasMediaPermission,
                             onRequestMediaPermission = onRequestMediaPermission,
                             onToggleTheme = {
-                                viewModel.toggleThemeQuick(isDarkTheme)
+                                viewModel.toggleThemeQuick()
                             },
                             onPlayMedia = { uri, title, startPos, isStream ->
                                 viewModel.playMedia(
@@ -889,6 +930,14 @@ fun MainContent(
                         )
                     }
 
+                    AppDestination.IPTV -> {
+                        IptvScreen(
+                            controller = viewModel.iptv,
+                            topNavClearance = topNavClearance,
+                            bottomNavClearance = bottomNavClearance
+                        )
+                    }
+
                     AppDestination.PLAYLISTS -> {
                         PlaylistsScreen(
                             playlists = playlists,
@@ -950,13 +999,12 @@ fun MainContent(
                     AppDestination.SETTINGS -> {
                         SettingsScreen(
                             settings = settings,
+                            selectedColorTheme = selectedColorTheme,
+                            selectedVisualStyle = selectedVisualStyle,
                             topNavClearance = topNavClearance,
                             bottomNavClearance = bottomNavClearance,
-                            onUpdateThemeMode = {
-                                viewModel.updateThemeMode(it)
-                            },
-                            onUpdateColorTheme = {
-                                viewModel.updateColorTheme(it)
+                            onOpenColorThemes = {
+                                viewModel.navigateTo(AppDestination.COLOR_THEME)
                             },
                             onUpdateNavStyle = {
                                 viewModel.updateNavStyle(it)
@@ -1062,6 +1110,22 @@ fun MainContent(
                                 viewModel.navigateBack()
                             },
                             bottomNavClearance = bottomNavClearance
+                        )
+                    }
+
+                    AppDestination.COLOR_THEME -> {
+                        ColorThemeScreen(
+                            selectedTheme = selectedColorTheme,
+                            selectedVisualStyle = selectedVisualStyle,
+                            onSelectTheme = {
+                                viewModel.updateColorTheme(it)
+                            },
+                            onSelectVisualStyle = {
+                                viewModel.updateVisualStyle(it)
+                            },
+                            onBack = {
+                                viewModel.navigateBack()
+                            }
                         )
                     }
 

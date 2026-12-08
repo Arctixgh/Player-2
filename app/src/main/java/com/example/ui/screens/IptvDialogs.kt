@@ -1,0 +1,1238 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Http
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.IptvChannelEntity
+import com.example.data.model.IptvEpgProgramEntity
+import com.example.data.model.IptvPlaylistEntity
+import com.example.data.model.IptvSourceType
+import com.example.diagnostics.UriSanitizer
+import com.example.ui.components.PrismBadge
+import com.example.ui.components.PrismBottomSheet
+import com.example.ui.components.PrismButton
+import com.example.ui.components.PrismButtonStyle
+import com.example.ui.components.PrismCard
+import com.example.ui.components.PrismDialog
+import com.example.ui.components.PrismDivider
+import com.example.ui.components.PrismSearchField
+import com.example.ui.components.PrismSegmentedControl
+import com.example.ui.components.PrismTextField
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.PrismTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private enum class AddPlaylistSourceTab(val label: String) {
+    REMOTE_URL("Remote URL"),
+    LOCAL_FILE("Local File")
+}
+
+@Composable
+fun AddIptvPlaylistDialog(
+    isBusy: Boolean,
+    busyLabel: String?,
+    errorMessage: String?,
+    onAddRemote: (
+        name: String,
+        url: String,
+        userAgent: String?,
+        referer: String?,
+        authHeader: String?,
+        customHeadersRaw: String?,
+        epgUrl: String?
+    ) -> Unit,
+    onImportLocal: (
+        name: String,
+        uri: Uri,
+        userAgent: String?,
+        referer: String?,
+        authHeader: String?,
+        customHeadersRaw: String?,
+        epgUrl: String?
+    ) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val colors = PrismTheme.colors
+
+    var sourceTab by remember { mutableStateOf(AddPlaylistSourceTab.REMOTE_URL) }
+    var name by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var localUri by remember { mutableStateOf<Uri?>(null) }
+    var localFileName by remember { mutableStateOf("") }
+    var epgUrl by remember { mutableStateOf("") }
+    var showAdvanced by remember { mutableStateOf(false) }
+    var userAgent by remember { mutableStateOf("") }
+    var referer by remember { mutableStateOf("") }
+    var authHeader by remember { mutableStateOf("") }
+    var customHeadersRaw by remember { mutableStateOf("") }
+
+    val filePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {
+            }
+            localUri = uri
+            val fileLabel = uri.lastPathSegment?.substringAfterLast("/") ?: "playlist.m3u"
+            localFileName = fileLabel
+            if (name.isBlank()) {
+                name = fileLabel.substringBeforeLast(".").ifBlank { "Local IPTV" }
+            }
+        }
+    }
+
+    PrismDialog(onDismissRequest = { if (!isBusy) onDismiss() }) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .testTag("add_iptv_playlist_dialog"),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Add IPTV Playlist",
+                    color = colors.textPrimary,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Import an M3U or M3U8 channel subscription via URL or local file.",
+                    color = colors.textSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
+            PrismSegmentedControl(
+                items = AddPlaylistSourceTab.entries,
+                selectedItem = sourceTab,
+                labelProvider = { it.label },
+                onSelect = { sourceTab = it },
+                testTagPrefix = "iptv_source_tab"
+            )
+
+            PrismTextField(
+                value = name,
+                onValueChange = { name = it },
+                placeholder = "Playlist name (optional)",
+                leadingIcon = Icons.Default.LiveTv,
+                modifier = Modifier.testTag("iptv_playlist_name_input")
+            )
+
+            if (sourceTab == AddPlaylistSourceTab.REMOTE_URL) {
+                PrismTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    placeholder = "https://example.com/channels.m3u8",
+                    leadingIcon = Icons.Default.Link,
+                    useMonospace = true,
+                    modifier = Modifier.testTag("iptv_playlist_url_input")
+                )
+            } else {
+                PrismCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("iptv_pick_local_file_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    containerColor = colors.surfaceSubtle,
+                    borderColor = if (localUri != null) colors.accent else colors.border,
+                    onClick = {
+                        filePicker.launch(
+                            arrayOf(
+                                "audio/x-mpegurl",
+                                "application/vnd.apple.mpegurl",
+                                "application/x-mpegurl",
+                                "text/plain",
+                                "*/*"
+                            )
+                        )
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FolderOpen,
+                            contentDescription = "Choose M3U file",
+                            tint = colors.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (localFileName.isNotBlank()) localFileName else "Choose .m3u / .m3u8 file",
+                                color = colors.textPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (localUri != null) "Tap to select another file" else "Opened via Android file picker",
+                                color = colors.textSecondary,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                }
+            }
+
+            PrismTextField(
+                value = epgUrl,
+                onValueChange = { epgUrl = it },
+                placeholder = "XMLTV EPG URL (optional)",
+                leadingIcon = Icons.Default.Schedule,
+                useMonospace = true,
+                modifier = Modifier.testTag("iptv_epg_url_input")
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { showAdvanced = !showAdvanced }
+                    .padding(vertical = 6.dp)
+                    .testTag("iptv_advanced_headers_toggle"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Tune,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Custom HTTP Headers (Optional)",
+                        color = colors.textPrimary,
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                }
+                Icon(
+                    imageVector = if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = null,
+                    tint = colors.textSecondary
+                )
+            }
+
+            AnimatedVisibility(visible = showAdvanced) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrismTextField(
+                        value = userAgent,
+                        onValueChange = { userAgent = it },
+                        placeholder = "User-Agent",
+                        leadingIcon = Icons.Default.Http,
+                        useMonospace = true
+                    )
+                    PrismTextField(
+                        value = referer,
+                        onValueChange = { referer = it },
+                        placeholder = "Referer URL",
+                        useMonospace = true
+                    )
+                    PrismTextField(
+                        value = authHeader,
+                        onValueChange = { authHeader = it },
+                        placeholder = "Authorization (e.g. Bearer ...)",
+                        useMonospace = true
+                    )
+                    PrismTextField(
+                        value = customHeadersRaw,
+                        onValueChange = { customHeadersRaw = it },
+                        placeholder = "Extra headers (Key: Value per line)",
+                        singleLine = false,
+                        useMonospace = true
+                    )
+                }
+            }
+
+            // Inline import progress indicator
+            if (isBusy) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.accentSoft)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = busyLabel ?: "Importing IPTV playlist...",
+                        color = colors.accent,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp)),
+                        color = colors.accent,
+                        trackColor = colors.accent.copy(alpha = 0.2f)
+                    )
+                }
+            } else if (!errorMessage.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.dangerSoft)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ErrorOutline,
+                        contentDescription = null,
+                        tint = colors.danger,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = errorMessage,
+                        color = colors.danger,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PrismButton(
+                    text = "Cancel",
+                    onClick = onDismiss,
+                    style = PrismButtonStyle.OUTLINED,
+                    enabled = !isBusy,
+                    modifier = Modifier.weight(1f)
+                )
+                val canSubmit = !isBusy && when (sourceTab) {
+                    AddPlaylistSourceTab.REMOTE_URL -> url.trim().isNotEmpty()
+                    AddPlaylistSourceTab.LOCAL_FILE -> localUri != null
+                }
+                PrismButton(
+                    text = if (isBusy) "Importing..." else "Import",
+                    onClick = {
+                        when (sourceTab) {
+                            AddPlaylistSourceTab.REMOTE_URL -> onAddRemote(
+                                name,
+                                url,
+                                userAgent,
+                                referer,
+                                authHeader,
+                                customHeadersRaw,
+                                epgUrl
+                            )
+                            AddPlaylistSourceTab.LOCAL_FILE -> localUri?.let { uri ->
+                                onImportLocal(
+                                    name,
+                                    uri,
+                                    userAgent,
+                                    referer,
+                                    authHeader,
+                                    customHeadersRaw,
+                                    epgUrl
+                                )
+                            }
+                        }
+                    },
+                    enabled = canSubmit,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("iptv_confirm_import_button")
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Compact playlist switcher bottom sheet opened from the IPTV header selector.
+ */
+@Composable
+fun IptvPlaylistSwitcherSheet(
+    playlists: List<IptvPlaylistEntity>,
+    selectedPlaylistId: Long?,
+    totalChannelCount: Int,
+    isBusy: Boolean,
+    onSelectPlaylist: (Long?) -> Unit,
+    onRefreshPlaylist: (Long) -> Unit,
+    onOpenPlaylistDetails: (IptvPlaylistEntity) -> Unit,
+    onAddPlaylist: () -> Unit,
+    onManageAllPlaylists: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = PrismTheme.colors
+
+    PrismBottomSheet(
+        title = "Switch Playlist",
+        subtitle = "${playlists.size} saved · $totalChannelCount total channels",
+        onDismiss = onDismiss,
+        scrollable = true
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // "All Playlists" entry
+            PlaylistSwitcherRow(
+                title = "All Playlists",
+                subtitle = "$totalChannelCount channels across ${playlists.size} sources",
+                isSelected = selectedPlaylistId == null,
+                onClick = {
+                    onSelectPlaylist(null)
+                    onDismiss()
+                }
+            )
+
+            if (playlists.isNotEmpty()) {
+                HorizontalDivider(color = colors.borderSubtle)
+            }
+
+            playlists.forEach { pl ->
+                val isSelected = selectedPlaylistId == pl.id
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isSelected) colors.accentSoft else colors.surface.copy(alpha = 0f))
+                        .clickable {
+                            onSelectPlaylist(pl.id)
+                            onDismiss()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isSelected) Icons.Default.Check else Icons.Default.LiveTv,
+                        contentDescription = null,
+                        tint = if (isSelected) colors.accent else colors.textMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = pl.name,
+                            color = if (isSelected) colors.accent else colors.textPrimary,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = buildString {
+                                append("${pl.channelCount} channels")
+                                if (pl.lastRefreshedAt > 0L) {
+                                    append(" · ${formatIptvTimestamp(pl.lastRefreshedAt)}")
+                                }
+                            },
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = { onRefreshPlaylist(pl.id) },
+                        enabled = !isBusy,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Refresh ${pl.name}",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            onDismiss()
+                            onOpenPlaylistDetails(pl)
+                        },
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Tune,
+                            contentDescription = "Playlist settings for ${pl.name}",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PrismButton(
+                    text = "Manage All",
+                    onClick = {
+                        onDismiss()
+                        onManageAllPlaylists()
+                    },
+                    style = PrismButtonStyle.OUTLINED,
+                    modifier = Modifier.weight(1f)
+                )
+                PrismButton(
+                    text = "Add Playlist",
+                    icon = Icons.Default.Add,
+                    onClick = {
+                        onDismiss()
+                        onAddPlaylist()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistSwitcherRow(
+    title: String,
+    subtitle: String,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (isSelected) colors.accentSoft else colors.surface.copy(alpha = 0f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = if (isSelected) Icons.Default.Check else Icons.Default.LiveTv,
+            contentDescription = null,
+            tint = if (isSelected) colors.accent else colors.textMuted,
+            modifier = Modifier.size(18.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = if (isSelected) colors.accent else colors.textPrimary,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+            )
+            Text(
+                text = subtitle,
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
+
+/**
+ * Searchable Category Drawer Sheet for effortless browsing across playlists with many categories.
+ */
+@Composable
+fun IptvCategoryDrawerSheet(
+    categories: List<Map.Entry<String, Int>>,
+    totalChannelCount: Int,
+    selectedCategory: String?,
+    onSelectCategory: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    var filterQuery by remember { mutableStateOf("") }
+
+    val visibleCategories = remember(categories, filterQuery) {
+        val q = filterQuery.trim().lowercase(Locale.US)
+        if (q.isEmpty()) categories else categories.filter { it.key.lowercase(Locale.US).contains(q) }
+    }
+
+    PrismBottomSheet(
+        title = "Categories",
+        subtitle = "${categories.size} categories · $totalChannelCount channels",
+        onDismiss = onDismiss,
+        scrollable = true
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (categories.size > 6) {
+                PrismSearchField(
+                    value = filterQuery,
+                    onValueChange = { filterQuery = it },
+                    placeholder = "Filter categories...",
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // All Channels item
+            CategorySheetRow(
+                label = "All Channels",
+                count = totalChannelCount,
+                selected = selectedCategory == null,
+                onClick = {
+                    onSelectCategory(null)
+                    onDismiss()
+                }
+            )
+
+            HorizontalDivider(color = colors.borderSubtle)
+
+            visibleCategories.forEach { (group, count) ->
+                CategorySheetRow(
+                    label = group,
+                    count = count,
+                    selected = selectedCategory == group,
+                    onClick = {
+                        onSelectCategory(group)
+                        onDismiss()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategorySheetRow(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) colors.accentSoft else colors.surface.copy(alpha = 0f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = label,
+                color = if (selected) colors.accent else colors.textPrimary,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text(
+            text = "$count",
+            color = if (selected) colors.accent else colors.textMuted,
+            fontSize = 12.sp,
+            fontFamily = JetBrainsMonoFontFamily,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+fun DeleteIptvPlaylistDialog(
+    playlist: IptvPlaylistEntity,
+    onConfirmDelete: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    PrismDialog(onDismissRequest = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = "Remove Playlist?",
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "\"${playlist.name}\" (${playlist.channelCount} channels) and its cached guide data will be removed. Your favorite channels will remain saved.",
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PrismButton(
+                    text = "Cancel",
+                    onClick = onDismiss,
+                    style = PrismButtonStyle.OUTLINED,
+                    modifier = Modifier.weight(1f)
+                )
+                PrismButton(
+                    text = "Remove",
+                    icon = Icons.Default.Delete,
+                    onClick = {
+                        onConfirmDelete()
+                        onDismiss()
+                    },
+                    style = PrismButtonStyle.DESTRUCTIVE,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("iptv_confirm_delete_button")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun RenameIptvPlaylistDialog(
+    playlist: IptvPlaylistEntity,
+    onRename: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    var name by remember(playlist.id) { mutableStateOf(playlist.name) }
+
+    PrismDialog(onDismissRequest = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = "Rename Playlist",
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            PrismTextField(
+                value = name,
+                onValueChange = { name = it },
+                placeholder = "Playlist name",
+                modifier = Modifier.testTag("iptv_rename_input")
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PrismButton(
+                    text = "Cancel",
+                    onClick = onDismiss,
+                    style = PrismButtonStyle.OUTLINED,
+                    modifier = Modifier.weight(1f)
+                )
+                PrismButton(
+                    text = "Save",
+                    onClick = {
+                        if (name.trim().isNotEmpty()) {
+                            onRename(name.trim())
+                            onDismiss()
+                        }
+                    },
+                    enabled = name.trim().isNotEmpty(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("iptv_rename_save_button")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun IptvEpgConfigDialog(
+    playlist: IptvPlaylistEntity,
+    onSaveAndRefresh: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    var epgUrl by remember(playlist.id) { mutableStateOf(playlist.epgUrl.orEmpty()) }
+
+    PrismDialog(onDismissRequest = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = "XMLTV TV Guide",
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "Link an optional XMLTV (.xml or .xml.gz) guide URL for \"${playlist.name}\". Channels match automatically via tvg-id.",
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodySmall
+            )
+            PrismTextField(
+                value = epgUrl,
+                onValueChange = { epgUrl = it },
+                placeholder = "https://example.com/epg.xml.gz",
+                leadingIcon = Icons.Default.Schedule,
+                useMonospace = true,
+                modifier = Modifier.testTag("iptv_epg_dialog_input")
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (!playlist.epgUrl.isNullOrBlank()) {
+                    PrismButton(
+                        text = "Clear",
+                        onClick = {
+                            onSaveAndRefresh(null)
+                            onDismiss()
+                        },
+                        style = PrismButtonStyle.OUTLINED,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    PrismButton(
+                        text = "Cancel",
+                        onClick = onDismiss,
+                        style = PrismButtonStyle.OUTLINED,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                PrismButton(
+                    text = "Save & Sync",
+                    onClick = {
+                        onSaveAndRefresh(epgUrl.trim().takeIf { it.isNotEmpty() })
+                        onDismiss()
+                    },
+                    enabled = epgUrl.trim().isNotEmpty(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("iptv_epg_save_button")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun IptvPlaylistDetailSheet(
+    playlist: IptvPlaylistEntity,
+    onRefresh: () -> Unit,
+    onRenameClick: () -> Unit,
+    onSaveConfig: (
+        userAgent: String?,
+        referer: String?,
+        authHeader: String?,
+        customHeadersRaw: String?,
+        epgUrl: String?,
+        refreshEpgNow: Boolean
+    ) -> Unit,
+    onRequestDelete: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    var userAgent by remember(playlist.id) { mutableStateOf(playlist.userAgent.orEmpty()) }
+    var referer by remember(playlist.id) { mutableStateOf(playlist.referer.orEmpty()) }
+    var authHeader by remember(playlist.id) { mutableStateOf(playlist.authHeader.orEmpty()) }
+    var customHeadersRaw by remember(playlist.id) { mutableStateOf(playlist.customHeadersRaw.orEmpty()) }
+    var epgUrl by remember(playlist.id) { mutableStateOf(playlist.epgUrl.orEmpty()) }
+
+    PrismBottomSheet(
+        title = playlist.name,
+        subtitle = "${playlist.channelCount} channels · ${if (playlist.sourceType == IptvSourceType.LOCAL_FILE) "Local File" else "Remote URL"}",
+        onDismiss = onDismiss,
+        scrollable = true
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            PrismCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                containerColor = colors.surfaceSubtle
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    DetailInfoLine("Source", UriSanitizer.sanitizeUrl(playlist.sourceUri))
+                    DetailInfoLine("Channels", "${playlist.channelCount}")
+                    DetailInfoLine(
+                        "Last Refreshed",
+                        if (playlist.lastRefreshedAt > 0L) formatIptvTimestamp(playlist.lastRefreshedAt) else "Never"
+                    )
+                    if (playlist.epgLastRefreshedAt > 0L) {
+                        DetailInfoLine("EPG Synced", formatIptvTimestamp(playlist.epgLastRefreshedAt))
+                    }
+                    if (!playlist.lastError.isNullOrBlank()) {
+                        Text(
+                            text = playlist.lastError,
+                            color = colors.danger,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PrismButton(
+                    text = "Refresh",
+                    icon = Icons.Default.Refresh,
+                    onClick = {
+                        onRefresh()
+                        onDismiss()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                PrismButton(
+                    text = "Rename",
+                    icon = Icons.Default.Edit,
+                    onClick = {
+                        onDismiss()
+                        onRenameClick()
+                    },
+                    style = PrismButtonStyle.TONAL,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            PrismDivider()
+
+            Text(
+                text = "EPG & Request Headers",
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            PrismTextField(
+                value = epgUrl,
+                onValueChange = { epgUrl = it },
+                placeholder = "XMLTV EPG URL (optional)",
+                leadingIcon = Icons.Default.Schedule,
+                useMonospace = true
+            )
+            PrismTextField(
+                value = userAgent,
+                onValueChange = { userAgent = it },
+                placeholder = "User-Agent (optional)",
+                useMonospace = true
+            )
+            PrismTextField(
+                value = referer,
+                onValueChange = { referer = it },
+                placeholder = "Referer (optional)",
+                useMonospace = true
+            )
+            PrismTextField(
+                value = authHeader,
+                onValueChange = { authHeader = it },
+                placeholder = "Authorization header (optional)",
+                useMonospace = true
+            )
+            PrismTextField(
+                value = customHeadersRaw,
+                onValueChange = { customHeadersRaw = it },
+                placeholder = "Custom headers (Key: Value per line)",
+                singleLine = false,
+                useMonospace = true
+            )
+
+            PrismButton(
+                text = "Save Settings",
+                onClick = {
+                    onSaveConfig(
+                        userAgent,
+                        referer,
+                        authHeader,
+                        customHeadersRaw,
+                        epgUrl,
+                        epgUrl.trim().isNotEmpty() && epgUrl.trim() != playlist.epgUrl.orEmpty()
+                    )
+                    onDismiss()
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            PrismButton(
+                text = "Remove Playlist",
+                icon = Icons.Default.Delete,
+                onClick = {
+                    onDismiss()
+                    onRequestDelete()
+                },
+                style = PrismButtonStyle.OUTLINED,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+fun IptvChannelDetailSheet(
+    channel: IptvChannelEntity,
+    isFavorite: Boolean,
+    epgPrograms: List<IptvEpgProgramEntity>,
+    onPlay: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    val nowMs = remember { System.currentTimeMillis() }
+    val relevantPrograms = remember(epgPrograms, nowMs) {
+        epgPrograms.filter { it.endTimeMs >= nowMs }.take(6)
+    }
+
+    PrismBottomSheet(
+        title = channel.name,
+        subtitle = channel.groupTitle,
+        onDismiss = onDismiss,
+        scrollable = true
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                IptvChannelArtwork(
+                    logoUrl = channel.logoUrl,
+                    channelName = channel.name,
+                    width = 96.dp,
+                    height = 72.dp,
+                    cornerRadius = 14.dp
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PrismBadge(text = channel.groupTitle)
+                        channel.country?.let {
+                            PrismBadge(
+                                text = it,
+                                color = colors.textSecondary,
+                                containerColor = colors.surfaceContainer
+                            )
+                        }
+                        channel.language?.let {
+                            PrismBadge(
+                                text = it,
+                                color = colors.textSecondary,
+                                containerColor = colors.surfaceContainer
+                            )
+                        }
+                    }
+                    if (!channel.tvgId.isNullOrBlank()) {
+                        Text(
+                            text = "TVG ID: ${channel.tvgId}",
+                            color = colors.textSecondary,
+                            fontSize = 11.sp,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            PrismCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                containerColor = colors.surfaceSubtle
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    DetailInfoLine("Stream URL", UriSanitizer.sanitizeUrl(channel.streamUrl))
+                    if (!channel.vlcUserAgent.isNullOrBlank() || !channel.vlcReferer.isNullOrBlank()) {
+                        DetailInfoLine("Stream Headers", "Channel-specific headers configured")
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PrismButton(
+                    text = "Watch Live",
+                    icon = Icons.Default.PlayArrow,
+                    onClick = {
+                        onDismiss()
+                        onPlay()
+                    },
+                    modifier = Modifier.weight(1.3f)
+                )
+                PrismButton(
+                    text = if (isFavorite) "Saved" else "Favorite",
+                    icon = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    onClick = onToggleFavorite,
+                    style = PrismButtonStyle.TONAL,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (relevantPrograms.isNotEmpty()) {
+                PrismDivider()
+                Text(
+                    text = "Upcoming TV Guide",
+                    color = colors.textPrimary,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                relevantPrograms.forEach { prog ->
+                    val isLive = prog.startTimeMs <= nowMs && prog.endTimeMs > nowMs
+                    PrismCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        containerColor = if (isLive) colors.accentSoft else colors.surfaceSubtle,
+                        borderColor = if (isLive) colors.accent else colors.borderSubtle
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${formatEpgTime(prog.startTimeMs)} – ${formatEpgTime(prog.endTimeMs)}",
+                                    color = if (isLive) colors.accent else colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (isLive) {
+                                    PrismBadge(text = "LIVE")
+                                }
+                            }
+                            Text(
+                                text = prog.title,
+                                color = colors.textPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (!prog.description.isNullOrBlank()) {
+                                Text(
+                                    text = prog.description,
+                                    color = colors.textSecondary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailInfoLine(label: String, value: String) {
+    val colors = PrismTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = label,
+            color = colors.textMuted,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.width(104.dp)
+        )
+        Text(
+            text = value,
+            color = colors.textPrimary,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+internal fun formatEpgTime(epochMs: Long): String {
+    return try {
+        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(epochMs))
+    } catch (_: Exception) {
+        "--:--"
+    }
+}
+
+internal fun formatIptvTimestamp(epochMs: Long): String {
+    return try {
+        SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(epochMs))
+    } catch (_: Exception) {
+        "Unknown"
+    }
+}

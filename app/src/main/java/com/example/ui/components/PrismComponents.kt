@@ -86,6 +86,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -94,6 +95,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -122,10 +125,99 @@ import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlayerPalette
 import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.PrismTheme
+import com.example.ui.theme.PrismVisualStyle
 
 // ==========================================
 // 1. Unified Surface & Card Primitives
 // ==========================================
+
+internal fun Modifier.prismVisualShadow(
+    visualStyle: PrismVisualStyle,
+    shape: Shape,
+    shadowColor: Color,
+    offsetDp: Dp = 3.dp
+): Modifier = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) {
+    this.drawBehind {
+        val offsetPx = offsetDp.toPx()
+        translate(left = offsetPx, top = offsetPx) {
+            drawOutline(
+                outline = shape.createOutline(size, layoutDirection, this),
+                color = shadowColor
+            )
+        }
+    }
+} else {
+    this
+}
+
+@Composable
+internal fun styledSurfaceColor(
+    baseColor: Color,
+    visualStyle: PrismVisualStyle = PrismTheme.visualStyle,
+    isDark: Boolean = PrismTheme.colors.isDark
+): Color = when (visualStyle) {
+    PrismVisualStyle.DEFAULT -> baseColor
+    PrismVisualStyle.GLASSY -> if (baseColor == Color.Transparent) {
+        Color.Transparent
+    } else {
+        baseColor.copy(alpha = (baseColor.alpha * if (isDark) 0.66f else 0.74f).coerceIn(0.18f, 0.92f))
+    }
+    PrismVisualStyle.NEO_BRUTALISM -> baseColor
+}
+
+@Composable
+internal fun styledBorderStroke(
+    baseBorderColor: Color,
+    visualStyle: PrismVisualStyle = PrismTheme.visualStyle,
+    isDark: Boolean = PrismTheme.colors.isDark,
+    brutalInkColor: Color = PrismTheme.colors.textPrimary,
+    emphasizeBorder: Boolean = false
+): BorderStroke? {
+    if (baseBorderColor == Color.Transparent && visualStyle != PrismVisualStyle.NEO_BRUTALISM) return null
+    return when (visualStyle) {
+        PrismVisualStyle.DEFAULT -> BorderStroke(1.dp, baseBorderColor)
+        PrismVisualStyle.GLASSY -> {
+            val glassEdge = if (emphasizeBorder) {
+                baseBorderColor.copy(alpha = 0.92f)
+            } else if (isDark) {
+                Color.White.copy(alpha = 0.16f)
+            } else {
+                Color.White.copy(alpha = 0.80f)
+            }
+            BorderStroke(1.dp, glassEdge)
+        }
+        PrismVisualStyle.NEO_BRUTALISM -> {
+            val ink = if (emphasizeBorder) {
+                baseBorderColor
+            } else {
+                brutalInkColor.copy(alpha = if (isDark) 0.82f else 0.92f)
+            }
+            BorderStroke(2.dp, ink)
+        }
+    }
+}
+
+@Composable
+internal fun styledBrutalShadowColor(
+    isDark: Boolean = PrismTheme.colors.isDark,
+    inkColor: Color = PrismTheme.colors.textPrimary
+): Color = inkColor.copy(alpha = if (isDark) 0.34f else 0.85f)
+
+internal fun Modifier.prismGlassSheen(
+    visualStyle: PrismVisualStyle,
+    isDark: Boolean
+): Modifier = if (visualStyle == PrismVisualStyle.GLASSY) {
+    this.background(
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (isDark) 0.08f else 0.38f),
+                Color.Transparent
+            )
+        )
+    )
+} else {
+    this
+}
 
 @Composable
 fun PrismCard(
@@ -136,26 +228,44 @@ fun PrismCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val visualStyle = PrismTheme.visualStyle
+    val colors = PrismTheme.colors
+    val emphasize = borderColor == colors.accent || borderColor == colors.danger
+    val resolvedBg = styledSurfaceColor(containerColor, visualStyle, colors.isDark)
+    val resolvedBorder = styledBorderStroke(borderColor, visualStyle, colors.isDark, colors.textPrimary, emphasize)
+    val styledModifier = modifier.prismVisualShadow(
+        visualStyle = visualStyle,
+        shape = shape,
+        shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+        offsetDp = 3.dp
+    )
+
     if (onClick != null) {
         Surface(
             onClick = onClick,
-            modifier = modifier,
+            modifier = styledModifier,
             shape = shape,
-            color = containerColor,
-            border = BorderStroke(1.dp, borderColor),
+            color = resolvedBg,
+            border = resolvedBorder,
             tonalElevation = 0.dp
         ) {
-            Column(content = content)
+            Column(
+                modifier = Modifier.prismGlassSheen(visualStyle, colors.isDark),
+                content = content
+            )
         }
     } else {
         Surface(
-            modifier = modifier,
+            modifier = styledModifier,
             shape = shape,
-            color = containerColor,
-            border = BorderStroke(1.dp, borderColor),
+            color = resolvedBg,
+            border = resolvedBorder,
             tonalElevation = 0.dp
         ) {
-            Column(content = content)
+            Column(
+                modifier = Modifier.prismGlassSheen(visualStyle, colors.isDark),
+                content = content
+            )
         }
     }
 }
@@ -288,18 +398,30 @@ fun PrismButton(
     enabled: Boolean = true
 ) {
     val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
     val shape = RoundedCornerShape(12.dp)
     val contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+    val brutalShadowModifier = modifier.prismVisualShadow(
+        visualStyle = visualStyle,
+        shape = shape,
+        shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+        offsetDp = 2.5.dp
+    )
 
     when (style) {
         PrismButtonStyle.OUTLINED -> {
             OutlinedButton(
                 onClick = onClick,
                 enabled = enabled,
-                modifier = modifier.height(48.dp),
+                modifier = brutalShadowModifier.height(48.dp),
                 shape = shape,
-                border = BorderStroke(1.dp, colors.border),
+                border = styledBorderStroke(colors.border, visualStyle, colors.isDark, colors.textPrimary),
                 colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (visualStyle == PrismVisualStyle.GLASSY) {
+                        colors.surface.copy(alpha = if (colors.isDark) 0.40f else 0.55f)
+                    } else {
+                        Color.Transparent
+                    },
                     contentColor = colors.textPrimary
                 ),
                 contentPadding = contentPadding
@@ -309,11 +431,16 @@ fun PrismButton(
         }
 
         else -> {
-            val containerColor = when (style) {
+            val baseContainerColor = when (style) {
                 PrismButtonStyle.PRIMARY -> colors.accent
                 PrismButtonStyle.TONAL -> colors.surfaceContainer
                 PrismButtonStyle.DESTRUCTIVE -> colors.danger
                 PrismButtonStyle.OUTLINED -> Color.Transparent
+            }
+            val containerColor = if (visualStyle == PrismVisualStyle.GLASSY && style == PrismButtonStyle.TONAL) {
+                styledSurfaceColor(baseContainerColor, visualStyle, colors.isDark)
+            } else {
+                baseContainerColor
             }
             val contentColor = when (style) {
                 PrismButtonStyle.PRIMARY -> colors.onAccent
@@ -324,8 +451,19 @@ fun PrismButton(
             Button(
                 onClick = onClick,
                 enabled = enabled,
-                modifier = modifier.height(48.dp),
+                modifier = brutalShadowModifier.height(48.dp),
                 shape = shape,
+                border = when (visualStyle) {
+                    PrismVisualStyle.NEO_BRUTALISM -> BorderStroke(
+                        2.dp,
+                        colors.textPrimary.copy(alpha = if (colors.isDark) 0.85f else 0.92f)
+                    )
+                    PrismVisualStyle.GLASSY -> BorderStroke(
+                        1.dp,
+                        Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.55f)
+                    )
+                    PrismVisualStyle.DEFAULT -> null
+                },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = containerColor,
                     contentColor = contentColor,
@@ -374,14 +512,29 @@ fun PrismIconButton(
     size: Dp = 44.dp,
     iconSize: Dp = 20.dp
 ) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val shape = RoundedCornerShape(12.dp)
     Surface(
         onClick = onClick,
-        modifier = modifier.size(size),
-        shape = RoundedCornerShape(12.dp),
-        color = containerColor,
-        border = if (borderColor != Color.Transparent) BorderStroke(1.dp, borderColor) else null
+        modifier = modifier
+            .prismVisualShadow(
+                visualStyle = visualStyle,
+                shape = shape,
+                shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                offsetDp = 2.dp
+            )
+            .size(size),
+        shape = shape,
+        color = styledSurfaceColor(containerColor, visualStyle, colors.isDark),
+        border = if (borderColor != Color.Transparent) {
+            styledBorderStroke(borderColor, visualStyle, colors.isDark, colors.textPrimary)
+        } else null
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier.prismGlassSheen(visualStyle, colors.isDark),
+            contentAlignment = Alignment.Center
+        ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
@@ -402,19 +555,30 @@ fun PrismChip(
     useMonospace: Boolean = false
 ) {
     val colors = PrismTheme.colors
-    val bg = if (selected) colors.accentSoft else colors.surface
+    val visualStyle = PrismTheme.visualStyle
+    val shape = RoundedCornerShape(10.dp)
+    val bg = styledSurfaceColor(if (selected) colors.accentSoft else colors.surface, visualStyle, colors.isDark)
     val border = if (selected) colors.accent else colors.borderSubtle
     val fg = if (selected) colors.accent else colors.textSecondary
 
     Surface(
         onClick = onClick,
-        modifier = modifier.height(36.dp),
-        shape = RoundedCornerShape(10.dp),
+        modifier = modifier
+            .prismVisualShadow(
+                visualStyle = visualStyle,
+                shape = shape,
+                shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                offsetDp = 2.dp
+            )
+            .height(36.dp),
+        shape = shape,
         color = bg,
-        border = BorderStroke(1.dp, border)
+        border = styledBorderStroke(border, visualStyle, colors.isDark, colors.textPrimary, emphasizeBorder = selected)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = Modifier
+                .prismGlassSheen(visualStyle, colors.isDark)
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -450,11 +614,20 @@ fun <T> PrismSegmentedControl(
     testTagPrefix: String? = null
 ) {
     val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val shape = RoundedCornerShape(12.dp)
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = colors.surfaceContainer,
-        border = BorderStroke(1.dp, colors.borderSubtle)
+        modifier = modifier
+            .prismVisualShadow(
+                visualStyle = visualStyle,
+                shape = shape,
+                shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                offsetDp = 2.dp
+            )
+            .fillMaxWidth(),
+        shape = shape,
+        color = styledSurfaceColor(colors.surfaceContainer, visualStyle, colors.isDark),
+        border = styledBorderStroke(colors.borderSubtle, visualStyle, colors.isDark, colors.textPrimary)
     ) {
         Row(
             modifier = Modifier
@@ -476,8 +649,18 @@ fun <T> PrismSegmentedControl(
                             } else Modifier
                         ),
                     shape = RoundedCornerShape(9.dp),
-                    color = if (selected) colors.surface else Color.Transparent,
-                    border = if (selected) BorderStroke(1.dp, colors.borderSubtle) else null
+                    color = if (selected) {
+                        if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) colors.accentSoft else colors.surface
+                    } else Color.Transparent,
+                    border = if (selected) {
+                        styledBorderStroke(
+                            if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) colors.accent else colors.borderSubtle,
+                            visualStyle,
+                            colors.isDark,
+                            colors.textPrimary,
+                            emphasizeBorder = visualStyle == PrismVisualStyle.NEO_BRUTALISM
+                        )
+                    } else null
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
@@ -509,13 +692,21 @@ fun PrismSearchField(
     useMonospace: Boolean = false
 ) {
     val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val shape = RoundedCornerShape(12.dp)
     Surface(
         modifier = modifier
+            .prismVisualShadow(
+                visualStyle = visualStyle,
+                shape = shape,
+                shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                offsetDp = 2.dp
+            )
             .fillMaxWidth()
             .height(48.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.borderSubtle)
+        shape = shape,
+        color = styledSurfaceColor(colors.surface, visualStyle, colors.isDark),
+        border = styledBorderStroke(colors.borderSubtle, visualStyle, colors.isDark, colors.textPrimary)
     ) {
         Row(
             modifier = Modifier
@@ -588,19 +779,26 @@ fun PrismTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     darkSurface: Boolean = false
 ) {
-    val bg = if (darkSurface) PlayerPalette.surfaceSubtle else PrismTheme.colors.surfaceSubtle
+    val visualStyle = PrismTheme.visualStyle
+    val isDarkSurface = darkSurface || PrismTheme.colors.isDark
+    val bg = styledSurfaceColor(
+        if (darkSurface) PlayerPalette.surfaceSubtle else PrismTheme.colors.surfaceSubtle,
+        visualStyle,
+        isDarkSurface
+    )
     val border = if (darkSurface) PlayerPalette.border else PrismTheme.colors.border
     val textPrimary = if (darkSurface) PlayerPalette.textPrimary else PrismTheme.colors.textPrimary
     val textMuted = if (darkSurface) PlayerPalette.textMuted else PrismTheme.colors.textMuted
     val accent = if (darkSurface) PlayerPalette.accent else PrismTheme.colors.accent
+    val shape = RoundedCornerShape(12.dp)
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .then(if (singleLine) Modifier.height(48.dp) else Modifier),
-        shape = RoundedCornerShape(12.dp),
+        shape = shape,
         color = bg,
-        border = BorderStroke(1.dp, border)
+        border = styledBorderStroke(border, visualStyle, isDarkSurface, textPrimary)
     ) {
         Row(
             modifier = Modifier
@@ -704,8 +902,16 @@ fun PrismDialog(
     darkSurface: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val bg = if (darkSurface) PlayerPalette.surface else PrismTheme.colors.surfaceElevated
+    val visualStyle = PrismTheme.visualStyle
+    val isDarkSurface = darkSurface || PrismTheme.colors.isDark
+    val inkColor = if (darkSurface) PlayerPalette.textPrimary else PrismTheme.colors.textPrimary
+    val bg = styledSurfaceColor(
+        if (darkSurface) PlayerPalette.surface else PrismTheme.colors.surfaceElevated,
+        visualStyle,
+        isDarkSurface
+    )
     val border = if (darkSurface) PlayerPalette.border else PrismTheme.colors.border
+    val dialogShape = RoundedCornerShape(22.dp)
 
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -734,19 +940,26 @@ fun PrismDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 420.dp)
+                    .prismVisualShadow(
+                        visualStyle = visualStyle,
+                        shape = dialogShape,
+                        shadowColor = styledBrutalShadowColor(isDarkSurface, inkColor),
+                        offsetDp = 4.dp
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {}
                     ),
-                shape = RoundedCornerShape(22.dp),
+                shape = dialogShape,
                 color = bg,
-                border = BorderStroke(1.dp, border),
-                shadowElevation = 12.dp
+                border = styledBorderStroke(border, visualStyle, isDarkSurface, inkColor),
+                shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 12.dp
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .prismGlassSheen(visualStyle, isDarkSurface)
                         .padding(22.dp),
                     content = content
                 )
@@ -887,6 +1100,11 @@ private fun PrismBottomSheetContent(
                         )
                 )
 
+                val visualStyle = PrismTheme.visualStyle
+                val isDarkSurface = darkSurface || PrismTheme.colors.isDark
+                val sheetBg = styledSurfaceColor(bg, visualStyle, isDarkSurface)
+                val sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+
                 Surface(
                     modifier = Modifier
                         .padding(horizontal = horizontalEdgeMargin)
@@ -898,14 +1116,15 @@ private fun PrismBottomSheetContent(
                             indication = null,
                             onClick = {}
                         ),
-                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                    color = bg,
-                    border = BorderStroke(1.dp, border),
-                    shadowElevation = 16.dp
+                    shape = sheetShape,
+                    color = sheetBg,
+                    border = styledBorderStroke(border, visualStyle, isDarkSurface, textPrimary),
+                    shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 16.dp
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .prismGlassSheen(visualStyle, isDarkSurface)
                             .padding(bottom = sheetBottomInset)
                             .padding(
                                 horizontal = if (isLandscape) 18.dp else 20.dp,
@@ -1283,7 +1502,7 @@ fun PrismMediaCard(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color(0xAA000000)),
+                            colors = listOf(Color.Transparent, PlayerPalette.scrimBottom.copy(alpha = 0.72f)),
                             startY = 90f
                         )
                     )
@@ -1353,7 +1572,7 @@ fun PrismMediaCard(
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
                         .height(3.dp)
-                        .background(Color(0x55FFFFFF))
+                        .background(PlayerPalette.trackInactive)
                 ) {
                     Box(
                         modifier = Modifier
@@ -1455,7 +1674,7 @@ fun PrismMediaListRow(
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
                             .height(3.dp)
-                            .background(Color(0x55FFFFFF))
+                            .background(PlayerPalette.trackInactive)
                     ) {
                         Box(
                             modifier = Modifier

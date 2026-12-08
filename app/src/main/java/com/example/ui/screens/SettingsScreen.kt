@@ -8,7 +8,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -32,7 +30,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
@@ -85,23 +82,22 @@ import com.example.ui.components.PrismDialog
 import com.example.ui.components.PrismDivider
 import com.example.ui.components.PrismSegmentedControl
 import com.example.ui.components.PrismTopBar
-import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlayerPalette
 import com.example.ui.theme.PrismColorTheme
-import com.example.ui.theme.PrismColorTokens
 import com.example.ui.theme.PrismTheme
+import com.example.ui.theme.PrismVisualStyle
 import com.example.ui.theme.SubtitleFontOption
-import com.example.ui.theme.previewTokensForTheme
 
 @Composable
 fun SettingsScreen(
     settings: PlayerSettings,
+    selectedColorTheme: PrismColorTheme,
+    selectedVisualStyle: PrismVisualStyle,
     topNavClearance: Dp,
     bottomNavClearance: Dp,
-    onUpdateThemeMode: (AppThemeMode) -> Unit,
-    onUpdateColorTheme: (PrismColorTheme) -> Unit,
+    onOpenColorThemes: () -> Unit,
     onUpdateNavStyle: (NavigationStyle) -> Unit,
     onUpdateNavCompactMode: (Boolean) -> Unit,
     onUpdateNavShowLabels: (Boolean) -> Unit,
@@ -170,81 +166,57 @@ fun SettingsScreen(
 
         // 1. APPEARANCE
         item {
-            val systemDark = isSystemInDarkTheme()
             SettingsGroup(title = "Appearance") {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenColorThemes)
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("settings_color_theme_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(selectedColorTheme.palette.background)
+                                .border(
+                                    1.dp,
+                                    selectedColorTheme.palette.border,
+                                    RoundedCornerShape(10.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .background(selectedColorTheme.palette.accent)
+                            )
+                        }
+                        Column {
                             Text(
                                 text = "Color Theme",
                                 color = colors.textPrimary,
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "Tap any palette to recolor the entire app",
+                                text = "${selectedColorTheme.label} · ${selectedVisualStyle.label}",
                                 color = colors.textSecondary,
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
-                        PrismBadge(text = settings.colorTheme.label)
                     }
-
-                    val themeRows = remember { PrismColorTheme.entries.chunked(2) }
-                    Column(
-                        modifier = Modifier.testTag("color_theme_grid"),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        themeRows.forEach { rowThemes ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                rowThemes.forEach { theme ->
-                                    val preview = previewTokensForTheme(
-                                        colorTheme = theme,
-                                        systemDark = systemDark,
-                                        themeMode = settings.themeMode
-                                    )
-                                    ColorThemePreviewCard(
-                                        theme = theme,
-                                        preview = preview,
-                                        selected = settings.colorTheme == theme,
-                                        onClick = { onUpdateColorTheme(theme) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                if (rowThemes.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                PrismDivider()
-
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "Theme Mode",
-                        color = colors.textPrimary,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    PrismSegmentedControl(
-                        items = AppThemeMode.entries,
-                        selectedItem = settings.themeMode,
-                        labelProvider = { it.label },
-                        onSelect = onUpdateThemeMode,
-                        testTagPrefix = "theme_mode"
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Choose Color Theme",
+                        tint = colors.textSecondary
                     )
                 }
             }
@@ -1060,98 +1032,3 @@ private fun SmallSquareIconAction(
         )
     }
 }
-
-@Composable
-private fun ColorThemePreviewCard(
-    theme: PrismColorTheme,
-    preview: PrismColorTokens,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = PrismTheme.colors
-
-    PrismCard(
-        modifier = modifier
-            .heightIn(min = 84.dp)
-            .testTag("color_theme_${theme.name.lowercase()}"),
-        shape = RoundedCornerShape(12.dp),
-        containerColor = if (selected) colors.accentSoft else colors.surfaceSubtle,
-        borderColor = if (selected) colors.accent else colors.borderSubtle,
-        onClick = onClick
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // Compact palette preview strip: background, surface card, primary accent & secondary accent
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(24.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(preview.background)
-                    .border(1.dp, preview.border, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 5.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1.2f)
-                        .height(14.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(preview.surfaceElevated)
-                        .border(0.5.dp, preview.borderSubtle, RoundedCornerShape(4.dp))
-                )
-                Box(
-                    modifier = Modifier
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .background(preview.accent)
-                )
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(preview.secondaryAccent)
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = theme.label,
-                        color = if (selected) colors.accent else colors.textPrimary,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = theme.subtitle,
-                        color = colors.textSecondary,
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (selected) {
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = "Selected theme",
-                        tint = colors.accent,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-

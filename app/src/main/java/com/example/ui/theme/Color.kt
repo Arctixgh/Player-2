@@ -12,26 +12,34 @@ enum class AppThemeMode(val label: String) {
     LIGHT("Light")
 }
 
-enum class PrismColorTheme(
-    val label: String,
-    val subtitle: String,
-    val followsSystemMode: Boolean = false
-) {
-    MIDNIGHT_BLUE("Midnight Blue", "Deep navy & electric blue"),
-    AMOLED_BLACK("AMOLED Black", "Pure black & crisp blue"),
-    EMERALD("Emerald", "Deep forest & emerald"),
-    VIOLET("Violet", "Dark purple & violet"),
-    CRIMSON("Crimson", "Charcoal & crimson red"),
-    OCEAN("Ocean", "Deep blue & turquoise"),
-    SUNSET("Sunset", "Warm dark & amber"),
-    MINIMAL_LIGHT("Minimal Light", "Clean white & cobalt"),
-    PRISM_CLASSIC("Prism Classic", "Adaptive slate & sky", followsSystemMode = true)
+enum class ThemeCategory(val label: String, val subtitle: String) {
+    DARK_AMOLED("Dark / AMOLED", "Deep obsidian & pure-black contrast"),
+    DEEP_SOFT_DARK("Deep / Soft Dark", "Low-glare rich atmospheric tones"),
+    LIGHT_SOFT_LIGHT("Light / Soft Light", "Clean daylight & gentle tinted surfaces")
+}
+
+enum class PrismVisualStyle(val id: String, val label: String, val description: String) {
+    DEFAULT("DEFAULT", "Default", "Clean matte surfaces and subtle borders"),
+    GLASSY("GLASSY", "Glassy", "Frosted translucent layers with luminous edges"),
+    NEO_BRUTALISM("NEO_BRUTALISM", "Neo Brutalism", "Bold ink outlines with crisp offset shadows");
+
+    companion object {
+        val default: PrismVisualStyle = DEFAULT
+
+        fun fromId(id: String?): PrismVisualStyle {
+            if (id.isNullOrBlank()) return default
+            return entries.firstOrNull {
+                it.id.equals(id, ignoreCase = true) || it.name.equals(id, ignoreCase = true)
+            } ?: default
+        }
+    }
 }
 
 @Immutable
-data class PrismColorTokens(
+data class ThemeColorPalette(
     val isDark: Boolean,
     val background: Color,
+    val secondaryBackground: Color,
     val surface: Color,
     val surfaceElevated: Color,
     val surfaceContainer: Color,
@@ -79,333 +87,350 @@ data class PlayerColorTokens(
     val scrimBottom: Color
 )
 
-// ==========================================
-// Built-in PrismPlay Color Palettes
-// ==========================================
+/**
+ * Type-safe sealed class representing all 30 built-in PrismPlay color themes,
+ * grouped into Dark / AMOLED, Deep / Soft Dark, and Light / Soft Light categories.
+ */
+sealed class PrismColorTheme(
+    val id: String,
+    val label: String,
+    val subtitle: String,
+    val category: ThemeCategory,
+    val palette: ThemeColorPalette
+) {
+    // 1. Dark / AMOLED (10)
+    data object GraphiteAmber : PrismColorTheme(
+        id = "GRAPHITE_AMBER",
+        label = "Graphite Amber",
+        subtitle = "Matte graphite & warm amber",
+        category = ThemeCategory.DARK_AMOLED,
+        palette = GraphiteAmberPalette
+    )
 
-// 1. Prism Classic (Dark & Light — preserves original PrismPlay look)
-val DarkPrismColors = PrismColorTokens(
-    isDark = true,
-    background = Color(0xFF0A0D12),
-    surface = Color(0xFF121720),
-    surfaceElevated = Color(0xFF1A212E),
-    surfaceContainer = Color(0xFF1F2837),
-    surfaceSubtle = Color(0xFF151B25),
-    border = Color(0xFF2B3548),
-    borderSubtle = Color(0xFF1E2634),
-    accent = Color(0xFF38BDF8),
-    secondaryAccent = Color(0xFF818CF8),
-    accentSoft = Color(0xFF102A3E),
-    onAccent = Color(0xFF04131E),
-    success = Color(0xFF34D399),
-    successSoft = Color(0xFF0E2C22),
-    warning = Color(0xFFFBBF24),
-    warningSoft = Color(0xFF33260C),
-    danger = Color(0xFFFB7185),
-    dangerSoft = Color(0xFF34141D),
-    textPrimary = Color(0xFFF1F5F9),
-    textSecondary = Color(0xFF94A3B8),
-    textMuted = Color(0xFF64748B),
-    scrim = Color(0xB8000000)
-)
+    data object AmoledMidnight : PrismColorTheme(
+        id = "AMOLED_MIDNIGHT",
+        label = "AMOLED Midnight",
+        subtitle = "Pure black & electric cobalt",
+        category = ThemeCategory.DARK_AMOLED,
+        palette = AmoledMidnightPalette
+    )
 
-val LightPrismColors = PrismColorTokens(
-    isDark = false,
-    background = Color(0xFFF5F7FB),
-    surface = Color(0xFFFFFFFF),
-    surfaceElevated = Color(0xFFFFFFFF),
-    surfaceContainer = Color(0xFFEDF1F7),
-    surfaceSubtle = Color(0xFFF0F4F9),
-    border = Color(0xFFCBD5E1),
-    borderSubtle = Color(0xFFE2E8F0),
-    accent = Color(0xFF0284C7),
-    secondaryAccent = Color(0xFF0EA5E9),
-    accentSoft = Color(0xFFE0F2FE),
-    onAccent = Color(0xFFFFFFFF),
-    success = Color(0xFF059669),
-    successSoft = Color(0xFFD1FAE5),
-    warning = Color(0xFFD97706),
-    warningSoft = Color(0xFFFEF3C7),
-    danger = Color(0xFFE11D48),
-    dangerSoft = Color(0xFFFFE4E6),
-    textPrimary = Color(0xFF0F172A),
-    textSecondary = Color(0xFF475569),
-    textMuted = Color(0xFF64748B),
-    scrim = Color(0x8809111E)
-)
+    data object ObsidianEmerald : PrismColorTheme(
+        id = "OBSIDIAN_EMERALD",
+        label = "Obsidian Emerald",
+        subtitle = "Obsidian dark & bright emerald",
+        category = ThemeCategory.DARK_AMOLED,
+        palette = ObsidianEmeraldPalette
+    )
 
-// 2. Midnight Blue — Deep navy backgrounds with electric blue accents
-val MidnightBlueColors = PrismColorTokens(
-    isDark = true,
-    background = Color(0xFF060B18),
-    surface = Color(0xFF0C1428),
-    surfaceElevated = Color(0xFF13203C),
-    surfaceContainer = Color(0xFF19294B),
-    surfaceSubtle = Color(0xFF0F1930),
-    border = Color(0xFF243B6B),
-    borderSubtle = Color(0xFF18294D),
-    accent = Color(0xFF3B82F6),
-    secondaryAccent = Color(0xFF60A5FA),
-    accentSoft = Color(0xFF122854),
-    onAccent = Color(0xFFFFFFFF),
-    success = Color(0xFF34D399),
-    successSoft = Color(0xFF0C2B23),
-    warning = Color(0xFFFBBF24),
-    warningSoft = Color(0xFF33260D),
-    danger = Color(0xFFF87171),
-    dangerSoft = Color(0xFF36151B),
-    textPrimary = Color(0xFFF1F5FF),
-    textSecondary = Color(0xFF9BB0D6),
-    textMuted = Color(0xFF667CA8),
-    scrim = Color(0xC202050D)
-)
+    data object RoyalViolet : PrismColorTheme(
+        id = "ROYAL_VIOLET",
+        label = "Royal Violet",
+        subtitle = "Nocturnal indigo & amethyst",
+        category = ThemeCategory.DARK_AMOLED,
+        palette = RoyalVioletPalette
+    )
 
-// 3. AMOLED Black — Pure black backgrounds with subtle white and blue accents
-val AmoledBlackColors = PrismColorTokens(
-    isDark = true,
-    background = Color(0xFF000000),
-    surface = Color(0xFF0A0C10),
-    surfaceElevated = Color(0xFF131720),
-    surfaceContainer = Color(0xFF1B202C),
-    surfaceSubtle = Color(0xFF0E1117),
-    border = Color(0xFF2A3140),
-    borderSubtle = Color(0xFF1A1F2A),
-    accent = Color(0xFF38BDF8),
-    secondaryAccent = Color(0xFFE2E8F0),
-    accentSoft = Color(0xFF0E2436),
-    onAccent = Color(0xFF020C14),
-    success = Color(0xFF4ADE80),
-    successSoft = Color(0xFF0A2416),
-    warning = Color(0xFFFACC15),
-    warningSoft = Color(0xFF2B2206),
-    danger = Color(0xFFFB7185),
-    dangerSoft = Color(0xFF2E1018),
-    textPrimary = Color(0xFFFFFFFF),
-    textSecondary = Color(0xFFB4BECE),
-    textMuted = Color(0xFF778296),
-    scrim = Color(0xCC000000)
-)
+    data object SlateOcean : PrismColorTheme(
+        id = "SLATE_OCEAN",
+        label = "Slate Ocean",
+        subtitle = "Deep marine slate & cyan",
+        category = ThemeCategory.DARK_AMOLED,
+        palette = SlateOceanPalette
+    )
 
-// 4. Emerald — Deep green backgrounds with emerald accents
-val EmeraldColors = PrismColorTokens(
-    isDark = true,
-    background = Color(0xFF05120D),
-    surface = Color(0xFF0B1F17),
-    surfaceElevated = Color(0xFF122E23),
-    surfaceContainer = Color(0xFF183A2C),
-    surfaceSubtle = Color(0xFF0E261D),
-    border = Color(0xFF22513E),
-    borderSubtle = Color(0xFF16372A),
-    accent = Color(0xFF10B981),
-    secondaryAccent = Color(0xFF34D399),
-    accentSoft = Color(0xFF0C3627),
-    onAccent = Color(0xFF031911),
-    success = Color(0xFF4ADE80),
-    successSoft = Color(0xFF0E321D),
-    warning = Color(0xFFFBBF24),
-    warningSoft = Color(0xFF32270B),
-    danger = Color(0xFFFB7185),
-    dangerSoft = Color(0xFF34141D),
-    textPrimary = Color(0xFFECFDF5),
-    textSecondary = Color(0xFF9AC5B3),
-    textMuted = Color(0xFF628F7D),
-    scrim = Color(0xC2020A07)
-)
+    data object TiffanyNoir : PrismColorTheme(
+        id = "TIFFANY_NOIR",
+        label = "Tiffany Noir",
+        subtitle = "Jet noir & robin-egg aqua",
+        category = ThemeCategory.DARK_AMOLED,
+        palette = TiffanyNoirPalette
+    )
 
-// 5. Violet — Dark purple backgrounds with violet accents
-val VioletColors = PrismColorTokens(
-    isDark = true,
-    background = Color(0xFF0C0817),
-    surface = Color(0xFF161028),
-    surfaceElevated = Color(0xFF21183B),
-    surfaceContainer = Color(0xFF2A2049),
-    surfaceSubtle = Color(0xFF1B1430),
-    border = Color(0xFF3E2F6B),
-    borderSubtle = Color(0xFF2B204A),
-    accent = Color(0xFFA855F7),
-    secondaryAccent = Color(0xFFC084FC),
-    accentSoft = Color(0xFF2C174A),
-    onAccent = Color(0xFFFFFFFF),
-    success = Color(0xFF34D399),
-    successSoft = Color(0xFF0F2D25),
-    warning = Color(0xFFFBBF24),
-    warningSoft = Color(0xFF35270F),
-    danger = Color(0xFFFB7185),
-    dangerSoft = Color(0xFF391422),
-    textPrimary = Color(0xFFF5F3FF),
-    textSecondary = Color(0xFFB7A8D6),
-    textMuted = Color(0xFF8170A6),
-    scrim = Color(0xC206030D)
-)
+    data object CarbonCrimson : PrismColorTheme(
+        id = "CARBON_CRIMSON",
+        label = "Carbon Crimson",
+        subtitle = "Smoked carbon & crimson red",
+        category = ThemeCategory.DARK_AMOLED,
+        palette = CarbonCrimsonPalette
+    )
 
-// 6. Crimson — Dark charcoal backgrounds with crimson red accents
-val CrimsonColors = PrismColorTokens(
-    isDark = true,
-    background = Color(0xFF0E0A0C),
-    surface = Color(0xFF191215),
-    surfaceElevated = Color(0xFF251A1F),
-    surfaceContainer = Color(0xFF302228),
-    surfaceSubtle = Color(0xFF1E161A),
-    border = Color(0xFF4B2E38),
-    borderSubtle = Color(0xFF332027),
-    accent = Color(0xFFF43F5E),
-    secondaryAccent = Color(0xFFFB7185),
-    accentSoft = Color(0xFF3E1320),
-    onAccent = Color(0xFFFFFFFF),
-    success = Color(0xFF34D399),
-    successSoft = Color(0xFF112C22),
-    warning = Color(0xFFFBBF24),
-    warningSoft = Color(0xFF36270D),
-    danger = Color(0xFFFF6B81),
-    dangerSoft = Color(0xFF42141E),
-    textPrimary = Color(0xFFFFF1F3),
-    textSecondary = Color(0xFFC7AAB2),
-    textMuted = Color(0xFF8E727B),
-    scrim = Color(0xC2080406)
-)
+    data object PhantomBlue : PrismColorTheme(
+        id = "PHANTOM_BLUE",
+        label = "Phantom Blue",
+        subtitle = "Abyssal navy & sapphire glow",
+        category = ThemeCategory.DARK_AMOLED,
+        palette = PhantomBluePalette
+    )
 
-// 7. Ocean — Deep blue backgrounds with turquoise accents
-val OceanColors = PrismColorTokens(
-    isDark = true,
-    background = Color(0xFF04111A),
-    surface = Color(0xFF091D2B),
-    surfaceElevated = Color(0xFF102C3F),
-    surfaceContainer = Color(0xFF16384F),
-    surfaceSubtle = Color(0xFF0C2334),
-    border = Color(0xFF1F4E6B),
-    borderSubtle = Color(0xFF14364B),
-    accent = Color(0xFF06B6D4),
-    secondaryAccent = Color(0xFF22D3EE),
-    accentSoft = Color(0xFF0B3545),
-    onAccent = Color(0xFF03171D),
-    success = Color(0xFF2DD4BF),
-    successSoft = Color(0xFF0B3231),
-    warning = Color(0xFFFBBF24),
-    warningSoft = Color(0xFF32270D),
-    danger = Color(0xFFFB7185),
-    dangerSoft = Color(0xFF35151E),
-    textPrimary = Color(0xFFECFEFF),
-    textSecondary = Color(0xFF93BCCB),
-    textMuted = Color(0xFF5D899B),
-    scrim = Color(0xC202090E)
-)
+    data object OnyxCopper : PrismColorTheme(
+        id = "ONYX_COPPER",
+        label = "Onyx Copper",
+        subtitle = "Deep onyx & burnished copper",
+        category = ThemeCategory.DARK_AMOLED,
+        palette = OnyxCopperPalette
+    )
 
-// 8. Sunset — Warm dark backgrounds with orange and amber accents
-val SunsetColors = PrismColorTokens(
-    isDark = true,
-    background = Color(0xFF140B07),
-    surface = Color(0xFF21140E),
-    surfaceElevated = Color(0xFF2F1D14),
-    surfaceContainer = Color(0xFF3B251A),
-    surfaceSubtle = Color(0xFF271811),
-    border = Color(0xFF573827),
-    borderSubtle = Color(0xFF3D271B),
-    accent = Color(0xFFF97316),
-    secondaryAccent = Color(0xFFFBBF24),
-    accentSoft = Color(0xFF42200D),
-    onAccent = Color(0xFF1A0902),
-    success = Color(0xFF34D399),
-    successSoft = Color(0xFF132D22),
-    warning = Color(0xFFFCD34D),
-    warningSoft = Color(0xFF3B2B0B),
-    danger = Color(0xFFFB7185),
-    dangerSoft = Color(0xFF3B151D),
-    textPrimary = Color(0xFFFFF7ED),
-    textSecondary = Color(0xFFD1B3A1),
-    textMuted = Color(0xFF997B6A),
-    scrim = Color(0xC20B0503)
-)
+    data object MidnightPlum : PrismColorTheme(
+        id = "MIDNIGHT_PLUM",
+        label = "Midnight Plum",
+        subtitle = "Aubergine dark & orchid plum",
+        category = ThemeCategory.DARK_AMOLED,
+        palette = MidnightPlumPalette
+    )
 
-// 9. Minimal Light — Clean white and light grey backgrounds with blue accents
-val MinimalLightColors = PrismColorTokens(
-    isDark = false,
-    background = Color(0xFFF6F8FA),
-    surface = Color(0xFFFFFFFF),
-    surfaceElevated = Color(0xFFFFFFFF),
-    surfaceContainer = Color(0xFFECEFF4),
-    surfaceSubtle = Color(0xFFF1F4F8),
-    border = Color(0xFFD0D7DE),
-    borderSubtle = Color(0xFFE5E9F0),
-    accent = Color(0xFF2563EB),
-    secondaryAccent = Color(0xFF3B82F6),
-    accentSoft = Color(0xFFDBEAFE),
-    onAccent = Color(0xFFFFFFFF),
-    success = Color(0xFF059669),
-    successSoft = Color(0xFFD1FAE5),
-    warning = Color(0xFFD97706),
-    warningSoft = Color(0xFFFEF3C7),
-    danger = Color(0xFFDC2626),
-    dangerSoft = Color(0xFFFEE2E2),
-    textPrimary = Color(0xFF0F172A),
-    textSecondary = Color(0xFF475569),
-    textMuted = Color(0xFF64748B),
-    scrim = Color(0x880B1220)
-)
+    // 2. Deep / Soft Dark (10)
+    data object FreshCanopy : PrismColorTheme(
+        id = "FRESH_CANOPY",
+        label = "Fresh Canopy",
+        subtitle = "Rainforest pine & spring leaf",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = FreshCanopyPalette
+    )
 
-fun resolvePrismColors(
-    colorTheme: PrismColorTheme,
-    systemDark: Boolean,
-    themeMode: AppThemeMode
-): PrismColorTokens {
-    return when (colorTheme) {
-        PrismColorTheme.MIDNIGHT_BLUE -> MidnightBlueColors
-        PrismColorTheme.AMOLED_BLACK -> AmoledBlackColors
-        PrismColorTheme.EMERALD -> EmeraldColors
-        PrismColorTheme.VIOLET -> VioletColors
-        PrismColorTheme.CRIMSON -> CrimsonColors
-        PrismColorTheme.OCEAN -> OceanColors
-        PrismColorTheme.SUNSET -> SunsetColors
-        PrismColorTheme.MINIMAL_LIGHT -> MinimalLightColors
-        PrismColorTheme.PRISM_CLASSIC -> {
-            val useDark = when (themeMode) {
-                AppThemeMode.DARK -> true
-                AppThemeMode.LIGHT -> false
-                AppThemeMode.SYSTEM -> systemDark
+    data object ForestMoss : PrismColorTheme(
+        id = "FOREST_MOSS",
+        label = "Forest Moss",
+        subtitle = "Woodland olive & bright moss",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = ForestMossPalette
+    )
+
+    data object MochaRoast : PrismColorTheme(
+        id = "MOCHA_ROAST",
+        label = "Mocha Roast",
+        subtitle = "Espresso cocoa & caramel",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = MochaRoastPalette
+    )
+
+    data object Sandstone : PrismColorTheme(
+        id = "SANDSTONE",
+        label = "Sandstone",
+        subtitle = "Warm stone & desert ochre",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = SandstonePalette
+    )
+
+    data object SlateGraphite : PrismColorTheme(
+        id = "SLATE_GRAPHITE",
+        label = "Slate Graphite",
+        subtitle = "Brushed steel & cool silver",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = SlateGraphitePalette
+    )
+
+    data object BurgundyVelvet : PrismColorTheme(
+        id = "BURGUNDY_VELVET",
+        label = "Burgundy Velvet",
+        subtitle = "Plush merlot & ruby rose",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = BurgundyVelvetPalette
+    )
+
+    data object ArcticDusk : PrismColorTheme(
+        id = "ARCTIC_DUSK",
+        label = "Arctic Dusk",
+        subtitle = "Nordic twilight & glacial sky",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = ArcticDuskPalette
+    )
+
+    data object DeepTeal : PrismColorTheme(
+        id = "DEEP_TEAL",
+        label = "Deep Teal",
+        subtitle = "Petrol lagoon & seafoam teal",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = DeepTealPalette
+    )
+
+    data object CharcoalViolet : PrismColorTheme(
+        id = "CHARCOAL_VIOLET",
+        label = "Charcoal Violet",
+        subtitle = "Smoky charcoal & soft lilac",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = CharcoalVioletPalette
+    )
+
+    data object EmberGlow : PrismColorTheme(
+        id = "EMBER_GLOW",
+        label = "Ember Glow",
+        subtitle = "Volcanic hearth & ember flame",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = EmberGlowPalette
+    )
+
+    // 3. Light / Soft Light (10)
+    data object MinimalWhite : PrismColorTheme(
+        id = "MINIMAL_WHITE",
+        label = "Minimal White",
+        subtitle = "Crisp white & cobalt blue",
+        category = ThemeCategory.LIGHT_SOFT_LIGHT,
+        palette = MinimalWhitePalette
+    )
+
+    data object RoseQuartz : PrismColorTheme(
+        id = "ROSE_QUARTZ",
+        label = "Rose Quartz",
+        subtitle = "Soft blush & rose berry",
+        category = ThemeCategory.LIGHT_SOFT_LIGHT,
+        palette = RoseQuartzPalette
+    )
+
+    data object DaylightSky : PrismColorTheme(
+        id = "DAYLIGHT_SKY",
+        label = "Daylight Sky",
+        subtitle = "Airy pale blue & cerulean",
+        category = ThemeCategory.LIGHT_SOFT_LIGHT,
+        palette = DaylightSkyPalette
+    )
+
+    data object SageLinen : PrismColorTheme(
+        id = "SAGE_LINEN",
+        label = "Sage Linen",
+        subtitle = "Botanical linen & eucalyptus",
+        category = ThemeCategory.LIGHT_SOFT_LIGHT,
+        palette = SageLinenPalette
+    )
+
+    data object GoldenHour : PrismColorTheme(
+        id = "GOLDEN_HOUR",
+        label = "Golden Hour",
+        subtitle = "Sunlit honey & warm amber",
+        category = ThemeCategory.LIGHT_SOFT_LIGHT,
+        palette = GoldenHourPalette
+    )
+
+    data object LavenderHaze : PrismColorTheme(
+        id = "LAVENDER_HAZE",
+        label = "Lavender Haze",
+        subtitle = "Pastel mist & vibrant iris",
+        category = ThemeCategory.LIGHT_SOFT_LIGHT,
+        palette = LavenderHazePalette
+    )
+
+    data object ArcticMist : PrismColorTheme(
+        id = "ARCTIC_MIST",
+        label = "Arctic Mist",
+        subtitle = "Glacial frost & Nordic teal",
+        category = ThemeCategory.LIGHT_SOFT_LIGHT,
+        palette = ArcticMistPalette
+    )
+
+    data object PeachBlossom : PrismColorTheme(
+        id = "PEACH_BLOSSOM",
+        label = "Peach Blossom",
+        subtitle = "Warm apricot & coral bloom",
+        category = ThemeCategory.LIGHT_SOFT_LIGHT,
+        palette = PeachBlossomPalette
+    )
+
+    data object OceanBreeze : PrismColorTheme(
+        id = "OCEAN_BREEZE",
+        label = "Ocean Breeze",
+        subtitle = "Sea-foam tint & marine cyan",
+        category = ThemeCategory.LIGHT_SOFT_LIGHT,
+        palette = OceanBreezePalette
+    )
+
+    data object WarmIvory : PrismColorTheme(
+        id = "WARM_IVORY",
+        label = "Warm Ivory",
+        subtitle = "Parchment cream & bronze",
+        category = ThemeCategory.LIGHT_SOFT_LIGHT,
+        palette = WarmIvoryPalette
+    )
+
+    companion object {
+        val default: PrismColorTheme
+            get() = AmoledMidnight
+
+        val all: List<PrismColorTheme> by lazy {
+            listOf(
+                // Dark / AMOLED
+                GraphiteAmber,
+                AmoledMidnight,
+                ObsidianEmerald,
+                RoyalViolet,
+                SlateOcean,
+                TiffanyNoir,
+                CarbonCrimson,
+                PhantomBlue,
+                OnyxCopper,
+                MidnightPlum,
+                // Deep / Soft Dark
+                FreshCanopy,
+                ForestMoss,
+                MochaRoast,
+                Sandstone,
+                SlateGraphite,
+                BurgundyVelvet,
+                ArcticDusk,
+                DeepTeal,
+                CharcoalViolet,
+                EmberGlow,
+                // Light / Soft Light
+                MinimalWhite,
+                RoseQuartz,
+                DaylightSky,
+                SageLinen,
+                GoldenHour,
+                LavenderHaze,
+                ArcticMist,
+                PeachBlossom,
+                OceanBreeze,
+                WarmIvory
+            )
+        }
+
+        fun byCategory(category: ThemeCategory): List<PrismColorTheme> =
+            all.filter { it.category == category }
+
+        fun fromId(id: String?): PrismColorTheme {
+            if (id.isNullOrBlank()) return default
+            all.firstOrNull { it.id.equals(id, ignoreCase = true) }?.let { return it }
+            // Graceful migration for previously saved legacy theme IDs
+            return when (id.uppercase()) {
+                "MIDNIGHT_BLUE", "AMOLED_BLACK" -> AmoledMidnight
+                "EMERALD" -> ObsidianEmerald
+                "VIOLET" -> RoyalViolet
+                "CRIMSON" -> CarbonCrimson
+                "OCEAN" -> SlateOcean
+                "SUNSET" -> EmberGlow
+                "MINIMAL_LIGHT" -> MinimalWhite
+                else -> default
             }
-            if (useDark) DarkPrismColors else LightPrismColors
         }
     }
 }
 
 /**
- * Preview palette used by Settings theme selector cards so each theme renders its
- * signature background, surface, and accent samples directly.
+ * Derives high-contrast cinema-legible player overlay & sheet colors from the active [ThemeColorPalette].
  */
-fun previewTokensForTheme(
-    colorTheme: PrismColorTheme,
-    systemDark: Boolean,
-    themeMode: AppThemeMode
-): PrismColorTokens = resolvePrismColors(colorTheme, systemDark, themeMode)
-
-/**
- * Derives high-contrast cinema-legible player overlay & sheet colors from the active theme.
- * Dark themes preserve their exact tinted surfaces and accents; light themes keep translucent
- * dark video overlays for readability over bright video while adopting the theme's accent.
- */
-fun derivePlayerColors(tokens: PrismColorTokens): PlayerColorTokens {
-    return if (tokens.isDark) {
+fun derivePlayerColors(palette: ThemeColorPalette): PlayerColorTokens {
+    return if (palette.isDark) {
         PlayerColorTokens(
-            background = tokens.background,
-            surface = tokens.surface,
-            surfaceElevated = tokens.surfaceElevated,
-            surfaceSubtle = tokens.surfaceSubtle,
-            overlayPill = tokens.surface.copy(alpha = 0.88f),
-            border = tokens.border.copy(alpha = 0.65f),
-            borderStrong = tokens.border,
-            textPrimary = tokens.textPrimary,
-            textSecondary = tokens.textSecondary,
-            textMuted = tokens.textMuted,
-            accent = tokens.accent,
-            secondaryAccent = tokens.secondaryAccent,
-            accentSoft = tokens.accentSoft,
-            onAccent = tokens.onAccent,
-            success = tokens.success,
-            warning = tokens.warning,
-            danger = tokens.danger,
+            background = palette.background,
+            surface = palette.surface,
+            surfaceElevated = palette.surfaceElevated,
+            surfaceSubtle = palette.surfaceSubtle,
+            overlayPill = palette.surface.copy(alpha = 0.88f),
+            border = palette.border.copy(alpha = 0.65f),
+            borderStrong = palette.border,
+            textPrimary = palette.textPrimary,
+            textSecondary = palette.textSecondary,
+            textMuted = palette.textMuted,
+            accent = palette.accent,
+            secondaryAccent = palette.secondaryAccent,
+            accentSoft = palette.accentSoft,
+            onAccent = palette.onAccent,
+            success = palette.success,
+            warning = palette.warning,
+            danger = palette.danger,
             trackInactive = Color(0x3DFFFFFF),
             trackBuffered = Color(0x66FFFFFF),
-            scrimTop = tokens.background.copy(alpha = 0.82f),
-            scrimBottom = tokens.background.copy(alpha = 0.90f)
+            scrimTop = palette.background.copy(alpha = 0.82f),
+            scrimBottom = palette.background.copy(alpha = 0.90f)
         )
     } else {
         PlayerColorTokens(
@@ -419,9 +444,9 @@ fun derivePlayerColors(tokens: PrismColorTokens): PlayerColorTokens {
             textPrimary = Color(0xFFF8FAFC),
             textSecondary = Color(0xC4F8FAFC),
             textMuted = Color(0x88F8FAFC),
-            accent = tokens.secondaryAccent,
-            secondaryAccent = tokens.accent,
-            accentSoft = tokens.accent.copy(alpha = 0.24f),
+            accent = palette.secondaryAccent,
+            secondaryAccent = palette.accent,
+            accentSoft = palette.accent.copy(alpha = 0.24f),
             onAccent = Color(0xFFFFFFFF),
             success = Color(0xFF34D399),
             warning = Color(0xFFFBBF24),
@@ -434,14 +459,15 @@ fun derivePlayerColors(tokens: PrismColorTokens): PlayerColorTokens {
     }
 }
 
-val DefaultPlayerColors = derivePlayerColors(DarkPrismColors)
+val DefaultPlayerColors = derivePlayerColors(AmoledMidnightPalette)
 
-val LocalPrismColors = staticCompositionLocalOf { DarkPrismColors }
+val LocalPrismColors = staticCompositionLocalOf<ThemeColorPalette> { AmoledMidnightPalette }
 val LocalPlayerColors = staticCompositionLocalOf { DefaultPlayerColors }
+val LocalVisualStyle = staticCompositionLocalOf { PrismVisualStyle.default }
 
 /**
  * Theme-aware player palette accessed across player controls, gesture HUDs, and player sheets.
- * Automatically updates whenever the user switches the active [PrismColorTheme].
+ * Automatically updates whenever the active [PrismColorTheme] changes.
  */
 object PlayerPalette {
     val background: Color

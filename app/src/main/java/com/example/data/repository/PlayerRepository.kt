@@ -26,7 +26,7 @@ import java.io.File
 class PlayerRepository(
     private val context: Context,
     private val database: ApexPlayerDatabase = ApexPlayerDatabase.getDatabase(context),
-    private val preferences: PlayerPreferences = PlayerPreferences(context)
+    val preferences: PlayerPreferences = PlayerPreferences(context)
 ) {
     val history: Flow<List<WatchHistoryEntity>> = database.watchHistoryDao().getAllHistory()
     val continueWatching: Flow<List<WatchHistoryEntity>> = database.watchHistoryDao().getContinueWatching()

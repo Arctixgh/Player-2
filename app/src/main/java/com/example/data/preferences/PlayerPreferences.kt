@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.PrismColorTheme
+import com.example.ui.theme.PrismVisualStyle
 import com.example.ui.theme.SubtitleFontOption
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -113,11 +114,12 @@ enum class StreamingQualityLimit(
     )
 }
 
-val DEFAULT_NAV_ORDER = listOf("HOME", "LIBRARY", "ONLINE", "PLAYLISTS", "SETTINGS")
+val DEFAULT_NAV_ORDER = listOf("HOME", "LIBRARY", "ONLINE", "IPTV", "PLAYLISTS", "SETTINGS")
 
 data class PlayerSettings(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-    val colorTheme: PrismColorTheme = PrismColorTheme.PRISM_CLASSIC,
+    val colorTheme: PrismColorTheme = PrismColorTheme.default,
+    val visualStyle: PrismVisualStyle = PrismVisualStyle.default,
     val streamBufferMode: StreamBufferMode = StreamBufferMode.BALANCED,
     val streamingQualityLimit: StreamingQualityLimit = StreamingQualityLimit.CAP_480P,
     val defaultSpeed: Float = 1.0f,
@@ -150,6 +152,7 @@ class PlayerPreferences(private val context: Context) {
     companion object {
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_COLOR_THEME = stringPreferencesKey("color_theme")
+        private val KEY_VISUAL_STYLE = stringPreferencesKey("visual_style")
         private val KEY_STREAM_BUFFER_MODE = stringPreferencesKey("stream_buffer_mode")
         private val KEY_STREAMING_QUALITY_LIMIT = stringPreferencesKey("streaming_quality_limit")
         private val KEY_DEFAULT_SPEED = floatPreferencesKey("default_speed")
@@ -204,8 +207,8 @@ class PlayerPreferences(private val context: Context) {
         val themeName = prefs[KEY_THEME_MODE]
         val themeMode = AppThemeMode.entries.firstOrNull { it.name == themeName } ?: AppThemeMode.SYSTEM
 
-        val colorThemeName = prefs[KEY_COLOR_THEME]
-        val colorTheme = PrismColorTheme.entries.firstOrNull { it.name == colorThemeName } ?: PrismColorTheme.PRISM_CLASSIC
+        val colorTheme = PrismColorTheme.fromId(prefs[KEY_COLOR_THEME])
+        val visualStyle = PrismVisualStyle.fromId(prefs[KEY_VISUAL_STYLE])
 
         val bufferName = prefs[KEY_STREAM_BUFFER_MODE]
         val streamBufferMode = StreamBufferMode.entries.firstOrNull { it.name == bufferName } ?: StreamBufferMode.BALANCED
@@ -217,6 +220,7 @@ class PlayerPreferences(private val context: Context) {
         PlayerSettings(
             themeMode = themeMode,
             colorTheme = colorTheme,
+            visualStyle = visualStyle,
             streamBufferMode = streamBufferMode,
             streamingQualityLimit = streamingQualityLimit,
             defaultSpeed = prefs[KEY_DEFAULT_SPEED] ?: 1.0f,
@@ -245,12 +249,24 @@ class PlayerPreferences(private val context: Context) {
         )
     }
 
+    val selectedColorTheme: Flow<PrismColorTheme> = context.dataStore.data.map { prefs ->
+        PrismColorTheme.fromId(prefs[KEY_COLOR_THEME])
+    }
+
+    val selectedVisualStyle: Flow<PrismVisualStyle> = context.dataStore.data.map { prefs ->
+        PrismVisualStyle.fromId(prefs[KEY_VISUAL_STYLE])
+    }
+
     suspend fun updateThemeMode(mode: AppThemeMode) {
         context.dataStore.edit { it[KEY_THEME_MODE] = mode.name }
     }
 
     suspend fun updateColorTheme(theme: PrismColorTheme) {
-        context.dataStore.edit { it[KEY_COLOR_THEME] = theme.name }
+        context.dataStore.edit { it[KEY_COLOR_THEME] = theme.id }
+    }
+
+    suspend fun updateVisualStyle(style: PrismVisualStyle) {
+        context.dataStore.edit { it[KEY_VISUAL_STYLE] = style.id }
     }
 
     suspend fun updateStreamBufferMode(mode: StreamBufferMode) {

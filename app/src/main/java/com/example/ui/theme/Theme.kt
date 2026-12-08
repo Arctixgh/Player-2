@@ -1,7 +1,6 @@
 package com.example.ui.theme
 
 import android.app.Activity
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -16,70 +15,70 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
-private fun buildMaterialColorScheme(tokens: PrismColorTokens): ColorScheme {
-    return if (tokens.isDark) {
+private fun buildMaterialColorScheme(palette: ThemeColorPalette): ColorScheme {
+    return if (palette.isDark) {
         darkColorScheme(
-            primary = tokens.accent,
-            onPrimary = tokens.onAccent,
-            primaryContainer = tokens.accentSoft,
-            onPrimaryContainer = tokens.accent,
-            secondary = tokens.secondaryAccent,
-            onSecondary = tokens.onAccent,
-            secondaryContainer = tokens.successSoft,
-            onSecondaryContainer = tokens.success,
-            tertiary = tokens.warning,
-            onTertiary = tokens.onAccent,
-            tertiaryContainer = tokens.warningSoft,
-            onTertiaryContainer = tokens.warning,
-            background = tokens.background,
-            onBackground = tokens.textPrimary,
-            surface = tokens.surface,
-            onSurface = tokens.textPrimary,
-            surfaceVariant = tokens.surfaceSubtle,
-            onSurfaceVariant = tokens.textSecondary,
-            surfaceContainerLowest = tokens.background,
-            surfaceContainerLow = tokens.surfaceSubtle,
-            surfaceContainer = tokens.surface,
-            surfaceContainerHigh = tokens.surfaceElevated,
-            surfaceContainerHighest = tokens.surfaceContainer,
-            outline = tokens.border,
-            outlineVariant = tokens.borderSubtle,
-            error = tokens.danger,
-            onError = tokens.onAccent,
-            errorContainer = tokens.dangerSoft,
-            onErrorContainer = tokens.danger
+            primary = palette.accent,
+            onPrimary = palette.onAccent,
+            primaryContainer = palette.accentSoft,
+            onPrimaryContainer = palette.accent,
+            secondary = palette.secondaryAccent,
+            onSecondary = palette.onAccent,
+            secondaryContainer = palette.successSoft,
+            onSecondaryContainer = palette.success,
+            tertiary = palette.warning,
+            onTertiary = palette.onAccent,
+            tertiaryContainer = palette.warningSoft,
+            onTertiaryContainer = palette.warning,
+            background = palette.background,
+            onBackground = palette.textPrimary,
+            surface = palette.surface,
+            onSurface = palette.textPrimary,
+            surfaceVariant = palette.surfaceSubtle,
+            onSurfaceVariant = palette.textSecondary,
+            surfaceContainerLowest = palette.background,
+            surfaceContainerLow = palette.secondaryBackground,
+            surfaceContainer = palette.surface,
+            surfaceContainerHigh = palette.surfaceElevated,
+            surfaceContainerHighest = palette.surfaceContainer,
+            outline = palette.border,
+            outlineVariant = palette.borderSubtle,
+            error = palette.danger,
+            onError = palette.onAccent,
+            errorContainer = palette.dangerSoft,
+            onErrorContainer = palette.danger
         )
     } else {
         lightColorScheme(
-            primary = tokens.accent,
-            onPrimary = tokens.onAccent,
-            primaryContainer = tokens.accentSoft,
-            onPrimaryContainer = tokens.accent,
-            secondary = tokens.secondaryAccent,
-            onSecondary = tokens.onAccent,
-            secondaryContainer = tokens.successSoft,
-            onSecondaryContainer = tokens.success,
-            tertiary = tokens.warning,
-            onTertiary = tokens.onAccent,
-            tertiaryContainer = tokens.warningSoft,
-            onTertiaryContainer = tokens.warning,
-            background = tokens.background,
-            onBackground = tokens.textPrimary,
-            surface = tokens.surface,
-            onSurface = tokens.textPrimary,
-            surfaceVariant = tokens.surfaceSubtle,
-            onSurfaceVariant = tokens.textSecondary,
-            surfaceContainerLowest = tokens.surface,
-            surfaceContainerLow = tokens.background,
-            surfaceContainer = tokens.surfaceSubtle,
-            surfaceContainerHigh = tokens.surfaceContainer,
-            surfaceContainerHighest = tokens.borderSubtle,
-            outline = tokens.border,
-            outlineVariant = tokens.borderSubtle,
-            error = tokens.danger,
-            onError = tokens.onAccent,
-            errorContainer = tokens.dangerSoft,
-            onErrorContainer = tokens.danger
+            primary = palette.accent,
+            onPrimary = palette.onAccent,
+            primaryContainer = palette.accentSoft,
+            onPrimaryContainer = palette.accent,
+            secondary = palette.secondaryAccent,
+            onSecondary = palette.onAccent,
+            secondaryContainer = palette.successSoft,
+            onSecondaryContainer = palette.success,
+            tertiary = palette.warning,
+            onTertiary = palette.onAccent,
+            tertiaryContainer = palette.warningSoft,
+            onTertiaryContainer = palette.warning,
+            background = palette.background,
+            onBackground = palette.textPrimary,
+            surface = palette.surface,
+            onSurface = palette.textPrimary,
+            surfaceVariant = palette.surfaceSubtle,
+            onSurfaceVariant = palette.textSecondary,
+            surfaceContainerLowest = palette.surface,
+            surfaceContainerLow = palette.secondaryBackground,
+            surfaceContainer = palette.surfaceSubtle,
+            surfaceContainerHigh = palette.surfaceContainer,
+            surfaceContainerHighest = palette.borderSubtle,
+            outline = palette.border,
+            outlineVariant = palette.borderSubtle,
+            error = palette.danger,
+            onError = palette.onAccent,
+            errorContainer = palette.dangerSoft,
+            onErrorContainer = palette.danger
         )
     }
 }
@@ -93,7 +92,7 @@ val PrismShapes = Shapes(
 )
 
 object PrismTheme {
-    val colors: PrismColorTokens
+    val colors: ThemeColorPalette
         @Composable
         @ReadOnlyComposable
         get() = LocalPrismColors.current
@@ -102,28 +101,24 @@ object PrismTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalPlayerColors.current
-}
 
-@Composable
-fun isPrismDarkTheme(
-    themeMode: AppThemeMode,
-    colorTheme: PrismColorTheme = PrismColorTheme.PRISM_CLASSIC
-): Boolean {
-    val systemDark = isSystemInDarkTheme()
-    return resolvePrismColors(colorTheme, systemDark, themeMode).isDark
+    val visualStyle: PrismVisualStyle
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalVisualStyle.current
 }
 
 @Composable
 fun ApexPlayerTheme(
-    colorTheme: PrismColorTheme = PrismColorTheme.PRISM_CLASSIC,
-    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    colorTheme: PrismColorTheme = PrismColorTheme.default,
+    visualStyle: PrismVisualStyle = PrismVisualStyle.default,
+    themeProvider: ThemeProvider? = null,
     forceDarkSystemBars: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val systemDark = isSystemInDarkTheme()
-    val tokens = resolvePrismColors(colorTheme, systemDark, themeMode)
-    val playerTokens = derivePlayerColors(tokens)
-    val colorScheme = buildMaterialColorScheme(tokens)
+    val palette = colorTheme.palette
+    val playerTokens = derivePlayerColors(palette)
+    val colorScheme = buildMaterialColorScheme(palette)
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -131,7 +126,7 @@ fun ApexPlayerTheme(
             val window = (view.context as? Activity)?.window
             if (window != null) {
                 val controller = WindowCompat.getInsetsController(window, view)
-                val useLightBars = !tokens.isDark && !forceDarkSystemBars
+                val useLightBars = !palette.isDark && !forceDarkSystemBars
                 controller.isAppearanceLightStatusBars = useLightBars
                 controller.isAppearanceLightNavigationBars = useLightBars
             }
@@ -139,8 +134,10 @@ fun ApexPlayerTheme(
     }
 
     CompositionLocalProvider(
-        LocalPrismColors provides tokens,
-        LocalPlayerColors provides playerTokens
+        LocalPrismColors provides palette,
+        LocalPlayerColors provides playerTokens,
+        LocalVisualStyle provides visualStyle,
+        LocalThemeProvider provides themeProvider
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

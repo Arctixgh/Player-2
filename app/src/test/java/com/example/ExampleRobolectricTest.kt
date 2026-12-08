@@ -79,13 +79,51 @@ class ExampleRobolectricTest {
         assertEquals(AppThemeMode.SYSTEM, defaults.themeMode)
         assertEquals(StreamBufferMode.BALANCED, defaults.streamBufferMode)
         assertEquals(SubtitleFontOption.ARCHIVO_BLACK.id, defaults.subtitleFont)
-        assertEquals(listOf("HOME", "LIBRARY", "ONLINE", "PLAYLISTS", "SETTINGS"), DEFAULT_NAV_ORDER)
+        assertEquals(listOf("HOME", "LIBRARY", "ONLINE", "IPTV", "PLAYLISTS", "SETTINGS"), DEFAULT_NAV_ORDER)
     }
 
     @Test
     fun `test theme modes, bold subtitle fonts and default thumbnail resource`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals(listOf("System", "Dark", "Light"), AppThemeMode.entries.map { it.label })
+
+        val allThemes = com.example.ui.theme.PrismColorTheme.all
+        assertEquals(30, allThemes.size)
+        assertEquals(30, allThemes.map { it.id }.distinct().size)
+        assertEquals(30, allThemes.map { it.label }.distinct().size)
+
+        val darkAmoled = com.example.ui.theme.PrismColorTheme.byCategory(com.example.ui.theme.ThemeCategory.DARK_AMOLED)
+        val deepSoftDark = com.example.ui.theme.PrismColorTheme.byCategory(com.example.ui.theme.ThemeCategory.DEEP_SOFT_DARK)
+        val lightSoftLight = com.example.ui.theme.PrismColorTheme.byCategory(com.example.ui.theme.ThemeCategory.LIGHT_SOFT_LIGHT)
+        assertEquals(10, darkAmoled.size)
+        assertEquals(10, deepSoftDark.size)
+        assertEquals(10, lightSoftLight.size)
+
+        assertTrue(darkAmoled.all { it.palette.isDark })
+        assertTrue(deepSoftDark.all { it.palette.isDark })
+        assertTrue(lightSoftLight.all { !it.palette.isDark })
+
+        // Verify unique visual identity across all 30 themes (no duplicate background+accent pairs)
+        assertEquals(30, allThemes.map { it.palette.background to it.palette.accent }.distinct().size)
+
+        assertEquals(com.example.ui.theme.PrismColorTheme.AmoledMidnight, com.example.ui.theme.PrismColorTheme.default)
+        allThemes.forEach { theme ->
+            assertEquals(theme, com.example.ui.theme.PrismColorTheme.fromId(theme.id))
+            assertNotNull(theme.palette)
+        }
+        assertEquals(
+            com.example.ui.theme.PrismColorTheme.MinimalWhite,
+            com.example.ui.theme.PrismColorTheme.fromId("MINIMAL_LIGHT")
+        )
+
+        assertEquals(
+            listOf("Default", "Glassy", "Neo Brutalism"),
+            com.example.ui.theme.PrismVisualStyle.entries.map { it.label }
+        )
+        com.example.ui.theme.PrismVisualStyle.entries.forEach { style ->
+            assertEquals(style, com.example.ui.theme.PrismVisualStyle.fromId(style.id))
+        }
+
         assertTrue(SubtitleFontOption.entries.size >= 6)
         SubtitleFontOption.entries.forEach { option ->
             val typeface = resolveSubtitleTypeface(context, option.id)

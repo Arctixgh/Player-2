@@ -4,7 +4,14 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.model.FavoriteVideoEntity
+import com.example.data.model.IptvChannelEntity
+import com.example.data.model.IptvEpgProgramEntity
+import com.example.data.model.IptvFavoriteEntity
+import com.example.data.model.IptvPlaylistEntity
+import com.example.data.model.IptvRecentChannelEntity
 import com.example.data.model.PlaylistEntity
 import com.example.data.model.PlaylistItemEntity
 import com.example.data.model.StreamBookmarkEntity
@@ -16,9 +23,14 @@ import com.example.data.model.WatchHistoryEntity
         StreamBookmarkEntity::class,
         FavoriteVideoEntity::class,
         PlaylistEntity::class,
-        PlaylistItemEntity::class
+        PlaylistItemEntity::class,
+        IptvPlaylistEntity::class,
+        IptvChannelEntity::class,
+        IptvFavoriteEntity::class,
+        IptvRecentChannelEntity::class,
+        IptvEpgProgramEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class ApexPlayerDatabase : RoomDatabase() {
@@ -26,8 +38,114 @@ abstract class ApexPlayerDatabase : RoomDatabase() {
     abstract fun streamBookmarkDao(): StreamBookmarkDao
     abstract fun favoriteVideoDao(): FavoriteVideoDao
     abstract fun playlistDao(): PlaylistDao
+    abstract fun iptvDao(): IptvDao
 
     companion object {
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `iptv_playlists` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `sourceType` TEXT NOT NULL,
+                        `sourceUri` TEXT NOT NULL,
+                        `userAgent` TEXT,
+                        `referer` TEXT,
+                        `authHeader` TEXT,
+                        `customHeadersRaw` TEXT,
+                        `epgUrl` TEXT,
+                        `channelCount` INTEGER NOT NULL,
+                        `lastRefreshedAt` INTEGER NOT NULL,
+                        `lastError` TEXT,
+                        `epgLastRefreshedAt` INTEGER NOT NULL,
+                        `epgLastError` TEXT,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `iptv_channels` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `playlistId` INTEGER NOT NULL,
+                        `channelKey` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `streamUrl` TEXT NOT NULL,
+                        `logoUrl` TEXT,
+                        `groupTitle` TEXT NOT NULL,
+                        `tvgId` TEXT,
+                        `tvgName` TEXT,
+                        `country` TEXT,
+                        `language` TEXT,
+                        `vlcUserAgent` TEXT,
+                        `vlcReferer` TEXT,
+                        `vlcOrigin` TEXT,
+                        `orderIndex` INTEGER NOT NULL,
+                        FOREIGN KEY(`playlistId`) REFERENCES `iptv_playlists`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_iptv_channels_playlistId` ON `iptv_channels` (`playlistId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_iptv_channels_playlistId_groupTitle` ON `iptv_channels` (`playlistId`, `groupTitle`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_iptv_channels_tvgId` ON `iptv_channels` (`tvgId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_iptv_channels_streamUrl` ON `iptv_channels` (`streamUrl`)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `iptv_favorites` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `streamUrl` TEXT NOT NULL,
+                        `channelKey` TEXT NOT NULL,
+                        `playlistId` INTEGER NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `logoUrl` TEXT,
+                        `groupTitle` TEXT NOT NULL,
+                        `tvgId` TEXT,
+                        `country` TEXT,
+                        `language` TEXT,
+                        `addedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_iptv_favorites_streamUrl` ON `iptv_favorites` (`streamUrl`)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `iptv_recent_channels` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `streamUrl` TEXT NOT NULL,
+                        `channelKey` TEXT NOT NULL,
+                        `playlistId` INTEGER NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `logoUrl` TEXT,
+                        `groupTitle` TEXT NOT NULL,
+                        `tvgId` TEXT,
+                        `country` TEXT,
+                        `language` TEXT,
+                        `watchedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_iptv_recent_channels_streamUrl` ON `iptv_recent_channels` (`streamUrl`)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `iptv_epg_programs` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `playlistId` INTEGER NOT NULL,
+                        `channelTvgId` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `description` TEXT,
+                        `category` TEXT,
+                        `startTimeMs` INTEGER NOT NULL,
+                        `endTimeMs` INTEGER NOT NULL,
+                        FOREIGN KEY(`playlistId`) REFERENCES `iptv_playlists`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_iptv_epg_programs_playlistId` ON `iptv_epg_programs` (`playlistId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_iptv_epg_programs_channelTvgId_startTimeMs` ON `iptv_epg_programs` (`channelTvgId`, `startTimeMs`)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: ApexPlayerDatabase? = null
 
@@ -38,6 +156,7 @@ abstract class ApexPlayerDatabase : RoomDatabase() {
                     ApexPlayerDatabase::class.java,
                     "apex_player_database"
                 )
+                    .addMigrations(MIGRATION_2_3)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance
