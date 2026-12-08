@@ -10,29 +10,30 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -40,19 +41,12 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.ScreenLockRotation
 import androidx.compose.material.icons.filled.ScreenRotation
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -74,7 +68,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.components.PrismPopupMenu
 import com.example.ui.components.PrismSlider
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
@@ -86,33 +79,29 @@ fun PlayerControlsOverlay(
     visible: Boolean,
     state: PlayerUiState,
     isLandscape: Boolean,
-    videoUnderNotch: Boolean,
     seekStepSec: Int,
     onBack: () -> Unit,
     onPlayPause: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onSeekBy: (Long) -> Unit,
-    onStepFrame: (Boolean) -> Unit,
     onToggleLock: () -> Unit,
+    onToggleLockedFastSpeed: () -> Unit,
     onToggleOrientation: () -> Unit,
     onToggleRotationLock: () -> Unit,
     onToggleNightMode: () -> Unit,
-    onToggleAudioOnly: () -> Unit,
-    onTakeScreenshot: () -> Unit,
-    onToggleVideoUnderNotch: () -> Unit,
     onOpenAudioSheet: () -> Unit,
     onOpenSubtitleSheet: () -> Unit,
     onOpenQualitySheet: () -> Unit,
     onOpenSpeedSheet: () -> Unit,
     onOpenDisplaySheet: () -> Unit,
     onOpenToolsSheet: () -> Unit,
-    onToggleRepeat: () -> Unit,
+    onOpenOptionsSheet: () -> Unit,
+    onOpenGuideSheet: () -> Unit,
     onEnterPiP: () -> Unit,
     onUserInteraction: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showRemainingTime by remember { mutableStateOf(false) }
-    var showOverflowMenu by remember { mutableStateOf(false) }
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
 
@@ -133,56 +122,135 @@ fun PlayerControlsOverlay(
         exit = fadeOut(tween(220)),
         modifier = modifier.fillMaxSize()
     ) {
-        if (state.isLocked) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .safeDrawingPadding()
-                    .padding(20.dp)
-            ) {
-                Surface(
-                    onClick = {
-                        onToggleLock()
-                        onUserInteraction()
-                    },
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isWideBounds = isLandscape || maxWidth > maxHeight || maxWidth >= 600.dp
+            val isCompactHeight = maxHeight < 460.dp
+            val horizontalPadding = if (isWideBounds) 20.dp else 14.dp
+            val verticalPadding = if (isCompactHeight) 8.dp else 12.dp
+            val barMaxWidth = if (isWideBounds) 920.dp else 640.dp
+
+            if (state.isLocked) {
+                val fastSpeedTarget = state.temporarySpeedValue.coerceAtLeast(1.5f)
+                val isFastSpeedOn = state.isTemporarySpeedActive || state.playbackSpeed >= fastSpeedTarget - 0.01f
+
+                Column(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .testTag("unlock_screen_button"),
-                    shape = CircleShape,
-                    color = PlayerPalette.overlayPill,
-                    border = BorderStroke(1.dp, PlayerPalette.borderStrong)
+                        .fillMaxSize()
+                        .safeDrawingPadding()
+                        .padding(horizontal = horizontalPadding, vertical = if (isCompactHeight) 12.dp else 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 360.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.LockOpen,
-                            contentDescription = "Unlock screen",
-                            tint = PlayerPalette.accent,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                onClick = {
+                                    onToggleLock()
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("unlock_screen_button"),
+                                shape = CircleShape,
+                                color = PlayerPalette.overlayPill,
+                                border = BorderStroke(1.dp, PlayerPalette.borderStrong)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.LockOpen,
+                                        contentDescription = "Unlock screen",
+                                        tint = PlayerPalette.accent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Text(
+                                        text = "Unlock",
+                                        color = PlayerPalette.textPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = PlusJakartaFontFamily,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                onClick = {
+                                    onToggleLockedFastSpeed()
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("locked_speed_toggle_button"),
+                                shape = CircleShape,
+                                color = if (isFastSpeedOn) PlayerPalette.accent else PlayerPalette.overlayPill,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isFastSpeedOn) PlayerPalette.accent else PlayerPalette.borderStrong
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.FastForward,
+                                        contentDescription = "Toggle ${fastSpeedTarget}x speed",
+                                        tint = if (isFastSpeedOn) PlayerPalette.onAccent else PlayerPalette.accent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.size(6.dp))
+                                    Text(
+                                        text = "${fastSpeedTarget}x Speed",
+                                        color = if (isFastSpeedOn) PlayerPalette.onAccent else PlayerPalette.textPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
                         Text(
-                            text = "Screen Locked • Tap to Unlock",
-                            color = PlayerPalette.textPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = PlusJakartaFontFamily
+                            text = "Locked • Tap ${fastSpeedTarget}x or press & hold anywhere",
+                            color = PlayerPalette.textSecondary,
+                            fontSize = 11.sp,
+                            fontFamily = PlusJakartaFontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+                return@BoxWithConstraints
             }
-            return@AnimatedVisibility
-        }
 
-        Box(modifier = Modifier.fillMaxSize()) {
-            // Subtle Top & Bottom Legibility Scrims (strictly over video)
+            // Proportional Top & Bottom Legibility Scrims (scale cleanly in landscape and portrait)
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height(140.dp)
+                    .fillMaxHeight(if (isCompactHeight) 0.30f else 0.22f)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(Color(0xCC07090D), Color.Transparent)
@@ -193,7 +261,7 @@ fun PlayerControlsOverlay(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(210.dp)
+                    .fillMaxHeight(if (isCompactHeight) 0.42f else 0.30f)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(Color.Transparent, Color(0xE007090D))
@@ -201,511 +269,436 @@ fun PlayerControlsOverlay(
                     )
             )
 
-            // 1. TOP BAR: Back, Title + Concise Metadata, Lock, PiP, Overflow Menu
+            // Flexible 3-Region Weight-Based Overlay: Top Bar + Weighted Center Transport + Bottom Bar
             Column(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .safeDrawingPadding()
-                    .padding(horizontal = if (isLandscape) 20.dp else 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PlayerCircleIconButton(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        onClick = onBack,
-                        modifier = Modifier.testTag("player_back_button")
-                    )
+                // 1. TOP BAR: Back, Weighted Title + Metadata, Lock, PiP, Guide, Options
+                val topIconSize = if (isCompactHeight) 40.dp else 44.dp
+                val topGlyphSize = if (isCompactHeight) 19.dp else 20.dp
 
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = state.title.ifBlank { "Now Playing" },
-                            color = PlayerPalette.textPrimary,
-                            fontSize = if (isLandscape) 16.sp else 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = OutfitFontFamily,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = barMaxWidth),
+                    verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(if (isWideBounds) 8.dp else 6.dp)
+                    ) {
+                        PlayerCircleIconButton(
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            size = topIconSize,
+                            iconSize = topGlyphSize,
+                            onClick = onBack,
+                            modifier = Modifier.testTag("player_back_button")
                         )
-                        val metaLine = remember(state.stats, state.playbackSpeed, state.isAudioOnlyMode) {
-                            listOfNotNull(
-                                if (state.isAudioOnlyMode) "Audio Only" else state.stats.resolution.takeIf { it != "--" },
-                                state.stats.audioFormat.takeIf { it != "--" },
-                                if (state.playbackSpeed != 1.0f) "${state.playbackSpeed}x" else null
-                            ).joinToString(" • ")
-                        }
-                        if (metaLine.isNotBlank()) {
+
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = metaLine,
-                                color = PlayerPalette.textSecondary,
-                                fontSize = 11.sp,
-                                fontFamily = JetBrainsMonoFontFamily,
+                                text = state.title.ifBlank { "Now Playing" },
+                                color = PlayerPalette.textPrimary,
+                                fontSize = if (isWideBounds) 16.sp else 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = OutfitFontFamily,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val metaLine = remember(state.stats, state.playbackSpeed, state.isAudioOnlyMode) {
+                                listOfNotNull(
+                                    if (state.isAudioOnlyMode) "Audio Only" else state.stats.resolution.takeIf { it != "--" },
+                                    state.stats.audioFormat.takeIf { it != "--" },
+                                    if (state.playbackSpeed != 1.0f) "${state.playbackSpeed}x" else null
+                                ).joinToString(" • ")
+                            }
+                            if (metaLine.isNotBlank()) {
+                                Text(
+                                    text = metaLine,
+                                    color = PlayerPalette.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                    }
 
-                    PlayerCircleIconButton(
-                        icon = Icons.Default.Lock,
-                        contentDescription = "Lock controls",
-                        onClick = {
-                            onToggleLock()
-                            onUserInteraction()
-                        },
-                        modifier = Modifier.testTag("player_lock_button")
-                    )
-
-                    if (state.hasVideoTrack && !state.isAudioOnlyMode) {
                         PlayerCircleIconButton(
-                            icon = Icons.Default.PictureInPictureAlt,
-                            contentDescription = "Picture in Picture",
+                            icon = Icons.Default.Lock,
+                            contentDescription = "Lock controls",
+                            size = topIconSize,
+                            iconSize = topGlyphSize,
                             onClick = {
+                                onToggleLock()
                                 onUserInteraction()
-                                onEnterPiP()
                             },
-                            modifier = Modifier.testTag("player_pip_button")
+                            modifier = Modifier.testTag("player_lock_button")
                         )
-                    }
 
-                    Box {
+                        if (state.hasVideoTrack && !state.isAudioOnlyMode) {
+                            PlayerCircleIconButton(
+                                icon = Icons.Default.PictureInPictureAlt,
+                                contentDescription = "Picture in Picture",
+                                size = topIconSize,
+                                iconSize = topGlyphSize,
+                                onClick = {
+                                    onUserInteraction()
+                                    onEnterPiP()
+                                },
+                                modifier = Modifier.testTag("player_pip_button")
+                            )
+                        }
+
+                        PlayerCircleIconButton(
+                            icon = Icons.AutoMirrored.Filled.HelpOutline,
+                            contentDescription = "Player guide",
+                            size = topIconSize,
+                            iconSize = topGlyphSize,
+                            onClick = {
+                                onOpenGuideSheet()
+                                onUserInteraction()
+                            },
+                            modifier = Modifier.testTag("player_guide_button")
+                        )
+
                         PlayerCircleIconButton(
                             icon = Icons.Default.MoreVert,
                             contentDescription = "More options",
+                            size = topIconSize,
+                            iconSize = topGlyphSize,
                             onClick = {
-                                showOverflowMenu = true
+                                onOpenOptionsSheet()
                                 onUserInteraction()
                             },
                             modifier = Modifier.testTag("player_more_button")
                         )
+                    }
 
-                        PrismPopupMenu(
-                            expanded = showOverflowMenu,
-                            onDismissRequest = { showOverflowMenu = false },
-                            darkSurface = true
+                    // Active Status Chips (only shown when a mode is actively toggled on)
+                    val sleepRemainingMs = (state.sleepTimerRemainingSec ?: 0L) * 1000L
+                    val hasActiveBadges = state.audioBoostPercent > 100 ||
+                        state.isNightMode ||
+                        state.isRotationLocked ||
+                        state.abRepeat.enabled ||
+                        sleepRemainingMs > 0L
+
+                    if (hasActiveBadges) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (state.isAudioOnlyMode) "Switch to Video" else "Play as Audio",
-                                        color = PlayerPalette.textPrimary
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.Headphones,
-                                        null,
-                                        tint = if (state.isAudioOnlyMode) PlayerPalette.accent else PlayerPalette.textSecondary
-                                    )
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onToggleAudioOnly()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (state.isNightMode) "Disable Night Mode" else "Night Mode",
-                                        color = PlayerPalette.textPrimary
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.Bedtime,
-                                        null,
-                                        tint = if (state.isNightMode) PlayerPalette.warning else PlayerPalette.textSecondary
-                                    )
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onToggleNightMode()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Take Screenshot", color = PlayerPalette.textPrimary) },
-                                leadingIcon = { Icon(Icons.Default.CameraAlt, null, tint = PlayerPalette.textSecondary) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onTakeScreenshot()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        "Repeat: ${state.repeatOption.label}",
-                                        color = PlayerPalette.textPrimary
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        if (state.repeatOption == RepeatOption.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                                        null,
-                                        tint = if (state.repeatOption != RepeatOption.OFF) PlayerPalette.accent else PlayerPalette.textSecondary
-                                    )
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onToggleRepeat()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (state.isRotationLocked) "Unlock Rotation" else "Lock Rotation",
-                                        color = PlayerPalette.textPrimary
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.ScreenLockRotation,
-                                        null,
-                                        tint = if (state.isRotationLocked) PlayerPalette.accent else PlayerPalette.textSecondary
-                                    )
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onToggleRotationLock()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (videoUnderNotch) "Notch: Fullscreen" else "Notch: Safe Area",
-                                        color = PlayerPalette.textPrimary
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Smartphone, null, tint = PlayerPalette.textSecondary)
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onToggleVideoUnderNotch()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Previous Frame", color = PlayerPalette.textPrimary) },
-                                leadingIcon = { Icon(Icons.Default.SkipPrevious, null, tint = PlayerPalette.textSecondary) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onStepFrame(false)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Next Frame", color = PlayerPalette.textPrimary) },
-                                leadingIcon = { Icon(Icons.Default.SkipNext, null, tint = PlayerPalette.textSecondary) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onStepFrame(true)
-                                }
-                            )
-                        }
-                    }
-                }
-
-                // Active Status Chips (only shown when a mode is actively toggled on)
-                val sleepRemainingMs = (state.sleepTimerRemainingSec ?: 0L) * 1000L
-                val hasActiveBadges = state.audioBoostPercent > 100 ||
-                    state.isNightMode ||
-                    state.isRotationLocked ||
-                    state.abRepeat.enabled ||
-                    sleepRemainingMs > 0L
-
-                if (hasActiveBadges) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (state.audioBoostPercent > 100) {
-                            PlayerStatusPill(
-                                text = "Boost ${state.audioBoostPercent}%",
-                                tint = PlayerPalette.warning,
-                                onClick = onOpenAudioSheet
-                            )
-                        }
-                        if (state.isNightMode) {
-                            PlayerStatusPill(
-                                text = "Night Mode",
-                                tint = PlayerPalette.warning,
-                                onClick = onToggleNightMode
-                            )
-                        }
-                        if (state.isRotationLocked) {
-                            PlayerStatusPill(
-                                text = "Rotation Locked",
-                                tint = PlayerPalette.accent,
-                                onClick = onToggleRotationLock
-                            )
-                        }
-                        if (state.abRepeat.enabled) {
-                            PlayerStatusPill(
-                                text = "A-B Loop",
-                                tint = PlayerPalette.success,
-                                onClick = onOpenToolsSheet
-                            )
-                        }
-                        if (sleepRemainingMs > 0L) {
-                            PlayerStatusPill(
-                                text = "Sleep ${formatDuration(sleepRemainingMs)}",
-                                tint = PlayerPalette.accent,
-                                onClick = onOpenToolsSheet
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 2. CENTER TRANSPORT CONTROLS
-            Row(
-                modifier = Modifier.align(Alignment.Center),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 36.dp else 24.dp)
-            ) {
-                PlayerCircleIconButton(
-                    icon = Icons.Default.Replay10,
-                    contentDescription = "Rewind ${seekStepSec}s",
-                    size = 50.dp,
-                    iconSize = 26.dp,
-                    onClick = {
-                        onSeekBy(-seekStepSec * 1000L)
-                        onUserInteraction()
-                    },
-                    modifier = Modifier.testTag("player_rewind_button")
-                )
-
-                if (state.isBuffering) {
-                    Surface(
-                        modifier = Modifier.size(66.dp),
-                        shape = CircleShape,
-                        color = PlayerPalette.overlayPill,
-                        border = BorderStroke(1.dp, PlayerPalette.borderStrong)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(28.dp),
-                                color = PlayerPalette.accent,
-                                strokeWidth = 2.5.dp
-                            )
-                        }
-                    }
-                } else {
-                    Surface(
-                        onClick = {
-                            onPlayPause()
-                            onUserInteraction()
-                        },
-                        modifier = Modifier
-                            .size(66.dp)
-                            .testTag("player_play_pause_button"),
-                        shape = CircleShape,
-                        color = PlayerPalette.accent
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = if (state.isPlaying) "Pause" else "Play",
-                                tint = PlayerPalette.onAccent,
-                                modifier = Modifier.size(34.dp)
-                            )
-                        }
-                    }
-                }
-
-                PlayerCircleIconButton(
-                    icon = Icons.Default.Forward10,
-                    contentDescription = "Forward ${seekStepSec}s",
-                    size = 50.dp,
-                    iconSize = 26.dp,
-                    onClick = {
-                        onSeekBy(seekStepSec * 1000L)
-                        onUserInteraction()
-                    },
-                    modifier = Modifier.testTag("player_forward_button")
-                )
-            }
-
-            // 3. BOTTOM BAR: Scrubber + Single Clean Action Strip (Zero Duplicate Docks)
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .safeDrawingPadding()
-                    .padding(horizontal = if (isLandscape) 20.dp else 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Timeline Scrubber + Rotate Button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = formatDuration(displayedPositionMs),
-                        color = PlayerPalette.textPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = JetBrainsMonoFontFamily
-                    )
-
-                    PrismSlider(
-                        value = sliderValue,
-                        bufferedValue = bufferedProgress,
-                        accentColor = PlayerPalette.accent,
-                        trackColor = PlayerPalette.trackInactive,
-                        bufferedColor = PlayerPalette.trackBuffered,
-                        thumbColor = Color.White,
-                        onValueChange = { fraction ->
-                            isScrubbing = true
-                            scrubFraction = fraction
-                            onUserInteraction()
-                        },
-                        onValueChangeFinished = {
-                            val targetMs = (scrubFraction * duration).toLong()
-                            isScrubbing = false
-                            onSeekTo(targetMs)
-                            onUserInteraction()
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("player_seek_slider")
-                    )
-
-                    Text(
-                        text = if (showRemainingTime && state.durationMs > 0L) {
-                            "-${formatDuration((state.durationMs - displayedPositionMs).coerceAtLeast(0L))}"
-                        } else {
-                            formatDuration(state.durationMs)
-                        },
-                        color = PlayerPalette.textSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable {
-                                showRemainingTime = !showRemainingTime
-                                onUserInteraction()
+                            if (state.audioBoostPercent > 100) {
+                                PlayerStatusPill(
+                                    text = "Boost ${state.audioBoostPercent}%",
+                                    tint = PlayerPalette.warning,
+                                    onClick = onOpenAudioSheet
+                                )
                             }
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                    )
-
-                    PlayerCircleIconButton(
-                        icon = Icons.Default.ScreenRotation,
-                        contentDescription = "Rotate screen",
-                        size = 40.dp,
-                        iconSize = 19.dp,
-                        onClick = {
-                            onToggleOrientation()
-                            onUserInteraction()
-                        },
-                        modifier = Modifier.testTag("btn_rotate_screen")
-                    )
+                            if (state.isNightMode) {
+                                PlayerStatusPill(
+                                    text = "Night Mode",
+                                    tint = PlayerPalette.warning,
+                                    onClick = onToggleNightMode
+                                )
+                            }
+                            if (state.isRotationLocked) {
+                                PlayerStatusPill(
+                                    text = "Rotation Locked",
+                                    tint = PlayerPalette.accent,
+                                    onClick = onToggleRotationLock
+                                )
+                            }
+                            if (state.abRepeat.enabled) {
+                                PlayerStatusPill(
+                                    text = "A-B Loop",
+                                    tint = PlayerPalette.success,
+                                    onClick = onOpenToolsSheet
+                                )
+                            }
+                            if (sleepRemainingMs > 0L) {
+                                PlayerStatusPill(
+                                    text = "Sleep ${formatDuration(sleepRemainingMs)}",
+                                    tint = PlayerPalette.accent,
+                                    onClick = onOpenToolsSheet
+                                )
+                            }
+                        }
+                    }
                 }
 
-                // Unified 6-Item Control Dock
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = PlayerPalette.overlayPill,
-                    border = BorderStroke(1.dp, PlayerPalette.border)
+                // 2. WEIGHTED CENTER TRANSPORT CONTROLS (never overlaps top or bottom bar)
+                val sideControlSize = if (isCompactHeight) 48.dp else 52.dp
+                val playControlSize = if (isCompactHeight) 58.dp else 66.dp
+                val transportSpacing = if (isWideBounds) 34.dp else 24.dp
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(transportSpacing)
                     ) {
-                        val hasSub = state.subtitleTracks.any { it.isSelected }
-                        PlayerDockAction(
-                            icon = when {
-                                state.isMuted -> Icons.AutoMirrored.Filled.VolumeOff
-                                state.audioBoostPercent > 100 -> Icons.Default.GraphicEq
-                                else -> Icons.Default.Audiotrack
-                            },
-                            label = if (state.audioBoostPercent > 100) "${state.audioBoostPercent}%" else "Audio",
-                            active = state.isMuted || state.audioBoostPercent > 100,
-                            activeTint = if (state.audioBoostPercent > 100) PlayerPalette.warning else PlayerPalette.accent,
+                        PlayerCircleIconButton(
+                            icon = Icons.Default.Replay10,
+                            contentDescription = "Rewind ${seekStepSec}s",
+                            size = sideControlSize,
+                            iconSize = if (isCompactHeight) 24.dp else 26.dp,
                             onClick = {
-                                onOpenAudioSheet()
+                                onSeekBy(-seekStepSec * 1000L)
                                 onUserInteraction()
                             },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("player_dock_audio")
+                            modifier = Modifier.testTag("player_rewind_button")
                         )
 
-                        PlayerDockAction(
-                            icon = Icons.Default.Subtitles,
-                            label = "Subs",
-                            active = hasSub,
+                        if (state.isBuffering) {
+                            Surface(
+                                modifier = Modifier.size(playControlSize),
+                                shape = CircleShape,
+                                color = PlayerPalette.overlayPill,
+                                border = BorderStroke(1.dp, PlayerPalette.borderStrong)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(if (isCompactHeight) 24.dp else 28.dp),
+                                        color = PlayerPalette.accent,
+                                        strokeWidth = 2.5.dp
+                                    )
+                                }
+                            }
+                        } else {
+                            Surface(
+                                onClick = {
+                                    onPlayPause()
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier
+                                    .size(playControlSize)
+                                    .testTag("player_play_pause_button"),
+                                shape = CircleShape,
+                                color = PlayerPalette.accent
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = if (state.isPlaying) "Pause" else "Play",
+                                        tint = PlayerPalette.onAccent,
+                                        modifier = Modifier.size(if (isCompactHeight) 30.dp else 34.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        PlayerCircleIconButton(
+                            icon = Icons.Default.Forward10,
+                            contentDescription = "Forward ${seekStepSec}s",
+                            size = sideControlSize,
+                            iconSize = if (isCompactHeight) 24.dp else 26.dp,
                             onClick = {
-                                onOpenSubtitleSheet()
+                                onSeekBy(seekStepSec * 1000L)
                                 onUserInteraction()
                             },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("player_dock_subtitles")
+                            modifier = Modifier.testTag("player_forward_button")
+                        )
+                    }
+                }
+
+                // 3. BOTTOM BAR: Flexible Timeline Scrubber + Adaptive 6-Item Weighted Dock
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = barMaxWidth),
+                    verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(if (isWideBounds) 10.dp else 8.dp)
+                    ) {
+                        Text(
+                            text = formatDuration(displayedPositionMs),
+                            color = PlayerPalette.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            maxLines = 1
                         )
 
-                        PlayerDockAction(
-                            icon = Icons.Default.Speed,
-                            label = if (state.playbackSpeed == 1.0f) "Speed" else "${state.playbackSpeed}x",
-                            active = state.playbackSpeed != 1.0f,
-                            onClick = {
-                                onOpenSpeedSheet()
+                        PrismSlider(
+                            value = sliderValue,
+                            bufferedValue = bufferedProgress,
+                            accentColor = PlayerPalette.accent,
+                            trackColor = PlayerPalette.trackInactive,
+                            bufferedColor = PlayerPalette.trackBuffered,
+                            thumbColor = Color.White,
+                            onValueChange = { fraction ->
+                                isScrubbing = true
+                                scrubFraction = fraction
+                                onUserInteraction()
+                            },
+                            onValueChangeFinished = {
+                                val targetMs = (scrubFraction * duration).toLong()
+                                isScrubbing = false
+                                onSeekTo(targetMs)
                                 onUserInteraction()
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("player_dock_speed")
+                                .testTag("player_seek_slider")
                         )
 
-                        PlayerDockAction(
-                            icon = Icons.Default.HighQuality,
-                            label = if (state.isAutoQuality) "Quality" else state.videoTracks.firstOrNull { it.isSelected }?.let { "${it.height}p" } ?: "Quality",
-                            active = !state.isAutoQuality,
-                            onClick = {
-                                onOpenQualitySheet()
-                                onUserInteraction()
+                        Text(
+                            text = if (showRemainingTime && state.durationMs > 0L) {
+                                "-${formatDuration((state.durationMs - displayedPositionMs).coerceAtLeast(0L))}"
+                            } else {
+                                formatDuration(state.durationMs)
                             },
+                            color = PlayerPalette.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            maxLines = 1,
                             modifier = Modifier
-                                .weight(1f)
-                                .testTag("player_dock_quality")
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    showRemainingTime = !showRemainingTime
+                                    onUserInteraction()
+                                }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
                         )
 
-                        PlayerDockAction(
-                            icon = Icons.Default.AspectRatio,
-                            label = state.aspectRatio.shortLabel,
-                            active = state.aspectRatio != AspectRatioMode.BEST_FIT,
+                        PlayerCircleIconButton(
+                            icon = Icons.Default.ScreenRotation,
+                            contentDescription = "Rotate screen",
+                            size = if (isCompactHeight) 38.dp else 40.dp,
+                            iconSize = 18.dp,
                             onClick = {
-                                onOpenDisplaySheet()
+                                onToggleOrientation()
                                 onUserInteraction()
                             },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("player_dock_display")
+                            modifier = Modifier.testTag("btn_rotate_screen")
                         )
+                    }
 
-                        PlayerDockAction(
-                            icon = Icons.Default.Tune,
-                            label = "Tools",
-                            active = state.isNightMode || state.abRepeat.enabled || (state.sleepTimerRemainingSec ?: 0L) > 0L,
-                            onClick = {
-                                onOpenToolsSheet()
-                                onUserInteraction()
-                            },
+                    // Unified 6-Item Control Dock: Horizontal pills in wide/landscape, vertical tiles in portrait
+                    val useHorizontalDockItem = isWideBounds && isCompactHeight
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(if (useHorizontalDockItem) 14.dp else 16.dp),
+                        color = PlayerPalette.overlayPill,
+                        border = BorderStroke(1.dp, PlayerPalette.border)
+                    ) {
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .testTag("player_dock_tools")
-                        )
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = if (useHorizontalDockItem) 6.dp else 4.dp,
+                                    vertical = if (useHorizontalDockItem) 4.dp else 6.dp
+                                ),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val hasSub = state.subtitleTracks.any { it.isSelected }
+                            PlayerDockAction(
+                                icon = when {
+                                    state.isMuted -> Icons.AutoMirrored.Filled.VolumeOff
+                                    state.audioBoostPercent > 100 -> Icons.Default.GraphicEq
+                                    else -> Icons.Default.Audiotrack
+                                },
+                                label = if (state.audioBoostPercent > 100) "${state.audioBoostPercent}%" else "Audio",
+                                active = state.isMuted || state.audioBoostPercent > 100,
+                                activeTint = if (state.audioBoostPercent > 100) PlayerPalette.warning else PlayerPalette.accent,
+                                horizontal = useHorizontalDockItem,
+                                onClick = {
+                                    onOpenAudioSheet()
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("player_dock_audio")
+                            )
+
+                            PlayerDockAction(
+                                icon = Icons.Default.Subtitles,
+                                label = "Subs",
+                                active = hasSub,
+                                horizontal = useHorizontalDockItem,
+                                onClick = {
+                                    onOpenSubtitleSheet()
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("player_dock_subtitles")
+                            )
+
+                            PlayerDockAction(
+                                icon = Icons.Default.Speed,
+                                label = if (state.playbackSpeed == 1.0f) "Speed" else "${state.playbackSpeed}x",
+                                active = state.playbackSpeed != 1.0f,
+                                horizontal = useHorizontalDockItem,
+                                onClick = {
+                                    onOpenSpeedSheet()
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("player_dock_speed")
+                            )
+
+                            PlayerDockAction(
+                                icon = Icons.Default.HighQuality,
+                                label = if (state.isAutoQuality) "Quality" else state.videoTracks.firstOrNull { it.isSelected }?.let { "${it.height}p" } ?: "Quality",
+                                active = !state.isAutoQuality,
+                                horizontal = useHorizontalDockItem,
+                                onClick = {
+                                    onOpenQualitySheet()
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("player_dock_quality")
+                            )
+
+                            PlayerDockAction(
+                                icon = Icons.Default.AspectRatio,
+                                label = state.aspectRatio.shortLabel,
+                                active = state.aspectRatio != AspectRatioMode.BEST_FIT,
+                                horizontal = useHorizontalDockItem,
+                                onClick = {
+                                    onOpenDisplaySheet()
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("player_dock_display")
+                            )
+
+                            PlayerDockAction(
+                                icon = Icons.Default.Tune,
+                                label = "Tools",
+                                active = state.isNightMode || state.abRepeat.enabled || (state.sleepTimerRemainingSec ?: 0L) > 0L,
+                                horizontal = useHorizontalDockItem,
+                                onClick = {
+                                    onOpenToolsSheet()
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("player_dock_tools")
+                            )
+                        }
                     }
                 }
             }
@@ -747,33 +740,67 @@ private fun PlayerDockAction(
     active: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    activeTint: Color = PlayerPalette.accent
+    activeTint: Color = PlayerPalette.accent,
+    horizontal: Boolean = false
 ) {
     val tint = if (active) activeTint else PlayerPalette.textPrimary
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (active) activeTint.copy(alpha = 0.14f) else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(vertical = 7.dp, horizontal = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier.size(19.dp)
-        )
-        Text(
-            text = label,
-            color = if (active) tint else PlayerPalette.textSecondary,
-            fontSize = 10.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-            fontFamily = PlusJakartaFontFamily,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+    val containerBg = if (active) activeTint.copy(alpha = 0.14f) else Color.Transparent
+
+    if (horizontal) {
+        Row(
+            modifier = modifier
+                .heightIn(min = 40.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(containerBg)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(17.dp)
+            )
+            Spacer(modifier = Modifier.size(5.dp))
+            Text(
+                text = label,
+                color = if (active) tint else PlayerPalette.textSecondary,
+                fontSize = 11.sp,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                fontFamily = PlusJakartaFontFamily,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    } else {
+        Column(
+            modifier = modifier
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(containerBg)
+                .clickable(onClick = onClick)
+                .padding(vertical = 7.dp, horizontal = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(19.dp)
+            )
+            Text(
+                text = label,
+                color = if (active) tint else PlayerPalette.textSecondary,
+                fontSize = 10.sp,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                fontFamily = PlusJakartaFontFamily,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -795,6 +822,7 @@ private fun PlayerStatusPill(
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = JetBrainsMonoFontFamily,
+            maxLines = 1,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )
     }

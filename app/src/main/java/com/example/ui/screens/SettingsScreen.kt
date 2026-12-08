@@ -65,7 +65,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
-import com.example.data.preferences.NavigationPosition
 import com.example.data.preferences.NavigationStyle
 import com.example.data.preferences.PlayerSettings
 import com.example.data.preferences.StreamBufferMode
@@ -95,7 +94,6 @@ fun SettingsScreen(
     bottomNavClearance: Dp,
     onUpdateThemeMode: (AppThemeMode) -> Unit,
     onUpdateNavStyle: (NavigationStyle) -> Unit,
-    onUpdateNavPosition: (NavigationPosition) -> Unit,
     onUpdateNavCompactMode: (Boolean) -> Unit,
     onUpdateNavShowLabels: (Boolean) -> Unit,
     onMoveNavItem: (String, Int) -> Unit,
@@ -231,19 +229,6 @@ fun SettingsScreen(
                             }
                         }
                     }
-
-                    Text(
-                        text = "Placement",
-                        color = colors.textPrimary,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    PrismSegmentedControl(
-                        items = NavigationPosition.entries,
-                        selectedItem = settings.navPosition,
-                        labelProvider = { it.label },
-                        onSelect = onUpdateNavPosition,
-                        testTagPrefix = "nav_pos"
-                    )
                 }
 
                 PrismDivider()

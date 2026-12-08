@@ -18,6 +18,7 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -107,6 +108,16 @@ internal fun canEnterPiPManually(dest: AppDestination, pState: PlayerUiState): B
         pState.hasVideoTrack
 }
 
+internal fun shouldStopPlaybackOnPiPExit(
+    isChangingConfigurations: Boolean,
+    isFinishing: Boolean,
+    isStoppedState: Boolean,
+    isSwitchingToBackgroundAudio: Boolean
+): Boolean {
+    if (isChangingConfigurations || isSwitchingToBackgroundAudio) return false
+    return isFinishing || isStoppedState
+}
+
 private fun requiredMediaPermissions(): Array<String> {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         arrayOf(
@@ -153,6 +164,8 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: PlayerViewModel by viewModels()
     private var isInPiPMode by mutableStateOf(false)
+    private var wasInPiPMode = false
+    private var pipSwitchingToBackgroundAudio = false
     private var pipSourceRect: Rect? = null
     private var playbackStopRequested = false
 
@@ -172,15 +185,17 @@ class MainActivity : ComponentActivity() {
                         viewModel.playerState.value.isAudioOnlyMode
 
                     if (isCurrentlyAudioOnly) {
+                        pipSwitchingToBackgroundAudio = false
                         viewModel.playerManager.setAudioOnlyMode(false)
+                        updatePiPParamsIfNeeded(viewModel.playerState.value.isPlaying)
                     } else {
+                        pipSwitchingToBackgroundAudio = true
                         viewModel.playerManager.setAudioOnlyMode(true)
                         try {
                             moveTaskToBack(true)
                         } catch (_: Throwable) {
                         }
                     }
-                    updatePiPParamsIfNeeded(viewModel.playerState.value.isPlaying)
                 }
             }
         }
@@ -190,6 +205,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AppLogger.init(applicationContext)
         enableEdgeToEdge()
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         preloadDeveloperAvatar()
 
         ContextCompat.registerReceiver(
@@ -341,14 +368,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        playbackStopRequested = false
+        pipSwitchingToBackgroundAudio = false
+        val inPipNow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+        if (!inPipNow) {
+            wasInPiPMode = false
+        }
         viewModel.playerManager.onAppForegrounded()
     }
 
-    private fun stopPlaybackIfActivityFinishing() {
-        if (!isFinishing || playbackStopRequested) return
-
+    private fun stopPlaybackNow() {
+        if (playbackStopRequested) return
         playbackStopRequested = true
         viewModel.playerManager.stopPlaybackAndNotification()
+    }
+
+    private fun stopPlaybackIfActivityFinishing() {
+        if (!isFinishing) return
+        stopPlaybackNow()
     }
 
     override fun onStop() {
@@ -358,9 +395,15 @@ class MainActivity : ComponentActivity() {
             isInPictureInPictureMode
 
         if (isFinishing) {
-            stopPlaybackIfActivityFinishing()
+            wasInPiPMode = false
+            stopPlaybackNow()
         } else if (!isChangingConfigurations) {
-            viewModel.playerManager.onAppBackgrounded(inPip)
+            if (wasInPiPMode && !inPip && !pipSwitchingToBackgroundAudio) {
+                wasInPiPMode = false
+                stopPlaybackNow()
+            } else {
+                viewModel.playerManager.onAppBackgrounded(inPip)
+            }
         }
     }
 
@@ -375,7 +418,9 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) {
         }
 
-        stopPlaybackIfActivityFinishing()
+        if (!isChangingConfigurations) {
+            stopPlaybackNow()
+        }
 
         super.onDestroy()
     }
@@ -583,6 +628,13 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
 
+        playbackStopRequested = false
+        pipSwitchingToBackgroundAudio = false
+        val inPipNow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+        if (!inPipNow) {
+            wasInPiPMode = false
+        }
+
         viewModel.playerManager.onAppForegrounded()
 
         val pState = viewModel.playerState.value
@@ -607,20 +659,34 @@ class MainActivity : ComponentActivity() {
 
         isInPiPMode = isInPictureInPictureMode
 
-        if (!isInPictureInPictureMode) {
-            val pState = viewModel.playerState.value
-            val isExplicitAudio = com.example.data.model.isAudioMediaRef(
-                pState.uri,
-                pState.title
-            )
-
-            if (!isExplicitAudio && pState.isAudioOnlyMode) {
-                viewModel.playerManager.setAudioOnlyMode(false)
-            }
-
-            stopPlaybackIfActivityFinishing()
-        } else {
+        if (isInPictureInPictureMode) {
+            wasInPiPMode = true
+            pipSwitchingToBackgroundAudio = false
+            playbackStopRequested = false
             updatePiPParamsIfNeeded(viewModel.playerState.value.isPlaying)
+        } else {
+            val isStoppedState = lifecycle.currentState == Lifecycle.State.CREATED
+            if (
+                shouldStopPlaybackOnPiPExit(
+                    isChangingConfigurations = isChangingConfigurations,
+                    isFinishing = isFinishing,
+                    isStoppedState = isStoppedState,
+                    isSwitchingToBackgroundAudio = pipSwitchingToBackgroundAudio
+                )
+            ) {
+                wasInPiPMode = false
+                stopPlaybackNow()
+            } else if (!pipSwitchingToBackgroundAudio && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                wasInPiPMode = false
+                val pState = viewModel.playerState.value
+                val isExplicitAudio = com.example.data.model.isAudioMediaRef(
+                    pState.uri,
+                    pState.title
+                )
+                if (!isExplicitAudio && pState.isAudioOnlyMode) {
+                    viewModel.playerManager.setAudioOnlyMode(false)
+                }
+            }
         }
     }
 }
@@ -669,15 +735,10 @@ fun MainContent(
     val systemBottomInset =
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    val topNavClearance =
-        if (showFloatingNav && settings.navPosition == NavigationPosition.TOP) {
-            navBarHeight
-        } else {
-            0.dp
-        }
+    val topNavClearance = 0.dp
 
     val bottomNavClearance =
-        if (showFloatingNav && settings.navPosition == NavigationPosition.BOTTOM) {
+        if (showFloatingNav) {
             navBarHeight + systemBottomInset
         } else {
             systemBottomInset
@@ -895,9 +956,6 @@ fun MainContent(
                             onUpdateNavStyle = {
                                 viewModel.updateNavStyle(it)
                             },
-                            onUpdateNavPosition = {
-                                viewModel.updateNavPosition(it)
-                            },
                             onUpdateNavCompactMode = {
                                 viewModel.updateNavCompactMode(it)
                             },
@@ -1054,27 +1112,16 @@ fun MainContent(
             }
         }
 
-        val navAlignment =
-            if (settings.navPosition == NavigationPosition.TOP) {
-                Alignment.TopCenter
-            } else {
-                Alignment.BottomCenter
-            }
-
         AnimatedVisibility(
             visible = showFloatingNav,
-            enter = fadeIn(tween(220)) + slideInVertically(tween(220)) {
-                if (settings.navPosition == NavigationPosition.TOP) -it else it
-            },
-            exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) {
-                if (settings.navPosition == NavigationPosition.TOP) -it else it
-            },
-            modifier = Modifier.align(navAlignment)
+            enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { it },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { it },
+            modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             PrismNavigationBar(
                 currentDestination = currentDestination,
                 style = settings.navStyle,
-                position = settings.navPosition,
+                position = NavigationPosition.BOTTOM,
                 compactMode = settings.navCompactMode,
                 showLabels = settings.navShowLabels,
                 navOrder = settings.navOrder,

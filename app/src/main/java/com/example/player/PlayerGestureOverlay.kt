@@ -190,8 +190,26 @@ fun PlayerGestureOverlay(
             }
             .pointerInteropFilter { motionEvent ->
                 if (latestIsLocked) {
-                    if (motionEvent.actionMasked == MotionEvent.ACTION_DOWN) {
-                        latestOnToggleControls()
+                    when (motionEvent.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            longPressTriggered = false
+                            longPressJob?.cancel()
+                            longPressJob = coroutineScope.launch {
+                                delay(360L)
+                                longPressTriggered = true
+                                latestOnTemporarySpeed(true)
+                            }
+                        }
+
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            longPressJob?.cancel()
+                            if (longPressTriggered || latestIsTemporarySpeedActive) {
+                                latestOnTemporarySpeed(false)
+                                longPressTriggered = false
+                            } else if (motionEvent.actionMasked == MotionEvent.ACTION_UP) {
+                                latestOnToggleControls()
+                            }
+                        }
                     }
                     return@pointerInteropFilter true
                 }

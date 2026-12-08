@@ -459,4 +459,79 @@ class ExampleRobolectricTest {
             manager.release()
         }
     }
+
+    @Test
+    fun `test PiP exit stops playback when dismissed but preserves expand and background audio`() {
+        // User closes PiP via 'X' or drag-to-dismiss -> activity moves to CREATED (stopped) even when isFinishing=false
+        assertTrue(
+            shouldStopPlaybackOnPiPExit(
+                isChangingConfigurations = false,
+                isFinishing = false,
+                isStoppedState = true,
+                isSwitchingToBackgroundAudio = false
+            )
+        )
+
+        // Activity finishing while exiting PiP -> must stop
+        assertTrue(
+            shouldStopPlaybackOnPiPExit(
+                isChangingConfigurations = false,
+                isFinishing = true,
+                isStoppedState = false,
+                isSwitchingToBackgroundAudio = false
+            )
+        )
+
+        // User taps expand to return to fullscreen -> activity stays STARTED -> keep playing
+        assertFalse(
+            shouldStopPlaybackOnPiPExit(
+                isChangingConfigurations = false,
+                isFinishing = false,
+                isStoppedState = false,
+                isSwitchingToBackgroundAudio = false
+            )
+        )
+
+        // User explicitly tapped PiP headphone button for Background Audio -> keep playing audio
+        assertFalse(
+            shouldStopPlaybackOnPiPExit(
+                isChangingConfigurations = false,
+                isFinishing = false,
+                isStoppedState = true,
+                isSwitchingToBackgroundAudio = true
+            )
+        )
+
+        // Configuration change -> never stop
+        assertFalse(
+            shouldStopPlaybackOnPiPExit(
+                isChangingConfigurations = true,
+                isFinishing = false,
+                isStoppedState = true,
+                isSwitchingToBackgroundAudio = false
+            )
+        )
+    }
+
+    @Test
+    fun `test media notification thumbnail consistently uses default app icon`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val provider = com.example.player.MediaThumbnailProvider(context)
+        val localBytes = provider.getImmediateArtworkBytes(
+            uriString = "content://media/external/video/media/42",
+            title = "Sample Local Clip",
+            isStream = false,
+            isAudio = false
+        )
+        val streamBytes = provider.getImmediateArtworkBytes(
+            uriString = "https://example.com/stream.m3u8",
+            title = "Live Stream",
+            isStream = true,
+            isAudio = false
+        )
+        assertNotNull(localBytes)
+        assertNotNull(streamBytes)
+        assertTrue((localBytes?.size ?: 0) > 100)
+        assertTrue(localBytes.contentEquals(streamBytes))
+    }
 }

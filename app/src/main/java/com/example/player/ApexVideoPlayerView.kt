@@ -1,6 +1,8 @@
 package com.example.player
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.ActivityInfo
@@ -59,11 +61,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -105,6 +109,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Surface
 import com.example.data.preferences.PlayerSettings
 import com.example.data.preferences.StreamBufferMode
+import com.example.ui.components.LocalUseInWindowSheetOverlay
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
 import com.example.ui.components.PrismDialog
@@ -162,6 +167,17 @@ fun ApexVideoPlayerView(
     var showSpeedSheet by remember { mutableStateOf(false) }
     var showDisplaySheet by remember { mutableStateOf(false) }
     var showToolsSheet by remember { mutableStateOf(false) }
+    var showOptionsSheet by remember { mutableStateOf(false) }
+    var showGuideSheet by remember { mutableStateOf(false) }
+
+    val anySheetOpen = showAudioSheet ||
+        showSubtitleSheet ||
+        showQualitySheet ||
+        showSpeedSheet ||
+        showDisplaySheet ||
+        showToolsSheet ||
+        showOptionsSheet ||
+        showGuideSheet
 
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     var screenshotMessage by remember { mutableStateOf<String?>(null) }
@@ -175,6 +191,8 @@ fun ApexVideoPlayerView(
         showSpeedSheet = false
         showDisplaySheet = false
         showToolsSheet = false
+        showOptionsSheet = false
+        showGuideSheet = false
         onEnterPiP()
     }
 
@@ -187,18 +205,9 @@ fun ApexVideoPlayerView(
             showSpeedSheet = false
             showDisplaySheet = false
             showToolsSheet = false
-        } else {
-            if (state.uri.isNotBlank() && !com.example.data.model.isAudioMediaRef(state.uri, state.title) && state.isAudioOnlyMode) {
-                playerManager.setAudioOnlyMode(false)
-            }
+            showOptionsSheet = false
+            showGuideSheet = false
         }
-    }
-
-    DisposableEffect(Unit) {
-        if (!isInPiP && state.uri.isNotBlank() && !com.example.data.model.isAudioMediaRef(state.uri, state.title) && state.isAudioOnlyMode) {
-            playerManager.setAudioOnlyMode(false)
-        }
-        onDispose { }
     }
 
     LaunchedEffect(screenshotMessage) {
@@ -209,8 +218,15 @@ fun ApexVideoPlayerView(
         }
     }
 
-    LaunchedEffect(controlsVisible, userInteractedTime, state.isPlaying, state.isLocked, settings.controlsTimeoutSec) {
-        if (controlsVisible && state.isPlaying && !state.isLocked) {
+    LaunchedEffect(
+        controlsVisible,
+        userInteractedTime,
+        state.isPlaying,
+        state.isLocked,
+        settings.controlsTimeoutSec,
+        anySheetOpen
+    ) {
+        if (controlsVisible && state.isPlaying && !state.isLocked && !anySheetOpen) {
             delay(settings.controlsTimeoutSec.coerceAtLeast(2) * 1000L)
             controlsVisible = false
         }
@@ -228,29 +244,25 @@ fun ApexVideoPlayerView(
         }
     }
 
-    // Apply Notch Display (video under notch vs safe below notch)
-    DisposableEffect(settings.videoUnderNotch) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val window = activity?.window
-            if (window != null) {
-                val attrs = window.attributes
-                attrs.layoutInDisplayCutoutMode = if (settings.videoUnderNotch) {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                } else {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+    // Keep the Activity window extending behind top and side notches in every orientation so
+    // player scrims and bottom sheets always cover the cutout seamlessly; videoUnderNotch is
+    // enforced cleanly via cutoutContainerModifier on the video surface alone.
+    DisposableEffect(Unit) {
+        val window = activity?.window
+        if (window != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.attributes = window.attributes.apply {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
                 }
-                window.attributes = attrs
-            }
-        }
-        onDispose {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                activity?.window?.let { w ->
-                    val attrs = w.attributes
-                    attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
-                    w.attributes = attrs
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                window.attributes = window.attributes.apply {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                 }
             }
         }
+        onDispose { }
     }
 
     // Apply Screen Rotation Lock
@@ -298,6 +310,24 @@ fun ApexVideoPlayerView(
         userInteractedTime = System.currentTimeMillis()
     }
 
+    fun copyCurrentUrlToClipboard() {
+        val currentUrl = state.uri.trim()
+        if (currentUrl.isBlank()) {
+            screenshotPreview = null
+            screenshotMessage = "No active media link to copy"
+            return
+        }
+        try {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            clipboard?.setPrimaryClip(ClipData.newPlainText("PrismPlay URL", currentUrl))
+            screenshotPreview = null
+            screenshotMessage = "Link copied to clipboard"
+        } catch (_: Throwable) {
+            screenshotPreview = null
+            screenshotMessage = "Could not copy link"
+        }
+    }
+
     fun captureAndSaveScreenshot() {
         val pv = playerViewRef
         coroutineScope.launch {
@@ -308,9 +338,11 @@ fun ApexVideoPlayerView(
                     screenshotPreview = captured
                     screenshotMessage = "Screenshot saved to Pictures/PrismPlay"
                 } else {
+                    screenshotPreview = null
                     screenshotMessage = "Could not save screenshot to storage"
                 }
             } else {
+                screenshotPreview = null
                 screenshotMessage = "No active video frame to capture"
             }
         }
@@ -599,7 +631,6 @@ fun ApexVideoPlayerView(
                 visible = controlsVisible,
                 state = state,
                 isLandscape = isLandscape,
-                videoUnderNotch = settings.videoUnderNotch,
                 seekStepSec = settings.seekDurationSec,
                 onBack = onBack,
                 onPlayPause = {
@@ -614,12 +645,14 @@ fun ApexVideoPlayerView(
                     playerManager.seekBy(delta)
                     userInteractedTime = System.currentTimeMillis()
                 },
-                onStepFrame = { forward ->
-                    playerManager.stepFrame(forward)
-                    userInteractedTime = System.currentTimeMillis()
-                },
                 onToggleLock = {
                     playerManager.setLocked(!state.isLocked)
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onToggleLockedFastSpeed = {
+                    val fastTarget = state.temporarySpeedValue.coerceAtLeast(1.5f)
+                    val nextSpeed = if (state.playbackSpeed >= fastTarget - 0.01f) 1.0f else fastTarget
+                    playerManager.setPlaybackSpeed(nextSpeed)
                     userInteractedTime = System.currentTimeMillis()
                 },
                 onToggleOrientation = { rotateScreen() },
@@ -631,30 +664,14 @@ fun ApexVideoPlayerView(
                     playerManager.toggleNightMode()
                     userInteractedTime = System.currentTimeMillis()
                 },
-                onToggleAudioOnly = {
-                    playerManager.toggleAudioOnlyMode()
-                    userInteractedTime = System.currentTimeMillis()
-                },
-                onTakeScreenshot = {
-                    captureAndSaveScreenshot()
-                    userInteractedTime = System.currentTimeMillis()
-                },
-                onToggleVideoUnderNotch = {
-                    onUpdateVideoUnderNotch(!settings.videoUnderNotch)
-                    userInteractedTime = System.currentTimeMillis()
-                },
                 onOpenAudioSheet = { showAudioSheet = true },
                 onOpenSubtitleSheet = { showSubtitleSheet = true },
                 onOpenQualitySheet = { showQualitySheet = true },
                 onOpenSpeedSheet = { showSpeedSheet = true },
                 onOpenDisplaySheet = { showDisplaySheet = true },
                 onOpenToolsSheet = { showToolsSheet = true },
-                onToggleRepeat = {
-                    val options = RepeatOption.entries
-                    val nextIndex = (state.repeatOption.ordinal + 1) % options.size
-                    playerManager.setRepeatOption(options[nextIndex])
-                    userInteractedTime = System.currentTimeMillis()
-                },
+                onOpenOptionsSheet = { showOptionsSheet = true },
+                onOpenGuideSheet = { showGuideSheet = true },
                 onEnterPiP = triggerPiP,
                 onUserInteraction = { userInteractedTime = System.currentTimeMillis() }
             )
@@ -690,8 +707,9 @@ fun ApexVideoPlayerView(
                                     .clip(RoundedCornerShape(6.dp))
                             )
                         } else {
+                            val isCopyToast = screenshotMessage?.contains("copied", ignoreCase = true) == true
                             Icon(
-                                imageVector = Icons.Default.CameraAlt,
+                                imageVector = if (isCopyToast) Icons.Default.CheckCircle else Icons.Default.CameraAlt,
                                 contentDescription = null,
                                 tint = PlayerPalette.accent,
                                 modifier = Modifier.size(18.dp)
@@ -751,101 +769,162 @@ fun ApexVideoPlayerView(
                     }
                 }
             }
+            CompositionLocalProvider(LocalUseInWindowSheetOverlay provides true) {
+                if (showAudioSheet) {
+                    AudioTrackSheet(
+                        tracks = state.audioTracks,
+                        isMuted = state.isMuted,
+                        audioDelayMs = state.audioDelayMs,
+                        audioBoostPercent = state.audioBoostPercent,
+                        onSelectTrack = { playerManager.selectAudioTrack(it) },
+                        onToggleMute = { playerManager.toggleMute() },
+                        onAdjustAudioDelay = { playerManager.adjustAudioDelay(it) },
+                        onChangeAudioBoost = { playerManager.setAudioBoostPercent(it) },
+                        onDismiss = { showAudioSheet = false }
+                    )
+                }
+
+                if (showSubtitleSheet) {
+                    SubtitleSheet(
+                        tracks = state.subtitleTracks,
+                        subtitleDelayMs = state.subtitleDelayMs,
+                        fontSize = settings.subtitleFontSize,
+                        textColor = settings.subtitleTextColor,
+                        backgroundColor = settings.subtitleBackgroundColor,
+                        subtitlePosition = settings.subtitlePosition,
+                        subtitleEdgeType = settings.subtitleEdgeType,
+                        subtitleFont = settings.subtitleFont,
+                        onSelectTrack = { playerManager.selectSubtitleTrack(it) },
+                        onLoadExternalSubtitle = { uri -> playerManager.addExternalSubtitle(uri) },
+                        onLoadUrlSubtitle = { url -> playerManager.addExternalSubtitle(Uri.parse(url)) },
+                        onAdjustSubtitleDelay = { playerManager.adjustSubtitleDelay(it) },
+                        onChangeFontSize = onUpdateSubtitleFontSize,
+                        onChangeTextColor = onUpdateSubtitleTextColor,
+                        onChangeBackgroundColor = onUpdateSubtitleBackgroundColor,
+                        onChangePosition = onUpdateSubtitlePosition,
+                        onChangeEdgeType = onUpdateSubtitleEdgeType,
+                        onChangeSubtitleFont = onUpdateSubtitleFont,
+                        onDismiss = { showSubtitleSheet = false }
+                    )
+                }
+
+                if (showQualitySheet) {
+                    QualitySheet(
+                        tracks = state.videoTracks,
+                        isAutoQuality = state.isAutoQuality,
+                        streamBufferMode = settings.streamBufferMode,
+                        onSelectBufferMode = onUpdateStreamBufferMode,
+                        onSelectQuality = { playerManager.selectVideoQuality(it) },
+                        onDismiss = { showQualitySheet = false }
+                    )
+                }
+
+                if (showSpeedSheet) {
+                    SpeedSheet(
+                        currentSpeed = state.playbackSpeed,
+                        tempSpeedSetting = state.temporarySpeedValue,
+                        onSelectSpeed = { playerManager.setPlaybackSpeed(it) },
+                        onSelectTempSpeedSetting = onUpdateTempSpeed,
+                        onDismiss = { showSpeedSheet = false }
+                    )
+                }
+
+                if (showDisplaySheet) {
+                    DisplayAspectSheet(
+                        currentAspectRatio = state.aspectRatio,
+                        videoUnderNotch = settings.videoUnderNotch,
+                        isRotationLocked = state.isRotationLocked,
+                        onSelectAspectRatio = { playerManager.setAspectRatio(it) },
+                        onToggleVideoUnderNotch = onUpdateVideoUnderNotch,
+                        onRotateScreen = { rotateScreen() },
+                        onToggleRotationLock = { playerManager.toggleRotationLocked() },
+                        onDismiss = { showDisplaySheet = false }
+                    )
+                }
+
+                if (showToolsSheet) {
+                    PlaybackToolsSheet(
+                        state = state,
+                        videoUnderNotch = settings.videoUnderNotch,
+                        onRotateScreen = { rotateScreen() },
+                        onToggleRotationLock = { playerManager.toggleRotationLocked() },
+                        onToggleNightMode = { playerManager.toggleNightMode() },
+                        onToggleAudioOnly = { playerManager.toggleAudioOnlyMode() },
+                        onTakeScreenshot = { captureAndSaveScreenshot() },
+                        onToggleVideoUnderNotch = onUpdateVideoUnderNotch,
+                        onOpenAudioSheet = { showAudioSheet = true },
+                        onOpenDisplaySheet = { showDisplaySheet = true },
+                        onSetPointA = { playerManager.setPointA() },
+                        onSetPointB = { playerManager.setPointB() },
+                        onClearABRepeat = { playerManager.clearABRepeat() },
+                        onSetSleepTimer = { playerManager.setSleepTimer(it) },
+                        onJumpToTimestamp = { playerManager.seekTo(it) },
+                        onDismiss = { showToolsSheet = false }
+                    )
+                }
+
+                if (showOptionsSheet) {
+                    PlayerOptionsSheet(
+                        state = state,
+                        videoUnderNotch = settings.videoUnderNotch,
+                        onCopyUrl = {
+                            copyCurrentUrlToClipboard()
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onOpenGuide = {
+                            showGuideSheet = true
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onToggleAudioOnly = {
+                            playerManager.toggleAudioOnlyMode()
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onToggleNightMode = {
+                            playerManager.toggleNightMode()
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onTakeScreenshot = {
+                            captureAndSaveScreenshot()
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onToggleRepeat = {
+                            val options = RepeatOption.entries
+                            val nextIndex = (state.repeatOption.ordinal + 1) % options.size
+                            playerManager.setRepeatOption(options[nextIndex])
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onToggleRotationLock = {
+                            playerManager.toggleRotationLocked()
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onToggleVideoUnderNotch = {
+                            onUpdateVideoUnderNotch(!settings.videoUnderNotch)
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onStepFrame = { forward ->
+                            playerManager.stepFrame(forward)
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onDismiss = {
+                            showOptionsSheet = false
+                            userInteractedTime = System.currentTimeMillis()
+                        }
+                    )
+                }
+
+                if (showGuideSheet) {
+                    PlayerGuideSheet(
+                        seekStepSec = settings.seekDurationSec,
+                        tempSpeedValue = state.temporarySpeedValue,
+                        onDismiss = {
+                            showGuideSheet = false
+                            userInteractedTime = System.currentTimeMillis()
+                        }
+                    )
+                }
+            }
         }
     }
-
-        if (!isInPiP && showAudioSheet) {
-            AudioTrackSheet(
-                tracks = state.audioTracks,
-                isMuted = state.isMuted,
-                audioDelayMs = state.audioDelayMs,
-                audioBoostPercent = state.audioBoostPercent,
-                onSelectTrack = { playerManager.selectAudioTrack(it) },
-                onToggleMute = { playerManager.toggleMute() },
-                onAdjustAudioDelay = { playerManager.adjustAudioDelay(it) },
-                onChangeAudioBoost = { playerManager.setAudioBoostPercent(it) },
-                onDismiss = { showAudioSheet = false }
-            )
-        }
-
-        if (!isInPiP && showSubtitleSheet) {
-            SubtitleSheet(
-                tracks = state.subtitleTracks,
-                subtitleDelayMs = state.subtitleDelayMs,
-                fontSize = settings.subtitleFontSize,
-                textColor = settings.subtitleTextColor,
-                backgroundColor = settings.subtitleBackgroundColor,
-                subtitlePosition = settings.subtitlePosition,
-                subtitleEdgeType = settings.subtitleEdgeType,
-                subtitleFont = settings.subtitleFont,
-                onSelectTrack = { playerManager.selectSubtitleTrack(it) },
-                onLoadExternalSubtitle = { uri -> playerManager.addExternalSubtitle(uri) },
-                onLoadUrlSubtitle = { url -> playerManager.addExternalSubtitle(Uri.parse(url)) },
-                onAdjustSubtitleDelay = { playerManager.adjustSubtitleDelay(it) },
-                onChangeFontSize = onUpdateSubtitleFontSize,
-                onChangeTextColor = onUpdateSubtitleTextColor,
-                onChangeBackgroundColor = onUpdateSubtitleBackgroundColor,
-                onChangePosition = onUpdateSubtitlePosition,
-                onChangeEdgeType = onUpdateSubtitleEdgeType,
-                onChangeSubtitleFont = onUpdateSubtitleFont,
-                onDismiss = { showSubtitleSheet = false }
-            )
-        }
-
-        if (!isInPiP && showQualitySheet) {
-            QualitySheet(
-                tracks = state.videoTracks,
-                isAutoQuality = state.isAutoQuality,
-                streamBufferMode = settings.streamBufferMode,
-                onSelectBufferMode = onUpdateStreamBufferMode,
-                onSelectQuality = { playerManager.selectVideoQuality(it) },
-                onDismiss = { showQualitySheet = false }
-            )
-        }
-
-        if (!isInPiP && showSpeedSheet) {
-            SpeedSheet(
-                currentSpeed = state.playbackSpeed,
-                tempSpeedSetting = state.temporarySpeedValue,
-                onSelectSpeed = { playerManager.setPlaybackSpeed(it) },
-                onSelectTempSpeedSetting = onUpdateTempSpeed,
-                onDismiss = { showSpeedSheet = false }
-            )
-        }
-
-        if (!isInPiP && showDisplaySheet) {
-            DisplayAspectSheet(
-                currentAspectRatio = state.aspectRatio,
-                videoUnderNotch = settings.videoUnderNotch,
-                isRotationLocked = state.isRotationLocked,
-                onSelectAspectRatio = { playerManager.setAspectRatio(it) },
-                onToggleVideoUnderNotch = onUpdateVideoUnderNotch,
-                onRotateScreen = { rotateScreen() },
-                onToggleRotationLock = { playerManager.toggleRotationLocked() },
-                onDismiss = { showDisplaySheet = false }
-            )
-        }
-
-        if (!isInPiP && showToolsSheet) {
-            PlaybackToolsSheet(
-                state = state,
-                videoUnderNotch = settings.videoUnderNotch,
-                onRotateScreen = { rotateScreen() },
-                onToggleRotationLock = { playerManager.toggleRotationLocked() },
-                onToggleNightMode = { playerManager.toggleNightMode() },
-                onToggleAudioOnly = { playerManager.toggleAudioOnlyMode() },
-                onTakeScreenshot = { captureAndSaveScreenshot() },
-                onToggleVideoUnderNotch = onUpdateVideoUnderNotch,
-                onOpenAudioSheet = { showAudioSheet = true },
-                onOpenDisplaySheet = { showDisplaySheet = true },
-                onSetPointA = { playerManager.setPointA() },
-                onSetPointB = { playerManager.setPointB() },
-                onClearABRepeat = { playerManager.clearABRepeat() },
-                onSetSleepTimer = { playerManager.setSleepTimer(it) },
-                onJumpToTimestamp = { playerManager.seekTo(it) },
-                onDismiss = { showToolsSheet = false }
-            )
-        }
     }
 }
 

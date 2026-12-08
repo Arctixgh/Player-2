@@ -1,6 +1,11 @@
 package com.example.ui.components
 
 import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -13,24 +18,39 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -54,7 +74,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +99,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -87,6 +112,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.zIndex
+import androidx.core.view.WindowCompat
 import com.example.R
 import com.example.player.formatDuration
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -627,6 +655,49 @@ fun PrismTextField(
 // 5. Dialogs, Bottom Sheets, Popups, Empty State
 // ==========================================
 
+@Suppress("DEPRECATION")
+@Composable
+private fun ConfigureFullBleedDialogWindow(darkSurface: Boolean) {
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val dialogWindow = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+            WindowCompat.setDecorFitsSystemWindows(dialogWindow, false)
+            dialogWindow.setLayout(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT
+            )
+            dialogWindow.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
+            dialogWindow.setDimAmount(0f)
+            dialogWindow.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            dialogWindow.addFlags(
+                WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            )
+            val attrs = dialogWindow.attributes
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                attrs.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                attrs.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            dialogWindow.attributes = attrs
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                dialogWindow.statusBarColor = AndroidColor.TRANSPARENT
+                dialogWindow.navigationBarColor = AndroidColor.TRANSPARENT
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                dialogWindow.isStatusBarContrastEnforced = false
+                dialogWindow.isNavigationBarContrastEnforced = false
+            }
+            val controller = WindowCompat.getInsetsController(dialogWindow, view)
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = !darkSurface
+        }
+    }
+}
+
 @Composable
 fun PrismDialog(
     onDismissRequest: () -> Unit,
@@ -638,27 +709,63 @@ fun PrismDialog(
 
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-        Surface(
+        ConfigureFullBleedDialogWindow(darkSurface = darkSurface)
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 420.dp)
-                .padding(horizontal = 20.dp),
-            shape = RoundedCornerShape(22.dp),
-            color = bg,
-            border = BorderStroke(1.dp, border),
-            shadowElevation = 12.dp
+                .fillMaxSize()
+                .background(Color(0x99000000))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismissRequest
+                )
+                .safeDrawingPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Column(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(22.dp),
-                content = content
-            )
+                    .widthIn(max = 420.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    ),
+                shape = RoundedCornerShape(22.dp),
+                color = bg,
+                border = BorderStroke(1.dp, border),
+                shadowElevation = 12.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(22.dp),
+                    content = content
+                )
+            }
         }
     }
 }
+
+/**
+ * True when the enclosing [PrismBottomSheet] has enough safe horizontal container width
+ * (e.g., landscape phone or tablet) to render a balanced multi-column weighted layout.
+ */
+val LocalSheetWideLayout = compositionLocalOf { false }
+
+/**
+ * When true, [PrismBottomSheet] renders directly inside the host edge-to-edge Activity root Box
+ * instead of spawning a separate Android Dialog window. This guarantees 100% full-bleed notch
+ * coverage and live WindowInsets / orientation responsiveness across all OEM Android devices.
+ */
+val LocalUseInWindowSheetOverlay = compositionLocalOf { false }
 
 @Composable
 fun PrismBottomSheet(
@@ -666,6 +773,53 @@ fun PrismBottomSheet(
     subtitle: String? = null,
     onDismiss: () -> Unit,
     darkSurface: Boolean = false,
+    scrollable: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    if (LocalUseInWindowSheetOverlay.current) {
+        BackHandler(onBack = onDismiss)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(100f)
+        ) {
+            PrismBottomSheetContent(
+                title = title,
+                subtitle = subtitle,
+                onDismiss = onDismiss,
+                darkSurface = darkSurface,
+                scrollable = scrollable,
+                content = content
+            )
+        }
+    } else {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            ConfigureFullBleedDialogWindow(darkSurface = darkSurface)
+            PrismBottomSheetContent(
+                title = title,
+                subtitle = subtitle,
+                onDismiss = onDismiss,
+                darkSurface = darkSurface,
+                scrollable = scrollable,
+                content = content
+            )
+        }
+    }
+}
+
+@Composable
+private fun PrismBottomSheetContent(
+    title: String,
+    subtitle: String? = null,
+    onDismiss: () -> Unit,
+    darkSurface: Boolean = false,
+    scrollable: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val bg = if (darkSurface) PlayerPalette.surface else PrismTheme.colors.surfaceElevated
@@ -674,13 +828,19 @@ fun PrismBottomSheet(
     val textSecondary = if (darkSurface) PlayerPalette.textSecondary else PrismTheme.colors.textSecondary
     val handleColor = if (darkSurface) Color(0x4DFFFFFF) else PrismTheme.colors.border
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
+    val layoutDirection = LocalLayoutDirection.current
+    val safeDrawingPadding = WindowInsets.safeDrawing.asPaddingValues()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val cutoutBottom = WindowInsets.displayCutout.asPaddingValues().calculateBottomPadding()
+    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+
+    val topSafeInset = safeDrawingPadding.calculateTopPadding()
+    val startSafeInset = safeDrawingPadding.calculateStartPadding(layoutDirection)
+    val endSafeInset = safeDrawingPadding.calculateEndPadding(layoutDirection)
+    val sheetBottomInset = (maxOf(navBottom, cutoutBottom) - imeBottom).coerceAtLeast(0.dp)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Full-bleed edge-to-edge backdrop covers behind top/side notches, status bar, and nav bar
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -689,80 +849,131 @@ fun PrismBottomSheet(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onDismiss
-                ),
-            contentAlignment = Alignment.BottomCenter
+                )
+        )
+
+        // Measure responsive sheet bounds strictly inside safe drawing & IME area
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    top = topSafeInset,
+                    start = startSafeInset,
+                    end = endSafeInset
+                )
+                .imePadding()
         ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 560.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    ),
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                color = bg,
-                border = BorderStroke(1.dp, border),
-                shadowElevation = 16.dp
+            val isLandscape = maxWidth > maxHeight
+            val isWideSheet = maxWidth >= 520.dp && (isLandscape || maxWidth >= 600.dp)
+            val maxSheetHeight = (maxHeight * if (isLandscape) 0.94f else 0.88f).coerceAtMost(maxHeight)
+            val maxSheetWidth = if (isWideSheet) 760.dp else 560.dp
+            val horizontalEdgeMargin = if (isWideSheet) 12.dp else 0.dp
+
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
+                // Flexible top scrim region absorbs unused vertical space cleanly
+                Spacer(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                        .weight(1f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onDismiss
+                        )
+                )
+
+                Surface(
+                    modifier = Modifier
+                        .padding(horizontal = horizontalEdgeMargin)
+                        .fillMaxWidth()
+                        .widthIn(max = maxSheetWidth)
+                        .heightIn(max = maxSheetHeight)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        ),
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    color = bg,
+                    border = BorderStroke(1.dp, border),
+                    shadowElevation = 16.dp
                 ) {
-                    Box(
+                    Column(
                         modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .width(36.dp)
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(handleColor)
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = title,
-                                color = textPrimary,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = OutfitFontFamily
+                            .fillMaxWidth()
+                            .padding(bottom = sheetBottomInset)
+                            .padding(
+                                horizontal = if (isLandscape) 18.dp else 20.dp,
+                                vertical = if (isLandscape) 10.dp else 14.dp
                             )
-                            if (!subtitle.isNullOrBlank()) {
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .width(36.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(handleColor)
+                        )
+                        Spacer(modifier = Modifier.height(if (isLandscape) 8.dp else 12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = subtitle,
-                                    color = textSecondary,
-                                    fontSize = 12.sp,
-                                    fontFamily = PlusJakartaFontFamily
+                                    text = title,
+                                    color = textPrimary,
+                                    fontSize = if (isLandscape) 16.sp else 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = OutfitFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (!subtitle.isNullOrBlank()) {
+                                    Text(
+                                        text = subtitle,
+                                        color = textSecondary,
+                                        fontSize = 12.sp,
+                                        fontFamily = PlusJakartaFontFamily,
+                                        maxLines = if (isLandscape) 1 else 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(if (darkSurface) PlayerPalette.surfaceElevated else PrismTheme.colors.surfaceContainer)
+                                    .clickable(onClick = onDismiss)
+                                    .testTag("sheet_close_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Close",
+                                    tint = textSecondary,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(if (darkSurface) PlayerPalette.surfaceElevated else PrismTheme.colors.surfaceContainer)
-                                .clickable(onClick = onDismiss),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = textSecondary,
-                                modifier = Modifier.size(18.dp)
+                        Spacer(modifier = Modifier.height(if (isLandscape) 10.dp else 14.dp))
+                        CompositionLocalProvider(LocalSheetWideLayout provides isWideSheet) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = false)
+                                    .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                                content = content
                             )
                         }
+                        Spacer(modifier = Modifier.height(if (isLandscape) 4.dp else 6.dp))
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
-                    content()
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
             }
         }

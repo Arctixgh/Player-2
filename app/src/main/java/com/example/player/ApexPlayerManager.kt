@@ -1163,14 +1163,24 @@ class ApexPlayerManager(private val context: Context) {
 
     fun stopPlaybackAndNotification() {
         if (isReleased) return
+        notificationArtworkJob?.cancel()
+        sleepTimerJob?.cancel()
         try {
+            player.playWhenReady = false
             player.pause()
             player.stop()
             player.clearMediaItems()
         } catch (_: Throwable) {
         }
         stopProgressPolling()
-        _uiState.update { it.copy(isPlaying = false, isBuffering = false) }
+        _uiState.update {
+            it.copy(
+                isPlaying = false,
+                isBuffering = false,
+                isTemporarySpeedActive = false,
+                sleepTimerRemainingSec = null
+            )
+        }
         PrismMediaSessionBridge.stopPlaybackService(context)
         AppLogger.info(
             category = LogCategory.PLAYER,
