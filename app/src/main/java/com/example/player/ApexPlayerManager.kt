@@ -35,6 +35,11 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.drm.DefaultDrmSessionManager
+import androidx.media3.exoplayer.drm.DefaultDrmSessionManagerProvider
+import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
+import androidx.media3.exoplayer.drm.FrameworkMediaDrm
+import androidx.media3.exoplayer.drm.LocalMediaDrmCallback
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
@@ -50,6 +55,7 @@ import com.example.diagnostics.AppLogger
 import com.example.diagnostics.LogCategory
 import com.example.diagnostics.PlaybackDiagnosticSnapshot
 import com.example.diagnostics.UriSanitizer
+import com.example.iptv.IptvM3uParser
 import com.example.ui.components.VideoThumbnailLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -172,6 +178,8 @@ class ApexPlayerManager(private val context: Context) {
     private var currentQualityLimit: StreamingQualityLimit = StreamingQualityLimit.CAP_480P
     private var forceDecoderStepDown480p: Boolean = false
     private var activeHeaders: Map<String, String> = emptyMap()
+    private var activeDrmLicenseType: String? = null
+    private var activeDrmLicenseKey: String? = null
     private var lastExternalSubtitleUri: Uri? = null
     private var lastExternalSubtitleMime: String = MimeTypes.APPLICATION_SUBRIP
     private var lastSeekTimestampMs: Long = 0L
@@ -275,10 +283,94 @@ class ApexPlayerManager(private val context: Context) {
         trackSelector.parameters = builder.build()
     }
 
+    internal fun resolveEffectiveDrm(
+        drmLicenseType: String?,
+        drmLicenseKey: String?
+    ): Pair<String?, String?> {
+        return IptvM3uParser.resolveChannelDrmConfig(
+            rawLicenseType = drmLicenseType,
+            rawLicenseKey = drmLicenseKey
+        )
+    }
+
+    internal fun resolveStreamMimeType(
+        uriString: String,
+        drmLicenseType: String?
+    ): String? {
+        val cleanPath = uriString.substringBefore("?").substringBefore("#").lowercase()
+        val query = uriString.substringAfter("?", "").substringBefore("#").lowercase()
+        return when {
+            cleanPath.endsWith(".mpd") ||
+                cleanPath.contains(".mpd/") ||
+                query.contains("format=mpd") ||
+                query.contains("manifest=mpd") ||
+                query.contains("type=mpd") -> MimeTypes.APPLICATION_MPD
+            cleanPath.endsWith(".m3u8") -> MimeTypes.APPLICATION_M3U8
+            IptvM3uParser.isClearKeyLicenseType(drmLicenseType) &&
+                !cleanPath.endsWith(".m3u8") &&
+                !cleanPath.endsWith(".ts") &&
+                !cleanPath.endsWith(".mp4") &&
+                !cleanPath.endsWith(".mkv") &&
+                !cleanPath.endsWith(".webm") -> MimeTypes.APPLICATION_MPD
+            else -> null
+        }
+    }
+
+    private fun buildDrmSessionManagerProvider(
+        httpDataSourceFactory: DefaultHttpDataSource.Factory,
+        drmLicenseType: String?,
+        drmLicenseKey: String?
+    ): DrmSessionManagerProvider? {
+        if (!IptvM3uParser.isClearKeyLicenseType(drmLicenseType) || drmLicenseKey.isNullOrBlank()) {
+            return null
+        }
+        val trimmedKey = drmLicenseKey.trim()
+        return try {
+            when {
+                trimmedKey.startsWith("{") -> {
+                    val keyBytes = trimmedKey.toByteArray(Charsets.UTF_8)
+                    val localCallback = LocalMediaDrmCallback(keyBytes)
+                    val drmSessionManager = DefaultDrmSessionManager.Builder()
+                        .setUuidAndExoMediaDrmProvider(C.CLEARKEY_UUID, FrameworkMediaDrm.DEFAULT_PROVIDER)
+                        .setMultiSession(false)
+                        .build(localCallback)
+                    AppLogger.info(
+                        category = LogCategory.STREAMING,
+                        component = "ClearKeyDRM",
+                        message = "Configured LocalMediaDrmCallback for W3C ClearKey JWK payload (${keyBytes.size} bytes)"
+                    )
+                    DrmSessionManagerProvider { drmSessionManager }
+                }
+                trimmedKey.startsWith("http://", ignoreCase = true) ||
+                    trimmedKey.startsWith("https://", ignoreCase = true) -> {
+                    AppLogger.info(
+                        category = LogCategory.STREAMING,
+                        component = "ClearKeyDRM",
+                        message = "Configured remote HTTP ClearKey license server provider"
+                    )
+                    DefaultDrmSessionManagerProvider().apply {
+                        setDrmHttpDataSourceFactory(httpDataSourceFactory)
+                    }
+                }
+                else -> null
+            }
+        } catch (t: Throwable) {
+            AppLogger.error(
+                category = LogCategory.STREAMING,
+                component = "ClearKeyDRM",
+                message = "Failed to initialize ClearKey DRM session manager",
+                throwable = t
+            )
+            null
+        }
+    }
+
     private fun buildPlayer(
         customHeaders: Map<String, String> = emptyMap(),
         bufferMode: StreamBufferMode = currentBufferMode,
-        isAudioContent: Boolean = false
+        isAudioContent: Boolean = false,
+        drmLicenseType: String? = null,
+        drmLicenseKey: String? = null
     ): ExoPlayer {
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
@@ -308,6 +400,15 @@ class ApexPlayerManager(private val context: Context) {
         val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(4))
+
+        val drmProvider = buildDrmSessionManagerProvider(
+            httpDataSourceFactory = httpDataSourceFactory,
+            drmLicenseType = drmLicenseType,
+            drmLicenseKey = drmLicenseKey
+        )
+        if (drmProvider != null) {
+            mediaSourceFactory.setDrmSessionManagerProvider(drmProvider)
+        }
 
         val renderersFactory = DefaultRenderersFactory(context)
             .setEnableDecoderFallback(true)
@@ -708,6 +809,22 @@ class ApexPlayerManager(private val context: Context) {
             error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
                 error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ->
                 "Unsupported video container or manifest format."
+            error.errorCode == PlaybackException.ERROR_CODE_DRM_SCHEME_UNSUPPORTED ->
+                "ClearKey DRM scheme is not supported for this stream."
+            error.errorCode == PlaybackException.ERROR_CODE_DRM_PROVISIONING_FAILED ->
+                "DRM provisioning failed for this protected stream."
+            error.errorCode == PlaybackException.ERROR_CODE_DRM_CONTENT_ERROR ->
+                "Invalid ClearKey DRM key or malformed encrypted stream content."
+            error.errorCode == PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED ->
+                "ClearKey DRM license acquisition failed. Verify the channel's license key or headers."
+            error.errorCode == PlaybackException.ERROR_CODE_DRM_DISALLOWED_OPERATION ->
+                "DRM operation disallowed for this protected channel."
+            error.errorCode == PlaybackException.ERROR_CODE_DRM_SYSTEM_ERROR ->
+                "DRM decryption system error occurred."
+            error.errorCode == PlaybackException.ERROR_CODE_DRM_DEVICE_REVOKED ->
+                "DRM credentials rejected by stream provider."
+            error.errorCode == PlaybackException.ERROR_CODE_DRM_LICENSE_EXPIRED ->
+                "DRM license for this channel has expired."
             else -> error.localizedMessage ?: "Playback interrupted (${error.errorCodeName})."
         }
 
@@ -833,13 +950,16 @@ class ApexPlayerManager(private val context: Context) {
         }
     }
 
-    private fun buildMediaItem(
+    internal fun buildMediaItem(
         uriString: String,
         title: String = _uiState.value.title,
         isStream: Boolean = uriString.startsWith("http://") || uriString.startsWith("https://"),
         isAudio: Boolean = _uiState.value.isAudioOnlyMode,
         externalSubtitleUri: Uri? = null,
-        externalSubtitleMime: String = MimeTypes.APPLICATION_SUBRIP
+        externalSubtitleMime: String = MimeTypes.APPLICATION_SUBRIP,
+        drmLicenseType: String? = activeDrmLicenseType,
+        drmLicenseKey: String? = activeDrmLicenseKey,
+        headers: Map<String, String> = activeHeaders
     ): MediaItem {
         val artworkBytes = thumbnailProvider.getImmediateArtworkBytes(
             uriString = uriString,
@@ -858,6 +978,37 @@ class ApexPlayerManager(private val context: Context) {
         val mediaItemBuilder = MediaItem.Builder()
             .setUri(uriString)
             .setMediaMetadata(metadata)
+
+        val explicitMime = resolveStreamMimeType(uriString, drmLicenseType)
+        if (explicitMime != null) {
+            mediaItemBuilder.setMimeType(explicitMime)
+        }
+
+        if (IptvM3uParser.isClearKeyLicenseType(drmLicenseType) && !drmLicenseKey.isNullOrBlank()) {
+            val trimmedKey = drmLicenseKey.trim()
+            if (trimmedKey.startsWith("http://", ignoreCase = true) ||
+                trimmedKey.startsWith("https://", ignoreCase = true)
+            ) {
+                val (cleanLicenseUri, inlineLicenseHeaders) = IptvM3uParser.splitInlinePipeHeaders(
+                    rawUrl = trimmedKey,
+                    preserveCase = true
+                )
+                val mergedLicenseHeaders = LinkedHashMap<String, String>().apply {
+                    putAll(headers)
+                    putAll(inlineLicenseHeaders)
+                }
+                val drmConfigBuilder = MediaItem.DrmConfiguration.Builder(C.CLEARKEY_UUID)
+                    .setLicenseUri(cleanLicenseUri)
+                if (mergedLicenseHeaders.isNotEmpty()) {
+                    drmConfigBuilder.setLicenseRequestHeaders(mergedLicenseHeaders)
+                }
+                mediaItemBuilder.setDrmConfiguration(drmConfigBuilder.build())
+            } else if (trimmedKey.startsWith("{")) {
+                val drmConfig = MediaItem.DrmConfiguration.Builder(C.CLEARKEY_UUID).build()
+                mediaItemBuilder.setDrmConfiguration(drmConfig)
+            }
+        }
+
         if (externalSubtitleUri != null) {
             val subtitleConfig = MediaItem.SubtitleConfiguration.Builder(externalSubtitleUri)
                 .setMimeType(externalSubtitleMime)
@@ -902,7 +1053,12 @@ class ApexPlayerManager(private val context: Context) {
         }
     }
 
-    private fun recreatePlayerPreservingAudioType(isAudioContent: Boolean, headers: Map<String, String>) {
+    private fun recreatePlayerPreservingAudioType(
+        isAudioContent: Boolean,
+        headers: Map<String, String>,
+        drmLicenseType: String? = activeDrmLicenseType,
+        drmLicenseKey: String? = activeDrmLicenseKey
+    ) {
         if (isReleased) return
         val oldPlayer = player
         releaseLoudnessEnhancer()
@@ -918,7 +1074,13 @@ class ApexPlayerManager(private val context: Context) {
                 details = t.message.orEmpty()
             )
         }
-        player = buildPlayer(headers, currentBufferMode, isAudioContent = isAudioContent)
+        player = buildPlayer(
+            customHeaders = headers,
+            bufferMode = currentBufferMode,
+            isAudioContent = isAudioContent,
+            drmLicenseType = drmLicenseType,
+            drmLicenseKey = drmLicenseKey
+        )
     }
 
     fun setStreamingQualityLimit(limit: StreamingQualityLimit) {
@@ -974,7 +1136,12 @@ class ApexPlayerManager(private val context: Context) {
         }
         val isMuted = _uiState.value.isMuted
 
-        recreatePlayerPreservingAudioType(_uiState.value.isAudioOnlyMode, activeHeaders)
+        recreatePlayerPreservingAudioType(
+            isAudioContent = _uiState.value.isAudioOnlyMode,
+            headers = activeHeaders,
+            drmLicenseType = activeDrmLicenseType,
+            drmLicenseKey = activeDrmLicenseKey
+        )
         player.repeatMode = currentRepeat
         player.volume = if (isMuted) 0f else 1f
         player.playbackParameters = PlaybackParameters(_uiState.value.playbackSpeed)
@@ -987,7 +1154,10 @@ class ApexPlayerManager(private val context: Context) {
                 isStream = _uiState.value.isStream,
                 isAudio = _uiState.value.isAudioOnlyMode,
                 externalSubtitleUri = lastExternalSubtitleUri,
-                externalSubtitleMime = lastExternalSubtitleMime
+                externalSubtitleMime = lastExternalSubtitleMime,
+                drmLicenseType = activeDrmLicenseType,
+                drmLicenseKey = activeDrmLicenseKey,
+                headers = activeHeaders
             )
             if (resumePos > 0L) {
                 player.setMediaItem(mediaItem, resumePos)
@@ -1009,13 +1179,15 @@ class ApexPlayerManager(private val context: Context) {
     }
 
     /**
-     * Start playing a local or remote video with optional headers and start position.
+     * Start playing a local or remote video with optional headers, ClearKey DRM config, and start position.
      */
     fun playMedia(
         uriString: String,
         title: String,
         startPositionMs: Long = 0L,
         headers: Map<String, String> = emptyMap(),
+        drmLicenseType: String? = null,
+        drmLicenseKey: String? = null,
         externalSubtitleUri: Uri? = null,
         externalSubtitleMime: String = MimeTypes.APPLICATION_SUBRIP
     ) {
@@ -1026,7 +1198,12 @@ class ApexPlayerManager(private val context: Context) {
             uriString.startsWith("rtmp://", ignoreCase = true)
         val isExplicitAudio = isLikelyAudioMedia(uriString, title)
         val safeStartPos = startPositionMs.coerceAtLeast(0L)
-        val protocol = UriSanitizer.detectProtocol(uriString)
+        val (resolvedDrmType, resolvedDrmKey) = resolveEffectiveDrm(drmLicenseType, drmLicenseKey)
+        val protocol = if (IptvM3uParser.isClearKeyLicenseType(resolvedDrmType)) {
+            "DASH+CLEARKEY"
+        } else {
+            UriSanitizer.detectProtocol(uriString)
+        }
         val sanitized = UriSanitizer.sanitizeUrl(uriString)
 
         lastExternalSubtitleUri = externalSubtitleUri
@@ -1041,7 +1218,7 @@ class ApexPlayerManager(private val context: Context) {
             category = LogCategory.STREAMING,
             component = "Playback",
             message = "Starting playback ($protocol)",
-            details = "uri=$sanitized, title=$title, startPos=${safeStartPos}ms, headers=${UriSanitizer.summarizeHeaderNames(headers)}, qualityLimit=${currentQualityLimit.shortLabel}",
+            details = "uri=$sanitized, title=$title, startPos=${safeStartPos}ms, headers=${UriSanitizer.summarizeHeaderNames(headers)}, drm=${resolvedDrmType ?: "none"}, qualityLimit=${currentQualityLimit.shortLabel}",
             protocol = protocol,
             positionMs = safeStartPos
         )
@@ -1076,9 +1253,17 @@ class ApexPlayerManager(private val context: Context) {
                 .build()
             applyAdaptiveTrackConstraints()
 
-            if (headers != activeHeaders) {
+            val drmChanged = resolvedDrmType != activeDrmLicenseType || resolvedDrmKey != activeDrmLicenseKey
+            if (headers != activeHeaders || drmChanged) {
                 activeHeaders = headers
-                recreatePlayerPreservingAudioType(isExplicitAudio, headers)
+                activeDrmLicenseType = resolvedDrmType
+                activeDrmLicenseKey = resolvedDrmKey
+                recreatePlayerPreservingAudioType(
+                    isAudioContent = isExplicitAudio,
+                    headers = headers,
+                    drmLicenseType = resolvedDrmType,
+                    drmLicenseKey = resolvedDrmKey
+                )
             }
 
             player.setSeekParameters(if (isStream) SeekParameters.CLOSEST_SYNC else SeekParameters.DEFAULT)
@@ -1089,7 +1274,10 @@ class ApexPlayerManager(private val context: Context) {
                 isStream = isStream,
                 isAudio = isExplicitAudio,
                 externalSubtitleUri = externalSubtitleUri,
-                externalSubtitleMime = externalSubtitleMime
+                externalSubtitleMime = externalSubtitleMime,
+                drmLicenseType = resolvedDrmType,
+                drmLicenseKey = resolvedDrmKey,
+                headers = headers
             )
             if (safeStartPos > 0L) {
                 lastSeekTimestampMs = System.currentTimeMillis()
@@ -1597,6 +1785,8 @@ class ApexPlayerManager(private val context: Context) {
             title = _uiState.value.title,
             startPositionMs = currentPos,
             headers = activeHeaders,
+            drmLicenseType = activeDrmLicenseType,
+            drmLicenseKey = activeDrmLicenseKey,
             externalSubtitleUri = uri,
             externalSubtitleMime = mimeType
         )

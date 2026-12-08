@@ -26,6 +26,8 @@ class IptvController(
         uri: String,
         title: String,
         headers: Map<String, String>,
+        drmLicenseType: String?,
+        drmLicenseKey: String?,
         queue: List<MediaItemModel>,
         queueIndex: Int
     ) -> Unit
@@ -295,7 +297,15 @@ class IptvController(
 
             // Build a bounded neighbor queue (max 80 channels) for smooth next/prev zapping
             val (queue, queueIndex) = buildBoundedQueue(channel, visibleChannels, playlistsById)
-            onLaunchPlayback(channel.streamUrl, channel.name, headers, queue, queueIndex)
+            onLaunchPlayback(
+                channel.streamUrl,
+                channel.name,
+                headers,
+                channel.drmLicenseType,
+                channel.drmLicenseKey,
+                queue,
+                queueIndex
+            )
         }
     }
 
@@ -308,7 +318,9 @@ class IptvController(
         groupTitle: String,
         tvgId: String?,
         country: String?,
-        language: String?
+        language: String?,
+        drmLicenseType: String? = null,
+        drmLicenseKey: String? = null
     ) {
         scope.launch {
             val cached = repository.findChannelByStreamUrl(streamUrl)
@@ -321,7 +333,9 @@ class IptvController(
                 groupTitle = groupTitle,
                 tvgId = tvgId,
                 country = country,
-                language = language
+                language = language,
+                drmLicenseType = drmLicenseType,
+                drmLicenseKey = drmLicenseKey
             )
             playChannel(resolved)
         }
@@ -349,7 +363,9 @@ class IptvController(
                 isStream = true,
                 folderName = ch.groupTitle,
                 format = "IPTV",
-                headers = IptvRepository.buildPlaybackHeaders(pl, ch)
+                headers = IptvRepository.buildPlaybackHeaders(pl, ch),
+                drmLicenseType = ch.drmLicenseType,
+                drmLicenseKey = ch.drmLicenseKey
             )
         }
         return models to (targetIndex - windowStart)

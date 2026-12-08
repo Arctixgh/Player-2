@@ -107,6 +107,8 @@ data class MediaItemModel(
     val isAudio: Boolean = false,
     val format: String = "AUTO",
     val headers: Map<String, String> = emptyMap(),
+    val drmLicenseType: String? = null,
+    val drmLicenseKey: String? = null,
     val resumePositionMs: Long = 0L,
     val dateAddedSec: Long = 0L,
     val albumId: Long = 0L

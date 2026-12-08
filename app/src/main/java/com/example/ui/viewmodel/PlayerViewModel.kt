@@ -72,12 +72,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val iptv = IptvController(
         repository = IptvRepository(application),
         scope = viewModelScope,
-        onLaunchPlayback = { uri, title, headers, queue, queueIndex ->
+        onLaunchPlayback = { uri, title, headers, drmLicenseType, drmLicenseKey, queue, queueIndex ->
             playMedia(
                 uri = uri,
                 title = title,
                 startPosMs = 0L,
                 headers = headers,
+                drmLicenseType = drmLicenseType,
+                drmLicenseKey = drmLicenseKey,
                 isStream = true,
                 queue = queue.takeIf { it.isNotEmpty() },
                 queueIndex = queueIndex
@@ -245,6 +247,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         title: String,
         startPosMs: Long = 0L,
         headers: Map<String, String> = emptyMap(),
+        drmLicenseType: String? = null,
+        drmLicenseKey: String? = null,
         isStream: Boolean = false,
         queue: List<MediaItemModel>? = null,
         queueIndex: Int = -1
@@ -269,7 +273,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 uriString = uri,
                 title = title,
                 startPositionMs = actualStartPos,
-                headers = headers
+                headers = headers,
+                drmLicenseType = drmLicenseType,
+                drmLicenseKey = drmLicenseKey
             )
 
             playerManager.setPlaybackSpeed(settings.value.defaultSpeed)
@@ -302,6 +308,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 title = next.title,
                 startPosMs = 0L,
                 headers = next.headers,
+                drmLicenseType = next.drmLicenseType,
+                drmLicenseKey = next.drmLicenseKey,
                 isStream = next.isStream,
                 queue = activeQueue,
                 queueIndex = activeQueueIndex
@@ -318,6 +326,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 title = prev.title,
                 startPosMs = 0L,
                 headers = prev.headers,
+                drmLicenseType = prev.drmLicenseType,
+                drmLicenseKey = prev.drmLicenseKey,
                 isStream = prev.isStream,
                 queue = activeQueue,
                 queueIndex = activeQueueIndex

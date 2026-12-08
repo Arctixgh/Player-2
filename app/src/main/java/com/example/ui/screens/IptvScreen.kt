@@ -377,7 +377,9 @@ fun IptvScreen(
                                                         groupTitle = rec.groupTitle,
                                                         tvgId = rec.tvgId,
                                                         country = rec.country,
-                                                        language = rec.language
+                                                        language = rec.language,
+                                                        drmLicenseType = rec.drmLicenseType,
+                                                        drmLicenseKey = rec.drmLicenseKey
                                                     )
                                                 }
                                             )

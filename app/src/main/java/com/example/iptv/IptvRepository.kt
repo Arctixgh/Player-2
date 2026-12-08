@@ -608,6 +608,8 @@ class IptvRepository(
                     tvgId = channel.tvgId,
                     country = channel.country,
                     language = channel.language,
+                    drmLicenseType = channel.drmLicenseType,
+                    drmLicenseKey = channel.drmLicenseKey,
                     addedAt = System.currentTimeMillis()
                 )
             )
@@ -630,6 +632,8 @@ class IptvRepository(
                 tvgId = channel.tvgId,
                 country = channel.country,
                 language = channel.language,
+                drmLicenseType = channel.drmLicenseType,
+                drmLicenseKey = channel.drmLicenseKey,
                 watchedAt = System.currentTimeMillis()
             )
         )

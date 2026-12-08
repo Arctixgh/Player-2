@@ -69,6 +69,8 @@ data class IptvChannelEntity(
     val vlcUserAgent: String? = null,
     val vlcReferer: String? = null,
     val vlcOrigin: String? = null,
+    val drmLicenseType: String? = null,
+    val drmLicenseKey: String? = null,
     val orderIndex: Int = 0
 )
 
@@ -91,6 +93,8 @@ data class IptvFavoriteEntity(
     val tvgId: String? = null,
     val country: String? = null,
     val language: String? = null,
+    val drmLicenseType: String? = null,
+    val drmLicenseKey: String? = null,
     val addedAt: Long = System.currentTimeMillis()
 )
 
@@ -113,6 +117,8 @@ data class IptvRecentChannelEntity(
     val tvgId: String? = null,
     val country: String? = null,
     val language: String? = null,
+    val drmLicenseType: String? = null,
+    val drmLicenseKey: String? = null,
     val watchedAt: Long = System.currentTimeMillis()
 )
 

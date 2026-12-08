@@ -1,6 +1,9 @@
 package com.example.iptv
 
+import android.util.Base64
 import com.example.data.model.IptvChannelEntity
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -68,6 +71,8 @@ object IptvM3uParser {
         var pendingUserAgent: String? = null
         var pendingReferer: String? = null
         var pendingOrigin: String? = null
+        var pendingDrmLicenseType: String? = null
+        var pendingDrmLicenseKey: String? = null
         var pendingExtInfDurationPositive = false
         var hasPendingExtInf = false
 
@@ -82,6 +87,8 @@ object IptvM3uParser {
             pendingUserAgent = null
             pendingReferer = null
             pendingOrigin = null
+            pendingDrmLicenseType = null
+            pendingDrmLicenseKey = null
             pendingExtInfDurationPositive = false
             hasPendingExtInf = false
         }
@@ -182,6 +189,36 @@ object IptvM3uParser {
                         }
                     }
 
+                    line.startsWith("#KODIPROP:", ignoreCase = true) -> {
+                        val prop = line.substringAfter(":", "").trim()
+                        val eqIdx = prop.indexOf('=')
+                        if (eqIdx > 0) {
+                            val key = prop.substring(0, eqIdx).trim().lowercase(Locale.US)
+                            val value = prop.substring(eqIdx + 1).trim()
+                            if (value.isNotEmpty()) {
+                                when (key) {
+                                    "inputstream.adaptive.license_type",
+                                    "inputstreamaddon.license_type",
+                                    "license_type" -> {
+                                        pendingDrmLicenseType = normalizeDrmLicenseType(value)
+                                    }
+                                    "inputstream.adaptive.license_key",
+                                    "inputstreamaddon.license_key",
+                                    "license_key" -> {
+                                        pendingDrmLicenseKey = value
+                                    }
+                                    "inputstream.adaptive.stream_headers",
+                                    "stream_headers" -> {
+                                        val (_, parsedHeaders) = splitInlinePipeHeaders("http://x|$value")
+                                        parsedHeaders["user-agent"]?.let { pendingUserAgent = it }
+                                        (parsedHeaders["referer"] ?: parsedHeaders["referrer"])?.let { pendingReferer = it }
+                                        parsedHeaders["origin"]?.let { pendingOrigin = it }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     line.startsWith("#") -> {
                         // Ignore other comments or directives safely
                     }
@@ -217,6 +254,11 @@ object IptvM3uParser {
                         val resolvedReferer = pendingReferer ?: inlineHeaders["referer"] ?: inlineHeaders["referrer"]
                         val resolvedOrigin = pendingOrigin ?: inlineHeaders["origin"]
 
+                        val (resolvedDrmType, resolvedDrmKey) = resolveChannelDrmConfig(
+                            rawLicenseType = pendingDrmLicenseType,
+                            rawLicenseKey = pendingDrmLicenseKey
+                        )
+
                         val keySeed = pendingTvgId?.lowercase(Locale.US)?.takeIf { it.isNotBlank() }
                             ?: cleanUrl.lowercase(Locale.US)
 
@@ -235,6 +277,8 @@ object IptvM3uParser {
                                 vlcUserAgent = resolvedUa,
                                 vlcReferer = resolvedReferer,
                                 vlcOrigin = resolvedOrigin,
+                                drmLicenseType = resolvedDrmType,
+                                drmLicenseKey = resolvedDrmKey,
                                 orderIndex = channels.size
                             )
                         )
@@ -348,7 +392,10 @@ object IptvM3uParser {
      * Splits Kodi/IPTV pipe-delimited inline HTTP headers:
      * e.g. https://example.com/live.m3u8|User-Agent=CustomUA&Referer=https://ref.example/
      */
-    internal fun splitInlinePipeHeaders(rawUrl: String): Pair<String, Map<String, String>> {
+    internal fun splitInlinePipeHeaders(
+        rawUrl: String,
+        preserveCase: Boolean = false
+    ): Pair<String, Map<String, String>> {
         val pipeIdx = rawUrl.indexOf('|')
         if (pipeIdx <= 0) return rawUrl to emptyMap()
 
@@ -356,11 +403,12 @@ object IptvM3uParser {
         val tail = rawUrl.substring(pipeIdx + 1).trim()
         if (tail.isEmpty()) return baseUrl to emptyMap()
 
-        val headers = HashMap<String, String>()
+        val headers = LinkedHashMap<String, String>()
         tail.split("&").forEach { pair ->
             val eqIdx = pair.indexOf('=')
             if (eqIdx > 0) {
-                val k = pair.substring(0, eqIdx).trim().lowercase(Locale.US)
+                val rawKey = pair.substring(0, eqIdx).trim()
+                val k = if (preserveCase) rawKey else rawKey.lowercase(Locale.US)
                 val rawV = pair.substring(eqIdx + 1).trim()
                 val decoded = try {
                     URLDecoder.decode(rawV, "UTF-8")
@@ -396,5 +444,217 @@ object IptvM3uParser {
             .replace('-', ' ')
             .trim()
         return segment.takeIf { it.isNotBlank() } ?: "Live Channel"
+    }
+
+    /**
+     * Normalizes #KODIPROP license_type values (e.g. "org.w3c.clearkey", "clearkey", "drm.clearkey")
+     * into a canonical identifier ("clearkey" for W3C ClearKey).
+     */
+    internal fun normalizeDrmLicenseType(rawType: String?): String? {
+        val cleaned = rawType?.trim()?.trim('"', '\'')?.lowercase(Locale.US)
+            ?.takeIf { it.isNotEmpty() } ?: return null
+        return when {
+            cleaned == "clearkey" ||
+                cleaned == "org.w3c.clearkey" ||
+                cleaned == "drm.clearkey" ||
+                cleaned == "cenc-clearkey" ||
+                cleaned.contains("clearkey") -> "clearkey"
+            else -> cleaned
+        }
+    }
+
+    internal fun isClearKeyLicenseType(licenseType: String?): Boolean {
+        return normalizeDrmLicenseType(licenseType) == "clearkey"
+    }
+
+    /**
+     * Resolves and validates the channel's DRM license type and key payload.
+     * Supports:
+     * 1. Explicit #KODIPROP license_type=clearkey / org.w3c.clearkey with hex kid:key pair(s),
+     *    JWK JSON object, base64-encoded JWK JSON, or remote HTTP(S) ClearKey license URL.
+     * 2. Implicit ClearKey when license_key is a valid hex kid:key or JWK JSON even if license_type was omitted.
+     * Returns (null, null) safely when DRM metadata is missing or malformed.
+     */
+    internal fun resolveChannelDrmConfig(
+        rawLicenseType: String?,
+        rawLicenseKey: String?
+    ): Pair<String?, String?> {
+        val normalizedType = normalizeDrmLicenseType(rawLicenseType)
+        val trimmedKey = rawLicenseKey?.trim()?.takeIf { it.isNotEmpty() } ?: return null to null
+
+        if (normalizedType == null || normalizedType == "clearkey") {
+            val normalizedClearKey = normalizeClearKeyLicenseKey(trimmedKey)
+            if (normalizedClearKey != null) {
+                return "clearkey" to normalizedClearKey
+            }
+            return null to null
+        }
+
+        // Preserve non-ClearKey schemes (e.g., widevine) if a valid license URL is provided
+        val baseUrl = trimmedKey.substringBefore("|").trim()
+        return if (isSafeHttpUrl(baseUrl)) {
+            normalizedType to trimmedKey
+        } else {
+            null to null
+        }
+    }
+
+    /**
+     * Converts any valid ClearKey #KODIPROP license_key representation into either:
+     * - A canonical W3C ClearKey JWK Set JSON string:
+     *   `{"keys":[{"kty":"oct","k":"<base64url_unpadded>","kid":"<base64url_unpadded>"}],"type":"temporary"}`
+     * - Or a valid `http(s)://` ClearKey license server URL.
+     *
+     * Returns null if the input is malformed or invalid.
+     */
+    internal fun normalizeClearKeyLicenseKey(rawKey: String?): String? {
+        val trimmed = rawKey?.trim()?.trim('"', '\'')?.takeIf { it.isNotEmpty() } ?: return null
+
+        // 1. Remote HTTP(S) ClearKey license server URL
+        val urlCandidate = trimmed.substringBefore("|").trim()
+        if (isSafeHttpUrl(urlCandidate)) {
+            return trimmed
+        }
+
+        // 2. data: URI or Base64-encoded JWK JSON payload
+        val jsonCandidate = when {
+            trimmed.startsWith("data:", ignoreCase = true) && trimmed.contains("base64,", ignoreCase = true) -> {
+                val b64Part = trimmed.substringAfter("base64,", "").trim()
+                decodeBase64ToUtf8OrNull(b64Part)
+            }
+            trimmed.startsWith("{") -> trimmed
+            trimmed.startsWith("eyJ") -> decodeBase64ToUtf8OrNull(trimmed)
+            else -> null
+        }
+
+        if (jsonCandidate != null && jsonCandidate.trim().startsWith("{")) {
+            return normalizeClearKeyJwkJson(jsonCandidate.trim())
+        }
+
+        // 3. Hex kid:key pair or comma/semicolon-separated list of kid:key pairs
+        if (trimmed.contains(":")) {
+            return convertHexKidKeyPairsToJwkJson(trimmed)
+        }
+
+        return null
+    }
+
+    private fun normalizeClearKeyJwkJson(rawJson: String): String? {
+        return try {
+            val root = JSONObject(rawJson)
+            val keysArray = root.optJSONArray("keys") ?: return null
+            if (keysArray.length() == 0) return null
+
+            val normalizedKeys = JSONArray()
+            for (i in 0 until keysArray.length()) {
+                val keyObj = keysArray.optJSONObject(i) ?: continue
+                val rawK = keyObj.optString("k", "").trim()
+                val rawKid = keyObj.optString("kid", "").trim()
+                val normK = normalizeJwkComponentToBase64Url(rawK) ?: return null
+                val normKid = normalizeJwkComponentToBase64Url(rawKid) ?: return null
+
+                val normalizedEntry = JSONObject()
+                normalizedEntry.put("kty", "oct")
+                normalizedEntry.put("k", normK)
+                normalizedEntry.put("kid", normKid)
+                normalizedKeys.put(normalizedEntry)
+            }
+
+            if (normalizedKeys.length() == 0) return null
+
+            val result = JSONObject()
+            result.put("keys", normalizedKeys)
+            result.put("type", root.optString("type", "temporary").ifBlank { "temporary" })
+            result.toString()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun convertHexKidKeyPairsToJwkJson(rawPairs: String): String? {
+        val pairTokens = rawPairs.split(',', ';')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        if (pairTokens.isEmpty()) return null
+
+        val normalizedKeys = JSONArray()
+        for (pair in pairTokens) {
+            val parts = pair.split(':')
+            if (parts.size != 2) return null
+            val kidHex = parts[0].replace("-", "").trim()
+            val keyHex = parts[1].replace("-", "").trim()
+
+            val kidBytes = decodeHexBytesOrNull(kidHex) ?: return null
+            val keyBytes = decodeHexBytesOrNull(keyHex) ?: return null
+
+            val entry = JSONObject()
+            entry.put("kty", "oct")
+            entry.put("k", encodeBase64UrlUnpadded(keyBytes))
+            entry.put("kid", encodeBase64UrlUnpadded(kidBytes))
+            normalizedKeys.put(entry)
+        }
+
+        if (normalizedKeys.length() == 0) return null
+        val root = JSONObject()
+        root.put("keys", normalizedKeys)
+        root.put("type", "temporary")
+        return root.toString()
+    }
+
+    private fun normalizeJwkComponentToBase64Url(value: String): String? {
+        if (value.isEmpty()) return null
+        val strippedUuid = value.replace("-", "")
+        // 32-char hex string inside JWK (common non-standard playlist quirk) -> convert to Base64URL
+        if (strippedUuid.length == 32 && strippedUuid.all { isHexChar(it) }) {
+            val bytes = decodeHexBytesOrNull(strippedUuid) ?: return null
+            return encodeBase64UrlUnpadded(bytes)
+        }
+        // Standard Base64 or Base64URL string -> decode and re-encode to canonical unpadded Base64URL
+        val bytes = decodeBase64BytesOrNull(value) ?: return null
+        if (bytes.isEmpty()) return null
+        return encodeBase64UrlUnpadded(bytes)
+    }
+
+    internal fun decodeHexBytesOrNull(hex: String): ByteArray? {
+        if (hex.length < 16 || hex.length % 2 != 0) return null
+        val out = ByteArray(hex.length / 2)
+        for (i in out.indices) {
+            val hi = Character.digit(hex[i * 2], 16)
+            val lo = Character.digit(hex[i * 2 + 1], 16)
+            if (hi == -1 || lo == -1) return null
+            out[i] = ((hi shl 4) or lo).toByte()
+        }
+        return out
+    }
+
+    internal fun encodeBase64UrlUnpadded(bytes: ByteArray): String {
+        return Base64.encodeToString(
+            bytes,
+            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+        ).trim()
+    }
+
+    private fun decodeBase64BytesOrNull(input: String): ByteArray? {
+        return try {
+            val normalizedUrlSafe = input.trim()
+                .replace('+', '-')
+                .replace('/', '_')
+            Base64.decode(normalizedUrlSafe, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun decodeBase64ToUtf8OrNull(input: String): String? {
+        val bytes = decodeBase64BytesOrNull(input) ?: return null
+        return try {
+            String(bytes, StandardCharsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun isHexChar(c: Char): Boolean {
+        return (c in '0'..'9') || (c in 'a'..'f') || (c in 'A'..'F')
     }
 }

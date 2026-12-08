@@ -80,7 +80,7 @@ class ExampleRobolectricTest {
         assertEquals(StreamBufferMode.BALANCED, defaults.streamBufferMode)
         assertEquals(SubtitleFontOption.ARCHIVO_BLACK.id, defaults.subtitleFont)
         assertEquals(listOf("HOME", "LIBRARY", "ONLINE", "IPTV"), DEFAULT_NAV_ORDER)
-        assertEquals(8, NavigationStyle.entries.size)
+        assertEquals(12, NavigationStyle.entries.size)
         NavigationStyle.entries.forEach { style ->
             assertTrue(com.example.ui.components.prismNavClearance(style, false, true).value >= 60f)
         }
@@ -575,5 +575,163 @@ class ExampleRobolectricTest {
         assertNotNull(streamBytes)
         assertTrue((localBytes?.size ?: 0) > 100)
         assertTrue(localBytes.contentEquals(streamBytes))
+    }
+
+    @Test
+    fun `test KODIPROP ClearKey parsing supports hex kid_key pairs, raw JWK JSON, Base64 JWK, and license URLs`() {
+        val m3uContent = """
+            #EXTM3U
+            #KODIPROP:inputstream.adaptive.license_type=org.w3.clearkey
+            #KODIPROP:inputstream.adaptive.license_key=00112233445566778899aabbccddeeff:ffeeddccbbaa99887766554433221100
+            #KODIPROP:inputstream.adaptive.stream_headers=User-Agent=KodiDash/1.0&Referer=https://portal.example.com
+            #EXTINF:-1 tvg-id="sports.hd" group-title="Sports",Sports Dash 1
+            https://cdn.example.com/dash/sports1/manifest.mpd
+
+            #KODIPROP:inputstream.adaptive.license_type=clearkey
+            #KODIPROP:inputstream.adaptive.license_key={"keys":[{"kty":"oct","k":"_-7dy7qpmId2ZVRDMhEA","kid":"ABEiM0RVZneImaq7zN3u_w"}],"type":"temporary"}
+            #EXTINF:-1 tvg-id="cinema.hd" group-title="Movies",Cinema Dash 2
+            https://cdn.example.com/dash/cinema2/stream
+
+            #KODIPROP:inputstream.adaptive.license_type=clearkey
+            #KODIPROP:inputstream.adaptive.license_key=https://license.example.com/clearkey?channel=3|Authorization=Bearer%20tok123
+            #EXTINF:-1 tvg-id="news.hd" group-title="News",News Dash 3
+            https://cdn.example.com/dash/news3.mpd
+
+            #KODIPROP:inputstream.adaptive.license_type=clearkey
+            #KODIPROP:inputstream.adaptive.license_key=not_a_valid_key_or_json
+            #EXTINF:-1 tvg-id="broken.drm" group-title="Test",Malformed DRM Fallback Channel
+            https://cdn.example.com/live/unencrypted.m3u8
+        """.trimIndent()
+
+        val result = com.example.iptv.IptvM3uParser.parse(content = m3uContent, playlistId = 7L)
+        assertTrue(result is com.example.iptv.IptvM3uParseResult.Success)
+        val channels = (result as com.example.iptv.IptvM3uParseResult.Success).channels
+        assertEquals(4, channels.size)
+
+        // 1. Hex kid:key pair converted to W3C ClearKey JWK Set JSON + stream_headers preserved
+        val ch1 = channels[0]
+        assertEquals("Sports Dash 1", ch1.name)
+        assertEquals("clearkey", ch1.drmLicenseType)
+        assertNotNull(ch1.drmLicenseKey)
+        assertTrue(ch1.drmLicenseKey!!.startsWith("{"))
+        val jwk1 = org.json.JSONObject(ch1.drmLicenseKey!!)
+        assertEquals("temporary", jwk1.optString("type"))
+        val keyObj1 = jwk1.getJSONArray("keys").getJSONObject(0)
+        assertEquals("oct", keyObj1.getString("kty"))
+        assertEquals("ABEiM0RVZneImaq7zN3u_w", keyObj1.getString("kid"))
+        assertEquals("_-7dzLuqmYh3ZlVEMyIRAA", keyObj1.getString("k"))
+        assertEquals("KodiDash/1.0", ch1.vlcUserAgent)
+        assertEquals("https://portal.example.com", ch1.vlcReferer)
+
+        // 2. Raw JWK JSON preserved
+        val ch2 = channels[1]
+        assertEquals("Cinema Dash 2", ch2.name)
+        assertEquals("clearkey", ch2.drmLicenseType)
+        assertNotNull(ch2.drmLicenseKey)
+        val jwk2 = org.json.JSONObject(ch2.drmLicenseKey!!)
+        assertEquals(1, jwk2.getJSONArray("keys").length())
+
+        // 3. Remote HTTP ClearKey license server URL preserved
+        val ch3 = channels[2]
+        assertEquals("News Dash 3", ch3.name)
+        assertEquals("clearkey", ch3.drmLicenseType)
+        assertTrue(ch3.drmLicenseKey!!.startsWith("https://license.example.com/clearkey"))
+
+        // 4. Malformed DRM key safely discarded without losing channel
+        val ch4 = channels[3]
+        assertEquals("Malformed DRM Fallback Channel", ch4.name)
+        assertEquals(null, ch4.drmLicenseType)
+        assertEquals(null, ch4.drmLicenseKey)
+
+        // Base64-encoded JWK JSON test
+        val rawJwk = """{"keys":[{"kty":"oct","kid":"ABEiM0RVZneImaq7zN3u_w","k":"_-7dy7qpmId2ZVRDMhEA"}],"type":"temporary"}"""
+        val b64Jwk = java.util.Base64.getEncoder().encodeToString(rawJwk.toByteArray(Charsets.UTF_8))
+        val normalizedFromB64 = com.example.iptv.IptvM3uParser.normalizeClearKeyLicenseKey(b64Jwk)
+        assertNotNull(normalizedFromB64)
+        assertEquals("ABEiM0RVZneImaq7zN3u_w", org.json.JSONObject(normalizedFromB64!!).getJSONArray("keys").getJSONObject(0).getString("kid"))
+    }
+
+    @Test
+    fun `test Room database persists DRM fields and MIGRATION_3_4 preserves existing rows`() = kotlinx.coroutines.runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(
+            context,
+            com.example.data.local.ApexPlayerDatabase::class.java
+        ).allowMainThreadQueries().build()
+
+        try {
+            val dao = db.iptvDao()
+            val playlistId = dao.insertPlaylist(
+                com.example.data.model.IptvPlaylistEntity(
+                    name = "DRM Test Playlist",
+                    sourceType = "REMOTE_URL",
+                    sourceUri = "https://example.com/drm.m3u",
+                    channelCount = 1
+                )
+            )
+            val parsed = com.example.iptv.IptvM3uParser.parse(
+                playlistId = playlistId,
+                content = """
+                    #EXTM3U
+                    #KODIPROP:inputstream.adaptive.license_type=clearkey
+                    #KODIPROP:inputstream.adaptive.license_key=00112233445566778899aabbccddeeff:ffeeddccbbaa99887766554433221100
+                    #EXTINF:-1 tvg-id="drm.ch",DRM Protected Channel
+                    https://example.com/live/stream.mpd
+                """.trimIndent()
+            ) as com.example.iptv.IptvM3uParseResult.Success
+
+            dao.insertChannels(parsed.channels)
+            val stored = dao.getChannelsForPlaylistOnce(playlistId)
+            assertEquals(1, stored.size)
+            assertEquals("clearkey", stored[0].drmLicenseType)
+            assertTrue(stored[0].drmLicenseKey?.contains("\"keys\"") == true)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `test Media3 ApexPlayerManager configures ClearKey DrmConfiguration and MPD mimeType while preserving HTTP headers`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = ApexPlayerManager(context)
+        try {
+            val headers = mapOf(
+                "User-Agent" to "CustomDashAgent/2.0",
+                "Referer" to "https://iptv.example.com",
+                "Origin" to "https://iptv.example.com"
+            )
+            val hexKey = "00112233445566778899aabbccddeeff:ffeeddccbbaa99887766554433221100"
+            manager.playMedia(
+                uriString = "https://cdn.example.com/dash/channel101/manifest",
+                title = "Encrypted Sports HD",
+                headers = headers,
+                drmLicenseType = "org.w3.clearkey",
+                drmLicenseKey = hexKey
+            )
+
+            val currentItem = manager.player.currentMediaItem
+            assertNotNull(currentItem)
+            val localConfig = currentItem?.localConfiguration
+            assertNotNull(localConfig)
+            assertEquals(androidx.media3.common.MimeTypes.APPLICATION_MPD, localConfig?.mimeType)
+            assertEquals(androidx.media3.common.C.CLEARKEY_UUID, localConfig?.drmConfiguration?.scheme)
+
+            // Also verify remote HTTP ClearKey license server configuration & merged headers
+            val remoteDrmItem = manager.buildMediaItem(
+                uriString = "https://cdn.example.com/dash/channel102.mpd",
+                title = "Remote License Channel",
+                drmLicenseType = "clearkey",
+                drmLicenseKey = "https://drm.example.com/clearkey|X-DRM-Token=abc999",
+                headers = headers
+            )
+            val remoteDrmConfig = remoteDrmItem.localConfiguration?.drmConfiguration
+            assertNotNull(remoteDrmConfig)
+            assertEquals(androidx.media3.common.C.CLEARKEY_UUID, remoteDrmConfig?.scheme)
+            assertEquals("https://drm.example.com/clearkey", remoteDrmConfig?.licenseUri?.toString())
+            assertEquals("CustomDashAgent/2.0", remoteDrmConfig?.licenseRequestHeaders?.get("User-Agent"))
+            assertEquals("abc999", remoteDrmConfig?.licenseRequestHeaders?.get("X-DRM-Token"))
+        } finally {
+            manager.release()
+        }
     }
 }

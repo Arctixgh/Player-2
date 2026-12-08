@@ -24,6 +24,10 @@ enum class NavigationStyle(val label: String, val description: String) {
     DETACHED_ISLANDS("Floating Islands", "Detached individual glass pods with spring-expanding active chip"),
     ELEVATED_ORBIT("Elevated Orbit", "Architectural bar with a raised circular orb that lifts the active icon"),
     MINIMAL_LINE("Minimal Line", "Ultra-clean low-profile bar with a crisp top accent bar and dot"),
+    CYBER_BRACKET("Cyber Framing", "Futuristic tech bar with glowing corner brackets around the active tab"),
+    HALO_RING("Halo Ring", "Frosted bar with a luminous dual-ring halo around the active icon"),
+    SPLIT_DOCK("Split Twin Dock", "Symmetrical twin floating wing pods joined by an accent bridge"),
+    CURVED_WAVE("Curved Wave", "Sculpted bar with a smooth rising wave arch under the active tab"),
     EXPANDABLE_BAR("Compact Switcher", "Collapsible capsule that expands on tap")
 }
 

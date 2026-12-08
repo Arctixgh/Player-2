@@ -30,7 +30,7 @@ import com.example.data.model.WatchHistoryEntity
         IptvRecentChannelEntity::class,
         IptvEpgProgramEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class ApexPlayerDatabase : RoomDatabase() {
@@ -146,6 +146,17 @@ abstract class ApexPlayerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `iptv_channels` ADD COLUMN `drmLicenseType` TEXT")
+                db.execSQL("ALTER TABLE `iptv_channels` ADD COLUMN `drmLicenseKey` TEXT")
+                db.execSQL("ALTER TABLE `iptv_favorites` ADD COLUMN `drmLicenseType` TEXT")
+                db.execSQL("ALTER TABLE `iptv_favorites` ADD COLUMN `drmLicenseKey` TEXT")
+                db.execSQL("ALTER TABLE `iptv_recent_channels` ADD COLUMN `drmLicenseType` TEXT")
+                db.execSQL("ALTER TABLE `iptv_recent_channels` ADD COLUMN `drmLicenseKey` TEXT")
+            }
+        }
+
         @Volatile
         private var INSTANCE: ApexPlayerDatabase? = null
 
@@ -156,7 +167,7 @@ abstract class ApexPlayerDatabase : RoomDatabase() {
                     ApexPlayerDatabase::class.java,
                     "apex_player_database"
                 )
-                    .addMigrations(MIGRATION_2_3)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance

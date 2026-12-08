@@ -800,6 +800,186 @@ internal fun NavStyleMiniPreviewGraphic(
                 }
             }
 
+            NavigationStyle.CYBER_BRACKET -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(colors.surfaceElevated)
+                        .border(0.5.dp, colors.border, RoundedCornerShape(5.dp))
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(22.dp)
+                            .height(12.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(colors.accentSoft)
+                            .border(1.dp, activeAccent, RoundedCornerShape(3.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(activeAccent)
+                        )
+                    }
+                    repeat(3) {
+                        Box(
+                            modifier = Modifier
+                                .size(4.5.dp)
+                                .clip(CircleShape)
+                                .background(inactiveDot)
+                        )
+                    }
+                }
+            }
+
+            NavigationStyle.HALO_RING -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(18.dp)
+                        .clip(CircleShape)
+                        .background(colors.surfaceElevated)
+                        .border(0.5.dp, colors.border, CircleShape)
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceAround
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(13.dp)
+                            .clip(CircleShape)
+                            .background(colors.accentSoft)
+                            .border(1.2.dp, activeAccent, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(activeAccent)
+                        )
+                    }
+                    repeat(3) {
+                        Box(
+                            modifier = Modifier
+                                .size(4.5.dp)
+                                .clip(CircleShape)
+                                .background(inactiveDot)
+                        )
+                    }
+                }
+            }
+
+            NavigationStyle.SPLIT_DOCK -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(16.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(colors.surfaceElevated)
+                            .border(0.5.dp, colors.border, RoundedCornerShape(7.dp))
+                            .padding(horizontal = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceAround
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(14.dp)
+                                .height(10.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(activeAccent)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(4.5.dp)
+                                .clip(CircleShape)
+                                .background(inactiveDot)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(4.dp)
+                            .clip(CircleShape)
+                            .background(activeAccent)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(16.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(colors.surfaceElevated)
+                            .border(0.5.dp, colors.border, RoundedCornerShape(7.dp)),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        repeat(2) {
+                            Box(
+                                modifier = Modifier
+                                    .size(4.5.dp)
+                                    .clip(CircleShape)
+                                    .background(inactiveDot)
+                            )
+                        }
+                    }
+                }
+            }
+
+            NavigationStyle.CURVED_WAVE -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(colors.surfaceElevated)
+                        .border(0.5.dp, colors.border, RoundedCornerShape(7.dp))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceAround
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .offset(y = (-2).dp)
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(activeAccent)
+                        )
+                        repeat(3) {
+                            Box(
+                                modifier = Modifier
+                                    .size(4.5.dp)
+                                    .clip(CircleShape)
+                                    .background(inactiveDot)
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 7.dp)
+                            .width(22.dp)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                            .background(activeAccent)
+                    )
+                }
+            }
+
             NavigationStyle.EXPANDABLE_BAR -> {
                 Row(
                     modifier = Modifier
