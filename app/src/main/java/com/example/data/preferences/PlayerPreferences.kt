@@ -19,6 +19,11 @@ private val Context.dataStore by preferencesDataStore(name = "player_preferences
 enum class NavigationStyle(val label: String, val description: String) {
     FLOATING_PILL("Floating Pill", "Elevated pill bar with active highlight"),
     FLOATING_DOCK("Spotlight Dock", "Sculpted bottom dock with sliding spotlight & expanding active tab"),
+    GLASS_CAPSULE("Sliding Capsule", "Rounded stadium rail with a spring-gliding filled active capsule"),
+    NEON_HORIZON("Neon Horizon", "Sleek floating bar with a glowing bottom laser bar and radiant wash"),
+    DETACHED_ISLANDS("Floating Islands", "Detached individual glass pods with spring-expanding active chip"),
+    ELEVATED_ORBIT("Elevated Orbit", "Architectural bar with a raised circular orb that lifts the active icon"),
+    MINIMAL_LINE("Minimal Line", "Ultra-clean low-profile bar with a crisp top accent bar and dot"),
     EXPANDABLE_BAR("Compact Switcher", "Collapsible capsule that expands on tap")
 }
 
@@ -114,7 +119,7 @@ enum class StreamingQualityLimit(
     )
 }
 
-val DEFAULT_NAV_ORDER = listOf("HOME", "LIBRARY", "ONLINE", "IPTV", "PLAYLISTS", "SETTINGS")
+val DEFAULT_NAV_ORDER = listOf("HOME", "LIBRARY", "ONLINE", "IPTV")
 
 data class PlayerSettings(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
@@ -195,7 +200,7 @@ class PlayerPreferences(private val context: Context) {
         val parsedHidden = if (rawHidden.isNullOrBlank()) {
             emptySet()
         } else {
-            rawHidden.split(",").filter { it.isNotBlank() && it != "HOME" && it != "SETTINGS" }.toSet()
+            rawHidden.split(",").filter { it.isNotBlank() && it != "HOME" }.toSet()
         }
 
         val styleName = prefs[KEY_NAV_STYLE]

@@ -212,6 +212,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 _currentDestination.value = AppDestination.SETTINGS
                 true
             }
+            _currentDestination.value == AppDestination.SETTINGS ||
+                _currentDestination.value == AppDestination.PLAYLISTS -> {
+                _currentDestination.value = if (
+                    previousDestination != AppDestination.SETTINGS &&
+                    previousDestination != AppDestination.PLAYLISTS &&
+                    previousDestination != AppDestination.PLAYER
+                ) {
+                    previousDestination
+                } else {
+                    AppDestination.HOME
+                }
+                true
+            }
             _currentDestination.value != AppDestination.HOME -> {
                 _currentDestination.value = AppDestination.HOME
                 true

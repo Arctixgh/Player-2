@@ -734,6 +734,8 @@ fun MainContent(
 
     val showFloatingNav =
         currentDestination != AppDestination.PLAYER &&
+            currentDestination != AppDestination.SETTINGS &&
+            currentDestination != AppDestination.PLAYLISTS &&
             currentDestination != AppDestination.ABOUT &&
             currentDestination != AppDestination.DIAGNOSTICS &&
             currentDestination != AppDestination.COLOR_THEME &&
@@ -848,11 +850,17 @@ fun MainContent(
                             onNavigateToOnline = {
                                 viewModel.navigateTo(AppDestination.ONLINE)
                             },
+                            onNavigateToIptv = {
+                                viewModel.navigateTo(AppDestination.IPTV)
+                            },
                             onNavigateToLibrary = {
                                 viewModel.navigateTo(AppDestination.LIBRARY)
                             },
                             onNavigateToPlaylists = {
                                 viewModel.navigateTo(AppDestination.PLAYLISTS)
+                            },
+                            onNavigateToSettings = {
+                                viewModel.navigateTo(AppDestination.SETTINGS)
                             }
                         )
                     }
@@ -899,6 +907,9 @@ fun MainContent(
                             },
                             onRefresh = {
                                 viewModel.loadLocalVideos()
+                            },
+                            onOpenVault = {
+                                viewModel.navigateTo(AppDestination.PLAYLISTS)
                             }
                         )
                     }
@@ -992,6 +1003,9 @@ fun MainContent(
                             },
                             onClearAllHistory = {
                                 viewModel.clearAllHistory()
+                            },
+                            onBack = {
+                                viewModel.navigateBack()
                             }
                         )
                     }
@@ -1091,6 +1105,9 @@ fun MainContent(
                             },
                             onNavigateToAbout = {
                                 viewModel.navigateTo(AppDestination.ABOUT)
+                            },
+                            onBack = {
+                                viewModel.navigateBack()
                             }
                         )
                     }

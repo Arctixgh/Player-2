@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -99,7 +100,8 @@ fun VideoLibraryScreen(
     onToggleFavorite: (MediaItemModel) -> Unit,
     onAddToPlaylist: (Long, MediaItemModel) -> Unit,
     onCreatePlaylist: (String) -> Unit,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    onOpenVault: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val colors = PrismTheme.colors
@@ -174,6 +176,12 @@ fun VideoLibraryScreen(
             subtitle = "${videos.size} videos • ${audioItems.size} audio",
             applyStatusBarPadding = false,
             actions = {
+                PrismIconButton(
+                    icon = Icons.AutoMirrored.Filled.QueueMusic,
+                    contentDescription = "Open Media Vault",
+                    onClick = onOpenVault,
+                    modifier = Modifier.testTag("library_vault_button")
+                )
                 PrismIconButton(
                     icon = Icons.Default.Refresh,
                     contentDescription = "Rescan library",

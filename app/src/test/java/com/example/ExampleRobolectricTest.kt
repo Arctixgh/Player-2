@@ -79,7 +79,11 @@ class ExampleRobolectricTest {
         assertEquals(AppThemeMode.SYSTEM, defaults.themeMode)
         assertEquals(StreamBufferMode.BALANCED, defaults.streamBufferMode)
         assertEquals(SubtitleFontOption.ARCHIVO_BLACK.id, defaults.subtitleFont)
-        assertEquals(listOf("HOME", "LIBRARY", "ONLINE", "IPTV", "PLAYLISTS", "SETTINGS"), DEFAULT_NAV_ORDER)
+        assertEquals(listOf("HOME", "LIBRARY", "ONLINE", "IPTV"), DEFAULT_NAV_ORDER)
+        assertEquals(8, NavigationStyle.entries.size)
+        NavigationStyle.entries.forEach { style ->
+            assertTrue(com.example.ui.components.prismNavClearance(style, false, true).value >= 60f)
+        }
     }
 
     @Test

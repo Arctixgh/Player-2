@@ -90,9 +90,7 @@ val ALL_PRISM_NAV_ITEMS = listOf(
     PrismNavItem("HOME", AppDestination.HOME, "Home", Icons.Filled.Home, Icons.Outlined.Home, canHide = false),
     PrismNavItem("LIBRARY", AppDestination.LIBRARY, "Library", Icons.Filled.VideoLibrary, Icons.Outlined.VideoLibrary),
     PrismNavItem("ONLINE", AppDestination.ONLINE, "Stream", Icons.Filled.Public, Icons.Outlined.Public),
-    PrismNavItem("IPTV", AppDestination.IPTV, "IPTV", Icons.Filled.LiveTv, Icons.Outlined.LiveTv),
-    PrismNavItem("PLAYLISTS", AppDestination.PLAYLISTS, "Vault", Icons.AutoMirrored.Filled.QueueMusic, Icons.AutoMirrored.Outlined.QueueMusic),
-    PrismNavItem("SETTINGS", AppDestination.SETTINGS, "Settings", Icons.Filled.Settings, Icons.Outlined.Settings, canHide = false)
+    PrismNavItem("IPTV", AppDestination.IPTV, "IPTV", Icons.Filled.LiveTv, Icons.Outlined.LiveTv)
 )
 
 fun resolveVisibleNavItems(order: List<String>, hiddenIds: Set<String>): List<PrismNavItem> {
@@ -111,6 +109,11 @@ fun prismNavClearance(
         NavigationStyle.EXPANDABLE_BAR -> 76.dp
         NavigationStyle.FLOATING_DOCK -> if (compactMode || !showLabels) 68.dp else 78.dp
         NavigationStyle.FLOATING_PILL -> if (compactMode || !showLabels) 80.dp else 90.dp
+        NavigationStyle.GLASS_CAPSULE -> if (compactMode || !showLabels) 78.dp else 86.dp
+        NavigationStyle.NEON_HORIZON -> if (compactMode || !showLabels) 78.dp else 88.dp
+        NavigationStyle.DETACHED_ISLANDS -> if (compactMode || !showLabels) 78.dp else 86.dp
+        NavigationStyle.ELEVATED_ORBIT -> if (compactMode || !showLabels) 86.dp else 94.dp
+        NavigationStyle.MINIMAL_LINE -> if (compactMode || !showLabels) 66.dp else 76.dp
     }
 }
 
@@ -131,7 +134,7 @@ fun PrismNavigationBar(
     }
 
     val insetModifier = when {
-        style == NavigationStyle.FLOATING_DOCK -> Modifier
+        style == NavigationStyle.FLOATING_DOCK || style == NavigationStyle.MINIMAL_LINE -> Modifier
         position == NavigationPosition.BOTTOM -> Modifier
             .navigationBarsPadding()
             .padding(bottom = 12.dp, start = 16.dp, end = 16.dp)
@@ -156,6 +159,47 @@ fun PrismNavigationBar(
             )
 
             NavigationStyle.FLOATING_DOCK -> DockedNavBar(
+                items = visibleItems,
+                currentDestination = currentDestination,
+                position = position,
+                compactMode = compactMode,
+                showLabels = showLabels,
+                onSelectDestination = onSelectDestination
+            )
+
+            NavigationStyle.GLASS_CAPSULE -> GlassCapsuleNav(
+                items = visibleItems,
+                currentDestination = currentDestination,
+                compactMode = compactMode,
+                showLabels = showLabels,
+                onSelectDestination = onSelectDestination
+            )
+
+            NavigationStyle.NEON_HORIZON -> NeonHorizonNav(
+                items = visibleItems,
+                currentDestination = currentDestination,
+                compactMode = compactMode,
+                showLabels = showLabels,
+                onSelectDestination = onSelectDestination
+            )
+
+            NavigationStyle.DETACHED_ISLANDS -> DetachedIslandsNav(
+                items = visibleItems,
+                currentDestination = currentDestination,
+                compactMode = compactMode,
+                showLabels = showLabels,
+                onSelectDestination = onSelectDestination
+            )
+
+            NavigationStyle.ELEVATED_ORBIT -> ElevatedOrbitNav(
+                items = visibleItems,
+                currentDestination = currentDestination,
+                compactMode = compactMode,
+                showLabels = showLabels,
+                onSelectDestination = onSelectDestination
+            )
+
+            NavigationStyle.MINIMAL_LINE -> MinimalLineNav(
                 items = visibleItems,
                 currentDestination = currentDestination,
                 position = position,
@@ -606,3 +650,582 @@ private fun ExpandableSwitcherNav(
         }
     }
 }
+
+/**
+ * Style 3: Sliding Capsule — Full stadium capsule rail with a spring-gliding filled accent pill
+ * that travels smoothly behind the active tab.
+ */
+@Composable
+private fun GlassCapsuleNav(
+    items: List<PrismNavItem>,
+    currentDestination: AppDestination,
+    compactMode: Boolean,
+    showLabels: Boolean,
+    onSelectDestination: (AppDestination) -> Unit
+) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val height = if (compactMode) 54.dp else 60.dp
+    val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = spring(
+            dampingRatio = 0.76f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "glassCapsuleSlide"
+    )
+
+    Surface(
+        modifier = Modifier
+            .widthIn(max = 440.dp)
+            .fillMaxWidth()
+            .prismVisualShadow(
+                visualStyle = visualStyle,
+                shape = CircleShape,
+                shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                offsetDp = 3.dp
+            )
+            .height(height)
+            .testTag("prism_nav_glass_capsule"),
+        shape = CircleShape,
+        color = styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark),
+        border = styledBorderStroke(colors.border, visualStyle, colors.isDark, colors.textPrimary),
+        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 10.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+                .prismGlassSheen(visualStyle, colors.isDark)
+        ) {
+            if (items.isNotEmpty()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(height)
+                        .padding(horizontal = 6.dp, vertical = 5.dp)
+                ) {
+                    val slotWidth = size.width / items.size.toFloat()
+                    val pillLeft = slotWidth * animatedIndex
+                    val corner = size.height / 2f
+                    drawRoundRect(
+                        color = colors.accent,
+                        topLeft = Offset(pillLeft + 2.dp.toPx(), 0f),
+                        size = Size((slotWidth - 4.dp.toPx()).coerceAtLeast(1f), size.height),
+                        cornerRadius = CornerRadius(corner, corner)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val selected = currentDestination == item.destination
+                    val fgColor by animateColorAsState(
+                        targetValue = if (selected) colors.onAccent else colors.textSecondary,
+                        animationSpec = tween(180),
+                        label = "capsuleFg_${item.id}"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(height - 10.dp)
+                            .clip(CircleShape)
+                            .clickable { onSelectDestination(item.destination) }
+                            .testTag("nav_${item.id.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.label,
+                                tint = fgColor,
+                                modifier = Modifier.size(if (compactMode) 19.dp else 20.dp)
+                            )
+                            if (showLabels && !compactMode) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = item.label,
+                                    color = fgColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    fontFamily = PlusJakartaFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Style 4: Neon Horizon — Sleek floating bar with a glowing bottom laser indicator
+ * and upward ambient light wash that tracks the selected destination.
+ */
+@Composable
+private fun NeonHorizonNav(
+    items: List<PrismNavItem>,
+    currentDestination: AppDestination,
+    compactMode: Boolean,
+    showLabels: Boolean,
+    onSelectDestination: (AppDestination) -> Unit
+) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val height = if (compactMode || !showLabels) 56.dp else 64.dp
+    val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = spring(
+            dampingRatio = 0.72f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "neonHorizonSlide"
+    )
+    val shape = RoundedCornerShape(18.dp)
+
+    Surface(
+        modifier = Modifier
+            .widthIn(max = 460.dp)
+            .fillMaxWidth()
+            .prismVisualShadow(
+                visualStyle = visualStyle,
+                shape = shape,
+                shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                offsetDp = 3.dp
+            )
+            .height(height)
+            .testTag("prism_nav_neon_horizon"),
+        shape = shape,
+        color = styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark),
+        border = styledBorderStroke(colors.border, visualStyle, colors.isDark, colors.textPrimary),
+        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 10.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+        ) {
+            if (items.isNotEmpty()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(height)
+                ) {
+                    val slotWidth = size.width / items.size.toFloat()
+                    val centerX = slotWidth * (animatedIndex + 0.5f)
+                    val laserWidth = (slotWidth * 0.48f).coerceAtLeast(24.dp.toPx())
+                    val laserHeight = 3.5.dp.toPx()
+
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                colors.accent.copy(alpha = if (colors.isDark) 0.28f else 0.18f),
+                                Color.Transparent
+                            ),
+                            center = Offset(centerX, size.height),
+                            radius = 58.dp.toPx()
+                        ),
+                        radius = 58.dp.toPx(),
+                        center = Offset(centerX, size.height)
+                    )
+
+                    drawRoundRect(
+                        color = colors.accent,
+                        topLeft = Offset(centerX - laserWidth / 2f, size.height - laserHeight),
+                        size = Size(laserWidth, laserHeight),
+                        cornerRadius = CornerRadius(laserHeight / 2f, laserHeight / 2f)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val selected = currentDestination == item.destination
+                    val itemTint by animateColorAsState(
+                        targetValue = if (selected) colors.accent else colors.textSecondary,
+                        animationSpec = tween(180),
+                        label = "neonFg_${item.id}"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.08f else 1f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                        label = "neonScale_${item.id}"
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(height)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onSelectDestination(item.destination) }
+                            .testTag("nav_${item.id.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.label,
+                                tint = itemTint,
+                                modifier = Modifier
+                                    .size(if (compactMode) 20.dp else 21.dp)
+                                    .scale(iconScale)
+                            )
+                            if (showLabels && !compactMode) {
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = item.label,
+                                    color = itemTint,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    fontFamily = PlusJakartaFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Style 5: Floating Islands — Detached individual glass pods where the active pod
+ * expands horizontally into a vibrant accent pill while inactive tabs sit in separate circular/squircle islands.
+ */
+@Composable
+private fun DetachedIslandsNav(
+    items: List<PrismNavItem>,
+    currentDestination: AppDestination,
+    compactMode: Boolean,
+    showLabels: Boolean,
+    onSelectDestination: (AppDestination) -> Unit
+) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val podHeight = if (compactMode) 48.dp else 54.dp
+
+    Row(
+        modifier = Modifier
+            .widthIn(max = 440.dp)
+            .fillMaxWidth()
+            .testTag("prism_nav_detached_islands"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEach { item ->
+            val selected = currentDestination == item.destination
+            val expandWeight by animateFloatAsState(
+                targetValue = if (selected && showLabels && !compactMode) 1.65f else 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.76f,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "islandWeight_${item.id}"
+            )
+            val podShape = RoundedCornerShape(18.dp)
+            val podBg = if (selected) {
+                colors.accent
+            } else {
+                styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark)
+            }
+            val podBorder = if (selected) {
+                BorderStroke(1.5.dp, colors.accent)
+            } else {
+                styledBorderStroke(colors.border, visualStyle, colors.isDark, colors.textPrimary)
+            }
+            val contentTint = if (selected) colors.onAccent else colors.textSecondary
+
+            Surface(
+                onClick = { onSelectDestination(item.destination) },
+                modifier = Modifier
+                    .weight(expandWeight)
+                    .height(podHeight)
+                    .prismVisualShadow(
+                        visualStyle = visualStyle,
+                        shape = podShape,
+                        shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                        offsetDp = 2.5.dp
+                    )
+                    .testTag("nav_${item.id.lowercase()}"),
+                shape = podShape,
+                color = podBg,
+                border = podBorder,
+                shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 6.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                        contentDescription = item.label,
+                        tint = contentTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    if (selected && showLabels && !compactMode) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = item.label,
+                            color = contentTint,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = PlusJakartaFontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Style 6: Elevated Orbit — Architectural floating bar where the selected destination
+ * lifts upward into a glowing circular orb with its label anchored underneath.
+ */
+@Composable
+private fun ElevatedOrbitNav(
+    items: List<PrismNavItem>,
+    currentDestination: AppDestination,
+    compactMode: Boolean,
+    showLabels: Boolean,
+    onSelectDestination: (AppDestination) -> Unit
+) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val barHeight = if (compactMode || !showLabels) 56.dp else 64.dp
+    val barShape = RoundedCornerShape(22.dp)
+
+    Box(
+        modifier = Modifier
+            .widthIn(max = 450.dp)
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .testTag("prism_nav_elevated_orbit"),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .prismVisualShadow(
+                    visualStyle = visualStyle,
+                    shape = barShape,
+                    shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                    offsetDp = 3.dp
+                )
+                .height(barHeight),
+            shape = barShape,
+            color = styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark),
+            border = styledBorderStroke(colors.border, visualStyle, colors.isDark, colors.textPrimary),
+            shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 10.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(barHeight)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val selected = currentDestination == item.destination
+                    val liftOffset by animateDpAsState(
+                        targetValue = if (selected) (-8).dp else 0.dp,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "orbitLift_${item.id}"
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(barHeight)
+                            .clickable { onSelectDestination(item.destination) }
+                            .testTag("nav_${item.id.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(y = liftOffset)
+                                    .size(if (selected) 38.dp else 32.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selected) colors.accent else Color.Transparent),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                    contentDescription = item.label,
+                                    tint = if (selected) colors.onAccent else colors.textSecondary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            if (showLabels && !compactMode) {
+                                Text(
+                                    text = item.label,
+                                    color = if (selected) colors.accent else colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    fontFamily = PlusJakartaFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Style 7: Minimal Line — Ultra-clean edge-to-edge architectural bar with a crisp top hairline
+ * and an animated accent line + indicator dot.
+ */
+@Composable
+private fun MinimalLineNav(
+    items: List<PrismNavItem>,
+    currentDestination: AppDestination,
+    position: NavigationPosition,
+    compactMode: Boolean,
+    showLabels: Boolean,
+    onSelectDestination: (AppDestination) -> Unit
+) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val height = if (compactMode || !showLabels) 54.dp else 62.dp
+    val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = spring(
+            dampingRatio = 0.8f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "minimalLineSlide"
+    )
+    val insetMod = if (position == NavigationPosition.BOTTOM) {
+        Modifier.navigationBarsPadding()
+    } else {
+        Modifier.statusBarsPadding()
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("prism_nav_minimal_line"),
+        color = styledSurfaceColor(colors.surface, visualStyle, colors.isDark),
+        tonalElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(insetMod)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(colors.borderSubtle)
+            ) {
+                if (items.isNotEmpty()) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                    ) {
+                        val slotWidth = size.width / items.size.toFloat()
+                        val lineWidth = slotWidth * 0.55f
+                        val startX = slotWidth * animatedIndex + (slotWidth - lineWidth) / 2f
+                        drawRect(
+                            color = colors.accent,
+                            topLeft = Offset(startX, 0f),
+                            size = Size(lineWidth, size.height)
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
+                    .height(height)
+                    .align(Alignment.CenterHorizontally)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val selected = currentDestination == item.destination
+                    val tint = if (selected) colors.accent else colors.textSecondary
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(height)
+                            .clickable { onSelectDestination(item.destination) }
+                            .testTag("nav_${item.id.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.label,
+                                tint = tint,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            if (showLabels && !compactMode) {
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = item.label,
+                                    color = tint,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontFamily = PlusJakartaFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

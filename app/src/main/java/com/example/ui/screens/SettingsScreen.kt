@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -80,6 +82,7 @@ import com.example.ui.components.PrismCard
 import com.example.ui.components.PrismChip
 import com.example.ui.components.PrismDialog
 import com.example.ui.components.PrismDivider
+import com.example.ui.components.PrismIconButton
 import com.example.ui.components.PrismSegmentedControl
 import com.example.ui.components.PrismTopBar
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -127,7 +130,8 @@ fun SettingsScreen(
     onOpenDiagnostics: () -> Unit,
     onOpenCrashReports: () -> Unit,
     onClearDiagnosticLogs: () -> Unit,
-    onNavigateToAbout: () -> Unit
+    onNavigateToAbout: () -> Unit,
+    onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val colors = PrismTheme.colors
@@ -141,6 +145,8 @@ fun SettingsScreen(
             DiagnosticsShareHelper.writeDiagnosticToUri(context, uri, useJson = false)
         }
     }
+
+    BackHandler(onBack = onBack)
 
     LazyColumn(
         modifier = Modifier
@@ -160,7 +166,15 @@ fun SettingsScreen(
                 title = "Settings",
                 subtitle = "Appearance, playback engine, subtitles & diagnostics",
                 applyStatusBarPadding = false,
-                modifier = Modifier.padding(horizontal = 0.dp)
+                modifier = Modifier.padding(horizontal = 0.dp),
+                leading = {
+                    PrismIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        onClick = onBack,
+                        modifier = Modifier.testTag("settings_back_button")
+                    )
+                }
             )
         }
 

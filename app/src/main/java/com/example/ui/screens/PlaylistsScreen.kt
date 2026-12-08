@@ -94,7 +94,8 @@ fun PlaylistsScreen(
     onPlayMedia: (String, String, Long, Boolean, List<MediaItemModel>, Int) -> Unit,
     onToggleFavorite: (String, String, Long, String, Boolean) -> Unit,
     onDeleteHistoryItem: (String) -> Unit,
-    onClearAllHistory: () -> Unit
+    onClearAllHistory: () -> Unit,
+    onBack: () -> Unit = {}
 ) {
     val colors = PrismTheme.colors
     var activeTab by remember { mutableStateOf(VaultTab.PLAYLISTS) }
@@ -134,6 +135,8 @@ fun PlaylistsScreen(
         return
     }
 
+    BackHandler(onBack = onBack)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -145,6 +148,14 @@ fun PlaylistsScreen(
             title = "Media Vault",
             subtitle = "${playlists.size} playlists • ${favorites.size} favorites",
             applyStatusBarPadding = false,
+            leading = {
+                PrismIconButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    onClick = onBack,
+                    modifier = Modifier.testTag("vault_back_button")
+                )
+            },
             actions = {
                 when (activeTab) {
                     VaultTab.PLAYLISTS -> {

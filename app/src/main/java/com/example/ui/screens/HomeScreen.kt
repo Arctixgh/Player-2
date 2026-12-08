@@ -28,7 +28,9 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -80,8 +82,10 @@ fun HomeScreen(
     onPlayMedia: (String, String, Long, Boolean) -> Unit,
     onToggleFavorite: (String, String, Long, String, Boolean) -> Unit,
     onNavigateToOnline: () -> Unit,
+    onNavigateToIptv: () -> Unit,
     onNavigateToLibrary: () -> Unit,
-    onNavigateToPlaylists: () -> Unit
+    onNavigateToPlaylists: () -> Unit,
+    onNavigateToSettings: () -> Unit
 ) {
     val context = LocalContext.current
     val colors = PrismTheme.colors
@@ -151,12 +155,6 @@ fun HomeScreen(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrismIconButton(
-                        icon = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                        contentDescription = "Switch theme",
-                        onClick = onToggleTheme,
-                        modifier = Modifier.testTag("home_theme_toggle")
-                    )
-                    PrismIconButton(
                         icon = Icons.Default.FolderOpen,
                         contentDescription = "Open local file",
                         onClick = { openDocumentLauncher.launch(arrayOf("video/*", "audio/*")) },
@@ -165,17 +163,29 @@ fun HomeScreen(
                         borderColor = colors.accent.copy(alpha = 0.3f),
                         modifier = Modifier.testTag("home_open_file_button")
                     )
+                    PrismIconButton(
+                        icon = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                        contentDescription = "Switch theme",
+                        onClick = onToggleTheme,
+                        modifier = Modifier.testTag("home_theme_toggle")
+                    )
+                    PrismIconButton(
+                        icon = Icons.Default.Settings,
+                        contentDescription = "Open Settings",
+                        onClick = onNavigateToSettings,
+                        modifier = Modifier.testTag("home_settings_button")
+                    )
                 }
             }
         }
 
-        // 2. Concise Overview Strip (3 Clean Actionable Summary Cards)
+        // 2. Concise Overview Strip (Library, Live TV, Vault, Stream)
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OverviewMetricCard(
                     title = "Library",
@@ -187,6 +197,17 @@ fun HomeScreen(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("home_stat_library")
+                )
+                OverviewMetricCard(
+                    title = "Live TV",
+                    value = "IPTV",
+                    icon = Icons.Default.LiveTv,
+                    accent = colors.secondaryAccent,
+                    accentSoft = colors.accentSoft,
+                    onClick = onNavigateToIptv,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_stat_iptv")
                 )
                 OverviewMetricCard(
                     title = "Vault",
