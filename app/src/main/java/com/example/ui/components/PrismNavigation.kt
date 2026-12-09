@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -258,6 +259,11 @@ fun PrismNavigationBar(
     }
 }
 
+private val NavSlideSpec = tween<Float>(
+    durationMillis = 260,
+    easing = FastOutSlowInEasing
+)
+
 @Composable
 private fun FloatingPillNav(
     items: List<PrismNavItem>,
@@ -270,6 +276,12 @@ private fun FloatingPillNav(
     val visualStyle = PrismTheme.visualStyle
     val height = if (compactMode || !showLabels) 56.dp else 64.dp
     val pillShape = RoundedCornerShape(20.dp)
+    val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = NavSlideSpec,
+        label = "floatingPillSlide"
+    )
 
     Surface(
         modifier = Modifier
@@ -288,49 +300,95 @@ private fun FloatingPillNav(
         border = styledBorderStroke(colors.border, visualStyle, colors.isDark, colors.textPrimary),
         shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 8.dp
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .height(height)
         ) {
-            items.forEach { item ->
-                val selected = currentDestination == item.destination
-                val itemBg = if (selected) colors.accentSoft else Color.Transparent
-                val itemTint = if (selected) colors.accent else colors.textSecondary
-
-                Box(
+            if (items.isNotEmpty()) {
+                Canvas(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(height - 10.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(itemBg)
-                        .clickable { onSelectDestination(item.destination) }
-                        .testTag("nav_${item.id.lowercase()}"),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .height(height)
+                        .padding(horizontal = 6.dp, vertical = 5.dp)
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                    val count = items.size
+                    val spacingPx = 4.dp.toPx()
+                    val totalSpacing = spacingPx * (count - 1).coerceAtLeast(0)
+                    val slotWidth = ((size.width - totalSpacing) / count.toFloat()).coerceAtLeast(1f)
+                    val pillLeft = animatedIndex * (slotWidth + spacingPx)
+                    val corner = 14.dp.toPx()
+
+                    drawRoundRect(
+                        color = colors.accentSoft,
+                        topLeft = Offset(pillLeft, 0f),
+                        size = Size(slotWidth, size.height),
+                        cornerRadius = CornerRadius(corner, corner)
+                    )
+                    drawRoundRect(
+                        color = colors.accent.copy(alpha = 0.30f),
+                        topLeft = Offset(pillLeft, 0f),
+                        size = Size(slotWidth, size.height),
+                        cornerRadius = CornerRadius(corner, corner),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items.forEach { item ->
+                    val selected = currentDestination == item.destination
+                    val itemTint by animateColorAsState(
+                        targetValue = if (selected) colors.accent else colors.textSecondary,
+                        animationSpec = tween(220),
+                        label = "floatingPillTint_${item.id}"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.07f else 1f,
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        label = "floatingPillScale_${item.id}"
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(height - 10.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onSelectDestination(item.destination) }
+                            .testTag("nav_${item.id.lowercase()}"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                            contentDescription = item.label,
-                            tint = itemTint,
-                            modifier = Modifier.size(if (compactMode) 20.dp else 21.dp)
-                        )
-                        if (showLabels && !compactMode) {
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = item.label,
-                                color = itemTint,
-                                fontSize = 11.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                fontFamily = PlusJakartaFontFamily,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.label,
+                                tint = itemTint,
+                                modifier = Modifier
+                                    .size(if (compactMode) 20.dp else 21.dp)
+                                    .scale(iconScale)
                             )
+                            if (showLabels && !compactMode) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = item.label,
+                                    color = itemTint,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    fontFamily = PlusJakartaFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -354,18 +412,32 @@ private fun DockedNavBar(
     val barHeight = if (expandActiveLabel) 66.dp else 58.dp
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
     val activeWeight = if (expandActiveLabel && items.size > 1) 1.85f else 1f
-    val totalWeight = (items.size - 1).coerceAtLeast(0) * 1f + activeWeight
-    val targetCenterFraction = if (items.isNotEmpty() && totalWeight > 0f) {
-        (selectedIndex.toFloat() + (activeWeight / 2f)) / totalWeight
+    val totalWeight = ((items.size - 1).coerceAtLeast(0) * 1f + activeWeight).coerceAtLeast(1f)
+    val targetStartFraction = if (items.isNotEmpty()) {
+        selectedIndex.toFloat() / totalWeight
     } else {
-        0.5f
+        0f
     }
+    val targetWidthFraction = if (items.isNotEmpty()) {
+        activeWeight / totalWeight
+    } else {
+        1f
+    }
+    val targetCenterFraction = targetStartFraction + (targetWidthFraction / 2f)
+
+    val animatedStartFraction by animateFloatAsState(
+        targetValue = targetStartFraction,
+        animationSpec = NavSlideSpec,
+        label = "dockPillStartFraction"
+    )
+    val animatedWidthFraction by animateFloatAsState(
+        targetValue = targetWidthFraction,
+        animationSpec = NavSlideSpec,
+        label = "dockPillWidthFraction"
+    )
     val animatedCenterFraction by animateFloatAsState(
         targetValue = targetCenterFraction,
-        animationSpec = spring(
-            dampingRatio = 0.72f,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        animationSpec = NavSlideSpec,
         label = "dockSpotlightCenter"
     )
 
@@ -416,13 +488,14 @@ private fun DockedNavBar(
                     .fillMaxWidth()
                     .height(barHeight)
             ) {
-                // Spring-gliding luminous accent beam & ambient spotlight wash
+                // Smoothly sliding pill background + luminous accent beam & ambient spotlight wash
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(barHeight)
                 ) {
                     val horizontalInsetPx = 12.dp.toPx()
+                    val verticalInsetPx = 8.dp.toPx()
                     val trackWidth = (size.width - horizontalInsetPx * 2f).coerceAtLeast(1f)
                     val centerX = horizontalInsetPx + trackWidth * animatedCenterFraction
                     val beamWidth = 34.dp.toPx()
@@ -442,6 +515,17 @@ private fun DockedNavBar(
                         ),
                         radius = glowRadius,
                         center = Offset(centerX, glowCenterY)
+                    )
+
+                    val pillLeft = horizontalInsetPx + trackWidth * animatedStartFraction + 2.dp.toPx()
+                    val pillWidth = (trackWidth * animatedWidthFraction - 4.dp.toPx()).coerceAtLeast(1f)
+                    val pillHeight = (size.height - verticalInsetPx * 2f).coerceAtLeast(1f)
+                    val pillCorner = 16.dp.toPx()
+                    drawRoundRect(
+                        color = if (expandActiveLabel) colors.accent else colors.accentSoft,
+                        topLeft = Offset(pillLeft, verticalInsetPx),
+                        size = Size(pillWidth, pillHeight),
+                        cornerRadius = CornerRadius(pillCorner, pillCorner)
                     )
 
                     drawRoundRect(
@@ -465,33 +549,18 @@ private fun DockedNavBar(
                         val targetItemWeight = if (selected) activeWeight else 1f
                         val animatedWeight by animateFloatAsState(
                             targetValue = targetItemWeight,
-                            animationSpec = spring(
-                                dampingRatio = 0.78f,
-                                stiffness = Spring.StiffnessMediumLow
-                            ),
+                            animationSpec = NavSlideSpec,
                             label = "dockTabWeight_${item.id}"
                         )
                         val iconScale by animateFloatAsState(
-                            targetValue = if (selected) 1.06f else 1f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMedium
-                            ),
+                            targetValue = if (selected) 1.07f else 1f,
+                            animationSpec = tween(220, easing = FastOutSlowInEasing),
                             label = "dockIconScale_${item.id}"
                         )
                         val iconLift by animateDpAsState(
                             targetValue = if (selected && !expandActiveLabel) (-1.5).dp else 0.dp,
-                            animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                            animationSpec = tween(220, easing = FastOutSlowInEasing),
                             label = "dockIconLift_${item.id}"
-                        )
-                        val pillContainerColor by animateColorAsState(
-                            targetValue = when {
-                                selected && expandActiveLabel -> colors.accent
-                                selected -> colors.accentSoft
-                                else -> Color.Transparent
-                            },
-                            animationSpec = tween(200),
-                            label = "dockPillBg_${item.id}"
                         )
                         val activeForegroundColor by animateColorAsState(
                             targetValue = when {
@@ -499,7 +568,7 @@ private fun DockedNavBar(
                                 selected -> colors.accent
                                 else -> colors.textSecondary
                             },
-                            animationSpec = tween(180),
+                            animationSpec = tween(220),
                             label = "dockFg_${item.id}"
                         )
 
@@ -508,7 +577,6 @@ private fun DockedNavBar(
                                 .weight(animatedWeight.coerceAtLeast(0.5f))
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(pillContainerColor)
                                 .clickable { onSelectDestination(item.destination) }
                                 .padding(horizontal = if (selected && expandActiveLabel) 12.dp else 6.dp)
                                 .testTag("nav_${item.id.lowercase()}"),
@@ -529,10 +597,10 @@ private fun DockedNavBar(
                                     )
                                     AnimatedVisibility(
                                         visible = selected,
-                                        enter = fadeIn(tween(180)) + expandHorizontally(
-                                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                                        enter = fadeIn(tween(200)) + expandHorizontally(
+                                            animationSpec = tween(240, easing = FastOutSlowInEasing)
                                         ),
-                                        exit = fadeOut(tween(110)) + shrinkHorizontally(tween(140))
+                                        exit = fadeOut(tween(130)) + shrinkHorizontally(tween(170))
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Spacer(modifier = Modifier.width(6.dp))
@@ -562,13 +630,6 @@ private fun DockedNavBar(
                                             .size(21.dp)
                                             .scale(iconScale)
                                     )
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .size(width = if (selected) 14.dp else 0.dp, height = 3.dp)
-                                            .clip(CircleShape)
-                                            .background(colors.accent)
-                                    )
                                 }
                             }
                         }
@@ -590,6 +651,12 @@ private fun ExpandableSwitcherNav(
     val visualStyle = PrismTheme.visualStyle
     var expanded by remember { mutableStateOf(false) }
     val activeItem = items.firstOrNull { it.destination == currentDestination } ?: items.first()
+    val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = NavSlideSpec,
+        label = "expandablePillSlide"
+    )
 
     Surface(
         modifier = Modifier
@@ -641,33 +708,68 @@ private fun ExpandableSwitcherNav(
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = fadeIn() + expandHorizontally(),
-                exit = fadeOut() + shrinkHorizontally()
+                enter = fadeIn(tween(200)) + expandHorizontally(tween(240, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(150)) + shrinkHorizontally(tween(200, easing = FastOutSlowInEasing))
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items.forEach { item ->
-                        val selected = currentDestination == item.destination
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(if (selected) colors.accentSoft else Color.Transparent)
-                                .clickable {
-                                    onSelectDestination(item.destination)
-                                    expanded = false
-                                }
-                                .testTag("nav_${item.id.lowercase()}"),
-                            contentAlignment = Alignment.Center
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (items.isNotEmpty()) {
+                            Canvas(
+                                modifier = Modifier
+                                    .width((items.size * 44 + (items.size - 1).coerceAtLeast(0) * 4).dp)
+                                    .height(44.dp)
+                            ) {
+                                val slotSizePx = 44.dp.toPx()
+                                val spacingPx = 4.dp.toPx()
+                                val centerX = animatedIndex * (slotSizePx + spacingPx) + slotSizePx / 2f
+                                val centerY = size.height / 2f
+                                drawCircle(
+                                    color = colors.accentSoft,
+                                    radius = slotSizePx / 2f,
+                                    center = Offset(centerX, centerY)
+                                )
+                                drawCircle(
+                                    color = colors.accent.copy(alpha = 0.40f),
+                                    radius = slotSizePx / 2f,
+                                    center = Offset(centerX, centerY),
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+                                )
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(
-                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                contentDescription = item.label,
-                                tint = if (selected) colors.accent else colors.textSecondary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            items.forEach { item ->
+                                val selected = currentDestination == item.destination
+                                val iconTint by animateColorAsState(
+                                    targetValue = if (selected) colors.accent else colors.textSecondary,
+                                    animationSpec = tween(220),
+                                    label = "expandableTint_${item.id}"
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            onSelectDestination(item.destination)
+                                            expanded = false
+                                        }
+                                        .testTag("nav_${item.id.lowercase()}"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                        contentDescription = item.label,
+                                        tint = iconTint,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -693,8 +795,8 @@ private fun ExpandableSwitcherNav(
 }
 
 /**
- * Style 3: Sliding Capsule — Full stadium capsule rail with a spring-gliding filled accent pill
- * that travels smoothly behind the active tab.
+ * Style 3: Sliding Capsule — Full stadium capsule rail with a smooth-gliding filled accent pill
+ * that travels behind the active tab.
  */
 @Composable
 private fun GlassCapsuleNav(
@@ -710,10 +812,7 @@ private fun GlassCapsuleNav(
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
     val animatedIndex by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = spring(
-            dampingRatio = 0.76f,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        animationSpec = NavSlideSpec,
         label = "glassCapsuleSlide"
     )
 
@@ -770,8 +869,13 @@ private fun GlassCapsuleNav(
                     val selected = currentDestination == item.destination
                     val fgColor by animateColorAsState(
                         targetValue = if (selected) colors.onAccent else colors.textSecondary,
-                        animationSpec = tween(180),
+                        animationSpec = tween(220),
                         label = "capsuleFg_${item.id}"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.06f else 1f,
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        label = "capsuleScale_${item.id}"
                     )
                     Box(
                         modifier = Modifier
@@ -790,7 +894,9 @@ private fun GlassCapsuleNav(
                                 imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
                                 contentDescription = item.label,
                                 tint = fgColor,
-                                modifier = Modifier.size(if (compactMode) 19.dp else 20.dp)
+                                modifier = Modifier
+                                    .size(if (compactMode) 19.dp else 20.dp)
+                                    .scale(iconScale)
                             )
                             if (showLabels && !compactMode) {
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -830,10 +936,7 @@ private fun NeonHorizonNav(
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
     val animatedIndex by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = spring(
-            dampingRatio = 0.72f,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        animationSpec = NavSlideSpec,
         label = "neonHorizonSlide"
     )
     val shape = RoundedCornerShape(18.dp)
@@ -866,10 +969,19 @@ private fun NeonHorizonNav(
                         .fillMaxWidth()
                         .height(height)
                 ) {
-                    val slotWidth = size.width / items.size.toFloat()
-                    val centerX = slotWidth * (animatedIndex + 0.5f)
-                    val laserWidth = (slotWidth * 0.48f).coerceAtLeast(24.dp.toPx())
+                    val horizontalPadPx = 6.dp.toPx()
+                    val trackW = (size.width - horizontalPadPx * 2f).coerceAtLeast(1f)
+                    val slotWidth = trackW / items.size.toFloat()
+                    val centerX = horizontalPadPx + slotWidth * (animatedIndex + 0.5f)
+                    val laserWidth = (slotWidth * 0.52f).coerceAtLeast(24.dp.toPx())
                     val laserHeight = 3.5.dp.toPx()
+
+                    drawRoundRect(
+                        color = colors.accentSoft.copy(alpha = 0.55f),
+                        topLeft = Offset(horizontalPadPx + slotWidth * animatedIndex + 3.dp.toPx(), 6.dp.toPx()),
+                        size = Size((slotWidth - 6.dp.toPx()).coerceAtLeast(1f), (size.height - 12.dp.toPx()).coerceAtLeast(1f)),
+                        cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
+                    )
 
                     drawCircle(
                         brush = Brush.radialGradient(
@@ -904,12 +1016,12 @@ private fun NeonHorizonNav(
                     val selected = currentDestination == item.destination
                     val itemTint by animateColorAsState(
                         targetValue = if (selected) colors.accent else colors.textSecondary,
-                        animationSpec = tween(180),
+                        animationSpec = tween(220),
                         label = "neonFg_${item.id}"
                     )
                     val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.08f else 1f,
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                        targetValue = if (selected) 1.07f else 1f,
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
                         label = "neonScale_${item.id}"
                     )
 
@@ -956,7 +1068,7 @@ private fun NeonHorizonNav(
 
 /**
  * Style 5: Floating Islands — Detached individual glass pods where the active pod
- * expands horizontally into a vibrant accent pill while inactive tabs sit in separate circular/squircle islands.
+ * expands horizontally into a vibrant accent pill while a sliding luminous carrier tracks across pods.
  */
 @Composable
 private fun DetachedIslandsNav(
@@ -969,79 +1081,135 @@ private fun DetachedIslandsNav(
     val colors = PrismTheme.colors
     val visualStyle = PrismTheme.visualStyle
     val podHeight = if (compactMode) 48.dp else 54.dp
+    val expandActive = showLabels && !compactMode
+    val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val activeWeight = if (expandActive && items.size > 1) 1.65f else 1f
+    val totalWeight = ((items.size - 1).coerceAtLeast(0) * 1f + activeWeight).coerceAtLeast(1f)
+    val targetCenterFraction = if (items.isNotEmpty()) {
+        (selectedIndex.toFloat() + (activeWeight / 2f)) / totalWeight
+    } else {
+        0.5f
+    }
+    val animatedCenterFraction by animateFloatAsState(
+        targetValue = targetCenterFraction,
+        animationSpec = NavSlideSpec,
+        label = "detachedIslandsSlideCenter"
+    )
 
-    Row(
+    Box(
         modifier = Modifier
             .widthIn(max = 440.dp)
             .fillMaxWidth()
+            .height(podHeight + 6.dp)
             .testTag("prism_nav_detached_islands"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically
+        contentAlignment = Alignment.Center
     ) {
-        items.forEach { item ->
-            val selected = currentDestination == item.destination
-            val expandWeight by animateFloatAsState(
-                targetValue = if (selected && showLabels && !compactMode) 1.65f else 1f,
-                animationSpec = spring(
-                    dampingRatio = 0.76f,
-                    stiffness = Spring.StiffnessMediumLow
-                ),
-                label = "islandWeight_${item.id}"
-            )
-            val podShape = RoundedCornerShape(18.dp)
-            val podBg = if (selected) {
-                colors.accent
-            } else {
-                styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark)
-            }
-            val podBorder = if (selected) {
-                BorderStroke(1.5.dp, colors.accent)
-            } else {
-                styledBorderStroke(colors.border, visualStyle, colors.isDark, colors.textPrimary)
-            }
-            val contentTint = if (selected) colors.onAccent else colors.textSecondary
-
-            Surface(
-                onClick = { onSelectDestination(item.destination) },
+        if (items.isNotEmpty()) {
+            Canvas(
                 modifier = Modifier
-                    .weight(expandWeight)
-                    .height(podHeight)
-                    .prismVisualShadow(
-                        visualStyle = visualStyle,
-                        shape = podShape,
-                        shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
-                        offsetDp = 2.5.dp
-                    )
-                    .testTag("nav_${item.id.lowercase()}"),
-                shape = podShape,
-                color = podBg,
-                border = podBorder,
-                shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 6.dp
+                    .fillMaxWidth()
+                    .height(podHeight + 6.dp)
             ) {
-                Row(
+                val centerX = size.width * animatedCenterFraction
+                val indicatorW = 28.dp.toPx()
+                val indicatorH = 3.dp.toPx()
+                drawRoundRect(
+                    color = colors.accent,
+                    topLeft = Offset(centerX - indicatorW / 2f, size.height - indicatorH),
+                    size = Size(indicatorW, indicatorH),
+                    cornerRadius = CornerRadius(indicatorH / 2f, indicatorH / 2f)
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEach { item ->
+                val selected = currentDestination == item.destination
+                val expandWeight by animateFloatAsState(
+                    targetValue = if (selected && expandActive) 1.65f else 1f,
+                    animationSpec = NavSlideSpec,
+                    label = "islandWeight_${item.id}"
+                )
+                val podShape = RoundedCornerShape(18.dp)
+                val podBg by animateColorAsState(
+                    targetValue = if (selected) {
+                        colors.accent
+                    } else {
+                        styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark)
+                    },
+                    animationSpec = tween(240),
+                    label = "islandBg_${item.id}"
+                )
+                val borderColor by animateColorAsState(
+                    targetValue = if (selected) colors.accent else colors.border,
+                    animationSpec = tween(240),
+                    label = "islandBorder_${item.id}"
+                )
+                val podBorder = if (selected) {
+                    BorderStroke(1.5.dp, borderColor)
+                } else {
+                    styledBorderStroke(borderColor, visualStyle, colors.isDark, colors.textPrimary)
+                }
+                val contentTint by animateColorAsState(
+                    targetValue = if (selected) colors.onAccent else colors.textSecondary,
+                    animationSpec = tween(220),
+                    label = "islandTint_${item.id}"
+                )
+
+                Surface(
+                    onClick = { onSelectDestination(item.destination) },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                        contentDescription = item.label,
-                        tint = contentTint,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    if (selected && showLabels && !compactMode) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = item.label,
-                            color = contentTint,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = PlusJakartaFontFamily,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        .weight(expandWeight)
+                        .height(podHeight)
+                        .prismVisualShadow(
+                            visualStyle = visualStyle,
+                            shape = podShape,
+                            shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                            offsetDp = 2.5.dp
                         )
+                        .testTag("nav_${item.id.lowercase()}"),
+                    shape = podShape,
+                    color = podBg,
+                    border = podBorder,
+                    shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 6.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                            contentDescription = item.label,
+                            tint = contentTint,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        AnimatedVisibility(
+                            visible = selected && expandActive,
+                            enter = fadeIn(tween(200)) + expandHorizontally(
+                                animationSpec = tween(240, easing = FastOutSlowInEasing)
+                            ),
+                            exit = fadeOut(tween(130)) + shrinkHorizontally(tween(170))
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = item.label,
+                                    color = contentTint,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = PlusJakartaFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1050,8 +1218,8 @@ private fun DetachedIslandsNav(
 }
 
 /**
- * Style 6: Elevated Orbit — Architectural floating bar where the selected destination
- * lifts upward into a glowing circular orb with its label anchored underneath.
+ * Style 6: Elevated Orbit — Architectural floating bar where a sliding orbital highlight
+ * glides across the bar while the selected destination lifts upward into a glowing circular orb.
  */
 @Composable
 private fun ElevatedOrbitNav(
@@ -1065,6 +1233,12 @@ private fun ElevatedOrbitNav(
     val visualStyle = PrismTheme.visualStyle
     val barHeight = if (compactMode || !showLabels) 56.dp else 64.dp
     val barShape = RoundedCornerShape(22.dp)
+    val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = NavSlideSpec,
+        label = "elevatedOrbitSlide"
+    )
 
     Box(
         modifier = Modifier
@@ -1089,61 +1263,117 @@ private fun ElevatedOrbitNav(
             border = styledBorderStroke(colors.border, visualStyle, colors.isDark, colors.textPrimary),
             shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 10.dp
         ) {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(barHeight)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
             ) {
-                items.forEach { item ->
-                    val selected = currentDestination == item.destination
-                    val liftOffset by animateDpAsState(
-                        targetValue = if (selected) (-8).dp else 0.dp,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium
-                        ),
-                        label = "orbitLift_${item.id}"
-                    )
-
-                    Box(
+                if (items.isNotEmpty()) {
+                    Canvas(
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .height(barHeight)
-                            .clickable { onSelectDestination(item.destination) }
-                            .testTag("nav_${item.id.lowercase()}"),
-                        contentAlignment = Alignment.Center
+                            .padding(horizontal = 8.dp)
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                        val slotWidth = size.width / items.size.toFloat()
+                        val centerX = slotWidth * (animatedIndex + 0.5f)
+                        val glowRadius = 38.dp.toPx()
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    colors.accent.copy(alpha = if (colors.isDark) 0.24f else 0.16f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(centerX, size.height * 0.35f),
+                                radius = glowRadius
+                            ),
+                            radius = glowRadius,
+                            center = Offset(centerX, size.height * 0.35f)
+                        )
+                        val indicatorW = 24.dp.toPx()
+                        val indicatorH = 3.dp.toPx()
+                        drawRoundRect(
+                            color = colors.accent,
+                            topLeft = Offset(centerX - indicatorW / 2f, size.height - indicatorH - 3.dp.toPx()),
+                            size = Size(indicatorW, indicatorH),
+                            cornerRadius = CornerRadius(indicatorH / 2f, indicatorH / 2f)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(barHeight)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items.forEach { item ->
+                        val selected = currentDestination == item.destination
+                        val liftOffset by animateDpAsState(
+                            targetValue = if (selected) (-7).dp else 0.dp,
+                            animationSpec = tween(250, easing = FastOutSlowInEasing),
+                            label = "orbitLift_${item.id}"
+                        )
+                        val orbSize by animateDpAsState(
+                            targetValue = if (selected) 38.dp else 32.dp,
+                            animationSpec = tween(250, easing = FastOutSlowInEasing),
+                            label = "orbitSize_${item.id}"
+                        )
+                        val orbBg by animateColorAsState(
+                            targetValue = if (selected) colors.accent else Color.Transparent,
+                            animationSpec = tween(240),
+                            label = "orbitBg_${item.id}"
+                        )
+                        val iconTint by animateColorAsState(
+                            targetValue = if (selected) colors.onAccent else colors.textSecondary,
+                            animationSpec = tween(220),
+                            label = "orbitIconTint_${item.id}"
+                        )
+                        val labelTint by animateColorAsState(
+                            targetValue = if (selected) colors.accent else colors.textSecondary,
+                            animationSpec = tween(220),
+                            label = "orbitLabelTint_${item.id}"
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(barHeight)
+                                .clickable { onSelectDestination(item.destination) }
+                                .testTag("nav_${item.id.lowercase()}"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .offset(y = liftOffset)
-                                    .size(if (selected) 38.dp else 32.dp)
-                                    .clip(CircleShape)
-                                    .background(if (selected) colors.accent else Color.Transparent),
-                                contentAlignment = Alignment.Center
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
                             ) {
-                                Icon(
-                                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                    contentDescription = item.label,
-                                    tint = if (selected) colors.onAccent else colors.textSecondary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            if (showLabels && !compactMode) {
-                                Text(
-                                    text = item.label,
-                                    color = if (selected) colors.accent else colors.textSecondary,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    fontFamily = PlusJakartaFontFamily,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .offset(y = liftOffset)
+                                        .size(orbSize)
+                                        .clip(CircleShape)
+                                        .background(orbBg),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                        contentDescription = item.label,
+                                        tint = iconTint,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                if (showLabels && !compactMode) {
+                                    Text(
+                                        text = item.label,
+                                        color = labelTint,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        fontFamily = PlusJakartaFontFamily,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -1155,7 +1385,7 @@ private fun ElevatedOrbitNav(
 
 /**
  * Style 7: Minimal Line — Ultra-clean edge-to-edge architectural bar with a crisp top hairline
- * and an animated accent line + indicator dot.
+ * and a smoothly sliding accent line + soft highlight wash.
  */
 @Composable
 private fun MinimalLineNav(
@@ -1173,10 +1403,7 @@ private fun MinimalLineNav(
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
     val animatedIndex by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = spring(
-            dampingRatio = 0.8f,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        animationSpec = NavSlideSpec,
         label = "minimalLineSlide"
     )
     val insetMod = when {
@@ -1200,68 +1427,104 @@ private fun MinimalLineNav(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.dp)
+                    .height(2.5.dp)
                     .background(colors.borderSubtle)
             ) {
                 if (items.isNotEmpty()) {
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(2.dp)
+                            .height(2.5.dp)
                     ) {
                         val slotWidth = size.width / items.size.toFloat()
-                        val lineWidth = slotWidth * 0.55f
+                        val lineWidth = slotWidth * 0.58f
                         val startX = slotWidth * animatedIndex + (slotWidth - lineWidth) / 2f
-                        drawRect(
+                        drawRoundRect(
                             color = colors.accent,
                             topLeft = Offset(startX, 0f),
-                            size = Size(lineWidth, size.height)
+                            size = Size(lineWidth, size.height),
+                            cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
                         )
                     }
                 }
             }
 
-            Row(
+            Box(
                 modifier = Modifier
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
                     .height(height)
                     .align(Alignment.CenterHorizontally)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 8.dp)
             ) {
-                items.forEach { item ->
-                    val selected = currentDestination == item.destination
-                    val tint = if (selected) colors.accent else colors.textSecondary
-                    Box(
+                if (items.isNotEmpty()) {
+                    Canvas(
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .height(height)
-                            .clickable { onSelectDestination(item.destination) }
-                            .testTag("nav_${item.id.lowercase()}"),
-                        contentAlignment = Alignment.Center
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                        val slotWidth = size.width / items.size.toFloat()
+                        val pillW = (slotWidth - 8.dp.toPx()).coerceAtLeast(1f)
+                        val pillH = (size.height - 10.dp.toPx()).coerceAtLeast(1f)
+                        drawRoundRect(
+                            color = colors.accentSoft.copy(alpha = 0.65f),
+                            topLeft = Offset(slotWidth * animatedIndex + 4.dp.toPx(), 5.dp.toPx()),
+                            size = Size(pillW, pillH),
+                            cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(height),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items.forEach { item ->
+                        val selected = currentDestination == item.destination
+                        val tint by animateColorAsState(
+                            targetValue = if (selected) colors.accent else colors.textSecondary,
+                            animationSpec = tween(220),
+                            label = "minimalLineTint_${item.id}"
+                        )
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (selected) 1.06f else 1f,
+                            animationSpec = tween(220, easing = FastOutSlowInEasing),
+                            label = "minimalLineScale_${item.id}"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(height)
+                                .clickable { onSelectDestination(item.destination) }
+                                .testTag("nav_${item.id.lowercase()}"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                contentDescription = item.label,
-                                tint = tint,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            if (showLabels && !compactMode) {
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = item.label,
-                                    color = tint,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    fontFamily = PlusJakartaFontFamily,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                    contentDescription = item.label,
+                                    tint = tint,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .scale(iconScale)
                                 )
+                                if (showLabels && !compactMode) {
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = item.label,
+                                        color = tint,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        fontFamily = PlusJakartaFontFamily,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -1289,10 +1552,7 @@ private fun CyberBracketNav(
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
     val animatedIndex by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = spring(
-            dampingRatio = 0.75f,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        animationSpec = NavSlideSpec,
         label = "cyberBracketSlide"
     )
     val shape = RoundedCornerShape(14.dp)
@@ -1365,7 +1625,16 @@ private fun CyberBracketNav(
             ) {
                 items.forEach { item ->
                     val selected = currentDestination == item.destination
-                    val tint = if (selected) colors.accent else colors.textSecondary
+                    val tint by animateColorAsState(
+                        targetValue = if (selected) colors.accent else colors.textSecondary,
+                        animationSpec = tween(220),
+                        label = "cyberBracketTint_${item.id}"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.07f else 1f,
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        label = "cyberBracketScale_${item.id}"
+                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -1382,7 +1651,9 @@ private fun CyberBracketNav(
                                 imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
                                 contentDescription = item.label,
                                 tint = tint,
-                                modifier = Modifier.size(if (compactMode) 19.dp else 20.dp)
+                                modifier = Modifier
+                                    .size(if (compactMode) 19.dp else 20.dp)
+                                    .scale(iconScale)
                             )
                             if (showLabels && !compactMode) {
                                 Spacer(modifier = Modifier.height(2.dp))
@@ -1405,7 +1676,8 @@ private fun CyberBracketNav(
 }
 
 /**
- * Style 9: Halo Ring — Frosted stadium bar with a luminous dual-ring halo around the active icon.
+ * Style 9: Halo Ring — Frosted stadium bar with a luminous dual-ring halo that glides smoothly
+ * across the bar to frame the active icon.
  */
 @Composable
 private fun HaloRingNav(
@@ -1419,6 +1691,13 @@ private fun HaloRingNav(
     val visualStyle = PrismTheme.visualStyle
     val height = if (compactMode || !showLabels) 58.dp else 66.dp
     val shape = RoundedCornerShape(24.dp)
+    val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = NavSlideSpec,
+        label = "haloRingSlide"
+    )
+    val ringDiameter = if (compactMode) 34.dp else 36.dp
 
     Surface(
         modifier = Modifier
@@ -1437,75 +1716,97 @@ private fun HaloRingNav(
         border = styledBorderStroke(colors.border, visualStyle, colors.isDark, colors.textPrimary),
         shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 10.dp
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(height)
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
         ) {
-            items.forEach { item ->
-                val selected = currentDestination == item.destination
-                val ringScale by animateFloatAsState(
-                    targetValue = if (selected) 1f else 0.85f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                    label = "haloScale_${item.id}"
-                )
-
-                Box(
+            if (items.isNotEmpty()) {
+                Canvas(
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .height(height)
-                        .clickable { onSelectDestination(item.destination) }
-                        .testTag("nav_${item.id.lowercase()}"),
-                    contentAlignment = Alignment.Center
+                        .padding(horizontal = 8.dp)
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                    val slotWidth = size.width / items.size.toFloat()
+                    val centerX = slotWidth * (animatedIndex + 0.5f)
+                    val radiusPx = (ringDiameter.toPx() / 2f)
+                    val centerY = if (showLabels && !compactMode) {
+                        size.height / 2f - 7.dp.toPx()
+                    } else {
+                        size.height / 2f
+                    }
+                    drawCircle(
+                        color = colors.accentSoft,
+                        radius = radiusPx,
+                        center = Offset(centerX, centerY)
+                    )
+                    drawCircle(
+                        color = colors.accent,
+                        radius = radiusPx - 1.dp.toPx(),
+                        center = Offset(centerX, centerY),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.8.dp.toPx())
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val selected = currentDestination == item.destination
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.06f else 0.94f,
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        label = "haloScale_${item.id}"
+                    )
+                    val itemTint by animateColorAsState(
+                        targetValue = if (selected) colors.accent else colors.textSecondary,
+                        animationSpec = tween(220),
+                        label = "haloTint_${item.id}"
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(height)
+                            .clickable { onSelectDestination(item.destination) }
+                            .testTag("nav_${item.id.lowercase()}"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(if (compactMode) 34.dp else 36.dp)
-                                .scale(ringScale)
-                                .clip(CircleShape)
-                                .background(if (selected) colors.accentSoft else Color.Transparent)
-                                .then(
-                                    if (selected) {
-                                        Modifier.padding(2.dp)
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
                         ) {
-                            if (selected) {
-                                Canvas(modifier = Modifier.matchParentSize()) {
-                                    drawCircle(
-                                        color = colors.accent,
-                                        radius = size.minDimension / 2f,
-                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.8.dp.toPx())
-                                    )
-                                }
+                            Box(
+                                modifier = Modifier
+                                    .size(ringDiameter)
+                                    .scale(iconScale),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                    contentDescription = item.label,
+                                    tint = itemTint,
+                                    modifier = Modifier.size(19.dp)
+                                )
                             }
-                            Icon(
-                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                contentDescription = item.label,
-                                tint = if (selected) colors.accent else colors.textSecondary,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                        if (showLabels && !compactMode) {
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = item.label,
-                                color = if (selected) colors.accent else colors.textSecondary,
-                                fontSize = 10.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                fontFamily = PlusJakartaFontFamily,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (showLabels && !compactMode) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = item.label,
+                                    color = itemTint,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    fontFamily = PlusJakartaFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -1515,7 +1816,8 @@ private fun HaloRingNav(
 }
 
 /**
- * Style 10: Split Twin Dock — Symmetrical twin floating wing pods joined by a glowing center accent bridge.
+ * Style 10: Split Twin Dock — Symmetrical twin floating wing pods joined by a glowing center accent bridge
+ * with a continuous sliding active pill that glides across the wings.
  */
 @Composable
 private fun SplitDockNav(
@@ -1532,6 +1834,12 @@ private fun SplitDockNav(
     val leftWing = items.take(midpoint)
     val rightWing = items.drop(midpoint)
     val podShape = RoundedCornerShape(20.dp)
+    val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = NavSlideSpec,
+        label = "splitDockSlide"
+    )
 
     Row(
         modifier = Modifier
@@ -1542,7 +1850,11 @@ private fun SplitDockNav(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         @Composable
-        fun WingPod(wingItems: List<PrismNavItem>, modifier: Modifier) {
+        fun WingPod(
+            wingItems: List<PrismNavItem>,
+            wingStartIndex: Int,
+            modifier: Modifier
+        ) {
             Surface(
                 modifier = modifier
                     .height(height)
@@ -1557,46 +1869,95 @@ private fun SplitDockNav(
                 border = styledBorderStroke(colors.border, visualStyle, colors.isDark, colors.textPrimary),
                 shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 8.dp
             ) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(height)
-                        .padding(horizontal = 5.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    wingItems.forEach { item ->
-                        val selected = currentDestination == item.destination
-                        Box(
+                    if (wingItems.isNotEmpty()) {
+                        Canvas(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(height - 8.dp)
-                                .clip(RoundedCornerShape(15.dp))
-                                .background(if (selected) colors.accent else Color.Transparent)
-                                .clickable { onSelectDestination(item.destination) }
-                                .testTag("nav_${item.id.lowercase()}"),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .height(height)
+                                .padding(horizontal = 5.dp, vertical = 4.dp)
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                    contentDescription = item.label,
-                                    tint = if (selected) colors.onAccent else colors.textSecondary,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                                if (showLabels && !compactMode) {
-                                    Text(
-                                        text = item.label,
-                                        color = if (selected) colors.onAccent else colors.textSecondary,
-                                        fontSize = 10.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        fontFamily = PlusJakartaFontFamily,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                            val count = wingItems.size
+                            val spacingPx = 4.dp.toPx()
+                            val totalSpacing = spacingPx * (count - 1).coerceAtLeast(0)
+                            val slotW = ((size.width - totalSpacing) / count.toFloat()).coerceAtLeast(1f)
+                            val localIndex = animatedIndex - wingStartIndex.toFloat()
+
+                            // Only draw the sliding pill when it intersects this wing
+                            if (localIndex > -0.95f && localIndex < count.toFloat() - 0.05f) {
+                                val rawLeft = localIndex * (slotW + spacingPx)
+                                val clampedLeft = rawLeft.coerceIn(0f, size.width)
+                                val clampedRight = (rawLeft + slotW).coerceIn(0f, size.width)
+                                val visibleW = clampedRight - clampedLeft
+                                if (visibleW > 1f) {
+                                    val corner = 15.dp.toPx()
+                                    drawRoundRect(
+                                        color = colors.accent,
+                                        topLeft = Offset(clampedLeft, 0f),
+                                        size = Size(visibleW, size.height),
+                                        cornerRadius = CornerRadius(corner, corner)
                                     )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(height)
+                            .padding(horizontal = 5.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        wingItems.forEach { item ->
+                            val selected = currentDestination == item.destination
+                            val fgTint by animateColorAsState(
+                                targetValue = if (selected) colors.onAccent else colors.textSecondary,
+                                animationSpec = tween(220),
+                                label = "splitDockTint_${item.id}"
+                            )
+                            val iconScale by animateFloatAsState(
+                                targetValue = if (selected) 1.06f else 1f,
+                                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                label = "splitDockScale_${item.id}"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(height - 8.dp)
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .clickable { onSelectDestination(item.destination) }
+                                    .testTag("nav_${item.id.lowercase()}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                        contentDescription = item.label,
+                                        tint = fgTint,
+                                        modifier = Modifier
+                                            .size(19.dp)
+                                            .scale(iconScale)
+                                    )
+                                    if (showLabels && !compactMode) {
+                                        Text(
+                                            text = item.label,
+                                            color = fgTint,
+                                            fontSize = 10.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            fontFamily = PlusJakartaFontFamily,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1606,7 +1967,11 @@ private fun SplitDockNav(
         }
 
         if (leftWing.isNotEmpty()) {
-            WingPod(leftWing, Modifier.weight(leftWing.size.toFloat()))
+            WingPod(
+                wingItems = leftWing,
+                wingStartIndex = 0,
+                modifier = Modifier.weight(leftWing.size.toFloat())
+            )
         }
         if (rightWing.isNotEmpty()) {
             // Center luminous connector node
@@ -1616,7 +1981,11 @@ private fun SplitDockNav(
                     .clip(CircleShape)
                     .background(colors.accent)
             )
-            WingPod(rightWing, Modifier.weight(rightWing.size.toFloat()))
+            WingPod(
+                wingItems = rightWing,
+                wingStartIndex = leftWing.size,
+                modifier = Modifier.weight(rightWing.size.toFloat())
+            )
         }
     }
 }
@@ -1638,10 +2007,7 @@ private fun CurvedWaveNav(
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
     val animatedIndex by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = spring(
-            dampingRatio = 0.74f,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        animationSpec = NavSlideSpec,
         label = "curvedWaveSlide"
     )
     val shape = RoundedCornerShape(22.dp)
@@ -1674,10 +2040,19 @@ private fun CurvedWaveNav(
                         .fillMaxWidth()
                         .height(height)
                 ) {
-                    val slotWidth = size.width / items.size.toFloat()
-                    val centerX = slotWidth * (animatedIndex + 0.5f)
+                    val horizontalPadPx = 6.dp.toPx()
+                    val trackW = (size.width - horizontalPadPx * 2f).coerceAtLeast(1f)
+                    val slotWidth = trackW / items.size.toFloat()
+                    val centerX = horizontalPadPx + slotWidth * (animatedIndex + 0.5f)
                     val waveHalf = (slotWidth * 0.48f).coerceAtLeast(24.dp.toPx())
                     val peakHeight = 14.dp.toPx()
+
+                    drawRoundRect(
+                        color = colors.accentSoft.copy(alpha = 0.48f),
+                        topLeft = Offset(horizontalPadPx + slotWidth * animatedIndex + 3.dp.toPx(), 5.dp.toPx()),
+                        size = Size((slotWidth - 6.dp.toPx()).coerceAtLeast(1f), (size.height - 16.dp.toPx()).coerceAtLeast(1f)),
+                        cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
+                    )
 
                     val path = androidx.compose.ui.graphics.Path().apply {
                         moveTo(centerX - waveHalf, size.height)
@@ -1714,10 +2089,19 @@ private fun CurvedWaveNav(
                     val selected = currentDestination == item.destination
                     val lift by animateDpAsState(
                         targetValue = if (selected) (-3).dp else 0.dp,
-                        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                        animationSpec = tween(250, easing = FastOutSlowInEasing),
                         label = "waveLift_${item.id}"
                     )
-                    val tint = if (selected) colors.accent else colors.textSecondary
+                    val tint by animateColorAsState(
+                        targetValue = if (selected) colors.accent else colors.textSecondary,
+                        animationSpec = tween(220),
+                        label = "waveTint_${item.id}"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.06f else 1f,
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        label = "waveScale_${item.id}"
+                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -1735,7 +2119,9 @@ private fun CurvedWaveNav(
                                 imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
                                 contentDescription = item.label,
                                 tint = tint,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .scale(iconScale)
                             )
                             if (showLabels && !compactMode) {
                                 Spacer(modifier = Modifier.height(2.dp))
@@ -1756,5 +2142,3 @@ private fun CurvedWaveNav(
         }
     }
 }
-
-

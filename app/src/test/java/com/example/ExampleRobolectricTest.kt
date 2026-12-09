@@ -734,4 +734,36 @@ class ExampleRobolectricTest {
             manager.release()
         }
     }
+
+    @Test
+    fun `test 2x speed hold restores non-1x original speed and formats compact circular 2x label`() {
+        assertEquals("2x", com.example.player.formatCompactSpeedLabel(2.0f))
+        assertEquals("1.5x", com.example.player.formatCompactSpeedLabel(1.5f))
+        assertEquals("1.25x", com.example.player.formatCompactSpeedLabel(1.25f))
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = ApexPlayerManager(context)
+        try {
+            manager.setPlaybackSpeed(1.25f)
+            assertEquals(1.25f, manager.uiState.value.playbackSpeed, 0.001f)
+
+            // Activate 2x hold speed (including repeated activations during downward/upward hold gestures)
+            manager.setTemporarySpeedActive(true, 2.0f)
+            assertTrue(manager.uiState.value.isTemporarySpeedActive)
+            assertEquals(2.0f, manager.uiState.value.temporarySpeedValue, 0.001f)
+            assertEquals(2.0f, manager.player.playbackParameters.speed, 0.001f)
+
+            // Repeated call while already active must not overwrite the saved 1.25f speed
+            manager.setTemporarySpeedActive(true, 2.0f)
+
+            // Release 2x speed -> restores 1.25f
+            manager.setTemporarySpeedActive(false, 2.0f)
+            assertFalse(manager.uiState.value.isTemporarySpeedActive)
+            assertEquals(1.25f, manager.uiState.value.playbackSpeed, 0.001f)
+            assertEquals(1.25f, manager.player.playbackParameters.speed, 0.001f)
+        } finally {
+            manager.release()
+        }
+    }
 }
+

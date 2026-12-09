@@ -223,8 +223,10 @@ fun ApexVideoPlayerView(
         settings.controlsTimeoutSec,
         anySheetOpen
     ) {
-        if (controlsVisible && state.isPlaying && !state.isLocked && !anySheetOpen) {
-            delay(settings.controlsTimeoutSec.coerceAtLeast(2) * 1000L)
+        if (controlsVisible && !anySheetOpen && (state.isPlaying || state.isLocked)) {
+            val baseTimeoutMs = settings.controlsTimeoutSec.coerceAtLeast(2) * 1000L
+            val effectiveTimeoutMs = if (state.isLocked) minOf(baseTimeoutMs, 2600L) else baseTimeoutMs
+            delay(effectiveTimeoutMs)
             controlsVisible = false
         }
     }
@@ -580,6 +582,8 @@ fun ApexVideoPlayerView(
                 enableBrightnessGesture = settings.gestureBrightness,
                 enableVolumeGesture = settings.gestureVolume,
                 enableSeekGesture = settings.gestureSeek,
+                controlsVisible = controlsVisible,
+                controlsTimeoutSec = settings.controlsTimeoutSec,
                 onToggleControls = {
                     controlsVisible = !controlsVisible
                     userInteractedTime = System.currentTimeMillis()
@@ -643,13 +647,20 @@ fun ApexVideoPlayerView(
                     userInteractedTime = System.currentTimeMillis()
                 },
                 onToggleLock = {
-                    playerManager.setLocked(!state.isLocked)
+                    val lockingNow = !state.isLocked
+                    playerManager.setLocked(lockingNow)
+                    controlsVisible = true
                     userInteractedTime = System.currentTimeMillis()
                 },
                 onToggleLockedFastSpeed = {
                     val fastTarget = state.temporarySpeedValue.coerceAtLeast(1.5f)
-                    val nextSpeed = if (state.playbackSpeed >= fastTarget - 0.01f) 1.0f else fastTarget
-                    playerManager.setPlaybackSpeed(nextSpeed)
+                    if (state.isTemporarySpeedActive) {
+                        playerManager.setTemporarySpeedActive(false, fastTarget)
+                    } else if (state.playbackSpeed >= fastTarget - 0.01f) {
+                        playerManager.setPlaybackSpeed(1.0f)
+                    } else {
+                        playerManager.setTemporarySpeedActive(true, fastTarget)
+                    }
                     userInteractedTime = System.currentTimeMillis()
                 },
                 onToggleOrientation = { rotateScreen() },

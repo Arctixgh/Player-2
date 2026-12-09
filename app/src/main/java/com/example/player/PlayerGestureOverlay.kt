@@ -90,6 +90,17 @@ enum class GestureHudType {
     DOUBLE_TAP_PLAY_PAUSE
 }
 
+internal fun formatCompactSpeedLabel(speed: Float): String {
+    val rounded = (speed * 100f).roundToInt() / 100f
+    return if (rounded % 1f == 0f) {
+        "${rounded.toInt()}x"
+    } else if ((rounded * 10f) % 1f == 0f) {
+        "${String.format(java.util.Locale.US, "%.1f", rounded)}x"
+    } else {
+        "${rounded}x"
+    }
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun PlayerGestureOverlay(
@@ -105,6 +116,8 @@ fun PlayerGestureOverlay(
     enableBrightnessGesture: Boolean,
     enableVolumeGesture: Boolean,
     enableSeekGesture: Boolean,
+    controlsVisible: Boolean = false,
+    controlsTimeoutSec: Int = 4,
     onToggleControls: () -> Unit,
     onDoubleTapSeek: (Long) -> Unit,
     onDoubleTapPlayPause: () -> Unit,
@@ -123,6 +136,7 @@ fun PlayerGestureOverlay(
 
     var startX by remember { mutableFloatStateOf(0f) }
     var startY by remember { mutableFloatStateOf(0f) }
+    var touchDownTimeMs by remember { mutableLongStateOf(0L) }
     var isDragging by remember { mutableStateOf(false) }
     var dragDirection by remember { mutableIntStateOf(0) }
     var seekDeltaMs by remember { mutableLongStateOf(0L) }
@@ -135,9 +149,34 @@ fun PlayerGestureOverlay(
     var pendingSingleTap by remember { mutableStateOf(false) }
     var longPressJob by remember { mutableStateOf<Job?>(null) }
     var longPressTriggered by remember { mutableStateOf(false) }
+    var speedHoldSessionActive by remember { mutableStateOf(false) }
+    var speedReleasedByUpwardGesture by remember { mutableStateOf(false) }
+    var maxDownYDuringHold by remember { mutableFloatStateOf(0f) }
+    var minUpYDuringHold by remember { mutableFloatStateOf(0f) }
+    var speedActivityToken by remember { mutableIntStateOf(0) }
     var accumulatedSeekSec by remember { mutableIntStateOf(0) }
     var lastDoubleTapTime by remember { mutableLongStateOf(0L) }
     var lastDoubleTapSide by remember { mutableIntStateOf(0) }
+
+    // Auto-hide state for the circular 2x indicator following the player overlay timeout
+    var showCircularSpeedIndicator by remember { mutableStateOf(false) }
+    LaunchedEffect(
+        isTemporarySpeedActive,
+        controlsVisible,
+        isLocked,
+        speedActivityToken,
+        controlsTimeoutSec
+    ) {
+        if (!isTemporarySpeedActive) {
+            showCircularSpeedIndicator = false
+        } else {
+            showCircularSpeedIndicator = true
+            val baseTimeoutMs = controlsTimeoutSec.coerceAtLeast(2) * 1000L
+            val effectiveTimeoutMs = if (isLocked) minOf(baseTimeoutMs, 2600L) else baseTimeoutMs
+            delay(effectiveTimeoutMs)
+            showCircularSpeedIndicator = false
+        }
+    }
 
     LaunchedEffect(activeHud, hudText) {
         if (activeHud != GestureHudType.NONE && activeHud != GestureHudType.SEEK) {
@@ -180,6 +219,9 @@ fun PlayerGestureOverlay(
     var layoutWidth by remember { mutableFloatStateOf(1000f) }
     var layoutHeight by remember { mutableFloatStateOf(1000f) }
 
+    val upwardReleaseSlopPx = 30f
+    val downwardEngageSlopPx = 28f
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -192,22 +234,86 @@ fun PlayerGestureOverlay(
                 if (latestIsLocked) {
                     when (motionEvent.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
+                            startX = motionEvent.x
+                            startY = motionEvent.y
+                            touchDownTimeMs = System.currentTimeMillis()
                             longPressTriggered = false
+                            speedHoldSessionActive = false
+                            speedReleasedByUpwardGesture = false
+                            maxDownYDuringHold = motionEvent.y
+                            minUpYDuringHold = motionEvent.y
                             longPressJob?.cancel()
                             longPressJob = coroutineScope.launch {
-                                delay(360L)
+                                delay(300L)
                                 longPressTriggered = true
+                                speedHoldSessionActive = true
+                                speedReleasedByUpwardGesture = false
+                                maxDownYDuringHold = startY
+                                minUpYDuringHold = startY
+                                speedActivityToken++
                                 latestOnTemporarySpeed(true)
+                            }
+                        }
+
+                        MotionEvent.ACTION_MOVE -> {
+                            val dx = motionEvent.x - startX
+                            val dy = motionEvent.y - startY
+                            val heldMs = System.currentTimeMillis() - touchDownTimeMs
+                            if (
+                                !speedHoldSessionActive &&
+                                heldMs >= 90L &&
+                                dy > downwardEngageSlopPx &&
+                                abs(dy) > abs(dx) * 1.15f
+                            ) {
+                                longPressJob?.cancel()
+                                longPressTriggered = true
+                                speedHoldSessionActive = true
+                                speedReleasedByUpwardGesture = false
+                                maxDownYDuringHold = motionEvent.y
+                                minUpYDuringHold = motionEvent.y
+                                speedActivityToken++
+                                latestOnTemporarySpeed(true)
+                            } else if (speedHoldSessionActive) {
+                                if (!speedReleasedByUpwardGesture) {
+                                    if (motionEvent.y > maxDownYDuringHold) {
+                                        maxDownYDuringHold = motionEvent.y
+                                    }
+                                    if (maxDownYDuringHold - motionEvent.y >= upwardReleaseSlopPx) {
+                                        speedReleasedByUpwardGesture = true
+                                        minUpYDuringHold = motionEvent.y
+                                        longPressTriggered = false
+                                        latestOnTemporarySpeed(false)
+                                    }
+                                } else {
+                                    if (motionEvent.y < minUpYDuringHold) {
+                                        minUpYDuringHold = motionEvent.y
+                                    }
+                                    if (motionEvent.y - minUpYDuringHold >= downwardEngageSlopPx) {
+                                        speedReleasedByUpwardGesture = false
+                                        maxDownYDuringHold = motionEvent.y
+                                        longPressTriggered = true
+                                        speedActivityToken++
+                                        latestOnTemporarySpeed(true)
+                                    }
+                                }
                             }
                         }
 
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                             longPressJob?.cancel()
-                            if (longPressTriggered || latestIsTemporarySpeedActive) {
-                                latestOnTemporarySpeed(false)
+                            if (speedHoldSessionActive || longPressTriggered) {
+                                if (longPressTriggered) {
+                                    latestOnTemporarySpeed(false)
+                                }
                                 longPressTriggered = false
+                                speedHoldSessionActive = false
+                                speedReleasedByUpwardGesture = false
                             } else if (motionEvent.actionMasked == MotionEvent.ACTION_UP) {
-                                latestOnToggleControls()
+                                val dx = abs(motionEvent.x - startX)
+                                val dy = abs(motionEvent.y - startY)
+                                if (dx < 28f && dy < 28f) {
+                                    latestOnToggleControls()
+                                }
                             }
                         }
                     }
@@ -221,20 +327,31 @@ fun PlayerGestureOverlay(
                     MotionEvent.ACTION_DOWN -> {
                         startX = motionEvent.x
                         startY = motionEvent.y
+                        touchDownTimeMs = System.currentTimeMillis()
                         isDragging = false
                         dragDirection = 0
                         seekDeltaMs = 0L
                         longPressTriggered = false
+                        speedHoldSessionActive = false
+                        speedReleasedByUpwardGesture = false
+                        maxDownYDuringHold = motionEvent.y
+                        minUpYDuringHold = motionEvent.y
                         initialPositionOnDrag = latestCurrentPositionMs
                         initialBrightnessOnDrag = latestBrightnessPercent
                         initialVolumeOnDrag = latestVolumePercent
 
                         longPressJob?.cancel()
                         longPressJob = coroutineScope.launch {
-                            delay(360L)
-                            if (!isDragging) {
+                            delay(280L)
+                            if (!isDragging && !speedHoldSessionActive) {
                                 longPressTriggered = true
+                                speedHoldSessionActive = true
+                                speedReleasedByUpwardGesture = false
+                                maxDownYDuringHold = startY
+                                minUpYDuringHold = startY
                                 pendingSingleTap = false
+                                activeHud = GestureHudType.NONE
+                                speedActivityToken++
                                 latestOnTemporarySpeed(true)
                             }
                         }
@@ -244,6 +361,62 @@ fun PlayerGestureOverlay(
                     MotionEvent.ACTION_MOVE -> {
                         val dx = motionEvent.x - startX
                         val dy = motionEvent.y - startY
+                        val heldDurationMs = System.currentTimeMillis() - touchDownTimeMs
+
+                        // Tap & hold with a downward gesture engages 2x playback speed
+                        if (
+                            !speedHoldSessionActive &&
+                            !isDragging &&
+                            heldDurationMs >= 95L &&
+                            dy > downwardEngageSlopPx &&
+                            abs(dy) > abs(dx) * 1.15f
+                        ) {
+                            longPressJob?.cancel()
+                            longPressTriggered = true
+                            speedHoldSessionActive = true
+                            speedReleasedByUpwardGesture = false
+                            maxDownYDuringHold = motionEvent.y
+                            minUpYDuringHold = motionEvent.y
+                            pendingSingleTap = false
+                            activeHud = GestureHudType.NONE
+                            speedActivityToken++
+                            latestOnTemporarySpeed(true)
+                            return@pointerInteropFilter true
+                        }
+
+                        // While 2x hold session is active, upward gesture releases 2x speed and downward re-engages it without triggering other controls
+                        if (speedHoldSessionActive || longPressTriggered) {
+                            pendingSingleTap = false
+                            isDragging = false
+                            dragDirection = 0
+                            activeHud = GestureHudType.NONE
+
+                            if (!speedReleasedByUpwardGesture) {
+                                if (motionEvent.y > maxDownYDuringHold) {
+                                    maxDownYDuringHold = motionEvent.y
+                                }
+                                val upwardDelta = maxDownYDuringHold - motionEvent.y
+                                if (upwardDelta >= upwardReleaseSlopPx) {
+                                    speedReleasedByUpwardGesture = true
+                                    minUpYDuringHold = motionEvent.y
+                                    longPressTriggered = false
+                                    latestOnTemporarySpeed(false)
+                                }
+                            } else {
+                                if (motionEvent.y < minUpYDuringHold) {
+                                    minUpYDuringHold = motionEvent.y
+                                }
+                                val downwardDelta = motionEvent.y - minUpYDuringHold
+                                if (downwardDelta >= downwardEngageSlopPx) {
+                                    speedReleasedByUpwardGesture = false
+                                    maxDownYDuringHold = motionEvent.y
+                                    longPressTriggered = true
+                                    speedActivityToken++
+                                    latestOnTemporarySpeed(true)
+                                }
+                            }
+                            return@pointerInteropFilter true
+                        }
 
                         if (!longPressTriggered && !isDragging) {
                             val touchSlop = 28f
@@ -312,9 +485,14 @@ fun PlayerGestureOverlay(
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         longPressJob?.cancel()
 
-                        if (longPressTriggered || latestIsTemporarySpeedActive) {
-                            latestOnTemporarySpeed(false)
+                        if (speedHoldSessionActive || longPressTriggered) {
+                            if (longPressTriggered || latestIsTemporarySpeedActive) {
+                                latestOnTemporarySpeed(false)
+                            }
                             longPressTriggered = false
+                            speedHoldSessionActive = false
+                            speedReleasedByUpwardGesture = false
+                            pendingSingleTap = false
                             return@pointerInteropFilter true
                         }
 
@@ -399,11 +577,11 @@ fun PlayerGestureOverlay(
                 }
             }
     ) {
-        // 1. Hold-to-Speed Pill
+        // 1. Clean circular 2x Speed Indicator (subtle circle at top-center, auto-hides with player overlay timeout)
         AnimatedVisibility(
-            visible = isTemporarySpeedActive,
-            enter = fadeIn() + scaleIn(initialScale = 0.94f),
-            exit = fadeOut() + scaleOut(targetScale = 0.94f),
+            visible = isTemporarySpeedActive && showCircularSpeedIndicator && (!isLocked || !controlsVisible),
+            enter = fadeIn() + scaleIn(initialScale = 0.88f),
+            exit = fadeOut() + scaleOut(targetScale = 0.88f),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .safeDrawingPadding()
@@ -412,25 +590,22 @@ fun PlayerGestureOverlay(
             Surface(
                 shape = CircleShape,
                 color = PlayerPalette.overlayPill,
-                border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.6f))
+                border = BorderStroke(1.2.dp, PlayerPalette.accent.copy(alpha = 0.68f)),
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .size(46.dp)
+                    .testTag("player_temp_speed_circle_indicator")
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "${temporarySpeedValue}x Speed",
+                        text = formatCompactSpeedLabel(temporarySpeedValue),
                         color = PlayerPalette.textPrimary,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontFamily = OutfitFontFamily
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(
-                        imageVector = Icons.Default.FastForward,
-                        contentDescription = null,
-                        tint = PlayerPalette.accent,
-                        modifier = Modifier.size(16.dp)
                     )
                 }
             }

@@ -132,6 +132,7 @@ fun PlayerControlsOverlay(
             if (state.isLocked) {
                 val fastSpeedTarget = state.temporarySpeedValue.coerceAtLeast(1.5f)
                 val isFastSpeedOn = state.isTemporarySpeedActive || state.playbackSpeed >= fastSpeedTarget - 0.01f
+                val compactSpeedLabel = formatCompactSpeedLabel(fastSpeedTarget)
 
                 Column(
                     modifier = Modifier
@@ -145,13 +146,12 @@ fun PlayerControlsOverlay(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(max = 360.dp),
+                            .widthIn(max = 320.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
@@ -160,7 +160,6 @@ fun PlayerControlsOverlay(
                                     onUserInteraction()
                                 },
                                 modifier = Modifier
-                                    .weight(1f)
                                     .heightIn(min = 48.dp)
                                     .testTag("unlock_screen_button"),
                                 shape = CircleShape,
@@ -168,7 +167,7 @@ fun PlayerControlsOverlay(
                                 border = BorderStroke(1.dp, PlayerPalette.borderStrong)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center
                                 ) {
@@ -197,49 +196,34 @@ fun PlayerControlsOverlay(
                                     onUserInteraction()
                                 },
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
+                                    .size(48.dp)
                                     .testTag("locked_speed_toggle_button"),
                                 shape = CircleShape,
-                                color = if (isFastSpeedOn) PlayerPalette.accent else PlayerPalette.overlayPill,
+                                color = if (isFastSpeedOn) {
+                                    PlayerPalette.accent.copy(alpha = 0.24f)
+                                } else {
+                                    PlayerPalette.overlayPill
+                                },
                                 border = BorderStroke(
-                                    1.dp,
+                                    1.2.dp,
                                     if (isFastSpeedOn) PlayerPalette.accent else PlayerPalette.borderStrong
                                 )
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.FastForward,
-                                        contentDescription = "Toggle ${fastSpeedTarget}x speed",
-                                        tint = if (isFastSpeedOn) PlayerPalette.onAccent else PlayerPalette.accent,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.size(6.dp))
                                     Text(
-                                        text = "${fastSpeedTarget}x Speed",
-                                        color = if (isFastSpeedOn) PlayerPalette.onAccent else PlayerPalette.textPrimary,
-                                        fontSize = 13.sp,
+                                        text = compactSpeedLabel,
+                                        color = if (isFastSpeedOn) PlayerPalette.accent else PlayerPalette.textPrimary,
+                                        fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        fontFamily = OutfitFontFamily,
+                                        maxLines = 1
                                     )
                                 }
                             }
                         }
-
-                        Text(
-                            text = "Locked • Tap ${fastSpeedTarget}x or press & hold anywhere",
-                            color = PlayerPalette.textSecondary,
-                            fontSize = 11.sp,
-                            fontFamily = PlusJakartaFontFamily,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
                 return@BoxWithConstraints

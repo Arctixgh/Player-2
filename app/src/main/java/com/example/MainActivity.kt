@@ -112,7 +112,7 @@ internal fun canEnterPiPManually(dest: AppDestination, pState: PlayerUiState): B
     return dest == AppDestination.PLAYER &&
         pState.uri.isNotBlank() &&
         !pState.isAudioOnlyMode &&
-        pState.hasVideoTrack
+        (pState.hasVideoTrack || !com.example.data.model.isAudioMediaRef(pState.uri, pState.title))
 }
 
 internal fun shouldStopPlaybackOnPiPExit(
@@ -173,6 +173,7 @@ class MainActivity : ComponentActivity() {
     private var isInPiPMode by mutableStateOf(false)
     private var wasInPiPMode = false
     private var pipSwitchingToBackgroundAudio = false
+    private var manualPiPEntryInProgressUntilMs: Long = 0L
     private var pipSourceRect: Rect? = null
     private var playbackStopRequested = false
 
@@ -401,18 +402,21 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
 
-        val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+        val inSystemPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
             isInPictureInPictureMode
+        val enteringManualPip = System.currentTimeMillis() < manualPiPEntryInProgressUntilMs
+        val effectiveInPip = inSystemPip || isInPiPMode || enteringManualPip
 
         if (isFinishing) {
             wasInPiPMode = false
+            manualPiPEntryInProgressUntilMs = 0L
             stopPlaybackNow()
         } else if (!isChangingConfigurations) {
-            if (wasInPiPMode && !inPip && !pipSwitchingToBackgroundAudio) {
+            if (wasInPiPMode && !effectiveInPip && !pipSwitchingToBackgroundAudio) {
                 wasInPiPMode = false
                 stopPlaybackNow()
             } else {
-                viewModel.playerManager.onAppBackgrounded(inPip)
+                viewModel.playerManager.onAppBackgrounded(effectiveInPip)
             }
         }
     }
@@ -452,12 +456,20 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         val uri = intent?.data ?: return
+        val uriString = uri.toString()
+        intent.data = null
+        if (viewModel.playerState.value.uri == uriString) {
+            if (viewModel.currentDestination.value != AppDestination.PLAYER) {
+                viewModel.navigateTo(AppDestination.PLAYER)
+            }
+            return
+        }
         val scheme = uri.scheme
         val isStream = scheme == "http" || scheme == "https"
         val title = uri.lastPathSegment?.substringAfterLast("/") ?: "Opened Video"
 
         viewModel.playMedia(
-            uri = uri.toString(),
+            uri = uriString,
             title = title,
             startPosMs = 0L,
             isStream = isStream
@@ -512,7 +524,10 @@ class MainActivity : ComponentActivity() {
     }
 
     @RequiresApi(Build.VERSION_CODES.O)
-    private fun buildPiPParams(isPlaying: Boolean): PictureInPictureParams {
+    private fun buildPiPParams(
+        isPlaying: Boolean,
+        includeSourceRectHint: Boolean = true
+    ): PictureInPictureParams {
         val playPauseIntent = PendingIntent.getBroadcast(
             this,
             PIP_PLAY_PAUSE,
@@ -572,10 +587,19 @@ class MainActivity : ComponentActivity() {
             .setAspectRatio(aspectRatio)
             .setActions(actions)
 
-        if (currentDest == AppDestination.PLAYER) {
-            pipSourceRect?.let { rect ->
-                if (!rect.isEmpty && rect.width() > 0 && rect.height() > 0) {
-                    builder.setSourceRectHint(rect)
+        if (includeSourceRectHint && currentDest == AppDestination.PLAYER) {
+            pipSourceRect?.let { rawRect ->
+                val decorView = window?.decorView
+                val maxW = decorView?.width?.takeIf { it > 0 } ?: Int.MAX_VALUE
+                val maxH = decorView?.height?.takeIf { it > 0 } ?: Int.MAX_VALUE
+                val clamped = Rect(
+                    rawRect.left.coerceIn(0, maxW),
+                    rawRect.top.coerceIn(0, maxH),
+                    rawRect.right.coerceIn(0, maxW),
+                    rawRect.bottom.coerceIn(0, maxH)
+                )
+                if (!clamped.isEmpty && clamped.width() > 0 && clamped.height() > 0) {
+                    builder.setSourceRectHint(clamped)
                 }
             }
         }
@@ -585,9 +609,10 @@ class MainActivity : ComponentActivity() {
                 currentDest,
                 pState.copy(isPlaying = isPlaying)
             )
+            val canSeamlessResize = canEnterPiPManually(currentDest, pState)
 
             builder.setAutoEnterEnabled(canAutoEnter)
-            builder.setSeamlessResizeEnabled(canAutoEnter)
+            builder.setSeamlessResizeEnabled(canSeamlessResize)
         }
 
         return builder.build()
@@ -607,16 +632,37 @@ class MainActivity : ComponentActivity() {
     fun enterPiP() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        if (isInPictureInPictureMode) return
 
         val currentDest = viewModel.currentDestination.value
         val pState = viewModel.playerState.value
 
         if (!canEnterPiPManually(currentDest, pState)) return
 
+        manualPiPEntryInProgressUntilMs = System.currentTimeMillis() + 3000L
+        playbackStopRequested = false
+
         try {
-            enterPictureInPictureMode(buildPiPParams(pState.isPlaying))
-        } catch (e: Exception) {
-            AppLogger.warn(LogCategory.PLAYER, "MainActivity", "Failed to enter Picture-in-Picture", e.message.orEmpty())
+            val entered = enterPictureInPictureMode(
+                buildPiPParams(pState.isPlaying, includeSourceRectHint = true)
+            )
+            if (entered) {
+                isInPiPMode = true
+                wasInPiPMode = true
+            }
+        } catch (_: Exception) {
+            try {
+                val enteredFallback = enterPictureInPictureMode(
+                    buildPiPParams(pState.isPlaying, includeSourceRectHint = false)
+                )
+                if (enteredFallback) {
+                    isInPiPMode = true
+                    wasInPiPMode = true
+                }
+            } catch (e: Exception) {
+                manualPiPEntryInProgressUntilMs = 0L
+                AppLogger.warn(LogCategory.PLAYER, "MainActivity", "Failed to enter Picture-in-Picture", e.message.orEmpty())
+            }
         }
     }
 
@@ -640,8 +686,10 @@ class MainActivity : ComponentActivity() {
 
         playbackStopRequested = false
         pipSwitchingToBackgroundAudio = false
+        manualPiPEntryInProgressUntilMs = 0L
         val inPipNow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
         if (!inPipNow) {
+            isInPiPMode = false
             wasInPiPMode = false
         }
 
@@ -653,7 +701,7 @@ class MainActivity : ComponentActivity() {
             pState.title
         )
 
-        if (!isInPiPMode && !isExplicitAudio && pState.isAudioOnlyMode) {
+        if (!inPipNow && !isExplicitAudio && pState.isAudioOnlyMode) {
             viewModel.playerManager.setAudioOnlyMode(false)
         }
     }
@@ -671,10 +719,13 @@ class MainActivity : ComponentActivity() {
 
         if (isInPictureInPictureMode) {
             wasInPiPMode = true
+            manualPiPEntryInProgressUntilMs = 0L
             pipSwitchingToBackgroundAudio = false
             playbackStopRequested = false
+            viewModel.playerManager.onAppForegrounded()
             updatePiPParamsIfNeeded(viewModel.playerState.value.isPlaying)
         } else {
+            manualPiPEntryInProgressUntilMs = 0L
             val isStoppedState = lifecycle.currentState == Lifecycle.State.CREATED
             if (
                 shouldStopPlaybackOnPiPExit(
@@ -688,6 +739,7 @@ class MainActivity : ComponentActivity() {
                 stopPlaybackNow()
             } else if (!pipSwitchingToBackgroundAudio && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                 wasInPiPMode = false
+                viewModel.playerManager.onAppForegrounded()
                 val pState = viewModel.playerState.value
                 val isExplicitAudio = com.example.data.model.isAudioMediaRef(
                     pState.uri,
@@ -729,7 +781,7 @@ fun MainContent(
 
     val saveableStateHolder = rememberSaveableStateHolder()
 
-    BackHandler(enabled = currentDestination != AppDestination.HOME) {
+    BackHandler(enabled = currentDestination != AppDestination.HOME && !isInPiP) {
         viewModel.navigateBack()
     }
 

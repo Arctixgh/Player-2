@@ -1455,13 +1455,20 @@ class ApexPlayerManager(private val context: Context) {
             player.playbackParameters = PlaybackParameters(speed)
         } catch (_: Throwable) {
         }
-        _uiState.update { it.copy(playbackSpeed = speed) }
+        _uiState.update {
+            it.copy(
+                playbackSpeed = speed,
+                isTemporarySpeedActive = false
+            )
+        }
     }
 
     fun setTemporarySpeedActive(active: Boolean, temporarySpeed: Float = 2.0f) {
         if (isReleased) return
         if (active) {
-            savedSpeed = _uiState.value.playbackSpeed
+            if (!_uiState.value.isTemporarySpeedActive) {
+                savedSpeed = _uiState.value.playbackSpeed
+            }
             try {
                 player.playbackParameters = PlaybackParameters(temporarySpeed)
             } catch (_: Throwable) {
@@ -1473,14 +1480,15 @@ class ApexPlayerManager(private val context: Context) {
                 )
             }
         } else {
+            val restoredSpeed = savedSpeed
             try {
-                player.playbackParameters = PlaybackParameters(savedSpeed)
+                player.playbackParameters = PlaybackParameters(restoredSpeed)
             } catch (_: Throwable) {
             }
             _uiState.update {
                 it.copy(
                     isTemporarySpeedActive = false,
-                    playbackSpeed = savedSpeed
+                    playbackSpeed = restoredSpeed
                 )
             }
         }

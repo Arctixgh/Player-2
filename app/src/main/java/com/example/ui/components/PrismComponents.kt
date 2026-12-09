@@ -6,6 +6,10 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -14,6 +18,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +45,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -82,6 +88,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,10 +105,14 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -111,6 +122,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -118,6 +131,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import com.example.R
 import com.example.player.formatDuration
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -1044,6 +1059,8 @@ private fun PrismBottomSheetContent(
     val scrimColor = if (darkSurface) PlayerPalette.scrimTop else PrismTheme.colors.scrim
 
     val layoutDirection = LocalLayoutDirection.current
+    val density = LocalDensity.current
+    val coroutineScope = rememberCoroutineScope()
     val safeDrawingPadding = WindowInsets.safeDrawing.asPaddingValues()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val cutoutBottom = WindowInsets.displayCutout.asPaddingValues().calculateBottomPadding()
@@ -1054,12 +1071,96 @@ private fun PrismBottomSheetContent(
     val endSafeInset = safeDrawingPadding.calculateEndPadding(layoutDirection)
     val sheetBottomInset = (maxOf(navBottom, cutoutBottom) - imeBottom).coerceAtLeast(0.dp)
 
+    val sheetOffsetY = remember { Animatable(0f) }
+    var sheetHeightPx by remember { mutableFloatStateOf(with(density) { 420.dp.toPx() }) }
+    var lastDragVelocityPx by remember { mutableFloatStateOf(0f) }
+    val baseDismissThresholdPx = with(density) { 88.dp.toPx() }
+    val scrollState = rememberScrollState()
+
+    fun settleOrDismissSheet(velocityY: Float = 0f) {
+        val thresholdPx = minOf(
+            baseDismissThresholdPx,
+            (sheetHeightPx * 0.22f).coerceAtLeast(with(density) { 52.dp.toPx() })
+        )
+        val shouldDismiss = sheetOffsetY.value >= thresholdPx ||
+            (sheetOffsetY.value >= with(density) { 24.dp.toPx() } && velocityY >= 780f)
+        if (shouldDismiss) {
+            coroutineScope.launch {
+                sheetOffsetY.animateTo(
+                    targetValue = sheetHeightPx.coerceAtLeast(320f),
+                    animationSpec = tween(durationMillis = 165)
+                )
+                onDismiss()
+            }
+        } else {
+            coroutineScope.launch {
+                sheetOffsetY.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                )
+            }
+        }
+    }
+
+    val sheetNestedScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && sheetOffsetY.value > 0f && available.y < 0f) {
+                    val consumedY = maxOf(available.y, -sheetOffsetY.value)
+                    coroutineScope.launch {
+                        sheetOffsetY.snapTo((sheetOffsetY.value + consumedY).coerceAtLeast(0f))
+                    }
+                    return Offset(0f, consumedY)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f) {
+                    coroutineScope.launch {
+                        sheetOffsetY.snapTo((sheetOffsetY.value + available.y).coerceAtLeast(0f))
+                    }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (sheetOffsetY.value > 0f) {
+                    settleOrDismissSheet(available.y)
+                    return available
+                }
+                return Velocity.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (sheetOffsetY.value > 0f) {
+                    settleOrDismissSheet(available.y)
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    val dragProgress = (sheetOffsetY.value / sheetHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+    val dynamicScrimColor = scrimColor.copy(
+        alpha = (scrimColor.alpha * (1f - dragProgress * 0.65f)).coerceIn(0.12f, 1f)
+    )
+
     Box(modifier = Modifier.fillMaxSize()) {
         // Full-bleed edge-to-edge backdrop covers behind top/side notches, status bar, and nav bar
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(scrimColor)
+                .background(dynamicScrimColor)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -1111,11 +1212,46 @@ private fun PrismBottomSheetContent(
                         .fillMaxWidth()
                         .widthIn(max = maxSheetWidth)
                         .heightIn(max = maxSheetHeight)
+                        .onSizeChanged { size ->
+                            if (size.height > 0) {
+                                sheetHeightPx = size.height.toFloat()
+                            }
+                        }
+                        .offset { IntOffset(0, sheetOffsetY.value.roundToInt()) }
+                        .nestedScroll(sheetNestedScrollConnection)
+                        .pointerInput(scrollable) {
+                            detectVerticalDragGestures(
+                                onDragStart = {
+                                    lastDragVelocityPx = 0f
+                                },
+                                onVerticalDrag = { change, dragAmount ->
+                                    val canDragSheet = !scrollable || scrollState.value == 0 || sheetOffsetY.value > 0f
+                                    if (canDragSheet && (dragAmount > 0f || sheetOffsetY.value > 0f)) {
+                                        change.consume()
+                                        lastDragVelocityPx = dragAmount * 45f
+                                        coroutineScope.launch {
+                                            sheetOffsetY.snapTo((sheetOffsetY.value + dragAmount).coerceAtLeast(0f))
+                                        }
+                                    }
+                                },
+                                onDragEnd = {
+                                    if (sheetOffsetY.value > 0f) {
+                                        settleOrDismissSheet(lastDragVelocityPx)
+                                    }
+                                },
+                                onDragCancel = {
+                                    if (sheetOffsetY.value > 0f) {
+                                        settleOrDismissSheet(0f)
+                                    }
+                                }
+                            )
+                        }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = {}
-                        ),
+                        )
+                        .testTag("prism_bottom_sheet_surface"),
                     shape = sheetShape,
                     color = sheetBg,
                     border = styledBorderStroke(border, visualStyle, isDarkSurface, textPrimary),
@@ -1131,56 +1267,86 @@ private fun PrismBottomSheetContent(
                                 vertical = if (isLandscape) 10.dp else 14.dp
                             )
                     ) {
-                        Box(
+                        // Drag handle + header region (always draggable to dismiss even when inner content is scrolled)
+                        Column(
                             modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .width(36.dp)
-                                .height(4.dp)
-                                .clip(CircleShape)
-                                .background(handleColor)
-                        )
-                        Spacer(modifier = Modifier.height(if (isLandscape) 8.dp else 12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = title,
-                                    color = textPrimary,
-                                    fontSize = if (isLandscape) 16.sp else 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = OutfitFontFamily,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (!subtitle.isNullOrBlank()) {
-                                    Text(
-                                        text = subtitle,
-                                        color = textSecondary,
-                                        fontSize = 12.sp,
-                                        fontFamily = PlusJakartaFontFamily,
-                                        maxLines = if (isLandscape) 1 else 2,
-                                        overflow = TextOverflow.Ellipsis
+                                .fillMaxWidth()
+                                .pointerInput(Unit) {
+                                    detectVerticalDragGestures(
+                                        onDragStart = {
+                                            lastDragVelocityPx = 0f
+                                        },
+                                        onVerticalDrag = { change, dragAmount ->
+                                            if (dragAmount > 0f || sheetOffsetY.value > 0f) {
+                                                change.consume()
+                                                lastDragVelocityPx = dragAmount * 48f
+                                                coroutineScope.launch {
+                                                    sheetOffsetY.snapTo((sheetOffsetY.value + dragAmount).coerceAtLeast(0f))
+                                                }
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            settleOrDismissSheet(lastDragVelocityPx)
+                                        },
+                                        onDragCancel = {
+                                            settleOrDismissSheet(0f)
+                                        }
                                     )
                                 }
-                            }
+                                .testTag("sheet_drag_header")
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .align(Alignment.CenterHorizontally)
+                                    .width(36.dp)
+                                    .height(4.dp)
                                     .clip(CircleShape)
-                                    .background(if (darkSurface) PlayerPalette.surfaceElevated else PrismTheme.colors.surfaceContainer)
-                                    .clickable(onClick = onDismiss)
-                                    .testTag("sheet_close_button"),
-                                contentAlignment = Alignment.Center
+                                    .background(handleColor)
+                                    .testTag("sheet_drag_handle")
+                            )
+                            Spacer(modifier = Modifier.height(if (isLandscape) 8.dp else 12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Close",
-                                    tint = textSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = title,
+                                        color = textPrimary,
+                                        fontSize = if (isLandscape) 16.sp else 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = OutfitFontFamily,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (!subtitle.isNullOrBlank()) {
+                                        Text(
+                                            text = subtitle,
+                                            color = textSecondary,
+                                            fontSize = 12.sp,
+                                            fontFamily = PlusJakartaFontFamily,
+                                            maxLines = if (isLandscape) 1 else 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(if (darkSurface) PlayerPalette.surfaceElevated else PrismTheme.colors.surfaceContainer)
+                                        .clickable(onClick = onDismiss)
+                                        .testTag("sheet_close_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Close",
+                                        tint = textSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                         Spacer(modifier = Modifier.height(if (isLandscape) 10.dp else 14.dp))
@@ -1189,7 +1355,7 @@ private fun PrismBottomSheetContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f, fill = false)
-                                    .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                                    .then(if (scrollable) Modifier.verticalScroll(scrollState) else Modifier),
                                 content = content
                             )
                         }
