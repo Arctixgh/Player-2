@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.StreamBookmarkEntity
 import com.example.data.model.WatchHistoryEntity
+import com.example.streaming.StreamingHttpClientFactory
 import com.example.ui.components.PrismBadge
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
@@ -103,7 +104,8 @@ fun OnlineStreamScreen(
     onPlayStream: (String, String, Map<String, String>) -> Unit,
     onAddBookmark: (String, String, String, String, String) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
-    onDeleteHistoryItem: (String) -> Unit
+    onDeleteHistoryItem: (String) -> Unit,
+    onPlayStreamWithDrm: ((String, String, Map<String, String>, String?, String?) -> Unit)? = null
 ) {
     val colors = PrismTheme.colors
     val clipboard = LocalClipboardManager.current
@@ -113,14 +115,22 @@ fun OnlineStreamScreen(
     var showHeaders by remember { mutableStateOf(false) }
     var userAgent by remember { mutableStateOf("") }
     var referer by remember { mutableStateOf("") }
+    var originHeader by remember { mutableStateOf("") }
+    var cookieHeader by remember { mutableStateOf("") }
     var authHeader by remember { mutableStateOf("") }
+    var extraHeadersText by remember { mutableStateOf("") }
+    var drmType by remember { mutableStateOf("") }
+    var drmLicenseUrlOrKey by remember { mutableStateOf("") }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
 
     val streamHistory = remember(history) { history.filter { it.isStream } }
 
     fun buildHeaders(): Map<String, String> = buildMap {
+        putAll(StreamingHttpClientFactory.parseCustomHeaderLines(extraHeadersText))
         if (userAgent.isNotBlank()) put("User-Agent", userAgent.trim())
         if (referer.isNotBlank()) put("Referer", referer.trim())
+        if (originHeader.isNotBlank()) put("Origin", originHeader.trim())
+        if (cookieHeader.isNotBlank()) put("Cookie", cookieHeader.trim())
         if (authHeader.isNotBlank()) put("Authorization", authHeader.trim())
     }
 
@@ -138,7 +148,7 @@ fun OnlineStreamScreen(
         item {
             PrismTopBar(
                 title = "Network Stream",
-                subtitle = "Play HLS, DASH, MP4, MKV, or audio URLs",
+                subtitle = "Auto-resolves HLS, DASH, RTSP, SmoothStreaming, MP4 & redirects",
                 applyStatusBarPadding = false
             )
         }
@@ -217,7 +227,7 @@ fun OnlineStreamScreen(
                         modifier = Modifier.testTag("stream_title_input")
                     )
 
-                    // Collapsible Custom HTTP Headers
+                    // Collapsible Custom HTTP Headers & DRM
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -238,14 +248,14 @@ fun OnlineStreamScreen(
                                 modifier = Modifier.size(17.dp)
                             )
                             Text(
-                                text = "Custom HTTP Headers",
+                                text = "Custom HTTP Headers & DRM",
                                 color = colors.textSecondary,
                                 style = MaterialTheme.typography.titleSmall
                             )
                         }
                         Icon(
                             imageVector = if (showHeaders) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = "Toggle custom headers",
+                            contentDescription = "Toggle custom headers and DRM",
                             tint = colors.textSecondary,
                             modifier = Modifier.size(20.dp)
                         )
@@ -266,9 +276,39 @@ fun OnlineStreamScreen(
                                 useMonospace = true
                             )
                             PrismTextField(
+                                value = originHeader,
+                                onValueChange = { originHeader = it },
+                                placeholder = "Origin (e.g. https://site.example)",
+                                useMonospace = true
+                            )
+                            PrismTextField(
                                 value = authHeader,
                                 onValueChange = { authHeader = it },
                                 placeholder = "Authorization (e.g. Bearer ...)",
+                                useMonospace = true
+                            )
+                            PrismTextField(
+                                value = cookieHeader,
+                                onValueChange = { cookieHeader = it },
+                                placeholder = "Cookie (origin host only)",
+                                useMonospace = true
+                            )
+                            PrismTextField(
+                                value = extraHeadersText,
+                                onValueChange = { extraHeadersText = it },
+                                placeholder = "Extra Headers (Header-Name: Value)",
+                                useMonospace = true
+                            )
+                            PrismTextField(
+                                value = drmType,
+                                onValueChange = { drmType = it },
+                                placeholder = "DRM Type (optional: widevine or clearkey)",
+                                useMonospace = true
+                            )
+                            PrismTextField(
+                                value = drmLicenseUrlOrKey,
+                                onValueChange = { drmLicenseUrlOrKey = it },
+                                placeholder = "DRM License URL or ClearKey kid:key / JWK",
                                 useMonospace = true
                             )
                         }
@@ -294,10 +334,21 @@ fun OnlineStreamScreen(
                                 if (trimmed.isEmpty()) {
                                     feedbackMessage = "Enter a valid stream URL to play."
                                 } else {
-                                    val resolvedTitle = streamTitle.trim().ifBlank {
-                                        trimmed.substringAfterLast("/").substringBefore("?").ifBlank { "Network Stream" }
+                                    val resolvedTitle = streamTitle.trim()
+                                    val headers = buildHeaders()
+                                    val cleanDrmType = drmType.trim().takeIf { it.isNotEmpty() }
+                                    val cleanDrmKey = drmLicenseUrlOrKey.trim().takeIf { it.isNotEmpty() }
+                                    if (onPlayStreamWithDrm != null) {
+                                        onPlayStreamWithDrm(trimmed, resolvedTitle, headers, cleanDrmType, cleanDrmKey)
+                                    } else {
+                                        onPlayStream(
+                                            trimmed,
+                                            resolvedTitle.ifBlank {
+                                                trimmed.substringAfterLast("/").substringBefore("?").ifBlank { "Network Stream" }
+                                            },
+                                            headers
+                                        )
                                     }
-                                    onPlayStream(trimmed, resolvedTitle, buildHeaders())
                                 }
                             },
                             modifier = Modifier

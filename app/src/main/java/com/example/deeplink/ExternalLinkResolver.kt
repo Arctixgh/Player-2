@@ -6,6 +6,10 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.example.BuildConfig
 import com.example.diagnostics.UriSanitizer
+import com.example.streaming.DetectedMediaFormat
+import com.example.streaming.StreamResolutionOutcome
+import com.example.streaming.StreamingHttpClientFactory
+import com.example.streaming.UniversalStreamResolver
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -35,11 +39,9 @@ interface LinkProbeClient {
 }
 
 class OkHttpLinkProbeClient(
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    private val client: OkHttpClient = StreamingHttpClientFactory.baseClient.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
         .build()
 ) : LinkProbeClient {
 
@@ -105,7 +107,8 @@ class OkHttpLinkProbeClient(
 class ExternalLinkResolver(
     private val context: Context,
     private val probeClient: LinkProbeClient = OkHttpLinkProbeClient(),
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val streamResolver: UniversalStreamResolver = UniversalStreamResolver()
 ) {
 
     suspend fun resolveAction(parsed: ParsedDeepLinkAction): ParsedDeepLinkAction = withContext(ioDispatcher) {
@@ -168,6 +171,59 @@ class ExternalLinkResolver(
                 return ParsedDeepLinkAction.PlayMedia(
                     items = listOf(item.copy(title = localDisplayName, needsM3u8Probe = false)),
                     queueOnly = false
+                )
+            }
+        }
+
+        // Extensionless / redirect HTTP(S) streams (e.g. https://jmp2.uk/stvp-IN3000010V5)
+        if (action.items.size == 1 && action.items.first().needsRemoteResolution && action.items.first().isStream) {
+            val item = action.items.first()
+            return when (val outcome = streamResolver.resolve(
+                rawUrl = item.uri,
+                customHeaders = item.headers,
+                suggestedTitle = item.title.takeUnless { it == "External Stream" || it == "Opened Media" }
+            )) {
+                is StreamResolutionOutcome.Playable -> {
+                    val plan = outcome.plan
+                    val mappedKind = when (plan.detectedFormat) {
+                        DetectedMediaFormat.HLS -> ExternalMediaKind.STREAM_HLS
+                        DetectedMediaFormat.DASH -> ExternalMediaKind.STREAM_DASH
+                        DetectedMediaFormat.SMOOTH_STREAMING -> ExternalMediaKind.STREAM_SMOOTH
+                        DetectedMediaFormat.RTSP -> ExternalMediaKind.STREAM_RTSP
+                        DetectedMediaFormat.DIRECT_AUDIO -> ExternalMediaKind.AUDIO
+                        else -> ExternalMediaKind.VIDEO
+                    }
+                    ParsedDeepLinkAction.PlayMedia(
+                        items = listOf(
+                            item.copy(
+                                uri = plan.resolvedUrl,
+                                title = plan.suggestedTitle?.takeIf { it.isNotBlank() } ?: item.title,
+                                kind = mappedKind,
+                                headers = plan.headers,
+                                needsM3u8Probe = false,
+                                needsRemoteResolution = false,
+                                resolvedPlan = plan
+                            )
+                        ),
+                        queueOnly = action.queueOnly
+                    )
+                }
+                is StreamResolutionOutcome.Playlist -> ParsedDeepLinkAction.ImportPlaylist(
+                    uri = outcome.resolvedUrl,
+                    displayName = outcome.displayName,
+                    isRemote = true,
+                    canDirectPlayAsStream = outcome.canDirectPlayAsStream
+                )
+                is StreamResolutionOutcome.Subtitle -> ParsedDeepLinkAction.AttachSubtitle(
+                    uri = outcome.resolvedUrl,
+                    displayName = outcome.displayName,
+                    mimeType = outcome.mimeType
+                )
+                is StreamResolutionOutcome.Failed -> ParsedDeepLinkAction.Error(
+                    title = outcome.error.title,
+                    message = outcome.error.userMessage,
+                    sanitizedTarget = UriSanitizer.sanitizeUrl(item.uri),
+                    retryable = outcome.error.isRetryable
                 )
             }
         }
@@ -350,6 +406,9 @@ class ExternalLinkResolver(
             val upper = clean.uppercase(Locale.US)
             return upper.contains("-->") ||
                 upper.startsWith("WEBVTT") ||
+                upper.contains("<TT ") ||
+                upper.contains("<TT:") ||
+                upper.contains("WWW.W3.ORG/NS/TTML") ||
                 upper.contains("[SCRIPT INFO]") ||
                 upper.contains("DIALOGUE:")
         }

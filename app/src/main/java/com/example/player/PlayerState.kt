@@ -2,6 +2,7 @@ package com.example.player
 
 import androidx.media3.common.Format
 import androidx.media3.common.Player
+import com.example.streaming.ClassifiedPlaybackError
 
 /**
  * Aspect ratio & video fit modes for the video surface.
@@ -54,7 +55,8 @@ data class VideoTrackItem(
     val height: Int,
     val bitrate: Int,
     val label: String,
-    val isSelected: Boolean
+    val isSelected: Boolean,
+    val frameRate: Float = 0f
 )
 
 /**
@@ -75,7 +77,15 @@ data class PlaybackStats(
     val bitrateKbps: Int = 0,
     val audioFormat: String = "--",
     val bufferedDurationMs: Long = 0L,
-    val droppedFrames: Int = 0
+    val droppedFrames: Int = 0,
+    val fps: String = "--",
+    val detectedFormat: String = "--",
+    val mediaSource: String = "--",
+    val sanitizedResolvedUrl: String = "",
+    val redirectCount: Int = 0,
+    val drmStatus: String = "None",
+    val audioTrackCount: Int = 0,
+    val subtitleTrackCount: Int = 0
 )
 
 /**
@@ -121,6 +131,11 @@ data class PlayerUiState(
     val sleepTimerTotalSec: Long = 0L,
     val sleepTimerIsPaused: Boolean = false,
     val errorMessage: String? = null,
+    val classifiedError: ClassifiedPlaybackError? = null,
+    val nonFatalNotice: String? = null,
+    val isLiveStream: Boolean = false,
+    val isAtLiveEdge: Boolean = true,
+    val liveOffsetMs: Long = 0L,
     val currentSubtitleText: String = ""
 )
 

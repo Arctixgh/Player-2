@@ -56,6 +56,9 @@ import kotlinx.coroutines.withContext
 
 import com.example.iptv.IptvController
 import com.example.iptv.IptvRepository
+import com.example.streaming.ResolvedStreamPlan
+import com.example.streaming.StreamResolutionOutcome
+import com.example.streaming.UniversalStreamResolver
 import com.example.ui.theme.PrismColorTheme
 import com.example.ui.theme.PrismVisualStyle
 import com.example.ui.theme.ThemeProvider
@@ -147,7 +150,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _isInAppPip = MutableStateFlow(false)
     val isInAppPip: StateFlow<Boolean> = _isInAppPip.asStateFlow()
 
-    internal var externalLinkResolver: ExternalLinkResolver = ExternalLinkResolver(application)
+    internal var universalStreamResolver: UniversalStreamResolver = UniversalStreamResolver()
+    internal var externalLinkResolver: ExternalLinkResolver = ExternalLinkResolver(
+        context = application,
+        streamResolver = universalStreamResolver
+    )
     internal val intentDeduplicator = IntentDeduplicator()
 
     private val _deepLinkEvent = MutableStateFlow<DeepLinkUiEvent>(DeepLinkUiEvent.Idle)
@@ -168,6 +175,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var deepLinkResolveJob: Job? = null
     private var feedbackDismissJob: Job? = null
     private var lastRetryableAction: ParsedDeepLinkAction? = null
+    private var lastRetryableStreamRequest: (() -> Unit)? = null
 
     private var previousDestination: AppDestination = AppDestination.HOME
     private var historySaveJob: Job? = null
@@ -325,6 +333,101 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /**
+     * Resolves any user-pasted or bookmarked streaming URL (following redirects, inspecting headers
+     * and manifests, validating DRM) and starts playback through the appropriate Media3 MediaSource.
+     */
+    fun resolveAndPlayStream(
+        url: String,
+        title: String = "",
+        headers: Map<String, String> = emptyMap(),
+        drmLicenseType: String? = null,
+        drmLicenseKey: String? = null,
+        drmLicenseHeaders: Map<String, String> = emptyMap()
+    ) {
+        val trimmedUrl = url.trim()
+        deepLinkResolveJob?.cancel()
+        lastRetryableAction = null
+        lastRetryableStreamRequest = {
+            resolveAndPlayStream(
+                url = trimmedUrl,
+                title = title,
+                headers = headers,
+                drmLicenseType = drmLicenseType,
+                drmLicenseKey = drmLicenseKey,
+                drmLicenseHeaders = drmLicenseHeaders
+            )
+        }
+        deepLinkResolveJob = viewModelScope.launch {
+            _deepLinkEvent.value = DeepLinkUiEvent.Resolving(
+                label = "Resolving stream & detecting format...",
+                sanitizedTarget = UriSanitizer.sanitizeUrl(trimmedUrl)
+            )
+            when (val outcome = universalStreamResolver.resolve(
+                rawUrl = trimmedUrl,
+                customHeaders = headers,
+                drmLicenseType = drmLicenseType,
+                drmLicenseKeyOrUrl = drmLicenseKey,
+                drmLicenseHeaders = drmLicenseHeaders,
+                suggestedTitle = title.takeIf { it.isNotBlank() }
+            )) {
+                is StreamResolutionOutcome.Playable -> {
+                    lastRetryableStreamRequest = null
+                    _deepLinkEvent.value = DeepLinkUiEvent.Idle
+                    val plan = outcome.plan
+                    val resolvedTitle = title.trim().takeIf { it.isNotEmpty() }
+                        ?: plan.suggestedTitle?.takeIf { it.isNotBlank() }
+                        ?: "Network Stream"
+                    playMedia(
+                        uri = plan.resolvedUrl,
+                        title = resolvedTitle,
+                        startPosMs = 0L,
+                        headers = plan.headers,
+                        drmLicenseType = plan.drmLicenseType,
+                        drmLicenseKey = plan.drmLicenseKeyOrUrl,
+                        isStream = true,
+                        explicitMimeType = plan.explicitMimeType,
+                        resolvedPlan = plan,
+                        drmLicenseHeaders = plan.drmLicenseHeaders
+                    )
+                }
+
+                is StreamResolutionOutcome.Playlist -> {
+                    lastRetryableStreamRequest = null
+                    _deepLinkEvent.value = DeepLinkUiEvent.ConfirmPlaylistAction(
+                        uri = outcome.resolvedUrl,
+                        displayName = title.trim().ifBlank { outcome.displayName },
+                        isRemote = true,
+                        canDirectPlayAsStream = outcome.canDirectPlayAsStream
+                    )
+                }
+
+                is StreamResolutionOutcome.Subtitle -> {
+                    lastRetryableStreamRequest = null
+                    val activeTitle = playerState.value.takeIf { it.uri.isNotBlank() }?.title
+                    _deepLinkEvent.value = DeepLinkUiEvent.ConfirmSubtitleAttach(
+                        uri = outcome.resolvedUrl,
+                        displayName = outcome.displayName,
+                        mimeType = outcome.mimeType,
+                        activeVideoTitle = activeTitle
+                    )
+                }
+
+                is StreamResolutionOutcome.Failed -> {
+                    if (!outcome.error.isRetryable) {
+                        lastRetryableStreamRequest = null
+                    }
+                    _deepLinkEvent.value = DeepLinkUiEvent.ErrorDialog(
+                        title = outcome.error.title,
+                        message = outcome.error.userMessage,
+                        sanitizedTarget = UriSanitizer.sanitizeUrl(trimmedUrl),
+                        canRetry = outcome.error.isRetryable
+                    )
+                }
+            }
+        }
+    }
+
     fun playMedia(
         uri: String,
         title: String,
@@ -337,7 +440,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         queueIndex: Int = -1,
         knownDurationMs: Long = 0L,
         externalSubtitleUri: Uri? = null,
-        externalSubtitleMime: String? = null
+        externalSubtitleMime: String? = null,
+        explicitMimeType: String? = null,
+        resolvedPlan: ResolvedStreamPlan? = null,
+        drmLicenseHeaders: Map<String, String> = emptyMap()
     ) {
         if (queue != null && queueIndex >= 0) {
             activeQueue = queue
@@ -364,7 +470,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val historyEntry = repository.getHistoryEntry(uri)
             var actualStartPos = startPosMs
-            if (actualStartPos == 0L && settings.value.resumePlayback && historyEntry != null) {
+            if (actualStartPos == 0L &&
+                resolvedPlan?.isLikelyLive != true &&
+                settings.value.resumePlayback &&
+                historyEntry != null
+            ) {
                 actualStartPos = historyEntry.lastPositionMs
             }
             val effectiveDuration = if (knownDurationMs > 0L) {
@@ -384,7 +494,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 drmLicenseKey = drmLicenseKey,
                 knownDurationMs = effectiveDuration,
                 externalSubtitleUri = effectiveSubUri,
-                externalSubtitleMime = effectiveSubMime ?: androidx.media3.common.MimeTypes.APPLICATION_SUBRIP
+                externalSubtitleMime = effectiveSubMime ?: androidx.media3.common.MimeTypes.APPLICATION_SUBRIP,
+                explicitMimeType = explicitMimeType,
+                resolvedPlan = resolvedPlan,
+                drmLicenseHeaders = drmLicenseHeaders
             )
 
             playerManager.setPlaybackSpeed(settings.value.defaultSpeed)
@@ -440,7 +553,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         deepLinkResolveJob = viewModelScope.launch {
             val needsAsyncResolve = when (parsed) {
                 is ParsedDeepLinkAction.PlayMedia -> parsed.items.any {
-                    it.needsM3u8Probe || it.uri.startsWith("content://", ignoreCase = true)
+                    it.needsM3u8Probe || it.needsRemoteResolution || it.uri.startsWith("content://", ignoreCase = true)
                 }
                 is ParsedDeepLinkAction.ImportPlaylist -> !parsed.isRemote
                 is ParsedDeepLinkAction.AttachSubtitle -> true
@@ -591,11 +704,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             title = first.title,
             startPosMs = first.startPositionMs,
             headers = first.headers,
+            drmLicenseType = first.resolvedPlan?.drmLicenseType,
+            drmLicenseKey = first.resolvedPlan?.drmLicenseKeyOrUrl,
             isStream = first.isStream,
             queue = models,
             queueIndex = 0,
             externalSubtitleUri = first.externalSubtitleUri?.let { Uri.parse(it) },
-            externalSubtitleMime = first.externalSubtitleMime
+            externalSubtitleMime = first.externalSubtitleMime,
+            explicitMimeType = first.resolvedPlan?.explicitMimeType,
+            resolvedPlan = first.resolvedPlan,
+            drmLicenseHeaders = first.resolvedPlan?.drmLicenseHeaders.orEmpty()
         )
     }
 
@@ -706,6 +824,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun retryLastDeepLink() {
+        val retryStream = lastRetryableStreamRequest
+        if (retryStream != null) {
+            retryStream.invoke()
+            return
+        }
         val retryAction = lastRetryableAction ?: run {
             _deepLinkEvent.value = DeepLinkUiEvent.Idle
             return

@@ -99,6 +99,7 @@ fun PlayerControlsOverlay(
     onOpenGuideSheet: () -> Unit,
     onEnterPiP: () -> Unit,
     onUserInteraction: () -> Unit,
+    onSeekToLiveEdge: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showRemainingTime by remember { mutableStateOf(false) }
@@ -306,7 +307,9 @@ fun PlayerControlsOverlay(
                             )
                             val metaLine = remember(state.stats, state.playbackSpeed, state.isAudioOnlyMode) {
                                 listOfNotNull(
+                                    state.stats.detectedFormat.takeIf { it != "--" && it != "Auto-Detect" },
                                     if (state.isAudioOnlyMode) "Audio Only" else state.stats.resolution.takeIf { it != "--" },
+                                    state.stats.fps.takeIf { it != "--" },
                                     state.stats.audioFormat.takeIf { it != "--" },
                                     if (state.playbackSpeed != 1.0f) "${state.playbackSpeed}x" else null
                                 ).joinToString(" • ")
@@ -376,7 +379,8 @@ fun PlayerControlsOverlay(
 
                     // Active Status Chips (only shown when a mode is actively toggled on)
                     val sleepRemainingMs = (state.sleepTimerRemainingSec ?: 0L) * 1000L
-                    val hasActiveBadges = state.audioBoostPercent > 100 ||
+                    val hasActiveBadges = state.isLiveStream ||
+                        state.audioBoostPercent > 100 ||
                         state.isNightMode ||
                         state.isRotationLocked ||
                         state.abRepeat.enabled ||
@@ -389,6 +393,16 @@ fun PlayerControlsOverlay(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            if (state.isLiveStream) {
+                                PlayerStatusPill(
+                                    text = if (state.isAtLiveEdge) "● LIVE" else "● LIVE • Catch up",
+                                    tint = if (state.isAtLiveEdge) PlayerPalette.danger else PlayerPalette.warning,
+                                    onClick = {
+                                        onSeekToLiveEdge()
+                                        onUserInteraction()
+                                    }
+                                )
+                            }
                             if (state.audioBoostPercent > 100) {
                                 PlayerStatusPill(
                                     text = "Boost ${state.audioBoostPercent}%",

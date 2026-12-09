@@ -15,7 +15,7 @@ import java.util.Locale
 object DeepLinkParser {
 
     private val URL_IN_TEXT_REGEX = Regex(
-        """(?i)\b(?:https?|${DeepLinkConfig.CUSTOM_SCHEME})://[^\s<>"{}|\\^`\[\]]+"""
+        """(?i)\b(?:https?|rtsps?|${DeepLinkConfig.CUSTOM_SCHEME})://[^\s<>"{}|\\^`\[\]]+"""
     )
 
     private val DURATION_HMS_REGEX = Regex(
@@ -453,7 +453,38 @@ object DeepLinkParser {
             )
         }
 
-        // 4. MPEG-DASH (.mpd)
+        // 4. RTSP / SmoothStreaming / MPEG-DASH
+        if (scheme == "rtsp" || scheme == "rtsps") {
+            return ParsedDeepLinkAction.PlayMedia(
+                items = listOf(
+                    IncomingMediaItem(
+                        uri = uriStr,
+                        title = title,
+                        kind = ExternalMediaKind.STREAM_RTSP,
+                        startPositionMs = startPositionMs,
+                        isStream = true
+                    )
+                )
+            )
+        }
+
+        val lowerPath = validatedUri.path.orEmpty().lowercase(Locale.US)
+        if (lowerPath.endsWith(".ism/manifest") || lowerPath.contains(".ism/manifest(") ||
+            lowerPath.endsWith(".isml/manifest") || normalizedMime == "application/vnd.ms-sstr+xml"
+        ) {
+            return ParsedDeepLinkAction.PlayMedia(
+                items = listOf(
+                    IncomingMediaItem(
+                        uri = uriStr,
+                        title = title,
+                        kind = ExternalMediaKind.STREAM_SMOOTH,
+                        startPositionMs = startPositionMs,
+                        isStream = isRemote
+                    )
+                )
+            )
+        }
+
         if (ext == "mpd" || normalizedMime == "application/dash+xml") {
             return ParsedDeepLinkAction.PlayMedia(
                 items = listOf(
@@ -489,6 +520,12 @@ object DeepLinkParser {
             isRemote ||
             scheme == "content"
         ) {
+            // Extensionless or redirect-style HTTP(S) URLs (e.g. https://jmp2.uk/stvp-...)
+            // must pass through UniversalStreamResolver so redirects and manifest types are detected.
+            val isExtensionlessHttp = isRemote &&
+                (scheme == "http" || scheme == "https") &&
+                ext !in DeepLinkConfig.VIDEO_EXTENSIONS &&
+                normalizedMime?.startsWith("video/") != true
             return ParsedDeepLinkAction.PlayMedia(
                 items = listOf(
                     IncomingMediaItem(
@@ -496,7 +533,8 @@ object DeepLinkParser {
                         title = title,
                         kind = ExternalMediaKind.VIDEO,
                         startPositionMs = startPositionMs,
-                        isStream = isRemote
+                        isStream = isRemote,
+                        needsRemoteResolution = isExtensionlessHttp
                     )
                 )
             )
@@ -522,7 +560,7 @@ object DeepLinkParser {
         if (scheme in DeepLinkConfig.BLOCKED_SCHEMES) return null
 
         return when (scheme) {
-            "http", "https" -> {
+            "http", "https", "rtsp", "rtsps" -> {
                 val host = uri.host?.lowercase(Locale.US)?.trim().orEmpty()
                 if (host.isEmpty()) return null
                 if (host in DeepLinkConfig.BLOCKED_EXTERNAL_HOSTS) return null
@@ -735,8 +773,10 @@ object DeepLinkParser {
         val reason = when {
             lower.startsWith("tg:") || lower.contains("t.me/") || lower.contains("telegram.me/") ->
                 "Telegram channel or message links are not handled by PrismPlay's universal media intent handler."
+            lower.startsWith("rtmp://") || lower.startsWith("rtmps://") ->
+                "RTMP/RTMPS streams are not natively supported in this build of PrismPlay. Use an HLS (.m3u8), DASH (.mpd), RTSP, or HTTP stream link."
             DeepLinkConfig.BLOCKED_SCHEMES.any { lower.startsWith("$it:") } ->
-                "Blocked unsafe or unsupported URI scheme. PrismPlay only opens HTTP, HTTPS, local media, or ${DeepLinkConfig.CUSTOM_SCHEME}:// links."
+                "Blocked unsafe or unsupported URI scheme. PrismPlay only opens HTTP, HTTPS, RTSP, local media, or ${DeepLinkConfig.CUSTOM_SCHEME}:// links."
             else ->
                 "The provided URL is invalid or points to an unsupported source."
         }

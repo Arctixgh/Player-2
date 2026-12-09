@@ -215,6 +215,13 @@ fun ApexVideoPlayerView(
         }
     }
 
+    LaunchedEffect(state.nonFatalNotice) {
+        if (state.nonFatalNotice != null) {
+            delay(3600L)
+            playerManager.clearNonFatalNotice()
+        }
+    }
+
     LaunchedEffect(
         controlsVisible,
         userInteractedTime,
@@ -685,7 +692,11 @@ fun ApexVideoPlayerView(
                 onOpenOptionsSheet = { showOptionsSheet = true },
                 onOpenGuideSheet = { showGuideSheet = true },
                 onEnterPiP = triggerPiP,
-                onUserInteraction = { userInteractedTime = System.currentTimeMillis() }
+                onUserInteraction = { userInteractedTime = System.currentTimeMillis() },
+                onSeekToLiveEdge = {
+                    playerManager.seekToLiveEdge()
+                    userInteractedTime = System.currentTimeMillis()
+                }
             )
 
             // Screenshot Saved Toast Pill
@@ -739,18 +750,60 @@ fun ApexVideoPlayerView(
                 }
             }
 
+            // Non-fatal streaming/subtitle notice pill (does not interrupt playback)
+            AnimatedVisibility(
+                visible = state.nonFatalNotice != null && screenshotMessage == null,
+                enter = fadeIn() + scaleIn(initialScale = 0.94f),
+                exit = fadeOut() + scaleOut(targetScale = 0.94f),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .safeDrawingPadding()
+                    .padding(top = 80.dp, start = 16.dp, end = 16.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = PlayerPalette.overlayPill,
+                    border = BorderStroke(1.dp, PlayerPalette.warning.copy(alpha = 0.55f)),
+                    shadowElevation = 6.dp
+                ) {
+                    Text(
+                        text = state.nonFatalNotice.orEmpty(),
+                        color = PlayerPalette.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = PlusJakartaFontFamily,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                    )
+                }
+            }
+
             if (state.errorMessage != null) {
+                val classified = state.classifiedError
                 PrismDialog(
                     onDismissRequest = { playerManager.clearErrorMessage() },
                     darkSurface = true
                 ) {
                     Text(
-                        text = "Playback Interrupted",
+                        text = classified?.title ?: "Playback Interrupted",
                         color = PlayerPalette.danger,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = OutfitFontFamily
                     )
+                    if (classified != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val badgeLine = buildString {
+                            append(classified.category.label)
+                            classified.httpStatus?.let { append(" • HTTP $it") }
+                            classified.media3ErrorCode?.let { append(" • $it") }
+                        }
+                        Text(
+                            text = badgeLine,
+                            color = PlayerPalette.warning,
+                            fontSize = 11.sp,
+                            fontFamily = JetBrainsMonoFontFamily
+                        )
+                    }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = state.errorMessage,
@@ -773,11 +826,13 @@ fun ApexVideoPlayerView(
                             },
                             modifier = Modifier.weight(1f)
                         )
-                        PrismButton(
-                            text = "Retry",
-                            onClick = { playerManager.retryPlayback() },
-                            modifier = Modifier.weight(1f)
-                        )
+                        if (classified?.isRetryable != false) {
+                            PrismButton(
+                                text = "Retry",
+                                onClick = { playerManager.retryPlayback() },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }

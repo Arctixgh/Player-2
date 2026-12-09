@@ -1,6 +1,7 @@
 package com.example.deeplink
 
 import androidx.media3.common.MimeTypes
+import com.example.streaming.ResolvedStreamPlan
 
 /**
  * Central configuration for PrismPlay's universal deep link scheme, verified HTTPS App Links,
@@ -44,9 +45,9 @@ object DeepLinkConfig {
 
     val PLAYLIST_EXTENSIONS = setOf("m3u", "m3u8")
 
-    val SUBTITLE_EXTENSIONS = setOf("srt", "vtt", "ass", "ssa")
+    val SUBTITLE_EXTENSIONS = setOf("srt", "vtt", "ttml", "dfxp", "ass", "ssa")
 
-    val ALLOWED_NETWORK_SCHEMES = setOf("http", "https")
+    val ALLOWED_NETWORK_SCHEMES = setOf("http", "https", "rtsp", "rtsps")
 
     val BLOCKED_SCHEMES = setOf(
         "javascript", "data", "vbscript", "intent", "android-app",
@@ -61,6 +62,7 @@ object DeepLinkConfig {
     fun subtitleMimeTypeForExtension(ext: String): String? = when (ext.lowercase()) {
         "srt" -> MimeTypes.APPLICATION_SUBRIP
         "vtt" -> MimeTypes.TEXT_VTT
+        "ttml", "dfxp" -> MimeTypes.APPLICATION_TTML
         "ass", "ssa" -> MimeTypes.TEXT_SSA
         else -> null
     }
@@ -70,6 +72,7 @@ object DeepLinkConfig {
         return when (lower) {
             "application/x-subrip", "text/srt", "application/srt" -> MimeTypes.APPLICATION_SUBRIP
             "text/vtt", "text/webvtt" -> MimeTypes.TEXT_VTT
+            "application/ttml+xml" -> MimeTypes.APPLICATION_TTML
             "text/x-ssa", "text/x-ass", "application/x-ssa", "application/x-ass" -> MimeTypes.TEXT_SSA
             else -> null
         }
@@ -81,6 +84,8 @@ enum class ExternalMediaKind {
     AUDIO,
     STREAM_HLS,
     STREAM_DASH,
+    STREAM_SMOOTH,
+    STREAM_RTSP,
     PLAYLIST_M3U,
     SUBTITLE
 }
@@ -90,11 +95,16 @@ data class IncomingMediaItem(
     val title: String,
     val kind: ExternalMediaKind,
     val startPositionMs: Long = 0L,
-    val isStream: Boolean = uri.startsWith("http://", ignoreCase = true) || uri.startsWith("https://", ignoreCase = true),
+    val isStream: Boolean = uri.startsWith("http://", ignoreCase = true) ||
+        uri.startsWith("https://", ignoreCase = true) ||
+        uri.startsWith("rtsp://", ignoreCase = true) ||
+        uri.startsWith("rtsps://", ignoreCase = true),
     val externalSubtitleUri: String? = null,
     val externalSubtitleMime: String? = null,
     val headers: Map<String, String> = emptyMap(),
-    val needsM3u8Probe: Boolean = false
+    val needsM3u8Probe: Boolean = false,
+    val needsRemoteResolution: Boolean = false,
+    val resolvedPlan: ResolvedStreamPlan? = null
 )
 
 sealed class ParsedDeepLinkAction {

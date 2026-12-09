@@ -1195,11 +1195,25 @@ fun PlaybackToolsSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PlayerSheetSectionLabel("Stream Information")
                     PlayerSheetCard {
+                        TelemetryRow("Format", state.stats.detectedFormat)
+                        TelemetryRow("MediaSource", state.stats.mediaSource)
+                        if (state.isLiveStream) {
+                            TelemetryRow("Stream Type", if (state.isAtLiveEdge) "Live (At Edge)" else "Live (Behind Edge)")
+                        }
                         TelemetryRow("Resolution", state.stats.resolution)
+                        TelemetryRow("Frame Rate", state.stats.fps)
                         TelemetryRow("Video Codec", state.stats.codec)
                         TelemetryRow("Audio Format", state.stats.audioFormat)
                         TelemetryRow("Bitrate", "${state.stats.bitrateKbps} kbps")
                         TelemetryRow("Buffered", formatDuration(state.stats.bufferedDurationMs))
+                        TelemetryRow("DRM", state.stats.drmStatus)
+                        TelemetryRow("Tracks", "${state.stats.audioTrackCount} Audio • ${state.stats.subtitleTrackCount} Subtitles")
+                        if (state.stats.redirectCount > 0) {
+                            TelemetryRow("Redirects Followed", "${state.stats.redirectCount}")
+                        }
+                        if (state.stats.droppedFrames > 0) {
+                            TelemetryRow("Dropped Frames", "${state.stats.droppedFrames}")
+                        }
                     }
                 }
             }

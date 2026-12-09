@@ -1082,12 +1082,19 @@ fun MainContent(
                             topNavClearance = topNavClearance,
                             bottomNavClearance = bottomNavClearance,
                             onPlayStream = { url, title, headers ->
-                                viewModel.playMedia(
-                                    url,
-                                    title,
-                                    0L,
+                                viewModel.resolveAndPlayStream(
+                                    url = url,
+                                    title = title,
+                                    headers = headers
+                                )
+                            },
+                            onPlayStreamWithDrm = { url, title, headers, drmType, drmKey ->
+                                viewModel.resolveAndPlayStream(
+                                    url = url,
+                                    title = title,
                                     headers = headers,
-                                    isStream = true
+                                    drmLicenseType = drmType,
+                                    drmLicenseKey = drmKey
                                 )
                             },
                             onAddBookmark = { url, title, ua, ref, auth ->
