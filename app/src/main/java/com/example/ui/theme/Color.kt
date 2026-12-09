@@ -88,7 +88,7 @@ data class PlayerColorTokens(
 )
 
 /**
- * Type-safe sealed class representing all 30 built-in PrismPlay color themes,
+ * Type-safe sealed class representing all 53 built-in PrismPlay color themes,
  * grouped into Dark / AMOLED, Deep / Soft Dark, and Light / Soft Light categories.
  */
 sealed class PrismColorTheme(
@@ -98,7 +98,7 @@ sealed class PrismColorTheme(
     val category: ThemeCategory,
     val palette: ThemeColorPalette
 ) {
-    // 1. Dark / AMOLED (10)
+    // 1. Dark / AMOLED (16)
     data object GraphiteAmber : PrismColorTheme(
         id = "GRAPHITE_AMBER",
         label = "Graphite Amber",
@@ -179,7 +179,55 @@ sealed class PrismColorTheme(
         palette = MidnightPlumPalette
     )
 
-    // 2. Deep / Soft Dark (10)
+    data object HighContrast : PrismColorTheme(
+        id = "HIGH_CONTRAST",
+        label = "High Contrast",
+        subtitle = "Pure black, crisp borders & bright blue",
+        category = ThemeCategory.DARK_AMOLED,
+        palette = HighContrastPalette
+    )
+
+    data object AmberTerminal : PrismColorTheme(
+        id = "AMBER_TERMINAL",
+        label = "Amber Terminal",
+        subtitle = "Retro CRT noir & phosphor amber",
+        category = ThemeCategory.DARK_AMOLED,
+        palette = AmberTerminalPalette
+    )
+
+    data object Synthwave : PrismColorTheme(
+        id = "SYNTHWAVE",
+        label = "Synthwave",
+        subtitle = "Neon violet night & hot magenta",
+        category = ThemeCategory.DARK_AMOLED,
+        palette = SynthwavePalette
+    )
+
+    data object SolarizedDark : PrismColorTheme(
+        id = "SOLARIZED_DARK",
+        label = "Solarized (dark)",
+        subtitle = "Deep teal-black & solar cyan-blue",
+        category = ThemeCategory.DARK_AMOLED,
+        palette = SolarizedDarkPalette
+    )
+
+    data object OceanDeep : PrismColorTheme(
+        id = "OCEAN_DEEP",
+        label = "Ocean",
+        subtitle = "Abyssal ocean teal & bright aqua",
+        category = ThemeCategory.DARK_AMOLED,
+        palette = OceanDeepPalette
+    )
+
+    data object ForestPine : PrismColorTheme(
+        id = "FOREST_PINE",
+        label = "Forest",
+        subtitle = "Deep woodland pine & vibrant emerald",
+        category = ThemeCategory.DARK_AMOLED,
+        palette = ForestPinePalette
+    )
+
+    // 2. Deep / Soft Dark (22)
     data object FreshCanopy : PrismColorTheme(
         id = "FRESH_CANOPY",
         label = "Fresh Canopy",
@@ -260,7 +308,103 @@ sealed class PrismColorTheme(
         palette = EmberGlowPalette
     )
 
-    // 3. Light / Soft Light (10)
+    data object Nord : PrismColorTheme(
+        id = "NORD",
+        label = "Nord",
+        subtitle = "Polar night slate & frost cyan",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = NordPalette
+    )
+
+    data object Dracula : PrismColorTheme(
+        id = "DRACULA",
+        label = "Dracula",
+        subtitle = "Classic vampire charcoal & orchid purple",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = DraculaPalette
+    )
+
+    data object GruvboxDark : PrismColorTheme(
+        id = "GRUVBOX_DARK",
+        label = "Gruvbox (dark)",
+        subtitle = "Retro groove charcoal & warm orange",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = GruvboxDarkPalette
+    )
+
+    data object CatppuccinMocha : PrismColorTheme(
+        id = "CATPPUCCIN_MOCHA",
+        label = "Catppuccin (mocha)",
+        subtitle = "Soothing pastel mocha & soft mauve",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = CatppuccinMochaPalette
+    )
+
+    data object TokyoNight : PrismColorTheme(
+        id = "TOKYO_NIGHT",
+        label = "Tokyo Night",
+        subtitle = "Downtown neon dusk & electric sky blue",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = TokyoNightPalette
+    )
+
+    data object RosePine : PrismColorTheme(
+        id = "ROSE_PINE",
+        label = "Rosé Pine",
+        subtitle = "Soho pine dusk & muted iris",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = RosePinePalette
+    )
+
+    data object OneDark : PrismColorTheme(
+        id = "ONE_DARK",
+        label = "One Dark",
+        subtitle = "Iconic studio slate & crystal blue",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = OneDarkPalette
+    )
+
+    data object Everforest : PrismColorTheme(
+        id = "EVERFOREST",
+        label = "Everforest",
+        subtitle = "Misty woodland green & sage leaf",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = EverforestPalette
+    )
+
+    data object Kanagawa : PrismColorTheme(
+        id = "KANAGAWA",
+        label = "Kanagawa",
+        subtitle = "Sumi ink charcoal & wave blue",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = KanagawaPalette
+    )
+
+    data object Aurora : PrismColorTheme(
+        id = "AURORA",
+        label = "Aurora",
+        subtitle = "Indigo night sky & aurora rose",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = AuroraPalette
+    )
+
+    data object Bordeaux : PrismColorTheme(
+        id = "BORDEAUX",
+        label = "Bordeaux",
+        subtitle = "Vintage wine reserve & burnished copper",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = BordeauxPalette
+    )
+
+    data object Espresso : PrismColorTheme(
+        id = "ESPRESSO",
+        label = "Espresso",
+        subtitle = "Dark roasted bean & warm crema bronze",
+        category = ThemeCategory.DEEP_SOFT_DARK,
+        palette = EspressoPalette
+    )
+
+    // 3. Light / Soft Light (15)
     data object MinimalWhite : PrismColorTheme(
         id = "MINIMAL_WHITE",
         label = "Minimal White",
@@ -341,13 +485,53 @@ sealed class PrismColorTheme(
         palette = WarmIvoryPalette
     )
 
+    data object CatppuccinLatte : PrismColorTheme(
+        id = "CATPPUCCIN_LATTE",
+        label = "Catppuccin (latte)",
+        subtitle = "Soothing daylight latte & lavender violet",
+        category = ThemeCategory.LIGHT_SOFT_LIGHT,
+        palette = CatppuccinLattePalette
+    )
+
+    data object SolarizedLight : PrismColorTheme(
+        id = "SOLARIZED_LIGHT",
+        label = "Solarized (light)",
+        subtitle = "Warm solar parchment & classic cyan-blue",
+        category = ThemeCategory.LIGHT_SOFT_LIGHT,
+        palette = SolarizedLightPalette
+    )
+
+    data object Dawn : PrismColorTheme(
+        id = "DAWN",
+        label = "Dawn",
+        subtitle = "Rose morning light & crimson berry",
+        category = ThemeCategory.LIGHT_SOFT_LIGHT,
+        palette = DawnPalette
+    )
+
+    data object SandDune : PrismColorTheme(
+        id = "SAND_DUNE",
+        label = "Sand",
+        subtitle = "Warm desert sand & terracotta",
+        category = ThemeCategory.LIGHT_SOFT_LIGHT,
+        palette = SandDunePalette
+    )
+
+    data object SkyBreeze : PrismColorTheme(
+        id = "SKY_BREEZE",
+        label = "Sky",
+        subtitle = "Crisp sky blue & bright azure",
+        category = ThemeCategory.LIGHT_SOFT_LIGHT,
+        palette = SkyBreezePalette
+    )
+
     companion object {
         val default: PrismColorTheme
             get() = AmoledMidnight
 
         val all: List<PrismColorTheme> by lazy {
             listOf(
-                // Dark / AMOLED
+                // Dark / AMOLED (16)
                 GraphiteAmber,
                 AmoledMidnight,
                 ObsidianEmerald,
@@ -358,7 +542,13 @@ sealed class PrismColorTheme(
                 PhantomBlue,
                 OnyxCopper,
                 MidnightPlum,
-                // Deep / Soft Dark
+                HighContrast,
+                AmberTerminal,
+                Synthwave,
+                SolarizedDark,
+                OceanDeep,
+                ForestPine,
+                // Deep / Soft Dark (22)
                 FreshCanopy,
                 ForestMoss,
                 MochaRoast,
@@ -369,7 +559,19 @@ sealed class PrismColorTheme(
                 DeepTeal,
                 CharcoalViolet,
                 EmberGlow,
-                // Light / Soft Light
+                Nord,
+                Dracula,
+                GruvboxDark,
+                CatppuccinMocha,
+                TokyoNight,
+                RosePine,
+                OneDark,
+                Everforest,
+                Kanagawa,
+                Aurora,
+                Bordeaux,
+                Espresso,
+                // Light / Soft Light (15)
                 MinimalWhite,
                 RoseQuartz,
                 DaylightSky,
@@ -379,7 +581,12 @@ sealed class PrismColorTheme(
                 ArcticMist,
                 PeachBlossom,
                 OceanBreeze,
-                WarmIvory
+                WarmIvory,
+                CatppuccinLatte,
+                SolarizedLight,
+                Dawn,
+                SandDune,
+                SkyBreeze
             )
         }
 
@@ -389,15 +596,28 @@ sealed class PrismColorTheme(
         fun fromId(id: String?): PrismColorTheme {
             if (id.isNullOrBlank()) return default
             all.firstOrNull { it.id.equals(id, ignoreCase = true) }?.let { return it }
-            // Graceful migration for previously saved legacy theme IDs
+            // Graceful migration for legacy theme IDs and dictionary keys
             return when (id.uppercase()) {
-                "MIDNIGHT_BLUE", "AMOLED_BLACK" -> AmoledMidnight
+                "GRAPHITE" -> GraphiteAmber
+                "MIDNIGHT", "MIDNIGHT_BLUE", "AMOLED_BLACK", "OLED" -> AmoledMidnight
                 "EMERALD" -> ObsidianEmerald
                 "VIOLET" -> RoyalViolet
                 "CRIMSON" -> CarbonCrimson
-                "OCEAN" -> SlateOcean
+                "OCEAN" -> OceanDeep
+                "FOREST" -> ForestPine
                 "SUNSET" -> EmberGlow
-                "MINIMAL_LIGHT" -> MinimalWhite
+                "LIGHT", "MINIMAL_LIGHT" -> MinimalWhite
+                "GRUVBOX" -> GruvboxDark
+                "SOLARIZED" -> SolarizedDark
+                "CATPPUCCIN" -> CatppuccinMocha
+                "TOKYONIGHT" -> TokyoNight
+                "ROSEPINE" -> RosePine
+                "ONEDARK" -> OneDark
+                "CONTRAST" -> HighContrast
+                "LATTE" -> CatppuccinLatte
+                "AMBER" -> AmberTerminal
+                "SAND" -> SandDune
+                "SKY" -> SkyBreeze
                 else -> default
             }
         }

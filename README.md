@@ -24,8 +24,8 @@ android {
         applicationId = "com.aistudio.apexplayer.vqxlyt"
         minSdk = 24
         targetSdk = 36
-        versionCode = 22        // MUST increment (+1) on every change
-        versionName = "3.8.0"   // MUST bump MAJOR.MINOR.PATCH per change type
+        versionCode = 23        // MUST increment (+1) on every change
+        versionName = "3.9.0"   // MUST bump MAJOR.MINOR.PATCH per change type
     }
 }
 ```
@@ -43,7 +43,7 @@ android {
 ## Core Architecture Overview
 
 - **UI & Navigation (`com.example.ui`)**:
-  - Jetpack Compose + Material 3 with 30 curated color themes and 3 visual styles (`Default`, `Glassy`, `Neo Brutalism`).
+  - Jetpack Compose + Material 3 with 53 curated color themes and 3 visual styles (`Default`, `Glassy`, `Neo Brutalism`).
   - `PrismNavigationBar` supports 18 customizable navigation bar styles and interactive horizontal finger-tracking swipe navigation.
 - **Media3 Playback Engine (`com.example.player`)**:
   - `ApexPlayerManager` & `PrismPlaybackService` wrap AndroidX Media3 ExoPlayer with bundled FFmpeg audio decoding (`E-AC-3`, `AC-3`, `DTS`, `FLAC`), 200% LoudnessEnhancer booster, custom hours/minutes Sleep Timer, A-B repeat, frame stepping, and Picture-in-Picture.
