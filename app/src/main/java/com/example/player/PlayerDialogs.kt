@@ -1783,8 +1783,8 @@ fun PlayerGuideSheet(
                             )
                             GuideItemRow(
                                 icon = Icons.Default.Security,
-                                title = "Android App Links & Supported Limitations",
-                                description = "HTTPS App Links are configured for https://arctixgh.github.io/Player-2/open/<route> (verification requires publishing /.well-known/assetlinks.json on that domain). Unsafe schemes (javascript:, data:, intent:) and non-media links are rejected safely, and URLs are sanitized in logs."
+                                title = "Verified HTTPS Android App Links & Security",
+                                description = "Verified HTTPS App Links are live at https://prismplay.arctixapis.workers.dev/open/<route> (backed by https://prismplay.arctixapis.workers.dev/.well-known/assetlinks.json). Supports play, stream, playlist, queue, subtitle, history, and settings routes. Unsafe schemes (javascript:, data:, intent:) and non-media links are rejected safely, and URLs are sanitized in logs."
                             )
                         }
                     }

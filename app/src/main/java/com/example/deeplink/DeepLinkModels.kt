@@ -10,10 +10,21 @@ object DeepLinkConfig {
     /** Unique lowercase custom URI scheme aligned with the PrismPlay brand identity. */
     const val CUSTOM_SCHEME = "prismplay"
 
-    /** Project owner's HTTPS domain for Android App Links (Arctixgh / Player-2). */
-    const val APP_LINK_HOST = "arctixgh.github.io"
-    const val APP_LINK_PATH_PREFIX = "/Player-2/open"
-    const val ASSET_LINKS_URL = "https://arctixgh.github.io/.well-known/assetlinks.json"
+    /** Verified HTTPS domain for Android App Links (Cloudflare Workers static assets). */
+    const val APP_LINK_HOST = "prismplay.arctixapis.workers.dev"
+    const val APP_LINK_PATH_PREFIX = "/open"
+    val APP_LINK_SUPPORTED_PATH_PREFIXES = listOf("/open", "/Player-2/open")
+    const val ASSET_LINKS_URL = "https://prismplay.arctixapis.workers.dev/.well-known/assetlinks.json"
+
+    fun buildAppLinkUrl(route: String, query: String? = null): String {
+        val cleanRoute = route.trim().trim('/')
+        val base = if (cleanRoute.isEmpty()) {
+            "https://$APP_LINK_HOST$APP_LINK_PATH_PREFIX"
+        } else {
+            "https://$APP_LINK_HOST$APP_LINK_PATH_PREFIX/$cleanRoute"
+        }
+        return if (query.isNullOrBlank()) base else "$base?${query.removePrefix("?")}"
+    }
 
     /** Extra marker placed on Intents after dispatch to prevent duplicate processing. */
     const val EXTRA_INTENT_HANDLED = "com.aistudio.apexplayer.vqxlyt.EXTRA_DEEP_LINK_HANDLED"

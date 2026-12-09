@@ -9,7 +9,7 @@ import java.util.Locale
 
 /**
  * Pure, security-first parser for PrismPlay custom deep links (`prismplay://`),
- * verified HTTPS Android App Links (`https://arctixgh.github.io/Player-2/open/...`),
+ * verified HTTPS Android App Links (`https://prismplay.arctixapis.workers.dev/open/...`),
  * and standard Android `ACTION_VIEW`, `ACTION_SEND`, and `ACTION_SEND_MULTIPLE` intents.
  */
 object DeepLinkParser {
@@ -119,22 +119,24 @@ object DeepLinkParser {
             )
         }
 
-        // 2. Verified HTTPS Android App Link: https://arctixgh.github.io/Player-2/open/<route>?...
+        // 2. Verified HTTPS Android App Link: https://prismplay.arctixapis.workers.dev/open/<route>?...
         val normalizedPath = uri.path.orEmpty()
-        if (scheme == "https" &&
-            uri.host.equals(DeepLinkConfig.APP_LINK_HOST, ignoreCase = true) &&
-            (normalizedPath.equals(DeepLinkConfig.APP_LINK_PATH_PREFIX, ignoreCase = true) ||
-                normalizedPath.startsWith("${DeepLinkConfig.APP_LINK_PATH_PREFIX}/", ignoreCase = true))
-        ) {
-            val suffix = normalizedPath
-                .drop(DeepLinkConfig.APP_LINK_PATH_PREFIX.length)
-                .trim('/')
-            val route = suffix.substringBefore('/').lowercase(Locale.US).ifBlank { "play" }
-            return parsePrismPlayRoute(
-                route = route,
-                uri = uri,
-                appPackageName = appPackageName
-            )
+        if (scheme == "https" && uri.host.equals(DeepLinkConfig.APP_LINK_HOST, ignoreCase = true)) {
+            val matchedPrefix = DeepLinkConfig.APP_LINK_SUPPORTED_PATH_PREFIXES.firstOrNull { prefix ->
+                normalizedPath.equals(prefix, ignoreCase = true) ||
+                    normalizedPath.startsWith("$prefix/", ignoreCase = true)
+            }
+            if (matchedPrefix != null) {
+                val suffix = normalizedPath
+                    .drop(matchedPrefix.length)
+                    .trim('/')
+                val route = suffix.substringBefore('/').lowercase(Locale.US).ifBlank { "play" }
+                return parsePrismPlayRoute(
+                    route = route,
+                    uri = uri,
+                    appPackageName = appPackageName
+                )
+            }
         }
 
         // 3. Generic external media URI (http, https, content, safe file)

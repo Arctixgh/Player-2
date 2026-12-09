@@ -46,18 +46,22 @@
                 <data android:scheme="prismplay" />
             </intent-filter>
 
-            <!-- Verified HTTPS Android App Links (requires https://arctixgh.github.io/.well-known/assetlinks.json) -->
+            <!-- Verified HTTPS Android App Links (verified via https://prismplay.arctixapis.workers.dev/.well-known/assetlinks.json) -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="https"
-                    android:host="arctixgh.github.io"
+                    android:host="prismplay.arctixapis.workers.dev"
+                    android:pathPrefix="/open" />
+                <data
+                    android:scheme="https"
+                    android:host="prismplay.arctixapis.workers.dev"
                     android:pathPrefix="/Player-2/open" />
                 <data
                     android:scheme="https"
-                    android:host="arctixgh.github.io"
+                    android:host="prismplay.arctixapis.workers.dev"
                     android:pathPrefix="/player-2/open" />
             </intent-filter>
 

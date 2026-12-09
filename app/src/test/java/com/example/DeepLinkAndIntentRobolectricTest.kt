@@ -407,23 +407,46 @@ class DeepLinkAndIntentRobolectricTest {
             }
         }
 
-        // Verify AndroidManifest.xml declares android:autoVerify="true" for arctixgh.github.io
+        // Verify AndroidManifest.xml declares android:autoVerify="true" for prismplay.arctixapis.workers.dev
         assertTrue(manifestFile.exists())
         val manifestText = manifestFile.readText()
         assertTrue(manifestText.contains("""android:autoVerify="true""""))
-        assertTrue(manifestText.contains("""android:host="arctixgh.github.io""""))
+        assertTrue(manifestText.contains("""android:host="prismplay.arctixapis.workers.dev""""))
+        assertTrue(manifestText.contains("""android:pathPrefix="/open""""))
         assertTrue(manifestText.contains("""android:pathPrefix="/Player-2/open""""))
+        assertTrue(manifestText.contains("""android:pathPrefix="/player-2/open""""))
+        assertFalse("Obsolete github.io host must be removed from manifest", manifestText.contains("arctixgh.github.io"))
         assertTrue(manifestText.contains("""android:scheme="prismplay""""))
         assertFalse(manifestText.contains("""android:scheme="tg""""))
 
-        // Verify lowercase /player-2/open/play App Link route parses identically to /Player-2/open/play
-        val lowerAppLink = DeepLinkParser.parseIntent(
+        // Verify generated HTTPS App Link URL uses verified Cloudflare hostname and /open prefix
+        assertEquals(
+            "https://prismplay.arctixapis.workers.dev/open/play?url=https%3A%2F%2Fcdn.example.com%2Fclip.mp4&t=45",
+            DeepLinkConfig.buildAppLinkUrl("play", "url=https%3A%2F%2Fcdn.example.com%2Fclip.mp4&t=45")
+        )
+        assertEquals(
+            "https://prismplay.arctixapis.workers.dev/.well-known/assetlinks.json",
+            DeepLinkConfig.ASSET_LINKS_URL
+        )
+
+        // Verify canonical /open/play and backward-compatible /player-2/open/play App Link routes
+        val canonicalAppLink = DeepLinkParser.parseIntent(
             Intent(
                 Intent.ACTION_VIEW,
-                Uri.parse("https://arctixgh.github.io/player-2/open/play?url=https%3A%2F%2Fcdn.example.com%2Fclip.mp4&t=45")
+                Uri.parse("https://prismplay.arctixapis.workers.dev/open/play?url=https%3A%2F%2Fcdn.example.com%2Fclip.mp4&t=45&title=Cloud+Clip")
             )
         ) as ParsedDeepLinkAction.PlayMedia
-        assertEquals("https://cdn.example.com/clip.mp4", lowerAppLink.items.first().uri)
-        assertEquals(45_000L, lowerAppLink.items.first().startPositionMs)
+        assertEquals("https://cdn.example.com/clip.mp4", canonicalAppLink.items.first().uri)
+        assertEquals(45_000L, canonicalAppLink.items.first().startPositionMs)
+        assertEquals("Cloud Clip", canonicalAppLink.items.first().title)
+
+        val legacyLowerAppLink = DeepLinkParser.parseIntent(
+            Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://prismplay.arctixapis.workers.dev/player-2/open/queue?url=https%3A%2F%2Fcdn.example.com%2Fclip2.mkv")
+            )
+        ) as ParsedDeepLinkAction.PlayMedia
+        assertTrue(legacyLowerAppLink.queueOnly)
+        assertEquals("https://cdn.example.com/clip2.mkv", legacyLowerAppLink.items.first().uri)
     }
 }
