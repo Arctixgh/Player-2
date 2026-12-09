@@ -196,8 +196,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 11)
-        assertEquals("3.4", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 12)
+        assertEquals("3.5", BuildConfig.VERSION_NAME)
 
         val initial = PlayerUiState()
         assertEquals(100, initial.audioBoostPercent)
