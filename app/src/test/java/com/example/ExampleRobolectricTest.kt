@@ -198,8 +198,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 18)
-        assertEquals("3.6.5", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 21)
+        assertEquals("3.7.2", BuildConfig.VERSION_NAME)
 
         val initial = PlayerUiState()
         assertEquals(100, initial.audioBoostPercent)
@@ -209,6 +209,8 @@ class ExampleRobolectricTest {
         assertNotNull(context.getDrawable(R.drawable.ic_pip_play))
         assertNotNull(context.getDrawable(R.drawable.ic_pip_pause))
         assertNotNull(context.getDrawable(R.drawable.ic_pip_headphones))
+        assertNotNull(context.getDrawable(R.drawable.ic_notification_close))
+        assertEquals("Close", context.getString(R.string.notification_action_close))
         val manager = ApexPlayerManager(context)
         try {
             manager.setAudioBoostPercent(175)
@@ -1191,6 +1193,139 @@ class ExampleRobolectricTest {
             assertFalse(vm.isInAppPip.value)
         } finally {
             vm.playerManager.release()
+        }
+    }
+
+    @Test
+    fun `test media notification close action terminates playback and exits player or in-app pip`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = PlayerViewModel(app)
+        var systemPipDismissedCount = 0
+        com.example.player.PrismMediaSessionBridge.setSystemPiPDismissCallback {
+            systemPipDismissedCount++
+        }
+        try {
+            vm.playMedia(
+                uri = "https://example.com/live.m3u8",
+                title = "Live Stream",
+                isStream = true
+            )
+            assertEquals(AppDestination.PLAYER, vm.currentDestination.value)
+
+            // Trigger external close from notification cross (X) button while in PLAYER or system PiP
+            com.example.player.PrismMediaSessionBridge.notifyExternalStop()
+            assertEquals(AppDestination.HOME, vm.currentDestination.value)
+            assertFalse(vm.isInAppPip.value)
+            assertFalse(vm.playerState.value.isPlaying)
+            assertEquals("", vm.playerState.value.uri)
+            assertEquals(0, vm.playerManager.player.mediaItemCount)
+            assertEquals(1, systemPipDismissedCount)
+
+            // Also verify when in-app PiP is active
+            vm.playMedia(
+                uri = "https://example.com/live2.m3u8",
+                title = "Live Stream 2",
+                isStream = true
+            )
+            vm.enterInAppPip()
+            assertTrue(vm.isInAppPip.value)
+            assertEquals(AppDestination.HOME, vm.currentDestination.value)
+
+            com.example.player.PrismMediaSessionBridge.notifyExternalStop()
+            assertFalse(vm.isInAppPip.value)
+            assertFalse(vm.playerState.value.isPlaying)
+            assertEquals("", vm.playerState.value.uri)
+            assertEquals(0, vm.playerManager.player.mediaItemCount)
+            assertEquals(2, systemPipDismissedCount)
+        } finally {
+            com.example.player.PrismMediaSessionBridge.setSystemPiPDismissCallback(null)
+            vm.playerManager.release()
+        }
+    }
+
+    @Test
+    fun `test media notification layout aligns close button at trailing slot and syncs metadata across Android versions`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val closeButton = PrismPlaybackService.createCloseCommandButton(context)
+        assertEquals(
+            PrismPlaybackService.ACTION_CLOSE_PLAYBACK,
+            closeButton.sessionCommand?.customAction
+        )
+        assertEquals(R.drawable.ic_notification_close, closeButton.iconResId)
+        assertEquals(context.getString(R.string.notification_action_close), closeButton.displayName.toString())
+        assertTrue(closeButton.isEnabled)
+
+        val playPauseBtn = androidx.media3.session.CommandButton.Builder()
+            .setPlayerCommand(androidx.media3.common.Player.COMMAND_PLAY_PAUSE)
+            .setDisplayName("Play/Pause")
+            .build()
+        val prevBtn = androidx.media3.session.CommandButton.Builder()
+            .setPlayerCommand(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS)
+            .setDisplayName("Previous")
+            .build()
+        val nextBtn = androidx.media3.session.CommandButton.Builder()
+            .setPlayerCommand(androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT)
+            .setDisplayName("Next")
+            .build()
+
+        // 1. Single item / stream: [Play/Pause, Close] -> compact view shows both [0, 1]
+        val singleButtons = listOf(playPauseBtn, closeButton)
+        val singleCompact = com.example.player.PrismMediaNotificationProvider.resolveCompactViewActionIndices(
+            mediaButtons = singleButtons,
+            defaultCompactIndices = intArrayOf(0)
+        )
+        org.junit.Assert.assertArrayEquals(intArrayOf(0, 1), singleCompact)
+
+        // 2. Full queue: [Prev, Play/Pause, Next, Close] -> compact view shows [Play/Pause, Next, Close] = [1, 2, 3]
+        val queueButtons = listOf(prevBtn, playPauseBtn, nextBtn, closeButton)
+        val queueCompact = com.example.player.PrismMediaNotificationProvider.resolveCompactViewActionIndices(
+            mediaButtons = queueButtons,
+            defaultCompactIndices = intArrayOf(0, 1, 2)
+        )
+        org.junit.Assert.assertArrayEquals(intArrayOf(1, 2, 3), queueCompact)
+
+        // 3. Last item in queue (only Prev + Play/Pause + Close): compact view shows [0, 1, 2]
+        val tailQueueButtons = listOf(prevBtn, playPauseBtn, closeButton)
+        val tailCompact = com.example.player.PrismMediaNotificationProvider.resolveCompactViewActionIndices(
+            mediaButtons = tailQueueButtons,
+            defaultCompactIndices = intArrayOf(0, 1)
+        )
+        org.junit.Assert.assertArrayEquals(intArrayOf(0, 1, 2), tailCompact)
+
+        // 4. Verify PrismSessionPlayer.getMediaMetadata and PrismMediaNotificationProvider title/subtitle alignment
+        val manager = ApexPlayerManager(context)
+        try {
+            assertEquals(
+                "Cyberpunk Stream 4K",
+                manager.formatNotificationTitle("  Cyberpunk\n   Stream   4K  ", "https://example.com/live.m3u8")
+            )
+            assertEquals(
+                "Episode_04.mp4",
+                manager.formatNotificationTitle("https://cdn.example.com/media/Episode_04.mp4?token=123", "https://cdn.example.com/media/Episode_04.mp4?token=123")
+            )
+
+            manager.playMedia(
+                uriString = "https://example.com/cinema_stream.m3u8",
+                title = "  Interstellar\nLive   Stream  "
+            )
+            val sessionPlayer = PrismSessionPlayer(manager.player) { null }
+            val syncedMeta = sessionPlayer.mediaMetadata
+            assertEquals("Interstellar Live Stream", syncedMeta.title?.toString())
+            assertEquals("Interstellar Live Stream", syncedMeta.displayTitle?.toString())
+            assertEquals("PrismPlay • Network Stream", syncedMeta.artist?.toString())
+            assertNotNull(syncedMeta.artworkData)
+
+            val notificationProvider = com.example.player.PrismMediaNotificationProvider(context)
+            assertEquals(
+                "Interstellar Live Stream",
+                notificationProvider.getNotificationContentTitle(syncedMeta).toString()
+            )
+            assertEquals(
+                "PrismPlay • Network Stream",
+                notificationProvider.getNotificationContentText(syncedMeta).toString()
+            )
+        } finally {
+            manager.release()
         }
     }
 }

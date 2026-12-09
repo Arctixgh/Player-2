@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FolderOpen
@@ -1679,7 +1680,7 @@ fun PlayerGuideSheet(
                     }
 
                     if (showLockPip) {
-                        PlayerSheetSectionLabel("5. Screen Lock & Picture-in-Picture")
+                        PlayerSheetSectionLabel("5. Screen Lock, PiP & Media Notification")
                         PlayerSheetCard {
                             GuideItemRow(
                                 icon = Icons.Default.PictureInPictureAlt,
@@ -1690,6 +1691,11 @@ fun PlayerGuideSheet(
                                 icon = Icons.Default.PictureInPicture,
                                 title = "Seamless System Picture-in-Picture (OS PiP)",
                                 description = "Pressing Home, navigating away, or pressing Back on Home while in-app floating PiP is active transitions smoothly into Android's native system PiP window. The video displays full-bleed with the correct aspect ratio, no residual app bars or layout artifacts, and continuous playback with Play/Pause and background audio controls."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.Close,
+                                title = "Media Notification Close (✕) Button",
+                                description = "Every media playback notification includes a direct Close (✕) cross action button alongside Play/Pause and track controls. Tap ✕ at any time from the notification shade or lock screen to immediately stop active streaming and dismiss the notification."
                             )
                             GuideItemRow(
                                 icon = Icons.Default.Lock,

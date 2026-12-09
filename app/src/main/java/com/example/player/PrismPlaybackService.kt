@@ -14,6 +14,7 @@ import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -74,6 +75,36 @@ internal class PrismSessionPlayer(
 
     override fun isCommandAvailable(command: Int): Boolean {
         return availableCommands.contains(command)
+    }
+
+    override fun getMediaMetadata(): MediaMetadata {
+        val base = super.getMediaMetadata()
+        val override = PrismMediaSessionBridge.currentMediaMetadata() ?: return base
+        val builder = base.buildUpon()
+        if (!override.title.isNullOrBlank()) {
+            builder.setTitle(override.title)
+        }
+        if (!override.displayTitle.isNullOrBlank()) {
+            builder.setDisplayTitle(override.displayTitle)
+        }
+        if (!override.artist.isNullOrBlank()) {
+            builder.setArtist(override.artist)
+        }
+        if (!override.subtitle.isNullOrBlank()) {
+            builder.setSubtitle(override.subtitle)
+        }
+        val artwork = override.artworkData
+        if (artwork != null && artwork.isNotEmpty()) {
+            builder.setArtworkData(
+                artwork,
+                override.artworkDataType ?: MediaMetadata.PICTURE_TYPE_FRONT_COVER
+            )
+        }
+        return builder.build()
+    }
+
+    override fun getPlaylistMetadata(): MediaMetadata {
+        return PrismMediaSessionBridge.currentMediaMetadata() ?: super.getPlaylistMetadata()
     }
 
     override fun hasNextMediaItem(): Boolean {
@@ -137,10 +168,16 @@ object PrismMediaSessionBridge {
     private var activeSession: MediaSession? = null
 
     @Volatile
+    private var activeMediaMetadata: MediaMetadata? = null
+
+    @Volatile
     private var queueNavigator: PrismQueueNavigator? = null
 
     @Volatile
     private var onExternalStopRequested: (() -> Unit)? = null
+
+    @Volatile
+    private var onDismissSystemPiPRequested: (() -> Unit)? = null
 
     @Volatile
     private var onPlayerRebound: ((Player) -> Unit)? = null
@@ -173,12 +210,22 @@ object PrismMediaSessionBridge {
         }
     }
 
+    fun updateMediaMetadata(metadata: MediaMetadata?) {
+        activeMediaMetadata = metadata
+    }
+
+    fun currentMediaMetadata(): MediaMetadata? = activeMediaMetadata
+
     fun registerQueueNavigator(navigator: PrismQueueNavigator?) {
         queueNavigator = navigator
     }
 
     fun setExternalStopCallback(callback: (() -> Unit)?) {
         onExternalStopRequested = callback
+    }
+
+    fun setSystemPiPDismissCallback(callback: (() -> Unit)?) {
+        onDismissSystemPiPRequested = callback
     }
 
     fun currentPlayer(): ExoPlayer? = attachedPlayer
@@ -196,7 +243,11 @@ object PrismMediaSessionBridge {
     }
 
     internal fun notifyExternalStop() {
+        activeMediaMetadata = null
         onExternalStopRequested?.invoke()
+        runOnMain {
+            onDismissSystemPiPRequested?.invoke()
+        }
     }
 
     fun startPlaybackService(context: Context) {
@@ -249,6 +300,7 @@ object PrismMediaSessionBridge {
 
     fun stopPlaybackService(context: Context) {
         val appCtx = context.applicationContext ?: context
+        activeMediaMetadata = null
         runOnMain {
             releaseControllerLocked()
             try {
@@ -279,51 +331,61 @@ object PrismMediaSessionBridge {
 @OptIn(UnstableApi::class)
 internal class PrismMediaNotificationProvider(
     private val context: Context
-) : DefaultMediaNotificationProvider(context) {
+) : DefaultMediaNotificationProvider(
+    context,
+    { DEFAULT_NOTIFICATION_ID },
+    PrismPlaybackService.CHANNEL_ID,
+    R.string.notification_channel_playback
+) {
 
     init {
         setSmallIcon(R.drawable.ic_stat_prism_play)
-        setChannelId(PrismPlaybackService.CHANNEL_ID)
-        setChannelName(R.string.notification_channel_playback)
     }
 
-    override fun getMediaButtons(
+    public override fun getNotificationContentTitle(metadata: MediaMetadata): CharSequence {
+        val resolved = metadata.displayTitle?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: metadata.title?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: PrismMediaSessionBridge.currentMediaMetadata()?.title?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        return resolved ?: context.getString(R.string.app_name)
+    }
+
+    public override fun getNotificationContentText(metadata: MediaMetadata): CharSequence {
+        val resolved = metadata.artist?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: metadata.subtitle?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: PrismMediaSessionBridge.currentMediaMetadata()?.artist?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: PrismMediaSessionBridge.currentMediaMetadata()?.subtitle?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        return resolved ?: context.getString(R.string.notification_channel_playback)
+    }
+
+    public override fun getMediaButtons(
         session: MediaSession,
         playerCommands: Player.Commands,
         customLayout: ImmutableList<CommandButton>,
         showPauseButton: Boolean
     ): ImmutableList<CommandButton> {
         val baseButtons = super.getMediaButtons(session, playerCommands, customLayout, showPauseButton)
-        val hasClose = baseButtons.any { it.sessionCommand?.customAction == PrismPlaybackService.ACTION_CLOSE_PLAYBACK }
-        if (hasClose) {
-            return baseButtons
+        val filteredButtons = baseButtons.filterNot {
+            it.sessionCommand?.customAction == PrismPlaybackService.ACTION_CLOSE_PLAYBACK
         }
-
-        val closeCommand = SessionCommand(PrismPlaybackService.ACTION_CLOSE_PLAYBACK, Bundle.EMPTY)
-        val extras = Bundle().apply {
-            putInt(COMMAND_KEY_COMPACT_VIEW_INDEX, 2)
-        }
-        val closeButton = CommandButton.Builder()
-            .setSessionCommand(closeCommand)
-            .setIconResId(R.drawable.ic_notification_close)
-            .setDisplayName(context.getString(R.string.notification_action_close))
-            .setEnabled(true)
-            .setExtras(extras)
-            .build()
+        val closeButton = PrismPlaybackService.createCloseCommandButton(context)
 
         return ImmutableList.builder<CommandButton>()
-            .addAll(baseButtons)
+            .addAll(filteredButtons)
             .add(closeButton)
             .build()
     }
 
-    override fun addNotificationActions(
+    public override fun addNotificationActions(
         session: MediaSession,
         mediaButtons: ImmutableList<CommandButton>,
         builder: NotificationCompat.Builder,
         actionFactory: MediaNotification.ActionFactory
     ): IntArray {
-        val compactIndices = super.addNotificationActions(session, mediaButtons, builder, actionFactory)
+        val defaultCompactIndices = super.addNotificationActions(session, mediaButtons, builder, actionFactory)
+
+        // Ensure clean header alignment across Android versions (no cluttered timestamp badge)
+        builder.setShowWhen(false)
+        builder.setCategory(NotificationCompat.CATEGORY_TRANSPORT)
 
         // Set delete intent so swiping away the notification also cleanly closes playback
         val deleteIntent = Intent(context, PrismPlaybackService::class.java).apply {
@@ -337,7 +399,65 @@ internal class PrismMediaNotificationProvider(
         )
         builder.setDeleteIntent(deletePendingIntent)
 
-        return compactIndices
+        return resolveCompactViewActionIndices(mediaButtons, defaultCompactIndices)
+    }
+
+    companion object {
+        internal fun resolveCompactViewActionIndices(
+            mediaButtons: List<CommandButton>,
+            defaultCompactIndices: IntArray = IntArray(0)
+        ): IntArray {
+            if (mediaButtons.isEmpty()) return defaultCompactIndices
+
+            val prevIndex = mediaButtons.indexOfFirst {
+                it.playerCommand == Player.COMMAND_SEEK_TO_PREVIOUS ||
+                    it.playerCommand == Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM
+            }
+            val playPauseIndex = mediaButtons.indexOfFirst {
+                it.playerCommand == Player.COMMAND_PLAY_PAUSE
+            }
+            val nextIndex = mediaButtons.indexOfFirst {
+                it.playerCommand == Player.COMMAND_SEEK_TO_NEXT ||
+                    it.playerCommand == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM
+            }
+            val closeIndex = mediaButtons.indexOfFirst {
+                it.sessionCommand?.customAction == PrismPlaybackService.ACTION_CLOSE_PLAYBACK
+            }
+
+            if (closeIndex < 0) {
+                return defaultCompactIndices
+            }
+
+            val selected = LinkedHashSet<Int>()
+            when {
+                playPauseIndex >= 0 && nextIndex >= 0 -> {
+                    selected.add(playPauseIndex)
+                    selected.add(nextIndex)
+                    selected.add(closeIndex)
+                }
+                prevIndex >= 0 && playPauseIndex >= 0 -> {
+                    selected.add(prevIndex)
+                    selected.add(playPauseIndex)
+                    selected.add(closeIndex)
+                }
+                playPauseIndex >= 0 -> {
+                    selected.add(playPauseIndex)
+                    selected.add(closeIndex)
+                }
+                else -> {
+                    defaultCompactIndices.take(2).forEach { idx ->
+                        if (idx in mediaButtons.indices) selected.add(idx)
+                    }
+                    selected.add(closeIndex)
+                }
+            }
+
+            return selected
+                .filter { it in mediaButtons.indices }
+                .sorted()
+                .take(3)
+                .toIntArray()
+        }
     }
 }
 
@@ -438,6 +558,7 @@ class PrismPlaybackService : MediaSessionService() {
             .setId(SESSION_ID)
             .setSessionActivity(sessionActivityPendingIntent)
             .setCallback(sessionCallback)
+            .setCustomLayout(listOf(closeButton))
             .build()
         mediaSession = session
         addSession(session)
@@ -469,19 +590,7 @@ class PrismPlaybackService : MediaSessionService() {
         )
     }
 
-    private fun buildCloseCommandButton(): CommandButton {
-        val closeCommand = SessionCommand(ACTION_CLOSE_PLAYBACK, Bundle.EMPTY)
-        val extras = Bundle().apply {
-            putInt(DefaultMediaNotificationProvider.COMMAND_KEY_COMPACT_VIEW_INDEX, 2)
-        }
-        return CommandButton.Builder()
-            .setSessionCommand(closeCommand)
-            .setIconResId(R.drawable.ic_notification_close)
-            .setDisplayName(getString(R.string.notification_action_close))
-            .setEnabled(true)
-            .setExtras(extras)
-            .build()
-    }
+    private fun buildCloseCommandButton(): CommandButton = createCloseCommandButton(this)
 
     private fun handleClosePlayback() {
         AppLogger.info(
@@ -490,6 +599,14 @@ class PrismPlaybackService : MediaSessionService() {
             message = "Close playback action triggered from notification (cross clicked)"
         )
         PrismMediaSessionBridge.notifyExternalStop()
+        try {
+            sendBroadcast(
+                Intent(MainActivity.ACTION_PIP_CONTROL)
+                    .setPackage(packageName)
+                    .putExtra(MainActivity.EXTRA_PIP_ACTION, MainActivity.PIP_CLOSE)
+            )
+        } catch (_: Throwable) {
+        }
         try {
             mediaSession?.player?.let { p ->
                 p.playWhenReady = false
@@ -615,6 +732,18 @@ class PrismPlaybackService : MediaSessionService() {
     companion object {
         const val CHANNEL_ID = "prismplay_playback"
         const val SESSION_ID = "prismplay_main_session"
+        const val ACTION_CLOSE_PLAYBACK = "com.example.player.ACTION_CLOSE_PLAYBACK"
+
+        internal fun createCloseCommandButton(context: Context): CommandButton {
+            val closeCommand = SessionCommand(ACTION_CLOSE_PLAYBACK, Bundle.EMPTY)
+            return CommandButton.Builder()
+                .setSessionCommand(closeCommand)
+                .setIconResId(R.drawable.ic_notification_close)
+                .setDisplayName(context.getString(R.string.notification_action_close))
+                .setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW)
+                .setEnabled(true)
+                .build()
+        }
     }
 }
 

@@ -163,6 +163,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         playerManager.onMediaCompleted = {
             playNextInQueue()
         }
+        playerManager.onExternalPlaybackClosed = {
+            recordCurrentProgress()
+            _isInAppPip.value = false
+            if (_currentDestination.value == AppDestination.PLAYER) {
+                _currentDestination.value = if (previousDestination != AppDestination.PLAYER) {
+                    previousDestination
+                } else {
+                    AppDestination.HOME
+                }
+            }
+        }
         PrismMediaSessionBridge.registerQueueNavigator(queueNavigator)
     }
 

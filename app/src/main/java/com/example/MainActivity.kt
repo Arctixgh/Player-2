@@ -176,10 +176,11 @@ private fun hasAnyMediaReadPermission(context: Context): Boolean {
 class MainActivity : ComponentActivity() {
 
     companion object {
-        private const val ACTION_PIP_CONTROL = "com.example.ACTION_PIP_CONTROL"
-        private const val EXTRA_PIP_ACTION = "extra_pip_action"
-        private const val PIP_PLAY_PAUSE = 1
-        private const val PIP_AUDIO_ONLY = 2
+        internal const val ACTION_PIP_CONTROL = "com.example.ACTION_PIP_CONTROL"
+        internal const val EXTRA_PIP_ACTION = "extra_pip_action"
+        internal const val PIP_PLAY_PAUSE = 1
+        internal const val PIP_AUDIO_ONLY = 2
+        internal const val PIP_CLOSE = 3
     }
 
     private val viewModel: PlayerViewModel by viewModels()
@@ -189,6 +190,31 @@ class MainActivity : ComponentActivity() {
     private var manualPiPEntryInProgressUntilMs: Long = 0L
     private var pipSourceRect: Rect? = null
     private var playbackStopRequested = false
+
+    internal fun dismissSystemPiPWindowIfActive() {
+        val inSystemPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+        if (!inSystemPip && !isInPiPMode) return
+
+        isInPiPMode = false
+        wasInPiPMode = false
+        manualPiPEntryInProgressUntilMs = 0L
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                setPictureInPictureParams(
+                    PictureInPictureParams.Builder()
+                        .setAutoEnterEnabled(false)
+                        .build()
+                )
+            } catch (_: Throwable) {
+            }
+        }
+
+        try {
+            moveTaskToBack(true)
+        } catch (_: Throwable) {
+        }
+    }
 
     private val pipReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -218,6 +244,11 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+
+                PIP_CLOSE -> {
+                    viewModel.closeInAppPip()
+                    dismissSystemPiPWindowIfActive()
+                }
             }
         }
     }
@@ -240,6 +271,10 @@ class MainActivity : ComponentActivity() {
         }
         preloadDeveloperAvatar()
 
+        com.example.player.PrismMediaSessionBridge.setSystemPiPDismissCallback {
+            dismissSystemPiPWindowIfActive()
+        }
+
         ContextCompat.registerReceiver(
             this,
             pipReceiver,
@@ -250,8 +285,13 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.playerState.collect { state ->
-                    if (isInPiPMode) {
-                        updatePiPParamsIfNeeded(state.isPlaying)
+                    val inSystemPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+                    if (isInPiPMode || inSystemPip) {
+                        if (state.uri.isBlank()) {
+                            dismissSystemPiPWindowIfActive()
+                        } else {
+                            updatePiPParamsIfNeeded(state.isPlaying)
+                        }
                     }
                 }
             }
@@ -361,7 +401,11 @@ class MainActivity : ComponentActivity() {
                     pipSourceRect = null
                 }
 
-                updatePiPParamsIfNeeded(playerState.isPlaying)
+                if (isInPiPMode && playerState.uri.isBlank()) {
+                    dismissSystemPiPWindowIfActive()
+                } else {
+                    updatePiPParamsIfNeeded(playerState.isPlaying)
+                }
             }
 
             ApexPlayerTheme(
@@ -440,6 +484,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        com.example.player.PrismMediaSessionBridge.setSystemPiPDismissCallback(null)
         try {
             unregisterReceiver(pipReceiver)
         } catch (_: Exception) {

@@ -217,14 +217,15 @@ class ApexPlayerManager(private val context: Context) {
     private var attachedAudioSessionId: Int = C.AUDIO_SESSION_ID_UNSET
 
     var onMediaCompleted: (() -> Unit)? = null
+    var onExternalPlaybackClosed: (() -> Unit)? = null
 
     init {
         AppLogger.init(context)
         applyAdaptiveTrackConstraints()
         registerNetworkCallback()
         PrismMediaSessionBridge.setExternalStopCallback {
-            pause()
-            _uiState.update { it.copy(isPlaying = false) }
+            onExternalPlaybackClosed?.invoke()
+            stopPlaybackAndNotification()
         }
         AppLogger.info(
             category = LogCategory.PLAYER,
@@ -914,13 +915,36 @@ class ApexPlayerManager(private val context: Context) {
         }
     }
 
+    internal fun formatNotificationTitle(rawTitle: String, uriString: String = ""): String {
+        val collapsed = rawTitle.replace(Regex("\\s+"), " ").trim()
+        val candidate = when {
+            collapsed.isNotEmpty() &&
+                !collapsed.startsWith("http://", ignoreCase = true) &&
+                !collapsed.startsWith("https://", ignoreCase = true) &&
+                !collapsed.startsWith("content://", ignoreCase = true) -> collapsed
+            uriString.isNotBlank() -> {
+                val strippedQuery = uriString.substringBefore('?').substringBefore('#').trimEnd('/')
+                val lastSegment = strippedQuery.substringAfterLast('/').trim()
+                if (lastSegment.isNotEmpty() && !lastSegment.equals("index.m3u8", ignoreCase = true) && !lastSegment.equals("manifest.mpd", ignoreCase = true)) {
+                    Uri.decode(lastSegment).replace(Regex("\\s+"), " ").trim()
+                } else {
+                    collapsed
+                }
+            }
+            else -> collapsed
+        }
+        return candidate.takeIf { it.isNotEmpty() } ?: "PrismPlay Media"
+    }
+
     private fun buildMediaMetadata(
         title: String,
         isStream: Boolean,
         isAudio: Boolean,
         artworkBytes: ByteArray? = null,
-        allowDefaultFallback: Boolean = true
+        allowDefaultFallback: Boolean = true,
+        uriString: String = ""
     ): MediaMetadata {
+        val cleanTitle = formatNotificationTitle(title, uriString)
         val subtitle = when {
             isStream -> "PrismPlay • Network Stream"
             isAudio -> "PrismPlay • Hi-Res Audio"
@@ -929,8 +953,8 @@ class ApexPlayerManager(private val context: Context) {
         val effectiveArtwork = artworkBytes?.takeIf { it.isNotEmpty() }
             ?: if (allowDefaultFallback) cachedDefaultArtworkBytes else null
         val builder = MediaMetadata.Builder()
-            .setTitle(title)
-            .setDisplayTitle(title)
+            .setTitle(cleanTitle)
+            .setDisplayTitle(cleanTitle)
             .setArtist(subtitle)
             .setSubtitle(subtitle)
         if (effectiveArtwork != null && effectiveArtwork.isNotEmpty()) {
@@ -972,8 +996,10 @@ class ApexPlayerManager(private val context: Context) {
             isStream = isStream,
             isAudio = isAudio,
             artworkBytes = artworkBytes,
-            allowDefaultFallback = true
+            allowDefaultFallback = true,
+            uriString = uriString
         )
+        PrismMediaSessionBridge.updateMediaMetadata(metadata)
 
         val mediaItemBuilder = MediaItem.Builder()
             .setUri(uriString)
@@ -1029,7 +1055,15 @@ class ApexPlayerManager(private val context: Context) {
     ) {
         notificationArtworkJob?.cancel()
         val immediateBytes = thumbnailProvider.getImmediateArtworkBytes(uriString, title, isStream, isAudio)
-        safeUpdatePlaylistMetadata(buildMediaMetadata(title, isStream, isAudio, immediateBytes))
+        safeUpdatePlaylistMetadata(
+            buildMediaMetadata(
+                title = title,
+                isStream = isStream,
+                isAudio = isAudio,
+                artworkBytes = immediateBytes,
+                uriString = uriString
+            )
+        )
 
         notificationArtworkJob = scope.launch {
             val enrichedBytes = thumbnailProvider.fetchArtwork(
@@ -1040,11 +1074,20 @@ class ApexPlayerManager(private val context: Context) {
                 headers = headers
             ) ?: return@launch
             if (isReleased || _uiState.value.uri != uriString) return@launch
-            safeUpdatePlaylistMetadata(buildMediaMetadata(title, isStream, isAudio, enrichedBytes))
+            safeUpdatePlaylistMetadata(
+                buildMediaMetadata(
+                    title = title,
+                    isStream = isStream,
+                    isAudio = isAudio,
+                    artworkBytes = enrichedBytes,
+                    uriString = uriString
+                )
+            )
         }
     }
 
     private fun safeUpdatePlaylistMetadata(metadata: MediaMetadata) {
+        PrismMediaSessionBridge.updateMediaMetadata(metadata)
         try {
             if (!isReleased) {
                 player.playlistMetadata = metadata
@@ -1372,8 +1415,11 @@ class ApexPlayerManager(private val context: Context) {
         stopProgressPolling()
         _uiState.update {
             it.copy(
+                uri = "",
+                title = "",
                 isPlaying = false,
                 isBuffering = false,
+                hasVideoTrack = false,
                 isTemporarySpeedActive = false,
                 sleepTimerRemainingSec = null
             )
