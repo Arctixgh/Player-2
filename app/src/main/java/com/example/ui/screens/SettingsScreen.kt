@@ -33,13 +33,16 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
@@ -141,6 +144,11 @@ fun SettingsScreen(
     onStartUpdateDownload: () -> Unit = {},
     onOpenUpdateDialog: () -> Unit = {},
     onOpenGitHubReleasePage: () -> Unit = {},
+    remoteM3uPlaylistCount: Int = 0,
+    onExportSettings: (Uri, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
+    onImportSettings: (Uri, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
+    onExportM3uLinks: (Uri, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
+    onImportM3uLinks: (Uri, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
     onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -148,12 +156,57 @@ fun SettingsScreen(
     var showNavOrderEditor by remember { mutableStateOf(false) }
     var showClearLogsConfirm by remember { mutableStateOf(false) }
     var showGuideSheet by remember { mutableStateOf(false) }
+    var backupBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
     val exportLogsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain")
     ) { uri: Uri? ->
         if (uri != null) {
             DiagnosticsShareHelper.writeDiagnosticToUri(context, uri, useJson = false)
+        }
+    }
+
+    val exportSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onExportSettings(uri) { ok, message ->
+                backupBanner = ok to message
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val importSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onImportSettings(uri) { ok, message ->
+                backupBanner = ok to message
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val exportM3uLinksLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onExportM3uLinks(uri) { ok, message ->
+                backupBanner = ok to message
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val importM3uLinksLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onImportM3uLinks(uri) { ok, message ->
+                backupBanner = ok to message
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -723,7 +776,98 @@ fun SettingsScreen(
             }
         }
 
-        // 6. DIAGNOSTICS & LOGS
+        // 6. BACKUP & TRANSFER (SETTINGS & M3U PLAYLIST LINKS)
+        item {
+            SettingsGroup(title = "Backup & Transfer") {
+                backupBanner?.let { (isOk, msg) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (isOk) colors.successSoft else colors.dangerSoft)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = msg,
+                            color = if (isOk) colors.success else colors.danger,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Dismiss",
+                            color = if (isOk) colors.success else colors.danger,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clickable { backupBanner = null }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                    }
+                    PrismDivider()
+                }
+
+                SettingsActionRow(
+                    title = "Export Settings",
+                    subtitle = "Save theme, navigation, playback, gestures & subtitles to JSON",
+                    icon = Icons.Default.Upload,
+                    accent = colors.accent,
+                    accentSoft = colors.accentSoft,
+                    onClick = { exportSettingsLauncher.launch("prismplay_settings.json") },
+                    testTag = "settings_export_settings_row"
+                )
+                PrismDivider()
+                SettingsActionRow(
+                    title = "Import Settings",
+                    subtitle = "Restore app preferences from a PrismPlay JSON backup",
+                    icon = Icons.Default.Download,
+                    accent = colors.success,
+                    accentSoft = colors.successSoft,
+                    onClick = {
+                        importSettingsLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    },
+                    testTag = "settings_import_settings_row"
+                )
+                PrismDivider()
+                SettingsActionRow(
+                    title = "Export M3U Playlist Links",
+                    subtitle = if (remoteM3uPlaylistCount > 0) {
+                        "Save $remoteM3uPlaylistCount remote IPTV M3U link(s), EPG & headers"
+                    } else {
+                        "No remote M3U links added yet"
+                    },
+                    icon = Icons.Default.Link,
+                    accent = colors.secondaryAccent,
+                    accentSoft = colors.secondaryAccent.copy(alpha = 0.16f),
+                    onClick = {
+                        if (remoteM3uPlaylistCount == 0) {
+                            val msg = "No remote M3U playlist links to export. Add an M3U link in IPTV first."
+                            backupBanner = false to msg
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        } else {
+                            exportM3uLinksLauncher.launch("prismplay_m3u_links.json")
+                        }
+                    },
+                    testTag = "settings_export_m3u_links_row"
+                )
+                PrismDivider()
+                SettingsActionRow(
+                    title = "Import M3U Playlist Links",
+                    subtitle = "Load remote M3U URLs from JSON backup or plain-text list",
+                    icon = Icons.Default.CloudDownload,
+                    accent = colors.accent,
+                    accentSoft = colors.accentSoft,
+                    onClick = {
+                        importM3uLinksLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    },
+                    testTag = "settings_import_m3u_links_row"
+                )
+            }
+        }
+
+        // 7. DIAGNOSTICS & LOGS
         item {
             SettingsGroup(title = "Diagnostics & Logs") {
                 SettingsActionRow(

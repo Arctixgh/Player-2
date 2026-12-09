@@ -181,6 +181,7 @@ class PlayerRepository(
     suspend fun setNavShowLabels(showLabels: Boolean) = preferences.updateNavShowLabels(showLabels)
     suspend fun setNavOrder(order: List<String>) = preferences.updateNavOrder(order)
     suspend fun setNavHiddenItems(hidden: Set<String>) = preferences.updateNavHiddenItems(hidden)
+    suspend fun applyImportedSettings(imported: PlayerSettings) = preferences.applySettings(imported)
 
     /**
      * Curated high-performance test streams for immediate out-of-the-box streaming testing.

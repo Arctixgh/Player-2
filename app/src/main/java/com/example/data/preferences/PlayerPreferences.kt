@@ -384,4 +384,42 @@ class PlayerPreferences(private val context: Context) {
         val safeHidden = hidden.filter { it != "HOME" && it != "SETTINGS" }
         context.dataStore.edit { it[KEY_NAV_HIDDEN] = safeHidden.joinToString(",") }
     }
+
+    suspend fun applySettings(imported: PlayerSettings) {
+        val safeOrder = imported.navOrder.filter { it in DEFAULT_NAV_ORDER }.distinct().let { items ->
+            if (items.isEmpty()) DEFAULT_NAV_ORDER else items + DEFAULT_NAV_ORDER.filter { it !in items }
+        }
+        val safeHidden = imported.navHiddenItems.filter { it != "HOME" && it != "SETTINGS" }
+
+        context.dataStore.edit { prefs ->
+            prefs[KEY_THEME_MODE] = imported.themeMode.name
+            prefs[KEY_COLOR_THEME] = imported.colorTheme.id
+            prefs[KEY_VISUAL_STYLE] = imported.visualStyle.id
+            prefs[KEY_STREAM_BUFFER_MODE] = imported.streamBufferMode.name
+            prefs[KEY_STREAMING_QUALITY_LIMIT] = imported.streamingQualityLimit.name
+            prefs[KEY_DEFAULT_SPEED] = imported.defaultSpeed
+            prefs[KEY_TEMP_SPEED] = imported.temporarySpeed
+            prefs[KEY_SEEK_DURATION] = imported.seekDurationSec
+            prefs[KEY_GESTURE_BRIGHTNESS] = imported.gestureBrightness
+            prefs[KEY_GESTURE_VOLUME] = imported.gestureVolume
+            prefs[KEY_GESTURE_SEEK] = imported.gestureSeek
+            prefs[KEY_KEEP_AWAKE] = imported.keepScreenAwake
+            prefs[KEY_RESUME_PLAYBACK] = imported.resumePlayback
+            prefs[KEY_CONTROLS_TIMEOUT] = imported.controlsTimeoutSec
+            prefs[KEY_ASPECT_RATIO] = imported.defaultAspectRatio
+            prefs[KEY_VIDEO_UNDER_NOTCH] = imported.videoUnderNotch
+            prefs[KEY_SUB_FONT_SIZE] = imported.subtitleFontSize
+            prefs[KEY_SUB_COLOR] = imported.subtitleTextColor
+            prefs[KEY_SUB_BG] = imported.subtitleBackgroundColor
+            prefs[KEY_SUB_POS] = imported.subtitlePosition
+            prefs[KEY_SUB_EDGE] = imported.subtitleEdgeType
+            prefs[KEY_SUB_FONT] = imported.subtitleFont
+            prefs[KEY_NAV_STYLE] = imported.navStyle.name
+            prefs[KEY_NAV_POSITION] = imported.navPosition.name
+            prefs[KEY_NAV_COMPACT] = imported.navCompactMode
+            prefs[KEY_NAV_SHOW_LABELS] = imported.navShowLabels
+            prefs[KEY_NAV_ORDER] = safeOrder.joinToString(",")
+            prefs[KEY_NAV_HIDDEN] = safeHidden.joinToString(",")
+        }
+    }
 }

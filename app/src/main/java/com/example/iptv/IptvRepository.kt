@@ -2,6 +2,9 @@ package com.example.iptv
 
 import android.content.Context
 import android.net.Uri
+import com.example.data.backup.M3uLinksImportSummary
+import com.example.data.backup.M3uPlaylistLinkBackup
+import com.example.data.backup.PrismBackupSerializer
 import com.example.data.local.ApexPlayerDatabase
 import com.example.data.local.IptvDao
 import com.example.data.model.IptvCategoryCount
@@ -234,6 +237,9 @@ class IptvRepository(
 
     suspend fun getPlaylistById(playlistId: Long): IptvPlaylistEntity? =
         iptvDao.getPlaylistById(playlistId)
+
+    suspend fun getAllPlaylistsOnce(): List<IptvPlaylistEntity> =
+        iptvDao.getAllPlaylistsOnce()
 
     suspend fun findChannelByStreamUrl(streamUrl: String): IptvChannelEntity? =
         iptvDao.findChannelByStreamUrl(streamUrl)
@@ -613,6 +619,163 @@ class IptvRepository(
             customHeadersRaw = customHeadersRaw?.trim()?.takeIf { it.isNotEmpty() },
             epgUrl = epgUrl?.trim()?.takeIf { it.isNotEmpty() }
         )
+    }
+
+    /**
+     * Updates an existing playlist's remote M3U/M3U8 source URL while preserving its ID,
+     * headers, EPG configuration, and saved favorite channels, optionally syncing immediately.
+     */
+    suspend fun updatePlaylistLink(
+        playlistId: Long,
+        newUrl: String,
+        refreshNow: Boolean = true
+    ): IptvOperationResult<Int> = withContext(Dispatchers.IO) {
+        val cleanUrl = newUrl.trim()
+        if (!IptvM3uParser.isSafeHttpUrl(cleanUrl)) {
+            return@withContext IptvOperationResult.Failure("Enter a valid http:// or https:// M3U playlist URL.")
+        }
+        val playlist = iptvDao.getPlaylistById(playlistId)
+            ?: return@withContext IptvOperationResult.Failure("Playlist no longer exists.")
+
+        iptvDao.updatePlaylistSourceUri(
+            playlistId = playlistId,
+            newSourceUri = cleanUrl,
+            sourceType = IptvSourceType.REMOTE_URL
+        )
+        AppLogger.info(
+            category = LogCategory.STREAMING,
+            component = "IPTV",
+            message = "Updated IPTV playlist M3U link",
+            details = "playlistId=$playlistId, url=${UriSanitizer.sanitizeUrl(cleanUrl)}"
+        )
+
+        if (!refreshNow) {
+            return@withContext IptvOperationResult.Success(
+                data = playlist.channelCount,
+                message = "Updated M3U link for \"${playlist.name}\""
+            )
+        }
+
+        when (val refreshRes = refreshPlaylist(playlistId)) {
+            is IptvOperationResult.Success -> {
+                IptvOperationResult.Success(
+                    data = refreshRes.data,
+                    message = "Updated M3U link and synced ${refreshRes.data} channels"
+                )
+            }
+            is IptvOperationResult.Failure -> {
+                IptvOperationResult.Failure(
+                    "M3U link saved, but syncing failed: ${refreshRes.errorMessage}"
+                )
+            }
+        }
+    }
+
+    /**
+     * Serializes all saved remote M3U/M3U8 playlist links (with optional EPG & header settings) to JSON.
+     */
+    suspend fun exportRemotePlaylistLinksJson(): IptvOperationResult<String> = withContext(Dispatchers.IO) {
+        val allPlaylists = iptvDao.getAllPlaylistsOnce()
+        val remotePlaylists = allPlaylists.filter {
+            it.sourceType == IptvSourceType.REMOTE_URL && IptvM3uParser.isSafeHttpUrl(it.sourceUri.trim())
+        }
+        if (remotePlaylists.isEmpty()) {
+            return@withContext IptvOperationResult.Failure(
+                "No remote M3U playlist links to export. Add an M3U URL first."
+            )
+        }
+        val json = PrismBackupSerializer.encodeM3uLinksToJson(remotePlaylists)
+        IptvOperationResult.Success(
+            data = json,
+            message = "Exported ${remotePlaylists.size} M3U playlist link(s)"
+        )
+    }
+
+    /**
+     * Imports a list of remote M3U/M3U8 playlist links. Attempts to fetch and sync each link,
+     * and preserves the link entry in Room even if the server is temporarily unreachable/offline.
+     */
+    suspend fun importRemotePlaylistLinks(
+        links: List<M3uPlaylistLinkBackup>
+    ): IptvOperationResult<M3uLinksImportSummary> = withContext(Dispatchers.IO) {
+        var syncedCount = 0
+        var savedOfflineCount = 0
+        var skippedInvalidCount = 0
+
+        for (link in links) {
+            val cleanUrl = link.url.trim()
+            if (!IptvM3uParser.isSafeHttpUrl(cleanUrl)) {
+                skippedInvalidCount++
+                continue
+            }
+            val cleanName = link.name.trim().ifEmpty { derivePlaylistNameFromUrl(cleanUrl) }
+            val cleanEpg = link.epgUrl?.trim()?.takeIf { it.isNotEmpty() && IptvM3uParser.isSafeHttpUrl(it) }
+
+            val addResult = addRemotePlaylist(
+                name = cleanName,
+                url = cleanUrl,
+                userAgent = link.userAgent,
+                referer = link.referer,
+                authHeader = link.authHeader,
+                customHeadersRaw = link.customHeadersRaw,
+                epgUrl = cleanEpg
+            )
+            when (addResult) {
+                is IptvOperationResult.Success -> {
+                    syncedCount++
+                }
+                is IptvOperationResult.Failure -> {
+                    // Preserve imported link even if offline or server is temporarily unreachable
+                    val now = System.currentTimeMillis()
+                    val existing = iptvDao.getAllPlaylistsOnce().firstOrNull {
+                        it.sourceType == IptvSourceType.REMOTE_URL &&
+                            it.sourceUri.trim().equals(cleanUrl, ignoreCase = true)
+                    }
+                    if (existing != null) {
+                        iptvDao.renamePlaylist(existing.id, cleanName)
+                        iptvDao.updatePlaylistConfig(
+                            playlistId = existing.id,
+                            userAgent = link.userAgent?.trim()?.takeIf { it.isNotEmpty() },
+                            referer = link.referer?.trim()?.takeIf { it.isNotEmpty() },
+                            authHeader = link.authHeader?.trim()?.takeIf { it.isNotEmpty() },
+                            customHeadersRaw = link.customHeadersRaw?.trim()?.takeIf { it.isNotEmpty() },
+                            epgUrl = cleanEpg
+                        )
+                        iptvDao.markPlaylistError(existing.id, addResult.errorMessage)
+                    } else {
+                        iptvDao.insertPlaylist(
+                            IptvPlaylistEntity(
+                                name = cleanName,
+                                sourceType = IptvSourceType.REMOTE_URL,
+                                sourceUri = cleanUrl,
+                                userAgent = link.userAgent?.trim()?.takeIf { it.isNotEmpty() },
+                                referer = link.referer?.trim()?.takeIf { it.isNotEmpty() },
+                                authHeader = link.authHeader?.trim()?.takeIf { it.isNotEmpty() },
+                                customHeadersRaw = link.customHeadersRaw?.trim()?.takeIf { it.isNotEmpty() },
+                                epgUrl = cleanEpg,
+                                channelCount = 0,
+                                lastRefreshedAt = 0L,
+                                lastError = addResult.errorMessage,
+                                createdAt = now
+                            )
+                        )
+                    }
+                    savedOfflineCount++
+                }
+            }
+        }
+
+        val summary = M3uLinksImportSummary(
+            totalFound = links.size,
+            syncedCount = syncedCount,
+            savedOfflineCount = savedOfflineCount,
+            skippedInvalidCount = skippedInvalidCount
+        )
+        if (summary.importedCount == 0) {
+            IptvOperationResult.Failure(summary.toUserMessage())
+        } else {
+            IptvOperationResult.Success(summary, summary.toUserMessage())
+        }
     }
 
     suspend fun deletePlaylist(playlistId: Long) {

@@ -35,6 +35,9 @@ interface IptvDao {
     @Query("UPDATE iptv_playlists SET name = :newName WHERE id = :playlistId")
     suspend fun renamePlaylist(playlistId: Long, newName: String)
 
+    @Query("UPDATE iptv_playlists SET sourceUri = :newSourceUri, sourceType = :sourceType WHERE id = :playlistId")
+    suspend fun updatePlaylistSourceUri(playlistId: Long, newSourceUri: String, sourceType: String)
+
     @Query(
         "UPDATE iptv_playlists SET userAgent = :userAgent, referer = :referer, " +
             "authHeader = :authHeader, customHeadersRaw = :customHeadersRaw, epgUrl = :epgUrl " +

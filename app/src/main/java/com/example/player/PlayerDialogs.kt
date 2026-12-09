@@ -1662,6 +1662,11 @@ fun PlayerGuideSheet(
                                 title = "XMLTV EPG Guide & Custom HTTP Headers",
                                 description = "Attach an optional XMLTV URL to view Live Now / Up Next schedules matched by tvg-id, and configure custom User-Agent, Referer, Origin, or Authorization headers per playlist or channel."
                             )
+                            GuideItemRow(
+                                icon = Icons.Default.Tune,
+                                title = "Update M3U Link & Backup / Transfer",
+                                description = "Tap the link bar, 'Link' button, or overflow menu on any IPTV source card to update its M3U/M3U8 URL without losing favorites or EPG settings. Export or import all app settings and saved M3U playlist links anytime from Settings -> Backup & Transfer or IPTV -> Sources."
+                            )
                         }
                     }
                 },

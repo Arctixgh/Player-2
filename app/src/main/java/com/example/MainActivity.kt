@@ -861,6 +861,10 @@ fun MainContent(
     val diagnosticsFilter by viewModel.diagnosticsFilter.collectAsState()
     val isInAppPip by viewModel.isInAppPip.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
+    val iptvPlaylists by viewModel.iptv.playlists.collectAsState()
+    val remoteM3uPlaylistCount = remember(iptvPlaylists) {
+        iptvPlaylists.count { it.sourceType == com.example.data.model.IptvSourceType.REMOTE_URL }
+    }
 
     val saveableStateHolder = rememberSaveableStateHolder()
     val context = LocalContext.current
@@ -1292,6 +1296,19 @@ fun MainContent(
                             },
                             onOpenGitHubReleasePage = {
                                 viewModel.updateManager.openGitHubReleaseInBrowser()
+                            },
+                            remoteM3uPlaylistCount = remoteM3uPlaylistCount,
+                            onExportSettings = { uri, callback ->
+                                viewModel.exportSettingsToUri(context, uri, callback)
+                            },
+                            onImportSettings = { uri, callback ->
+                                viewModel.importSettingsFromUri(context, uri, callback)
+                            },
+                            onExportM3uLinks = { uri, callback ->
+                                viewModel.exportM3uLinksToUri(context, uri, callback)
+                            },
+                            onImportM3uLinks = { uri, callback ->
+                                viewModel.importM3uLinksFromUri(context, uri, callback)
                             },
                             onBack = {
                                 viewModel.navigateBack()

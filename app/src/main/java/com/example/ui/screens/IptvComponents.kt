@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
@@ -860,6 +861,7 @@ internal fun IptvPlaylistCompactCard(
     isBusy: Boolean,
     onSelectAndBrowse: () -> Unit,
     onRefresh: () -> Unit,
+    onUpdateLink: () -> Unit = {},
     onRename: () -> Unit,
     onConfigureEpg: () -> Unit,
     onOpenDetails: () -> Unit,
@@ -1027,6 +1029,14 @@ internal fun IptvPlaylistCompactCard(
                             }
                         )
                         DropdownMenuItem(
+                            text = { Text("Update M3U Link", color = colors.textPrimary) },
+                            leadingIcon = { Icon(Icons.Default.Link, null, tint = colors.accent) },
+                            onClick = {
+                                menuExpanded = false
+                                onUpdateLink()
+                            }
+                        )
+                        DropdownMenuItem(
                             text = { Text("Rename Source", color = colors.textPrimary) },
                             leadingIcon = { Icon(Icons.Default.Edit, null, tint = colors.textSecondary) },
                             onClick = {
@@ -1063,16 +1073,25 @@ internal fun IptvPlaylistCompactCard(
                 }
             }
 
-            // Sanitized endpoint & last sync pill
+            // Sanitized endpoint & last sync pill (tap to update M3U link)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(colors.surfaceContainer.copy(alpha = 0.65f))
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .clickable(enabled = !isBusy, onClick = onUpdateLink)
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                    .testTag("iptv_playlist_edit_link_${playlist.id}"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                Icon(
+                    imageVector = Icons.Default.Link,
+                    contentDescription = "Edit M3U link",
+                    tint = colors.accent,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = UriSanitizer.sanitizeUrl(playlist.sourceUri),
                     color = colors.textMuted,
@@ -1091,12 +1110,19 @@ internal fun IptvPlaylistCompactCard(
                         fontFamily = JetBrainsMonoFontFamily
                     )
                 }
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Update M3U link for ${playlist.name}",
+                    tint = colors.accent,
+                    modifier = Modifier.size(13.dp)
+                )
             }
 
-            // Quick studio action pills (EPG, Headers, Rename, Browse)
+            // Quick studio action pills (Browse, Update Link, EPG, Headers)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PlaylistActionChip(
@@ -1107,8 +1133,17 @@ internal fun IptvPlaylistCompactCard(
                     modifier = Modifier.weight(1f)
                 )
                 PlaylistActionChip(
+                    icon = Icons.Default.Link,
+                    label = "Link",
+                    emphasized = false,
+                    onClick = onUpdateLink,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("iptv_playlist_link_chip_${playlist.id}")
+                )
+                PlaylistActionChip(
                     icon = Icons.Default.Schedule,
-                    label = if (hasEpg) "EPG Synced" else "Link EPG",
+                    label = if (hasEpg) "EPG" else "Add EPG",
                     emphasized = false,
                     onClick = onConfigureEpg,
                     modifier = Modifier.weight(1f)

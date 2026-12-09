@@ -1,8 +1,11 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.backup.PrismBackupSerializer
 import com.example.data.model.FavoriteVideoEntity
 import com.example.data.model.MediaItemModel
 import com.example.data.model.PlaylistEntity
@@ -33,10 +36,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 import com.example.iptv.IptvController
 import com.example.iptv.IptvRepository
@@ -566,6 +571,85 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val current = settings.value.navHiddenItems.toMutableSet()
         if (id in current) current.remove(id) else current.add(id)
         repository.setNavHiddenItems(current)
+    }
+
+    // Settings & M3U Links Backup / Transfer
+    fun exportSettingsToUri(
+        context: Context,
+        uri: Uri,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val currentSettings = repository.settings.first()
+            val json = PrismBackupSerializer.encodeSettingsToJson(currentSettings)
+            val writeResult = withContext(Dispatchers.IO) {
+                PrismBackupSerializer.writeTextToUri(context, uri, json)
+            }
+            writeResult.fold(
+                onSuccess = {
+                    AppLogger.info(
+                        category = LogCategory.SYSTEM,
+                        component = "Backup",
+                        message = "Exported PrismPlay settings backup"
+                    )
+                    onResult(true, "Settings exported successfully")
+                },
+                onFailure = { err ->
+                    onResult(false, "Failed to export settings: ${err.message ?: "storage error"}")
+                }
+            )
+        }
+    }
+
+    fun importSettingsFromUri(
+        context: Context,
+        uri: Uri,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val readResult = withContext(Dispatchers.IO) {
+                PrismBackupSerializer.readTextFromUri(context, uri)
+            }
+            val rawJson = readResult.getOrElse { err ->
+                onResult(false, "Could not read settings file: ${err.message ?: "unknown error"}")
+                return@launch
+            }
+
+            val currentSettings = repository.settings.first()
+            val decoded = PrismBackupSerializer.decodeSettingsFromJson(rawJson, fallback = currentSettings)
+                .getOrElse { err ->
+                    onResult(false, err.message ?: "Invalid settings backup file.")
+                    return@launch
+                }
+
+            repository.applyImportedSettings(decoded)
+            playerManager.setTemporarySpeedValue(decoded.temporarySpeed)
+            playerManager.setSubtitleFontSize(decoded.subtitleFontSize)
+            playerManager.setStreamingQualityLimit(decoded.streamingQualityLimit)
+            playerManager.setStreamBufferMode(decoded.streamBufferMode)
+            AppLogger.info(
+                category = LogCategory.SYSTEM,
+                component = "Backup",
+                message = "Imported PrismPlay settings backup"
+            )
+            onResult(true, "Settings imported and applied")
+        }
+    }
+
+    fun exportM3uLinksToUri(
+        context: Context,
+        uri: Uri,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        iptv.exportM3uLinksToUri(context, uri, onResult)
+    }
+
+    fun importM3uLinksFromUri(
+        context: Context,
+        uri: Uri,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        iptv.importM3uLinksFromUri(context, uri, onResult)
     }
 
     override fun onCleared() {

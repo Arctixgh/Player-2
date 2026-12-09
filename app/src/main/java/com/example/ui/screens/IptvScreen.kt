@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -41,6 +45,7 @@ import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FolderOpen
@@ -52,6 +57,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SettingsEthernet
 import androidx.compose.material.icons.filled.Subscriptions
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -76,6 +82,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,6 +126,7 @@ fun IptvScreen(
     topNavClearance: Dp,
     bottomNavClearance: Dp
 ) {
+    val context = LocalContext.current
     val colors = PrismTheme.colors
     val playlists by controller.playlists.collectAsState()
     val allChannels by controller.allChannels.collectAsState()
@@ -144,9 +152,34 @@ fun IptvScreen(
     var showSortMenu by remember { mutableStateOf(false) }
     var detailPlaylist by remember { mutableStateOf<IptvPlaylistEntity?>(null) }
     var renamePlaylist by remember { mutableStateOf<IptvPlaylistEntity?>(null) }
+    var updateLinkPlaylist by remember { mutableStateOf<IptvPlaylistEntity?>(null) }
     var deletePlaylistTarget by remember { mutableStateOf<IptvPlaylistEntity?>(null) }
     var epgConfigPlaylist by remember { mutableStateOf<IptvPlaylistEntity?>(null) }
     var detailChannel by remember { mutableStateOf<IptvChannelEntity?>(null) }
+
+    val exportM3uLinksLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            controller.exportM3uLinksToUri(context, uri) { _, msg ->
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val importM3uLinksLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            controller.importM3uLinksFromUri(context, uri) { _, msg ->
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    val hasRemoteM3uLinks = remember(playlists) {
+        playlists.any { it.sourceType == IptvSourceType.REMOTE_URL }
+    }
 
     val favoriteUrls = remember(favorites) { favorites.map { it.streamUrl }.toSet() }
     val activePlaylist = remember(playlists, selectedPlaylistId) {
@@ -347,6 +380,10 @@ fun IptvScreen(
                                 onAddPlaylist = {
                                     controller.clearFeedback()
                                     showAddDialog = true
+                                },
+                                onImportM3uLinks = {
+                                    controller.clearFeedback()
+                                    importM3uLinksLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                                 }
                             )
                         }
@@ -627,6 +664,10 @@ fun IptvScreen(
                                 onAddPlaylist = {
                                     controller.clearFeedback()
                                     showAddDialog = true
+                                },
+                                onImportM3uLinks = {
+                                    controller.clearFeedback()
+                                    importM3uLinksLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                                 }
                             )
                         }
@@ -666,6 +707,38 @@ fun IptvScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    PrismButton(
+                                        text = "Export M3U Links",
+                                        icon = Icons.Default.Upload,
+                                        style = PrismButtonStyle.OUTLINED,
+                                        enabled = !isBusy && hasRemoteM3uLinks,
+                                        onClick = {
+                                            controller.clearFeedback()
+                                            exportM3uLinksLauncher.launch("prismplay_m3u_links.json")
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("iptv_export_links_button")
+                                    )
+                                    PrismButton(
+                                        text = "Import M3U Links",
+                                        icon = Icons.Default.Download,
+                                        style = PrismButtonStyle.TONAL,
+                                        enabled = !isBusy,
+                                        onClick = {
+                                            controller.clearFeedback()
+                                            importM3uLinksLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("iptv_import_links_button")
+                                    )
+                                }
                             }
                         }
 
@@ -681,6 +754,10 @@ fun IptvScreen(
                                     activeView = IptvPrimaryView.CHANNELS
                                 },
                                 onRefresh = { controller.refreshPlaylist(playlist.id) },
+                                onUpdateLink = {
+                                    controller.clearFeedback()
+                                    updateLinkPlaylist = playlist
+                                },
                                 onRename = { renamePlaylist = playlist },
                                 onConfigureEpg = { epgConfigPlaylist = playlist },
                                 onOpenDetails = { detailPlaylist = playlist },
@@ -780,6 +857,27 @@ fun IptvScreen(
         )
     }
 
+    updateLinkPlaylist?.let { pl ->
+        UpdateIptvPlaylistLinkDialog(
+            playlist = pl,
+            isBusy = isBusy,
+            errorMessage = errorMessage,
+            onUpdateLink = { newUrl, refreshNow ->
+                controller.updatePlaylistLink(
+                    playlistId = pl.id,
+                    newUrl = newUrl,
+                    refreshNow = refreshNow,
+                    onComplete = { ok ->
+                        if (ok) {
+                            updateLinkPlaylist = null
+                        }
+                    }
+                )
+            },
+            onDismiss = { updateLinkPlaylist = null }
+        )
+    }
+
     deletePlaylistTarget?.let { pl ->
         DeleteIptvPlaylistDialog(
             playlist = pl,
@@ -801,7 +899,7 @@ fun IptvScreen(
             playlist = pl,
             onRefresh = { controller.refreshPlaylist(pl.id) },
             onRenameClick = { renamePlaylist = pl },
-            onSaveConfig = { ua, ref, auth, custom, epg, refreshEpgNow ->
+            onSaveConfig = { ua, ref, auth, custom, epg, refreshEpgNow, newSourceUri ->
                 controller.updatePlaylistHeadersAndEpg(
                     playlistId = pl.id,
                     userAgent = ua,
@@ -809,7 +907,8 @@ fun IptvScreen(
                     authHeader = auth,
                     customHeadersRaw = custom,
                     epgUrl = epg,
-                    refreshEpgNow = refreshEpgNow
+                    refreshEpgNow = refreshEpgNow,
+                    sourceUri = newSourceUri
                 )
             },
             onRequestDelete = { deletePlaylistTarget = pl },
@@ -1523,7 +1622,8 @@ private fun IptvEpgCommandCard(
  */
 @Composable
 private fun IptvOnboardingHeroDeck(
-    onAddPlaylist: () -> Unit
+    onAddPlaylist: () -> Unit,
+    onImportM3uLinks: () -> Unit = {}
 ) {
     val colors = PrismTheme.colors
     val visualStyle = PrismTheme.visualStyle
@@ -1615,12 +1715,23 @@ private fun IptvOnboardingHeroDeck(
                 )
             }
 
-            PrismButton(
-                text = "Add IPTV Playlist Source",
-                icon = Icons.Default.Add,
-                onClick = onAddPlaylist,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrismButton(
+                    text = "Add IPTV Playlist Source",
+                    icon = Icons.Default.Add,
+                    onClick = onAddPlaylist,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PrismButton(
+                    text = "Import M3U Links Backup",
+                    icon = Icons.Default.Download,
+                    style = PrismButtonStyle.TONAL,
+                    onClick = onImportM3uLinks,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("iptv_onboarding_import_links_button")
+                )
+            }
         }
     }
 }

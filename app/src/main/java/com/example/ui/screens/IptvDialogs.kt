@@ -47,6 +47,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -68,6 +70,7 @@ import com.example.data.model.IptvEpgProgramEntity
 import com.example.data.model.IptvPlaylistEntity
 import com.example.data.model.IptvSourceType
 import com.example.diagnostics.UriSanitizer
+import com.example.iptv.IptvM3uParser
 import com.example.ui.components.PrismBadge
 import com.example.ui.components.PrismBottomSheet
 import com.example.ui.components.PrismButton
@@ -975,6 +978,184 @@ fun IptvEpgConfigDialog(
 }
 
 @Composable
+fun UpdateIptvPlaylistLinkDialog(
+    playlist: IptvPlaylistEntity,
+    isBusy: Boolean,
+    errorMessage: String?,
+    onUpdateLink: (newUrl: String, refreshNow: Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    var url by remember(playlist.id) {
+        mutableStateOf(
+            if (playlist.sourceType == IptvSourceType.REMOTE_URL) playlist.sourceUri else ""
+        )
+    }
+    var refreshNow by remember(playlist.id) { mutableStateOf(true) }
+    val trimmedUrl = url.trim()
+    val isUrlValid = IptvM3uParser.isSafeHttpUrl(trimmedUrl)
+
+    PrismDialog(onDismissRequest = { if (!isBusy) onDismiss() }) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("iptv_update_link_dialog"),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.accentSoft),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Link,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Update M3U Playlist Link",
+                        color = colors.textPrimary,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = playlist.name,
+                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Text(
+                text = "Replace the M3U / M3U8 URL without losing your playlist settings, EPG link, or pinned favorites.",
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            PrismTextField(
+                value = url,
+                onValueChange = { url = it },
+                placeholder = "https://example.com/updated-playlist.m3u8",
+                leadingIcon = Icons.Default.Link,
+                useMonospace = true,
+                modifier = Modifier.testTag("iptv_update_link_input")
+            )
+
+            if (trimmedUrl.isNotEmpty() && !isUrlValid) {
+                Text(
+                    text = "URL must start with http:// or https://",
+                    color = colors.danger,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.surfaceContainer.copy(alpha = 0.55f))
+                    .clickable(enabled = !isBusy) { refreshNow = !refreshNow }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Sync channels immediately",
+                        color = colors.textPrimary,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Fetch updated channels from the new link right away",
+                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Switch(
+                    checked = refreshNow,
+                    onCheckedChange = { if (!isBusy) refreshNow = it },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = colors.onAccent,
+                        checkedTrackColor = colors.accent,
+                        uncheckedThumbColor = colors.textSecondary,
+                        uncheckedTrackColor = colors.surfaceContainer,
+                        uncheckedBorderColor = colors.border
+                    )
+                )
+            }
+
+            if (isBusy) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                    color = colors.accent,
+                    trackColor = colors.accent.copy(alpha = 0.2f)
+                )
+            } else if (!errorMessage.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.dangerSoft)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ErrorOutline,
+                        contentDescription = null,
+                        tint = colors.danger,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = errorMessage,
+                        color = colors.danger,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PrismButton(
+                    text = "Cancel",
+                    onClick = onDismiss,
+                    style = PrismButtonStyle.OUTLINED,
+                    enabled = !isBusy,
+                    modifier = Modifier.weight(1f)
+                )
+                PrismButton(
+                    text = if (isBusy) "Updating..." else if (refreshNow) "Save & Sync" else "Save Link",
+                    onClick = { onUpdateLink(trimmedUrl, refreshNow) },
+                    enabled = !isBusy && isUrlValid,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("iptv_update_link_save_button")
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun IptvPlaylistDetailSheet(
     playlist: IptvPlaylistEntity,
     onRefresh: () -> Unit,
@@ -985,17 +1166,26 @@ fun IptvPlaylistDetailSheet(
         authHeader: String?,
         customHeadersRaw: String?,
         epgUrl: String?,
-        refreshEpgNow: Boolean
+        refreshEpgNow: Boolean,
+        sourceUri: String?
     ) -> Unit,
     onRequestDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = PrismTheme.colors
+    var sourceUri by remember(playlist.id) {
+        mutableStateOf(
+            if (playlist.sourceType == IptvSourceType.REMOTE_URL) playlist.sourceUri else ""
+        )
+    }
     var userAgent by remember(playlist.id) { mutableStateOf(playlist.userAgent.orEmpty()) }
     var referer by remember(playlist.id) { mutableStateOf(playlist.referer.orEmpty()) }
     var authHeader by remember(playlist.id) { mutableStateOf(playlist.authHeader.orEmpty()) }
     var customHeadersRaw by remember(playlist.id) { mutableStateOf(playlist.customHeadersRaw.orEmpty()) }
     var epgUrl by remember(playlist.id) { mutableStateOf(playlist.epgUrl.orEmpty()) }
+
+    val trimmedSourceUri = sourceUri.trim()
+    val sourceUriValidOrEmpty = trimmedSourceUri.isEmpty() || IptvM3uParser.isSafeHttpUrl(trimmedSourceUri)
 
     PrismBottomSheet(
         title = playlist.name,
@@ -1060,6 +1250,28 @@ fun IptvPlaylistDetailSheet(
             PrismDivider()
 
             Text(
+                text = "M3U / M3U8 Playlist Link",
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            PrismTextField(
+                value = sourceUri,
+                onValueChange = { sourceUri = it },
+                placeholder = "https://example.com/playlist.m3u8",
+                leadingIcon = Icons.Default.Link,
+                useMonospace = true,
+                modifier = Modifier.testTag("iptv_detail_source_url_input")
+            )
+            if (!sourceUriValidOrEmpty) {
+                Text(
+                    text = "Playlist link must start with http:// or https://",
+                    color = colors.danger,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+
+            Text(
                 text = "XMLTV Guide & Stream Request Headers",
                 color = colors.textPrimary,
                 style = MaterialTheme.typography.titleSmall,
@@ -1100,6 +1312,7 @@ fun IptvPlaylistDetailSheet(
 
             PrismButton(
                 text = "Save Source Configuration",
+                enabled = sourceUriValidOrEmpty,
                 onClick = {
                     onSaveConfig(
                         userAgent,
@@ -1107,7 +1320,8 @@ fun IptvPlaylistDetailSheet(
                         authHeader,
                         customHeadersRaw,
                         epgUrl,
-                        epgUrl.trim().isNotEmpty() && epgUrl.trim() != playlist.epgUrl.orEmpty()
+                        epgUrl.trim().isNotEmpty() && epgUrl.trim() != playlist.epgUrl.orEmpty(),
+                        trimmedSourceUri.takeIf { it.isNotEmpty() }
                     )
                     onDismiss()
                 },

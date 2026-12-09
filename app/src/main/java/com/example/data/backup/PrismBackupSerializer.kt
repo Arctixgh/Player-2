@@ -1,0 +1,404 @@
+package com.example.data.backup
+
+import android.content.Context
+import android.net.Uri
+import com.example.BuildConfig
+import com.example.data.model.IptvPlaylistEntity
+import com.example.data.model.IptvSourceType
+import com.example.data.preferences.DEFAULT_NAV_ORDER
+import com.example.data.preferences.NavigationPosition
+import com.example.data.preferences.NavigationStyle
+import com.example.data.preferences.PlayerSettings
+import com.example.data.preferences.StreamBufferMode
+import com.example.data.preferences.StreamingQualityLimit
+import com.example.iptv.IptvM3uParser
+import com.example.ui.theme.AppThemeMode
+import com.example.ui.theme.PrismColorTheme
+import com.example.ui.theme.PrismVisualStyle
+import com.example.ui.theme.SubtitleFontOption
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.nio.charset.StandardCharsets
+
+data class M3uPlaylistLinkBackup(
+    val name: String,
+    val url: String,
+    val epgUrl: String? = null,
+    val userAgent: String? = null,
+    val referer: String? = null,
+    val authHeader: String? = null,
+    val customHeadersRaw: String? = null
+)
+
+data class M3uLinksImportSummary(
+    val totalFound: Int,
+    val syncedCount: Int,
+    val savedOfflineCount: Int,
+    val skippedInvalidCount: Int
+) {
+    val importedCount: Int get() = syncedCount + savedOfflineCount
+
+    fun toUserMessage(): String = when {
+        importedCount == 0 -> "No valid http:// or https:// M3U playlist links found to import."
+        savedOfflineCount == 0 -> "Imported and synced $syncedCount M3U playlist link(s)."
+        syncedCount == 0 -> "Imported $savedOfflineCount M3U playlist link(s). Tap Refresh when online to load channels."
+        else -> "Imported $importedCount M3U links ($syncedCount synced, $savedOfflineCount saved for later sync)."
+    }
+}
+
+object PrismBackupSerializer {
+
+    const val SCHEMA_VERSION = 1
+    const val TYPE_SETTINGS = "prismplay_settings"
+    const val TYPE_M3U_LINKS = "prismplay_m3u_links"
+    private const val MAX_IMPORT_BYTES = 5 * 1024 * 1024 // 5 MB safety limit
+
+    fun encodeSettingsToJson(
+        settings: PlayerSettings,
+        exportedAtMs: Long = System.currentTimeMillis()
+    ): String {
+        val settingsObj = JSONObject().apply {
+            put("themeMode", settings.themeMode.name)
+            put("colorTheme", settings.colorTheme.id)
+            put("visualStyle", settings.visualStyle.id)
+            put("streamBufferMode", settings.streamBufferMode.name)
+            put("streamingQualityLimit", settings.streamingQualityLimit.name)
+            put("defaultSpeed", settings.defaultSpeed.toDouble())
+            put("temporarySpeed", settings.temporarySpeed.toDouble())
+            put("seekDurationSec", settings.seekDurationSec)
+            put("gestureBrightness", settings.gestureBrightness)
+            put("gestureVolume", settings.gestureVolume)
+            put("gestureSeek", settings.gestureSeek)
+            put("keepScreenAwake", settings.keepScreenAwake)
+            put("resumePlayback", settings.resumePlayback)
+            put("controlsTimeoutSec", settings.controlsTimeoutSec)
+            put("defaultAspectRatio", settings.defaultAspectRatio)
+            put("videoUnderNotch", settings.videoUnderNotch)
+            put("subtitleFontSize", settings.subtitleFontSize)
+            put("subtitleTextColor", settings.subtitleTextColor)
+            put("subtitleBackgroundColor", settings.subtitleBackgroundColor)
+            put("subtitlePosition", settings.subtitlePosition)
+            put("subtitleEdgeType", settings.subtitleEdgeType)
+            put("subtitleFont", settings.subtitleFont)
+            put("navStyle", settings.navStyle.name)
+            put("navPosition", settings.navPosition.name)
+            put("navCompactMode", settings.navCompactMode)
+            put("navShowLabels", settings.navShowLabels)
+            put("navOrder", JSONArray(settings.navOrder))
+            put("navHiddenItems", JSONArray(settings.navHiddenItems.toList()))
+        }
+
+        val root = JSONObject().apply {
+            put("schemaVersion", SCHEMA_VERSION)
+            put("type", TYPE_SETTINGS)
+            put("appVersion", BuildConfig.VERSION_NAME)
+            put("exportedAt", exportedAtMs)
+            put("settings", settingsObj)
+        }
+        return root.toString(2).replace("\\/", "/")
+    }
+
+    fun decodeSettingsFromJson(
+        rawJson: String,
+        fallback: PlayerSettings = PlayerSettings()
+    ): Result<PlayerSettings> {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Selected settings file is empty."))
+        }
+        return try {
+            val root = JSONObject(trimmed)
+            val s = when {
+                root.has("settings") && root.optJSONObject("settings") != null ->
+                    root.getJSONObject("settings")
+                root.has("colorTheme") || root.has("navStyle") || root.has("defaultSpeed") || root.has("subtitleFontSize") ->
+                    root
+                else ->
+                    return Result.failure(
+                        IllegalArgumentException("File does not contain valid PrismPlay settings data.")
+                    )
+            }
+
+            val parsedNavOrder = parseStringArray(s.optJSONArray("navOrder"))
+                .filter { it in DEFAULT_NAV_ORDER }
+                .distinct()
+                .let { items ->
+                    if (items.isEmpty()) fallback.navOrder
+                    else items + DEFAULT_NAV_ORDER.filter { it !in items }
+                }
+
+            val parsedNavHidden = if (s.has("navHiddenItems")) {
+                parseStringArray(s.optJSONArray("navHiddenItems"))
+                    .filter { it.isNotBlank() && it != "HOME" && it != "SETTINGS" }
+                    .toSet()
+            } else {
+                fallback.navHiddenItems
+            }
+
+            val themeMode = s.optString("themeMode", "").takeIf { it.isNotBlank() }?.let { name ->
+                AppThemeMode.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            } ?: fallback.themeMode
+
+            val colorTheme = s.optString("colorTheme", "").takeIf { it.isNotBlank() }?.let { id ->
+                PrismColorTheme.fromId(id)
+            } ?: fallback.colorTheme
+
+            val visualStyle = s.optString("visualStyle", "").takeIf { it.isNotBlank() }?.let { id ->
+                PrismVisualStyle.fromId(id)
+            } ?: fallback.visualStyle
+
+            val streamBufferMode = s.optString("streamBufferMode", "").takeIf { it.isNotBlank() }?.let { name ->
+                StreamBufferMode.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            } ?: fallback.streamBufferMode
+
+            val streamingQualityLimit = s.optString("streamingQualityLimit", "").takeIf { it.isNotBlank() }?.let { name ->
+                StreamingQualityLimit.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            } ?: fallback.streamingQualityLimit
+
+            val navStyle = s.optString("navStyle", "").takeIf { it.isNotBlank() }?.let { name ->
+                NavigationStyle.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            } ?: fallback.navStyle
+
+            val navPosition = s.optString("navPosition", "").takeIf { it.isNotBlank() }?.let { name ->
+                NavigationPosition.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            } ?: fallback.navPosition
+
+            val defaultSpeed = s.optDouble("defaultSpeed", fallback.defaultSpeed.toDouble())
+                .toFloat()
+                .coerceIn(0.25f, 4.0f)
+            val tempSpeed = s.optDouble("temporarySpeed", fallback.temporarySpeed.toDouble())
+                .toFloat()
+                .coerceIn(1.25f, 4.0f)
+            val seekDurationSec = s.optInt("seekDurationSec", fallback.seekDurationSec).coerceIn(3, 60)
+            val controlsTimeoutSec = s.optInt("controlsTimeoutSec", fallback.controlsTimeoutSec).coerceIn(2, 15)
+            val subtitleFontSize = s.optInt("subtitleFontSize", fallback.subtitleFontSize).coerceIn(12, 36)
+            val subtitleFont = s.optString("subtitleFont", "").takeIf { it.isNotBlank() }?.let { id ->
+                SubtitleFontOption.fromId(id).id
+            } ?: fallback.subtitleFont
+
+            val imported = PlayerSettings(
+                themeMode = themeMode,
+                colorTheme = colorTheme,
+                visualStyle = visualStyle,
+                streamBufferMode = streamBufferMode,
+                streamingQualityLimit = streamingQualityLimit,
+                defaultSpeed = defaultSpeed,
+                temporarySpeed = tempSpeed,
+                seekDurationSec = seekDurationSec,
+                gestureBrightness = s.optBoolean("gestureBrightness", fallback.gestureBrightness),
+                gestureVolume = s.optBoolean("gestureVolume", fallback.gestureVolume),
+                gestureSeek = s.optBoolean("gestureSeek", fallback.gestureSeek),
+                keepScreenAwake = s.optBoolean("keepScreenAwake", fallback.keepScreenAwake),
+                resumePlayback = s.optBoolean("resumePlayback", fallback.resumePlayback),
+                controlsTimeoutSec = controlsTimeoutSec,
+                defaultAspectRatio = s.optString("defaultAspectRatio", fallback.defaultAspectRatio)
+                    .ifBlank { fallback.defaultAspectRatio },
+                videoUnderNotch = s.optBoolean("videoUnderNotch", fallback.videoUnderNotch),
+                subtitleFontSize = subtitleFontSize,
+                subtitleTextColor = s.optString("subtitleTextColor", fallback.subtitleTextColor)
+                    .ifBlank { fallback.subtitleTextColor },
+                subtitleBackgroundColor = s.optString("subtitleBackgroundColor", fallback.subtitleBackgroundColor)
+                    .ifBlank { fallback.subtitleBackgroundColor },
+                subtitlePosition = s.optString("subtitlePosition", fallback.subtitlePosition)
+                    .ifBlank { fallback.subtitlePosition },
+                subtitleEdgeType = s.optString("subtitleEdgeType", fallback.subtitleEdgeType)
+                    .ifBlank { fallback.subtitleEdgeType },
+                subtitleFont = subtitleFont,
+                navStyle = navStyle,
+                navPosition = navPosition,
+                navCompactMode = s.optBoolean("navCompactMode", fallback.navCompactMode),
+                navShowLabels = s.optBoolean("navShowLabels", fallback.navShowLabels),
+                navOrder = parsedNavOrder,
+                navHiddenItems = parsedNavHidden
+            )
+            Result.success(imported)
+        } catch (e: Exception) {
+            Result.failure(IllegalArgumentException("Could not parse settings backup file: ${e.message ?: "invalid JSON"}"))
+        }
+    }
+
+    fun encodeM3uLinksToJson(
+        playlists: List<IptvPlaylistEntity>,
+        exportedAtMs: Long = System.currentTimeMillis()
+    ): String {
+        val remoteOnly = playlists.filter {
+            it.sourceType == IptvSourceType.REMOTE_URL && IptvM3uParser.isSafeHttpUrl(it.sourceUri.trim())
+        }
+        val array = JSONArray()
+        remoteOnly.forEach { pl ->
+            array.put(
+                JSONObject().apply {
+                    put("name", pl.name)
+                    put("url", pl.sourceUri.trim())
+                    pl.epgUrl?.takeIf { it.isNotBlank() }?.let { put("epgUrl", it.trim()) }
+                    pl.userAgent?.takeIf { it.isNotBlank() }?.let { put("userAgent", it.trim()) }
+                    pl.referer?.takeIf { it.isNotBlank() }?.let { put("referer", it.trim()) }
+                    pl.authHeader?.takeIf { it.isNotBlank() }?.let { put("authHeader", it.trim()) }
+                    pl.customHeadersRaw?.takeIf { it.isNotBlank() }?.let { put("customHeadersRaw", it.trim()) }
+                }
+            )
+        }
+
+        val root = JSONObject().apply {
+            put("schemaVersion", SCHEMA_VERSION)
+            put("type", TYPE_M3U_LINKS)
+            put("appVersion", BuildConfig.VERSION_NAME)
+            put("exportedAt", exportedAtMs)
+            put("playlists", array)
+        }
+        return root.toString(2).replace("\\/", "/")
+    }
+
+    /**
+     * Parses exported M3U playlist links from either:
+     * 1. PrismPlay JSON backup (`{"playlists": [...]}` or raw JSON array `[...]`), or
+     * 2. Plain text list of M3U URLs (one URL per line, or `Playlist Name | https://...`).
+     */
+    fun decodeM3uLinks(rawContent: String): Result<List<M3uPlaylistLinkBackup>> {
+        val trimmed = rawContent.trim()
+        if (trimmed.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Selected M3U links file is empty."))
+        }
+
+        if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+            return try {
+                val arr: JSONArray = if (trimmed.startsWith("[")) {
+                    JSONArray(trimmed)
+                } else {
+                    val root = JSONObject(trimmed)
+                    root.optJSONArray("playlists")
+                        ?: root.optJSONArray("m3uPlaylists")
+                        ?: root.optJSONArray("links")
+                        ?: return Result.failure(
+                            IllegalArgumentException("JSON file does not contain a 'playlists' array.")
+                        )
+                }
+
+                val links = mutableListOf<M3uPlaylistLinkBackup>()
+                for (i in 0 until arr.length()) {
+                    val item = arr.opt(i)
+                    when (item) {
+                        is JSONObject -> {
+                            val url = item.optString("url", "")
+                                .ifBlank { item.optString("sourceUri", "") }
+                                .ifBlank { item.optString("link", "") }
+                                .trim()
+                            if (IptvM3uParser.isSafeHttpUrl(url)) {
+                                links.add(
+                                    M3uPlaylistLinkBackup(
+                                        name = item.optString("name", "").trim(),
+                                        url = url,
+                                        epgUrl = item.optString("epgUrl", "").trim().takeIf { it.isNotEmpty() },
+                                        userAgent = item.optString("userAgent", "").trim().takeIf { it.isNotEmpty() },
+                                        referer = item.optString("referer", "").trim().takeIf { it.isNotEmpty() },
+                                        authHeader = item.optString("authHeader", "").trim().takeIf { it.isNotEmpty() },
+                                        customHeadersRaw = item.optString("customHeadersRaw", "").trim().takeIf { it.isNotEmpty() }
+                                    )
+                                )
+                            }
+                        }
+                        is String -> {
+                            val url = item.trim()
+                            if (IptvM3uParser.isSafeHttpUrl(url)) {
+                                links.add(M3uPlaylistLinkBackup(name = "", url = url))
+                            }
+                        }
+                    }
+                }
+                if (links.isEmpty()) {
+                    Result.failure(IllegalArgumentException("No valid http:// or https:// M3U playlist links found in file."))
+                } else {
+                    Result.success(deduplicateLinks(links))
+                }
+            } catch (e: Exception) {
+                Result.failure(IllegalArgumentException("Invalid M3U links JSON format: ${e.message ?: "parse error"}"))
+            }
+        }
+
+        // Plain-text fallback: supports `https://...` or `Label | https://...` per line
+        val plainLinks = mutableListOf<M3uPlaylistLinkBackup>()
+        trimmed.lineSequence().forEach { rawLine ->
+            val line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith("#")) return@forEach
+            val pipeIdx = line.indexOf('|')
+            if (pipeIdx > 0) {
+                val label = line.substring(0, pipeIdx).trim()
+                val candidateUrl = line.substring(pipeIdx + 1).trim()
+                if (IptvM3uParser.isSafeHttpUrl(candidateUrl)) {
+                    plainLinks.add(M3uPlaylistLinkBackup(name = label, url = candidateUrl))
+                    return@forEach
+                }
+            }
+            if (IptvM3uParser.isSafeHttpUrl(line)) {
+                plainLinks.add(M3uPlaylistLinkBackup(name = "", url = line))
+            }
+        }
+
+        return if (plainLinks.isEmpty()) {
+            Result.failure(
+                IllegalArgumentException("No valid M3U playlist links found. Select a PrismPlay JSON export or a text file with http(s):// links.")
+            )
+        } else {
+            Result.success(deduplicateLinks(plainLinks))
+        }
+    }
+
+    private fun deduplicateLinks(links: List<M3uPlaylistLinkBackup>): List<M3uPlaylistLinkBackup> {
+        val seen = LinkedHashMap<String, M3uPlaylistLinkBackup>()
+        for (link in links) {
+            val key = link.url.trim().lowercase()
+            seen[key] = link
+        }
+        return seen.values.toList()
+    }
+
+    private fun parseStringArray(array: JSONArray?): List<String> {
+        if (array == null) return emptyList()
+        val list = mutableListOf<String>()
+        for (i in 0 until array.length()) {
+            val value = array.optString(i, "").trim()
+            if (value.isNotEmpty()) list.add(value)
+        }
+        return list
+    }
+
+    fun writeTextToUri(context: Context, uri: Uri, content: String): Result<Unit> {
+        return try {
+            val out = context.contentResolver.openOutputStream(uri, "wt")
+                ?: context.contentResolver.openOutputStream(uri)
+                ?: return Result.failure(IllegalStateException("Unable to open destination file for writing."))
+            out.use { stream ->
+                stream.write(content.toByteArray(StandardCharsets.UTF_8))
+                stream.flush()
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    fun readTextFromUri(context: Context, uri: Uri): Result<String> {
+        return try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: return Result.failure(IllegalStateException("Unable to open selected file for reading."))
+            input.use { stream ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val read = stream.read(buf)
+                    if (read == -1) break
+                    total += read
+                    if (total > MAX_IMPORT_BYTES) {
+                        return Result.failure(IllegalArgumentException("Backup file is too large (max 5 MB)."))
+                    }
+                    out.write(buf, 0, read)
+                }
+                Result.success(out.toString(StandardCharsets.UTF_8.name()))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+}

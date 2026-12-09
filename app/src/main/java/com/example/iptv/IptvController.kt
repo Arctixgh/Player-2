@@ -1,6 +1,8 @@
 package com.example.iptv
 
+import android.content.Context
 import android.net.Uri
+import com.example.data.backup.PrismBackupSerializer
 import com.example.data.model.IptvChannelEntity
 import com.example.data.model.IptvEpgProgramEntity
 import com.example.data.model.IptvFavoriteEntity
@@ -8,12 +10,14 @@ import com.example.data.model.IptvPlaylistEntity
 import com.example.data.model.IptvRecentChannelEntity
 import com.example.data.model.MediaItemModel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Coordinates IPTV playlist subscriptions, channel browsing, favorites, watch history,
@@ -205,6 +209,33 @@ class IptvController(
         }
     }
 
+    fun updatePlaylistLink(
+        playlistId: Long,
+        newUrl: String,
+        refreshNow: Boolean = true,
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        scope.launch {
+            _isBusy.value = true
+            _busyLabel.value = if (refreshNow) "Updating M3U link & syncing..." else "Updating M3U link..."
+            _errorMessage.value = null
+            _statusMessage.value = null
+
+            when (val result = repository.updatePlaylistLink(playlistId, newUrl, refreshNow)) {
+                is IptvOperationResult.Success -> {
+                    _statusMessage.value = result.message
+                    onComplete?.invoke(true)
+                }
+                is IptvOperationResult.Failure -> {
+                    _errorMessage.value = result.errorMessage
+                    onComplete?.invoke(false)
+                }
+            }
+            _isBusy.value = false
+            _busyLabel.value = null
+        }
+    }
+
     fun updatePlaylistHeadersAndEpg(
         playlistId: Long,
         userAgent: String?,
@@ -212,9 +243,16 @@ class IptvController(
         authHeader: String?,
         customHeadersRaw: String?,
         epgUrl: String?,
-        refreshEpgNow: Boolean = false
+        refreshEpgNow: Boolean = false,
+        sourceUri: String? = null
     ) {
         scope.launch {
+            _isBusy.value = true
+            _busyLabel.value = "Saving playlist configuration..."
+            _errorMessage.value = null
+            _statusMessage.value = null
+
+            val existing = repository.getPlaylistById(playlistId)
             repository.updatePlaylistConfig(
                 playlistId = playlistId,
                 userAgent = userAgent,
@@ -223,10 +261,129 @@ class IptvController(
                 customHeadersRaw = customHeadersRaw,
                 epgUrl = epgUrl
             )
-            if (refreshEpgNow && !epgUrl.isNullOrBlank()) {
-                refreshEpg(playlistId)
-            } else {
+
+            val trimmedUrl = sourceUri?.trim()?.takeIf { it.isNotEmpty() }
+            val urlChanged = trimmedUrl != null &&
+                existing != null &&
+                !existing.sourceUri.trim().equals(trimmedUrl, ignoreCase = true)
+
+            if (urlChanged && trimmedUrl != null) {
+                _busyLabel.value = "Updating M3U link & syncing channels..."
+                when (val linkResult = repository.updatePlaylistLink(playlistId, trimmedUrl, refreshNow = true)) {
+                    is IptvOperationResult.Success -> _statusMessage.value = linkResult.message
+                    is IptvOperationResult.Failure -> _errorMessage.value = linkResult.errorMessage
+                }
+            } else if (!refreshEpgNow || epgUrl.isNullOrBlank()) {
                 _statusMessage.value = "Playlist settings saved"
+            }
+
+            if (refreshEpgNow && !epgUrl.isNullOrBlank()) {
+                _busyLabel.value = "Refreshing XMLTV guide..."
+                when (val epgResult = repository.refreshEpg(playlistId)) {
+                    is IptvOperationResult.Success -> {
+                        if (_errorMessage.value == null) {
+                            _statusMessage.value = epgResult.message
+                        }
+                    }
+                    is IptvOperationResult.Failure -> {
+                        _errorMessage.value = epgResult.errorMessage
+                    }
+                }
+            }
+
+            _isBusy.value = false
+            _busyLabel.value = null
+        }
+    }
+
+    fun exportM3uLinksToUri(
+        context: Context,
+        uri: Uri,
+        onComplete: ((Boolean, String) -> Unit)? = null
+    ) {
+        scope.launch {
+            _isBusy.value = true
+            _busyLabel.value = "Exporting M3U playlist links..."
+            _errorMessage.value = null
+            _statusMessage.value = null
+
+            when (val exportResult = repository.exportRemotePlaylistLinksJson()) {
+                is IptvOperationResult.Failure -> {
+                    _errorMessage.value = exportResult.errorMessage
+                    _isBusy.value = false
+                    _busyLabel.value = null
+                    onComplete?.invoke(false, exportResult.errorMessage)
+                }
+                is IptvOperationResult.Success -> {
+                    val writeRes = withContext(Dispatchers.IO) {
+                        PrismBackupSerializer.writeTextToUri(context, uri, exportResult.data)
+                    }
+                    _isBusy.value = false
+                    _busyLabel.value = null
+                    writeRes.fold(
+                        onSuccess = {
+                            val msg = exportResult.message ?: "M3U playlist links exported"
+                            _statusMessage.value = msg
+                            onComplete?.invoke(true, msg)
+                        },
+                        onFailure = { err ->
+                            val msg = "Failed to save M3U export: ${err.message ?: "storage error"}"
+                            _errorMessage.value = msg
+                            onComplete?.invoke(false, msg)
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    fun importM3uLinksFromUri(
+        context: Context,
+        uri: Uri,
+        onComplete: ((Boolean, String) -> Unit)? = null
+    ) {
+        scope.launch {
+            _isBusy.value = true
+            _busyLabel.value = "Importing M3U playlist links..."
+            _errorMessage.value = null
+            _statusMessage.value = null
+
+            val readRes = withContext(Dispatchers.IO) {
+                PrismBackupSerializer.readTextFromUri(context, uri)
+            }
+            val rawText = readRes.getOrElse { err ->
+                val msg = "Could not read M3U links file: ${err.message ?: "unknown error"}"
+                _errorMessage.value = msg
+                _isBusy.value = false
+                _busyLabel.value = null
+                onComplete?.invoke(false, msg)
+                return@launch
+            }
+
+            val parsedLinks = PrismBackupSerializer.decodeM3uLinks(rawText).getOrElse { err ->
+                val msg = err.message ?: "Invalid M3U links backup file."
+                _errorMessage.value = msg
+                _isBusy.value = false
+                _busyLabel.value = null
+                onComplete?.invoke(false, msg)
+                return@launch
+            }
+
+            _busyLabel.value = "Syncing ${parsedLinks.size} M3U playlist link(s)..."
+            when (val importResult = repository.importRemotePlaylistLinks(parsedLinks)) {
+                is IptvOperationResult.Success -> {
+                    val msg = importResult.message ?: importResult.data.toUserMessage()
+                    _statusMessage.value = msg
+                    _isBusy.value = false
+                    _busyLabel.value = null
+                    onComplete?.invoke(true, msg)
+                }
+                is IptvOperationResult.Failure -> {
+                    _errorMessage.value = importResult.errorMessage
+                    _isBusy.value = false
+                    _busyLabel.value = null
+                    onComplete?.invoke(false, importResult.errorMessage)
+                }
             }
         }
     }
