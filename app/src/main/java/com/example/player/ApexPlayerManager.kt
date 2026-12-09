@@ -1189,7 +1189,8 @@ class ApexPlayerManager(private val context: Context) {
         drmLicenseType: String? = null,
         drmLicenseKey: String? = null,
         externalSubtitleUri: Uri? = null,
-        externalSubtitleMime: String = MimeTypes.APPLICATION_SUBRIP
+        externalSubtitleMime: String = MimeTypes.APPLICATION_SUBRIP,
+        knownDurationMs: Long = 0L
     ) {
         if (isReleased) return
         val isStream = uriString.startsWith("http://", ignoreCase = true) ||
@@ -1214,11 +1215,19 @@ class ApexPlayerManager(private val context: Context) {
         bufferingStartedAtMs = 0L
         lastLoggedResolution = ""
 
+        val effectiveDuration = if (knownDurationMs > 0L) {
+            knownDurationMs
+        } else if (uriString == _uiState.value.uri && _uiState.value.durationMs > 0L) {
+            _uiState.value.durationMs
+        } else {
+            0L
+        }
+
         AppLogger.info(
             category = LogCategory.STREAMING,
             component = "Playback",
             message = "Starting playback ($protocol)",
-            details = "uri=$sanitized, title=$title, startPos=${safeStartPos}ms, headers=${UriSanitizer.summarizeHeaderNames(headers)}, drm=${resolvedDrmType ?: "none"}, qualityLimit=${currentQualityLimit.shortLabel}",
+            details = "uri=$sanitized, title=$title, startPos=${safeStartPos}ms, dur=${effectiveDuration}ms, headers=${UriSanitizer.summarizeHeaderNames(headers)}, drm=${resolvedDrmType ?: "none"}, qualityLimit=${currentQualityLimit.shortLabel}",
             protocol = protocol,
             positionMs = safeStartPos
         )
@@ -1231,7 +1240,7 @@ class ApexPlayerManager(private val context: Context) {
                 errorMessage = null,
                 isBuffering = true,
                 currentPositionMs = safeStartPos,
-                durationMs = if (uriString == it.uri) it.durationMs else 0L,
+                durationMs = effectiveDuration,
                 bufferedPositionMs = 0L,
                 videoWidthPx = 0,
                 videoHeightPx = 0,

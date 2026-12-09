@@ -251,7 +251,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         drmLicenseKey: String? = null,
         isStream: Boolean = false,
         queue: List<MediaItemModel>? = null,
-        queueIndex: Int = -1
+        queueIndex: Int = -1,
+        knownDurationMs: Long = 0L
     ) {
         if (queue != null && queueIndex >= 0) {
             activeQueue = queue
@@ -262,9 +263,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         viewModelScope.launch {
+            val historyEntry = repository.getHistoryEntry(uri)
             var actualStartPos = startPosMs
-            if (actualStartPos == 0L && settings.value.resumePlayback) {
-                actualStartPos = repository.getResumePosition(uri)
+            if (actualStartPos == 0L && settings.value.resumePlayback && historyEntry != null) {
+                actualStartPos = historyEntry.lastPositionMs
+            }
+            val effectiveDuration = if (knownDurationMs > 0L) {
+                knownDurationMs
+            } else {
+                historyEntry?.durationMs ?: 0L
             }
 
             playerManager.setStreamingQualityLimit(settings.value.streamingQualityLimit)
@@ -275,7 +282,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 startPositionMs = actualStartPos,
                 headers = headers,
                 drmLicenseType = drmLicenseType,
-                drmLicenseKey = drmLicenseKey
+                drmLicenseKey = drmLicenseKey,
+                knownDurationMs = effectiveDuration
             )
 
             playerManager.setPlaybackSpeed(settings.value.defaultSpeed)
@@ -312,7 +320,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 drmLicenseKey = next.drmLicenseKey,
                 isStream = next.isStream,
                 queue = activeQueue,
-                queueIndex = activeQueueIndex
+                queueIndex = activeQueueIndex,
+                knownDurationMs = next.durationMs
             )
         }
     }
@@ -330,7 +339,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 drmLicenseKey = prev.drmLicenseKey,
                 isStream = prev.isStream,
                 queue = activeQueue,
-                queueIndex = activeQueueIndex
+                queueIndex = activeQueueIndex,
+                knownDurationMs = prev.durationMs
             )
         }
     }

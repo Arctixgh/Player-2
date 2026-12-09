@@ -196,8 +196,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 15)
-        assertEquals("3.6.2", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 16)
+        assertEquals("3.6.3", BuildConfig.VERSION_NAME)
 
         val initial = PlayerUiState()
         assertEquals(100, initial.audioBoostPercent)
@@ -1020,6 +1020,56 @@ class ExampleRobolectricTest {
             assertEquals("World News HD", cachedAfterFailedRefresh[0].name)
         } finally {
             db.close()
+        }
+    }
+
+    @Test
+    fun `test seekbar live progress never clamps to 100 percent when duration is unknown or zero`() {
+        val stateWithZeroDuration = PlayerUiState(
+            currentPositionMs = 45_000L,
+            durationMs = 0L,
+            bufferedPositionMs = 12_000L
+        )
+
+        val hasValidDuration = stateWithZeroDuration.durationMs > 0L
+        val duration = if (hasValidDuration) stateWithZeroDuration.durationMs else 1L
+        val liveProgress = if (hasValidDuration) {
+            (stateWithZeroDuration.currentPositionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val bufferedProgress = if (hasValidDuration) {
+            (stateWithZeroDuration.bufferedPositionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
+        // Must evaluate to 0f, NOT 1.0f (which previously occurred due to coerceAtLeast(1L) dividing by 1)
+        assertEquals(0f, liveProgress, 0.0001f)
+        assertEquals(0f, bufferedProgress, 0.0001f)
+
+        // With valid duration (e.g. 600s), progress must be exact fraction
+        val stateWithValidDuration = stateWithZeroDuration.copy(durationMs = 600_000L)
+        val validProgress = (stateWithValidDuration.currentPositionMs.toFloat() / stateWithValidDuration.durationMs.toFloat()).coerceIn(0f, 1f)
+        assertEquals(0.075f, validProgress, 0.0001f)
+    }
+
+    @Test
+    fun `test playMedia pre-seeds durationMs immediately to prevent seekbar jumping`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = ApexPlayerManager(context)
+        try {
+            manager.playMedia(
+                uriString = "https://example.com/test_video.mp4",
+                title = "Resume Test",
+                startPositionMs = 45_000L,
+                knownDurationMs = 600_000L
+            )
+            // Duration must be immediately available on frame 0
+            assertEquals(600_000L, manager.uiState.value.durationMs)
+            assertEquals(45_000L, manager.uiState.value.currentPositionMs)
+        } finally {
+            manager.release()
         }
     }
 }

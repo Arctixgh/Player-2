@@ -60,6 +60,10 @@ class PlayerRepository(
         return database.watchHistoryDao().getByUri(uri)?.lastPositionMs ?: 0L
     }
 
+    suspend fun getHistoryEntry(uri: String): WatchHistoryEntity? {
+        return database.watchHistoryDao().getByUri(uri)
+    }
+
     suspend fun deleteHistory(uri: String) {
         database.watchHistoryDao().deleteByUri(uri)
     }

@@ -79,7 +79,7 @@ fun HomeScreen(
     hasMediaPermission: Boolean,
     onRequestMediaPermission: () -> Unit,
     onToggleTheme: () -> Unit,
-    onPlayMedia: (String, String, Long, Boolean) -> Unit,
+    onPlayMedia: (String, String, Long, Boolean, Long) -> Unit,
     onToggleFavorite: (String, String, Long, String, Boolean) -> Unit,
     onNavigateToOnline: () -> Unit,
     onNavigateToIptv: () -> Unit,
@@ -103,7 +103,7 @@ fun HomeScreen(
             } catch (_: Exception) {
             }
             val title = uri.lastPathSegment?.substringAfterLast("/") ?: "Local Media"
-            onPlayMedia(uri.toString(), title, 0L, false)
+            onPlayMedia(uri.toString(), title, 0L, false, 0L)
         }
     }
 
@@ -271,7 +271,7 @@ fun HomeScreen(
                                     )
                                 },
                                 onClick = {
-                                    onPlayMedia(entry.uri, entry.title, entry.lastPositionMs, entry.isStream)
+                                    onPlayMedia(entry.uri, entry.title, entry.lastPositionMs, entry.isStream, entry.durationMs)
                                 },
                                 modifier = Modifier.width(232.dp)
                             )
@@ -342,7 +342,7 @@ fun HomeScreen(
                                     )
                                 },
                                 onClick = {
-                                    onPlayMedia(video.uri, video.title, 0L, false)
+                                    onPlayMedia(video.uri, video.title, 0L, false, video.durationMs)
                                 },
                                 modifier = Modifier.width(216.dp)
                             )
@@ -386,7 +386,7 @@ fun HomeScreen(
                                         false
                                     )
                                 },
-                                onClick = { onPlayMedia(audio.uri, audio.title, 0L, false) },
+                                onClick = { onPlayMedia(audio.uri, audio.title, 0L, false, audio.durationMs) },
                                 modifier = Modifier.width(196.dp)
                             )
                         }
@@ -426,7 +426,7 @@ fun HomeScreen(
                                         fav.isStream
                                     )
                                 },
-                                onClick = { onPlayMedia(fav.uri, fav.title, 0L, fav.isStream) },
+                                onClick = { onPlayMedia(fav.uri, fav.title, 0L, fav.isStream, fav.durationMs) },
                                 modifier = Modifier.width(210.dp)
                             )
                         }
@@ -468,7 +468,7 @@ fun HomeScreen(
                                         true
                                     )
                                 },
-                                onClick = { onPlayMedia(stream.uri, stream.title, 0L, true) },
+                                onClick = { onPlayMedia(stream.uri, stream.title, 0L, true, stream.durationMs) },
                                 modifier = Modifier.width(224.dp)
                             )
                         }

@@ -903,12 +903,13 @@ fun MainContent(
                             onToggleTheme = {
                                 viewModel.toggleThemeQuick()
                             },
-                            onPlayMedia = { uri, title, startPos, isStream ->
+                            onPlayMedia = { uri, title, startPos, isStream, dur ->
                                 viewModel.playMedia(
                                     uri,
                                     title,
                                     startPos,
-                                    isStream = isStream
+                                    isStream = isStream,
+                                    knownDurationMs = dur
                                 )
                             },
                             onToggleFavorite = { uri, title, dur, res, isStream ->
@@ -949,13 +950,15 @@ fun MainContent(
                             hasMediaPermission = hasMediaPermission,
                             onRequestMediaPermission = onRequestMediaPermission,
                             onPlayVideo = { uri, title, queue, idx ->
+                                val dur = queue.getOrNull(idx)?.durationMs ?: 0L
                                 viewModel.playMedia(
                                     uri = uri,
                                     title = title,
                                     startPosMs = 0L,
                                     isStream = false,
                                     queue = queue,
-                                    queueIndex = idx
+                                    queueIndex = idx,
+                                    knownDurationMs = dur
                                 )
                             },
                             onToggleFavorite = { video ->
@@ -1053,13 +1056,15 @@ fun MainContent(
                             },
                             onPlayMedia = {
                                     uri, title, startPos, isStream, queue, idx ->
+                                val dur = queue.getOrNull(idx)?.durationMs ?: 0L
                                 viewModel.playMedia(
                                     uri = uri,
                                     title = title,
                                     startPosMs = startPos,
                                     isStream = isStream,
                                     queue = queue,
-                                    queueIndex = idx
+                                    queueIndex = idx,
+                                    knownDurationMs = dur
                                 )
                             },
                             onToggleFavorite = { uri, title, dur, res, isStream ->

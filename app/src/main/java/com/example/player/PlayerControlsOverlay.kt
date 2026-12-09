@@ -105,13 +105,22 @@ fun PlayerControlsOverlay(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
 
-    val duration = state.durationMs.coerceAtLeast(1L)
-    val liveProgress = (state.currentPositionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    val hasValidDuration = state.durationMs > 0L
+    val duration = if (hasValidDuration) state.durationMs else 1L
+    val liveProgress = if (hasValidDuration) {
+        (state.currentPositionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
     val sliderValue = if (isScrubbing) scrubFraction else liveProgress
-    val bufferedProgress = (state.bufferedPositionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    val bufferedProgress = if (hasValidDuration) {
+        (state.bufferedPositionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
 
     val displayedPositionMs = if (isScrubbing) {
-        (scrubFraction * duration).toLong()
+        if (hasValidDuration) (scrubFraction * duration).toLong() else 0L
     } else {
         state.currentPositionMs
     }
@@ -528,15 +537,21 @@ fun PlayerControlsOverlay(
                             bufferedColor = PlayerPalette.trackBuffered,
                             thumbColor = Color.White,
                             onValueChange = { fraction ->
-                                isScrubbing = true
-                                scrubFraction = fraction
-                                onUserInteraction()
+                                if (hasValidDuration) {
+                                    isScrubbing = true
+                                    scrubFraction = fraction
+                                    onUserInteraction()
+                                }
                             },
                             onValueChangeFinished = {
-                                val targetMs = (scrubFraction * duration).toLong()
-                                isScrubbing = false
-                                onSeekTo(targetMs)
-                                onUserInteraction()
+                                if (hasValidDuration) {
+                                    val targetMs = (scrubFraction * duration).toLong()
+                                    isScrubbing = false
+                                    onSeekTo(targetMs)
+                                    onUserInteraction()
+                                } else {
+                                    isScrubbing = false
+                                }
                             },
                             modifier = Modifier
                                 .weight(1f)
