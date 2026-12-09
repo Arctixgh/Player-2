@@ -1473,7 +1473,8 @@ enum class GuideSectionCategory(val id: String, val label: String) {
     NAV_BAR("NAV_BAR", "Swipe Navigation"),
     LOCK_PIP("LOCK_PIP", "Screen Lock & PiP"),
     AUDIO_SUBS("AUDIO_SUBS", "Audio & Subtitles"),
-    UPDATES("UPDATES", "Auto Updates")
+    UPDATES("UPDATES", "Auto Updates"),
+    DEEP_LINKS("DEEP_LINKS", "Deep Links")
 }
 
 @Composable
@@ -1586,6 +1587,8 @@ fun PlayerGuideSheet(
                 selectedCategory == GuideSectionCategory.AUDIO_SUBS
             val showUpdates = selectedCategory == GuideSectionCategory.ALL ||
                 selectedCategory == GuideSectionCategory.UPDATES
+            val showDeepLinks = selectedCategory == GuideSectionCategory.ALL ||
+                selectedCategory == GuideSectionCategory.DEEP_LINKS
 
             PlayerAdaptiveTwoPane(
                 isWide = isWide,
@@ -1756,6 +1759,32 @@ fun PlayerGuideSheet(
                                 icon = Icons.Default.Tune,
                                 title = "Manual Check for Updates in Settings",
                                 description = "Open Settings -> Software Updates anytime to view your installed version, latest available release, last checked timestamp, and tap 'Check for Updates' or 'Update Now'."
+                            )
+                        }
+                    }
+
+                    if (showDeepLinks) {
+                        PlayerSheetSectionLabel("8. Universal Deep Links, Open With & External Media")
+                        PlayerSheetCard {
+                            GuideItemRow(
+                                icon = Icons.Default.Link,
+                                title = "Custom Deep Link Scheme (prismplay://)",
+                                description = "Launch PrismPlay directly from other apps, browsers, or shortcuts:\n• prismplay://play?url=VIDEO_URL&t=120\n• prismplay://playlist?url=PLAYLIST_URL\n• prismplay://queue?url=VIDEO_URL\n• prismplay://subtitle?url=SUBTITLE_URL\n• prismplay://history  •  prismplay://settings"
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.LiveTv,
+                                title = "Open With, Android Sharesheet & Smart Queueing",
+                                description = "Open MP4, MKV, WebM, AVI, MOV, audio files, HLS (M3U8), DASH (MPD), M3U playlists, and SRT/VTT/ASS subtitles from file managers, galleries, or browsers. If another video is already playing, PrismPlay lets you choose Play Now or Add to Queue without losing progress."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.Subtitles,
+                                title = "External Subtitles & M3U Playlist Recognition",
+                                description = "Opening an SRT, VTT, or ASS/SSA subtitle attaches it directly to the active video (preserving sync offset) or stages it for your next video. Opening an M3U/M3U8 playlist offers one-tap IPTV import while deduplicating existing playlists."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.Security,
+                                title = "Android App Links & Supported Limitations",
+                                description = "HTTPS App Links are configured for https://arctixgh.github.io/Player-2/open/<route> (verification requires publishing /.well-known/assetlinks.json on that domain). Unsafe schemes (javascript:, data:, intent:) and non-media links are rejected safely, and URLs are sanitized in logs."
                             )
                         }
                     }

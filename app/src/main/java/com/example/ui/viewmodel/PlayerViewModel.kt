@@ -2,10 +2,21 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.backup.PrismBackupSerializer
+import com.example.deeplink.DeepLinkConfig
+import com.example.deeplink.DeepLinkParser
+import com.example.deeplink.DeepLinkUiEvent
+import com.example.deeplink.ExternalLinkResolver
+import com.example.deeplink.ExternalMediaKind
+import com.example.deeplink.IncomingMediaItem
+import com.example.deeplink.IntentDeduplicator
+import com.example.deeplink.ParsedDeepLinkAction
+import com.example.deeplink.PendingExternalSubtitle
+import com.example.diagnostics.UriSanitizer
 import com.example.data.model.FavoriteVideoEntity
 import com.example.data.model.MediaItemModel
 import com.example.data.model.PlaylistEntity
@@ -135,6 +146,28 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _isInAppPip = MutableStateFlow(false)
     val isInAppPip: StateFlow<Boolean> = _isInAppPip.asStateFlow()
+
+    internal var externalLinkResolver: ExternalLinkResolver = ExternalLinkResolver(application)
+    internal val intentDeduplicator = IntentDeduplicator()
+
+    private val _deepLinkEvent = MutableStateFlow<DeepLinkUiEvent>(DeepLinkUiEvent.Idle)
+    val deepLinkEvent: StateFlow<DeepLinkUiEvent> = _deepLinkEvent.asStateFlow()
+
+    private val _deepLinkFeedbackBanner = MutableStateFlow<String?>(null)
+    val deepLinkFeedbackBanner: StateFlow<String?> = _deepLinkFeedbackBanner.asStateFlow()
+
+    private val _pendingExternalSubtitle = MutableStateFlow<PendingExternalSubtitle?>(null)
+    val pendingExternalSubtitle: StateFlow<PendingExternalSubtitle?> = _pendingExternalSubtitle.asStateFlow()
+
+    private val _vaultTabRequest = MutableStateFlow<Int?>(null)
+    val vaultTabRequest: StateFlow<Int?> = _vaultTabRequest.asStateFlow()
+
+    private val _playbackQueue = MutableStateFlow<List<MediaItemModel>>(emptyList())
+    val playbackQueue: StateFlow<List<MediaItemModel>> = _playbackQueue.asStateFlow()
+
+    private var deepLinkResolveJob: Job? = null
+    private var feedbackDismissJob: Job? = null
+    private var lastRetryableAction: ParsedDeepLinkAction? = null
 
     private var previousDestination: AppDestination = AppDestination.HOME
     private var historySaveJob: Job? = null
@@ -302,7 +335,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         isStream: Boolean = false,
         queue: List<MediaItemModel>? = null,
         queueIndex: Int = -1,
-        knownDurationMs: Long = 0L
+        knownDurationMs: Long = 0L,
+        externalSubtitleUri: Uri? = null,
+        externalSubtitleMime: String? = null
     ) {
         if (queue != null && queueIndex >= 0) {
             activeQueue = queue
@@ -310,6 +345,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             activeQueue = emptyList()
             activeQueueIndex = -1
+        }
+        _playbackQueue.value = activeQueue
+
+        val stagedSubtitle = if (externalSubtitleUri == null) _pendingExternalSubtitle.value else null
+        val effectiveSubUri = externalSubtitleUri ?: stagedSubtitle?.let { Uri.parse(it.uri) }
+        val effectiveSubMime = externalSubtitleMime ?: stagedSubtitle?.mimeType
+        if (stagedSubtitle != null) {
+            _pendingExternalSubtitle.value = null
         }
 
         _isInAppPip.value = false
@@ -339,7 +382,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 headers = headers,
                 drmLicenseType = drmLicenseType,
                 drmLicenseKey = drmLicenseKey,
-                knownDurationMs = effectiveDuration
+                knownDurationMs = effectiveDuration,
+                externalSubtitleUri = effectiveSubUri,
+                externalSubtitleMime = effectiveSubMime ?: androidx.media3.common.MimeTypes.APPLICATION_SUBRIP
             )
 
             playerManager.setPlaybackSpeed(settings.value.defaultSpeed)
@@ -355,6 +400,330 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 else -> com.example.player.AspectRatioMode.BEST_FIT
             }
             playerManager.setAspectRatio(mappedRatio)
+        }
+    }
+
+    fun consumeVaultTabRequest() {
+        _vaultTabRequest.value = null
+    }
+
+    /**
+     * Universal entry point for incoming Android Intents (`ACTION_VIEW`, `ACTION_SEND`,
+     * `ACTION_SEND_MULTIPLE`), `prismplay://` custom deep links, and verified HTTPS App Links.
+     */
+    fun handleExternalIntent(intent: Intent?) {
+        if (intent == null) return
+        val fingerprint = DeepLinkParser.buildIntentFingerprint(intent) ?: return
+        if (!intentDeduplicator.shouldProcess(fingerprint)) {
+            return
+        }
+
+        val parsed = DeepLinkParser.parseIntent(
+            intent = intent,
+            appPackageName = getApplication<Application>().packageName
+        )
+        intent.putExtra(DeepLinkConfig.EXTRA_INTENT_HANDLED, true)
+        intent.data = null
+
+        if (parsed is ParsedDeepLinkAction.Ignored) return
+
+        AppLogger.info(
+            category = LogCategory.SYSTEM,
+            component = "DeepLink",
+            message = "Received external intent action=${intent.action} parsed=${parsed::class.simpleName}"
+        )
+        resolveAndDispatchDeepLink(parsed)
+    }
+
+    private fun resolveAndDispatchDeepLink(parsed: ParsedDeepLinkAction) {
+        deepLinkResolveJob?.cancel()
+        deepLinkResolveJob = viewModelScope.launch {
+            val needsAsyncResolve = when (parsed) {
+                is ParsedDeepLinkAction.PlayMedia -> parsed.items.any {
+                    it.needsM3u8Probe || it.uri.startsWith("content://", ignoreCase = true)
+                }
+                is ParsedDeepLinkAction.ImportPlaylist -> !parsed.isRemote
+                is ParsedDeepLinkAction.AttachSubtitle -> true
+                else -> false
+            }
+
+            if (needsAsyncResolve) {
+                val targetPreview = when (parsed) {
+                    is ParsedDeepLinkAction.PlayMedia -> parsed.items.firstOrNull()?.uri?.let { UriSanitizer.sanitizeUrl(it) }
+                    is ParsedDeepLinkAction.ImportPlaylist -> UriSanitizer.sanitizeUrl(parsed.uri)
+                    is ParsedDeepLinkAction.AttachSubtitle -> UriSanitizer.sanitizeUrl(parsed.uri)
+                    else -> null
+                }
+                _deepLinkEvent.value = DeepLinkUiEvent.Resolving(
+                    label = "Resolving external media...",
+                    sanitizedTarget = targetPreview
+                )
+            }
+
+            val resolved = externalLinkResolver.resolveAction(parsed)
+            dispatchResolvedDeepLink(original = parsed, resolved = resolved)
+        }
+    }
+
+    private fun dispatchResolvedDeepLink(
+        original: ParsedDeepLinkAction,
+        resolved: ParsedDeepLinkAction
+    ) {
+        when (resolved) {
+            is ParsedDeepLinkAction.Ignored -> {
+                _deepLinkEvent.value = DeepLinkUiEvent.Idle
+            }
+
+            is ParsedDeepLinkAction.OpenHistory -> {
+                _deepLinkEvent.value = DeepLinkUiEvent.Idle
+                _vaultTabRequest.value = 2 // VaultTab.HISTORY
+                navigateTo(AppDestination.PLAYLISTS)
+            }
+
+            is ParsedDeepLinkAction.OpenSettings -> {
+                _deepLinkEvent.value = DeepLinkUiEvent.Idle
+                navigateTo(AppDestination.SETTINGS)
+            }
+
+            is ParsedDeepLinkAction.ImportPlaylist -> {
+                lastRetryableAction = null
+                _deepLinkEvent.value = DeepLinkUiEvent.ConfirmPlaylistAction(
+                    uri = resolved.uri,
+                    displayName = resolved.displayName,
+                    isRemote = resolved.isRemote,
+                    canDirectPlayAsStream = resolved.canDirectPlayAsStream
+                )
+            }
+
+            is ParsedDeepLinkAction.AttachSubtitle -> {
+                lastRetryableAction = null
+                val activeTitle = playerState.value.takeIf { it.uri.isNotBlank() }?.title
+                _deepLinkEvent.value = DeepLinkUiEvent.ConfirmSubtitleAttach(
+                    uri = resolved.uri,
+                    displayName = resolved.displayName,
+                    mimeType = resolved.mimeType,
+                    activeVideoTitle = activeTitle
+                )
+            }
+
+            is ParsedDeepLinkAction.PlayMedia -> {
+                lastRetryableAction = null
+                val items = resolved.items
+                if (items.isEmpty()) {
+                    _deepLinkEvent.value = DeepLinkUiEvent.Idle
+                    return
+                }
+
+                if (resolved.queueOnly) {
+                    _deepLinkEvent.value = DeepLinkUiEvent.Idle
+                    enqueueIncomingMedia(items)
+                    return
+                }
+
+                val currentState = playerState.value
+                val first = items.first()
+                // Same media already loaded -> simply seek to requested timestamp (if any) and bring player forward
+                if (items.size == 1 && currentState.uri == first.uri && currentState.uri.isNotBlank()) {
+                    _deepLinkEvent.value = DeepLinkUiEvent.Idle
+                    if (first.startPositionMs > 0L) {
+                        playerManager.seekTo(first.startPositionMs)
+                    }
+                    if (!first.externalSubtitleUri.isNullOrBlank()) {
+                        playerManager.addExternalSubtitle(
+                            Uri.parse(first.externalSubtitleUri),
+                            first.externalSubtitleMime ?: androidx.media3.common.MimeTypes.APPLICATION_SUBRIP
+                        )
+                    }
+                    _isInAppPip.value = false
+                    navigateTo(AppDestination.PLAYER)
+                    return
+                }
+
+                val hasActiveOtherMedia = currentState.uri.isNotBlank() &&
+                    (currentState.isPlaying || _currentDestination.value == AppDestination.PLAYER || _isInAppPip.value)
+                if (hasActiveOtherMedia) {
+                    _deepLinkEvent.value = DeepLinkUiEvent.ConfirmPlaybackOrQueue(
+                        items = items,
+                        currentlyPlayingTitle = currentState.title.ifBlank { "Current Video" }
+                    )
+                } else {
+                    _deepLinkEvent.value = DeepLinkUiEvent.Idle
+                    playIncomingMediaNow(items)
+                }
+            }
+
+            is ParsedDeepLinkAction.Error -> {
+                lastRetryableAction = if (resolved.retryable) original else null
+                AppLogger.warn(
+                    category = LogCategory.SYSTEM,
+                    component = "DeepLink",
+                    message = "External link rejected/failed: ${resolved.title}",
+                    details = resolved.sanitizedTarget.orEmpty()
+                )
+                _deepLinkEvent.value = DeepLinkUiEvent.ErrorDialog(
+                    title = resolved.title,
+                    message = resolved.message,
+                    sanitizedTarget = resolved.sanitizedTarget,
+                    canRetry = resolved.retryable
+                )
+            }
+        }
+    }
+
+    fun playIncomingMediaNow(items: List<IncomingMediaItem>) {
+        if (items.isEmpty()) return
+        _deepLinkEvent.value = DeepLinkUiEvent.Idle
+        recordCurrentProgress()
+
+        val models = items.map { item ->
+            MediaItemModel(
+                uri = item.uri,
+                title = item.title,
+                durationMs = 0L,
+                isStream = item.isStream,
+                isAudio = item.kind == ExternalMediaKind.AUDIO,
+                headers = item.headers
+            )
+        }
+        val first = items.first()
+        playMedia(
+            uri = first.uri,
+            title = first.title,
+            startPosMs = first.startPositionMs,
+            headers = first.headers,
+            isStream = first.isStream,
+            queue = models,
+            queueIndex = 0,
+            externalSubtitleUri = first.externalSubtitleUri?.let { Uri.parse(it) },
+            externalSubtitleMime = first.externalSubtitleMime
+        )
+    }
+
+    fun enqueueIncomingMedia(items: List<IncomingMediaItem>) {
+        if (items.isEmpty()) return
+        _deepLinkEvent.value = DeepLinkUiEvent.Idle
+
+        val incomingModels = items.map { item ->
+            MediaItemModel(
+                uri = item.uri,
+                title = item.title,
+                durationMs = 0L,
+                isStream = item.isStream,
+                isAudio = item.kind == ExternalMediaKind.AUDIO,
+                headers = item.headers
+            )
+        }
+
+        val currentState = playerState.value
+        if (currentState.uri.isBlank()) {
+            playIncomingMediaNow(items)
+            return
+        }
+
+        val updated = activeQueue.toMutableList()
+        if (updated.isEmpty()) {
+            updated.add(
+                MediaItemModel(
+                    uri = currentState.uri,
+                    title = currentState.title.ifBlank { "Current Media" },
+                    durationMs = currentState.durationMs,
+                    isStream = currentState.uri.startsWith("http://", ignoreCase = true) ||
+                        currentState.uri.startsWith("https://", ignoreCase = true),
+                    isAudio = com.example.data.model.isAudioMediaRef(currentState.uri, currentState.title)
+                )
+            )
+            activeQueueIndex = 0
+        }
+
+        var addedCount = 0
+        for (model in incomingModels) {
+            if (updated.none { it.uri == model.uri }) {
+                updated.add(model)
+                addedCount++
+            }
+        }
+        activeQueue = updated
+        _playbackQueue.value = activeQueue
+
+        val msg = when {
+            addedCount == 0 -> "Already in playback queue"
+            addedCount == 1 -> "Added \"${incomingModels.first().title}\" to playback queue"
+            else -> "Added $addedCount items to playback queue"
+        }
+        showDeepLinkFeedback(msg)
+    }
+
+    fun confirmImportExternalPlaylist(uri: String, displayName: String, isRemote: Boolean) {
+        _deepLinkEvent.value = DeepLinkUiEvent.Idle
+        navigateTo(AppDestination.IPTV)
+        if (isRemote) {
+            iptv.addRemotePlaylist(
+                name = displayName,
+                url = uri,
+                onComplete = { ok ->
+                    if (ok) showDeepLinkFeedback("Imported playlist \"$displayName\"")
+                }
+            )
+        } else {
+            iptv.importLocalPlaylist(
+                name = displayName,
+                contentUri = Uri.parse(uri),
+                onComplete = { ok ->
+                    if (ok) showDeepLinkFeedback("Imported local playlist \"$displayName\"")
+                }
+            )
+        }
+    }
+
+    fun confirmDirectPlayPlaylistStream(uri: String, displayName: String, isRemote: Boolean) {
+        playIncomingMediaNow(
+            listOf(
+                IncomingMediaItem(
+                    uri = uri,
+                    title = displayName,
+                    kind = ExternalMediaKind.STREAM_HLS,
+                    isStream = isRemote
+                )
+            )
+        )
+    }
+
+    fun confirmAttachExternalSubtitle(uri: String, displayName: String, mimeType: String) {
+        _deepLinkEvent.value = DeepLinkUiEvent.Idle
+        if (playerState.value.uri.isNotBlank()) {
+            playerManager.addExternalSubtitle(Uri.parse(uri), mimeType)
+            _isInAppPip.value = false
+            navigateTo(AppDestination.PLAYER)
+            showDeepLinkFeedback("Subtitle loaded: $displayName")
+        } else {
+            _pendingExternalSubtitle.value = PendingExternalSubtitle(
+                uri = uri,
+                displayName = displayName,
+                mimeType = mimeType
+            )
+            showDeepLinkFeedback("Subtitle ready: $displayName (will attach to next video)")
+        }
+    }
+
+    fun retryLastDeepLink() {
+        val retryAction = lastRetryableAction ?: run {
+            _deepLinkEvent.value = DeepLinkUiEvent.Idle
+            return
+        }
+        resolveAndDispatchDeepLink(retryAction)
+    }
+
+    fun dismissDeepLinkEvent() {
+        deepLinkResolveJob?.cancel()
+        _deepLinkEvent.value = DeepLinkUiEvent.Idle
+    }
+
+    private fun showDeepLinkFeedback(message: String) {
+        feedbackDismissJob?.cancel()
+        _deepLinkFeedbackBanner.value = message
+        feedbackDismissJob = viewModelScope.launch {
+            delay(3_200L)
+            _deepLinkFeedbackBanner.value = null
         }
     }
 

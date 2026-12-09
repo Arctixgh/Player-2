@@ -1,0 +1,56 @@
+name: Deploy GitHub Pages (Docs & App Links Fallback)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate .well-known/assetlinks.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f docs/.nojekyll
+          test -f docs/.well-known/assetlinks.json
+          python3 -c '
+          import json
+          with open("docs/.well-known/assetlinks.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+          assert isinstance(data, list) and len(data) >= 1
+          entry = data[0]
+          assert "delegate_permission/common.handle_all_urls" in entry["relation"]
+          assert entry["target"]["namespace"] == "android_app"
+          assert entry["target"]["package_name"] == "com.aistudio.apexplayer.vqxlyt"
+          fps = entry["target"]["sha256_cert_fingerprints"]
+          assert len(fps) >= 1 and all("REPLACE_" not in fp for fp in fps)
+          print("Validated docs/.well-known/assetlinks.json successfully.")
+          '
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact (including hidden .well-known directory)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+          include-hidden-files: true
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

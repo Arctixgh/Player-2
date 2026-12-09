@@ -95,6 +95,8 @@ fun PlaylistsScreen(
     onToggleFavorite: (String, String, Long, String, Boolean) -> Unit,
     onDeleteHistoryItem: (String) -> Unit,
     onClearAllHistory: () -> Unit,
+    requestedTabIndex: Int? = null,
+    onTabRequestConsumed: () -> Unit = {},
     onBack: () -> Unit = {}
 ) {
     val colors = PrismTheme.colors
@@ -102,6 +104,15 @@ fun PlaylistsScreen(
     var selectedPlaylist by remember { mutableStateOf<PlaylistEntity?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(requestedTabIndex) {
+        val idx = requestedTabIndex
+        if (idx != null && idx in VaultTab.entries.indices) {
+            selectedPlaylist = null
+            activeTab = VaultTab.entries[idx]
+            onTabRequestConsumed()
+        }
+    }
 
     val activePlaylist = selectedPlaylist?.let { current ->
         playlists.firstOrNull { it.id == current.id }

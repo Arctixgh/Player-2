@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.aistudio.apexplayer.vqxlyt",
+      "sha256_cert_fingerprints": [
+        "71:A7:5C:FE:E3:C5:5A:B3:E1:53:7D:C4:BD:76:63:09:E0:A0:2D:7E:08:09:C6:55:23:62:E5:E5:63:04:6F:10"
+      ]
+    }
+  }
+]

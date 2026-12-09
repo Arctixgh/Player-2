@@ -423,27 +423,57 @@ class IptvRepository(
             is IptvM3uParseResult.Success -> {
                 val now = System.currentTimeMillis()
                 val resolvedEpg = cleanEpg ?: parsed.epgUrl
-                val entity = IptvPlaylistEntity(
-                    name = cleanName,
-                    sourceType = sourceType,
-                    sourceUri = sourceUri,
-                    userAgent = userAgent?.trim()?.takeIf { it.isNotEmpty() },
-                    referer = referer?.trim()?.takeIf { it.isNotEmpty() },
-                    authHeader = authHeader?.trim()?.takeIf { it.isNotEmpty() },
-                    customHeadersRaw = customHeadersRaw?.trim()?.takeIf { it.isNotEmpty() },
-                    epgUrl = resolvedEpg,
-                    channelCount = parsed.channels.size,
-                    lastRefreshedAt = now,
-                    lastError = null,
-                    createdAt = now
-                )
-                val insertedId = iptvDao.insertPlaylist(entity)
-                val boundChannels = parsed.channels.map { it.copy(playlistId = insertedId) }
-                iptvDao.replaceChannelsForPlaylist(insertedId, boundChannels)
-                IptvOperationResult.Success(
-                    data = entity.copy(id = insertedId),
-                    message = "Imported ${boundChannels.size} channels into \"$cleanName\""
-                )
+                val existingSameSource = iptvDao.getAllPlaylistsOnce().firstOrNull {
+                    it.sourceType == sourceType &&
+                        it.sourceUri.trim().equals(sourceUri.trim(), ignoreCase = true)
+                }
+                if (existingSameSource != null) {
+                    val targetId = existingSameSource.id
+                    iptvDao.renamePlaylist(targetId, cleanName)
+                    iptvDao.updatePlaylistConfig(
+                        playlistId = targetId,
+                        userAgent = userAgent?.trim()?.takeIf { it.isNotEmpty() },
+                        referer = referer?.trim()?.takeIf { it.isNotEmpty() },
+                        authHeader = authHeader?.trim()?.takeIf { it.isNotEmpty() },
+                        customHeadersRaw = customHeadersRaw?.trim()?.takeIf { it.isNotEmpty() },
+                        epgUrl = resolvedEpg
+                    )
+                    val boundChannels = parsed.channels.map { it.copy(playlistId = targetId) }
+                    iptvDao.replaceChannelsForPlaylist(targetId, boundChannels)
+                    iptvDao.markPlaylistRefreshed(targetId, boundChannels.size, now)
+                    IptvOperationResult.Success(
+                        data = existingSameSource.copy(
+                            name = cleanName,
+                            epgUrl = resolvedEpg,
+                            channelCount = boundChannels.size,
+                            lastRefreshedAt = now,
+                            lastError = null
+                        ),
+                        message = "Updated ${boundChannels.size} channels in \"$cleanName\""
+                    )
+                } else {
+                    val entity = IptvPlaylistEntity(
+                        name = cleanName,
+                        sourceType = sourceType,
+                        sourceUri = sourceUri,
+                        userAgent = userAgent?.trim()?.takeIf { it.isNotEmpty() },
+                        referer = referer?.trim()?.takeIf { it.isNotEmpty() },
+                        authHeader = authHeader?.trim()?.takeIf { it.isNotEmpty() },
+                        customHeadersRaw = customHeadersRaw?.trim()?.takeIf { it.isNotEmpty() },
+                        epgUrl = resolvedEpg,
+                        channelCount = parsed.channels.size,
+                        lastRefreshedAt = now,
+                        lastError = null,
+                        createdAt = now
+                    )
+                    val insertedId = iptvDao.insertPlaylist(entity)
+                    val boundChannels = parsed.channels.map { it.copy(playlistId = insertedId) }
+                    iptvDao.replaceChannelsForPlaylist(insertedId, boundChannels)
+                    IptvOperationResult.Success(
+                        data = entity.copy(id = insertedId),
+                        message = "Imported ${boundChannels.size} channels into \"$cleanName\""
+                    )
+                }
             }
         }
     }

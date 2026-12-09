@@ -298,7 +298,9 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        handleIncomingIntent(intent)
+        if (savedInstanceState == null) {
+            handleIncomingIntent(intent)
+        }
         viewModel.updateManager.onApplicationLaunch(isFreshLaunch = savedInstanceState == null)
 
         setContent {
@@ -501,6 +503,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleIncomingIntent(intent)
     }
 
@@ -515,25 +518,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
-        val uri = intent?.data ?: return
-        val uriString = uri.toString()
-        intent.data = null
-        if (viewModel.playerState.value.uri == uriString) {
-            if (viewModel.currentDestination.value != AppDestination.PLAYER) {
-                viewModel.navigateTo(AppDestination.PLAYER)
-            }
-            return
-        }
-        val scheme = uri.scheme
-        val isStream = scheme == "http" || scheme == "https"
-        val title = uri.lastPathSegment?.substringAfterLast("/") ?: "Opened Video"
-
-        viewModel.playMedia(
-            uri = uriString,
-            title = title,
-            startPosMs = 0L,
-            isStream = isStream
-        )
+        viewModel.handleExternalIntent(intent)
     }
 
     @RequiresApi(Build.VERSION_CODES.M)
@@ -861,6 +846,9 @@ fun MainContent(
     val diagnosticsFilter by viewModel.diagnosticsFilter.collectAsState()
     val isInAppPip by viewModel.isInAppPip.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
+    val deepLinkEvent by viewModel.deepLinkEvent.collectAsState()
+    val deepLinkFeedbackBanner by viewModel.deepLinkFeedbackBanner.collectAsState()
+    val vaultTabRequest by viewModel.vaultTabRequest.collectAsState()
     val iptvPlaylists by viewModel.iptv.playlists.collectAsState()
     val remoteM3uPlaylistCount = remember(iptvPlaylists) {
         iptvPlaylists.count { it.sourceType == com.example.data.model.IptvSourceType.REMOTE_URL }
@@ -1179,6 +1167,10 @@ fun MainContent(
                             onClearAllHistory = {
                                 viewModel.clearAllHistory()
                             },
+                            requestedTabIndex = vaultTabRequest,
+                            onTabRequestConsumed = {
+                                viewModel.consumeVaultTabRequest()
+                            },
                             onBack = {
                                 viewModel.navigateBack()
                             }
@@ -1472,6 +1464,35 @@ fun MainContent(
                 onOpenGitHubRelease = {
                     viewModel.updateManager.openGitHubReleaseInBrowser()
                 }
+            )
+        }
+
+        if (!isInPiP) {
+            com.example.deeplink.DeepLinkOverlayHost(
+                event = deepLinkEvent,
+                feedbackBanner = deepLinkFeedbackBanner,
+                onPlayNow = { items ->
+                    viewModel.playIncomingMediaNow(items)
+                },
+                onAddToQueue = { items ->
+                    viewModel.enqueueIncomingMedia(items)
+                },
+                onImportPlaylist = { uri, name, isRemote ->
+                    viewModel.confirmImportExternalPlaylist(uri, name, isRemote)
+                },
+                onDirectPlayPlaylistStream = { uri, name, isRemote ->
+                    viewModel.confirmDirectPlayPlaylistStream(uri, name, isRemote)
+                },
+                onConfirmAttachSubtitle = { uri, name, mime ->
+                    viewModel.confirmAttachExternalSubtitle(uri, name, mime)
+                },
+                onRetryLastLink = {
+                    viewModel.retryLastDeepLink()
+                },
+                onDismiss = {
+                    viewModel.dismissDeepLinkEvent()
+                },
+                modifier = Modifier.align(Alignment.TopCenter)
             )
         }
     }
