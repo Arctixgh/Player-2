@@ -704,8 +704,11 @@ fun SettingsUpdateSectionCard(
                         fontWeight = FontWeight.Bold,
                         fontFamily = JetBrainsMonoFontFamily
                     )
-                    val latestLabel = updateState.latestAvailableVersion?.let { "v$it" }
-                        ?: "v${updateState.installedVersionName}"
+                    val latestLabel = if (updateState.isUpdateAvailable && !updateState.latestAvailableVersion.isNullOrBlank()) {
+                        "v${updateState.latestAvailableVersion}"
+                    } else {
+                        "v${updateState.installedVersionName}"
+                    }
                     Text(
                         text = latestLabel,
                         color = if (updateState.isUpdateAvailable) colors.accent else colors.success,

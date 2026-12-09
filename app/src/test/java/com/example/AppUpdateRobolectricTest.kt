@@ -405,5 +405,69 @@ class AppUpdateRobolectricTest {
         transport.releaseResponse = UpdateHttpResponse.Success(x86OnlyJson)
         manager.checkForUpdates(isManual = true)
         assertTrue(manager.uiState.value.status is UpdateCheckStatus.NoCompatibleApk)
+        manager.shutdown()
+    }
+
+    @Test
+    fun `test live github actions build tag release metadata parses cleanly without error`() = runTest {
+        val liveGitHubActionsReleaseJson = """
+            {
+              "tag_name": "debug-apk-build-18-1",
+              "name": "Debug APK Build #18",
+              "draft": false,
+              "prerelease": false,
+              "published_at": "2026-04-06T22:55:21Z",
+              "html_url": "https://github.com/Arctixgh/Player-2/releases/tag/debug-apk-build-18-1",
+              "body": "## Debug APK Release\n\n- **Commit:** `87c32bc`\n- **Branch / Ref:** `main`\n- **Workflow Run Number:** `18`\n\n### Attached File\n- `player-2-debug-build-18.apk`",
+              "assets": [
+                {
+                  "name": "player-2-debug-build-18.apk",
+                  "content_type": "application/vnd.android.package-archive",
+                  "size": 31838932,
+                  "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/debug-apk-build-18-1/player-2-debug-build-18.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsedLive = GitHubReleaseParser.parseReleaseJson(liveGitHubActionsReleaseJson)
+        assertNotNull("Live GitHub Actions release JSON must parse without error", parsedLive)
+        assertEquals("0.0.18", parsedLive!!.versionName)
+        assertEquals(1, parsedLive.assets.size)
+        assertEquals("player-2-debug-build-18.apk", parsedLive.assets.first().name)
+
+        // CI semantic version tag with -build.N.M suffix is treated as a stable release, not a prerelease
+        val ciSemverParsed = SemanticVersion.parseOrNull("v3.10.1-build.19.1")
+        assertNotNull(ciSemverParsed)
+        assertEquals("3.10.1", ciSemverParsed?.normalizedDisplay)
+        assertNull(ciSemverParsed?.preRelease)
+
+        // Verify AppUpdateManager evaluates the live debug-apk-build-18-1 release cleanly as UpToDate when installed is 3.10.1
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("test_updater_live_ci_tag", Context.MODE_PRIVATE).apply {
+            edit().clear().apply()
+        }
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val transport = FakeUpdateTransport(
+            releaseResponse = UpdateHttpResponse.Success(liveGitHubActionsReleaseJson)
+        )
+        val manager = AppUpdateManager(
+            context = context,
+            scope = kotlinx.coroutines.CoroutineScope(dispatcher),
+            transport = transport,
+            prefs = prefs,
+            installedVersionName = "3.10.1",
+            installedVersionCode = 25,
+            ioDispatcher = dispatcher
+        )
+
+        manager.checkForUpdates(isManual = true)
+        assertTrue(
+            "Expected UpToDate status instead of parse failure, got: ${manager.uiState.value.status}",
+            manager.uiState.value.status is UpdateCheckStatus.UpToDate
+        )
+        assertEquals("You are using the latest version.", manager.uiState.value.statusSummaryText)
+        manager.shutdown()
     }
 }
+

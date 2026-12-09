@@ -65,12 +65,15 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Create temporary debug keystore
+      - name: Restore or create debug keystore
         shell: bash
         run: |
           set -euo pipefail
-          if [ -f "./debug.keystore" ]; then
-            echo "Debug keystore already present at ./debug.keystore; skipping generation."
+          if [ -f "./debug.keystore" ] && [ -s "./debug.keystore" ]; then
+            echo "Debug keystore already present at ./debug.keystore; keeping existing keystore."
+          elif [ -f "./debug.keystore.base64" ] && [ -s "./debug.keystore.base64" ]; then
+            echo "Restoring project debug keystore from ./debug.keystore.base64..."
+            base64 -d ./debug.keystore.base64 > ./debug.keystore 2>/dev/null || base64 --decode ./debug.keystore.base64 > ./debug.keystore
           else
             if [ -z "${JAVA_HOME:-}" ] || [ ! -x "${JAVA_HOME}/bin/keytool" ]; then
               echo "::error::keytool was not found under configured JAVA_HOME."
@@ -88,10 +91,10 @@ jobs:
           fi
 
           if [ ! -f "./debug.keystore" ] || [ ! -s "./debug.keystore" ]; then
-            echo "::error::Temporary debug keystore ./debug.keystore could not be created."
+            echo "::error::Debug keystore ./debug.keystore could not be restored or created."
             exit 1
           fi
-          echo "Temporary debug keystore verified."
+          echo "Debug keystore verified."
 
       - name: Build debug APK
         shell: bash
@@ -216,20 +219,28 @@ jobs:
               ;;
           esac
 
-          RELEASE_TAG="debug-apk-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          RELEASE_TITLE="Debug APK Build #${GITHUB_RUN_NUMBER}"
-          RELEASE_NOTES=$(cat <<EOF
-          Automatically generated debug APK built by GitHub Actions.
+          APP_VERSION_NAME=$(sed -n 's/.*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
+          APP_VERSION_CODE=$(sed -n 's/.*versionCode[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)
+          if [ -z "$APP_VERSION_NAME" ]; then
+            APP_VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          fi
+          if [ -z "$APP_VERSION_CODE" ]; then
+            APP_VERSION_CODE="${GITHUB_RUN_NUMBER}"
+          fi
 
+          RELEASE_TAG="v${APP_VERSION_NAME}-build.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          RELEASE_TITLE="PrismPlay v${APP_VERSION_NAME} (Build #${APP_VERSION_CODE})"
+          COMMIT_MSG=$(git log -1 --pretty=%B 2>/dev/null | head -n 5 || true)
+          RELEASE_NOTES=$(cat <<EOF
+          PrismPlay v${APP_VERSION_NAME} (versionCode ${APP_VERSION_CODE})
+
+          ${COMMIT_MSG}
+
+          - Version: v${APP_VERSION_NAME}
+          - Android versionCode: ${APP_VERSION_CODE}
           - Workflow Run Number: ${GITHUB_RUN_NUMBER}
-          - Workflow Run Attempt: ${GITHUB_RUN_ATTEMPT}
           - Source Commit SHA: ${GITHUB_SHA}
           - Asset Filename: ${ASSET_NAME}
-
-          Notes:
-          - This APK is intended strictly for testing.
-          - This is NOT a Play Store production release.
-          - Signed only with a temporary debug keystore.
           EOF
           )
 
@@ -252,8 +263,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          RELEASE_TAG="debug-apk-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          RELEASE_TITLE="Debug APK Build #${GITHUB_RUN_NUMBER}"
+          APP_VERSION_NAME=$(sed -n 's/.*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
+          APP_VERSION_CODE=$(sed -n 's/.*versionCode[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)
+          if [ -z "$APP_VERSION_NAME" ]; then
+            APP_VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          fi
+          if [ -z "$APP_VERSION_CODE" ]; then
+            APP_VERSION_CODE="${GITHUB_RUN_NUMBER}"
+          fi
+          RELEASE_TAG="v${APP_VERSION_NAME}-build.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          RELEASE_TITLE="PrismPlay v${APP_VERSION_NAME} (Build #${APP_VERSION_CODE})"
 
           if [ "$UPLOAD_OUTCOME" != "success" ]; then
             echo "::error::Debug APK build or artifact upload did not complete successfully."

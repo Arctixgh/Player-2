@@ -70,40 +70,74 @@ data class SemanticVersion(
     }
 
     companion object {
+        private val PRERELEASE_KEYWORD_REGEX = Regex(
+            "^(alpha|beta|rc|dev|preview|canary|snapshot|pre)([._-].*)?$",
+            RegexOption.IGNORE_CASE
+        )
+
+        private val SEMVER_EXTRACT_REGEX = Regex(
+            "(?:^|[^0-9A-Za-z._-])(?:[vV]|version\\s*|release[-_\\s]*)?(\\d+\\.\\d+(?:\\.\\d+)*)(?:-([0-9A-Za-z._-]+))?(?:\\+[0-9A-Za-z._-]+)?",
+            RegexOption.IGNORE_CASE
+        )
+
+        private val CI_BUILD_TAG_REGEX = Regex(
+            "(?:build|run)[-_#\\s:]*(\\d+)(?:[-_.](\\d+))?",
+            RegexOption.IGNORE_CASE
+        )
+
         fun parseOrNull(input: String?): SemanticVersion? {
             if (input.isNullOrBlank()) return null
-            var cleaned = input.trim()
-            // Strip leading 'v', 'V', 'version', or 'release-' prefixes
-            cleaned = cleaned.replace(Regex("^(?:version\\s*|release[-_\\s]*|[vV])+", RegexOption.IGNORE_CASE), "").trim()
-            if (cleaned.isEmpty()) return null
+            val trimmed = input.trim()
 
-            // Strip build metadata (+...)
-            val withoutBuild = cleaned.substringBefore('+')
-            val mainPart = withoutBuild.substringBefore('-')
-            val preReleasePart = if ('-' in withoutBuild) {
-                withoutBuild.substringAfter('-').trim().takeIf { it.isNotEmpty() }
-            } else {
-                null
+            // 1. Try extracting a standard dotted semantic version (e.g., "v3.10.0", "PrismPlay v1.2.0", "v3.10.1-build.18")
+            val semVerMatch = SEMVER_EXTRACT_REGEX.find(trimmed)
+            if (semVerMatch != null) {
+                val numberPart = semVerMatch.groupValues[1]
+                val rawSuffix = semVerMatch.groupValues.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
+                val parsedNumbers = numberPart.split('.').mapNotNull { it.toIntOrNull() }.toMutableList()
+                if (parsedNumbers.isNotEmpty()) {
+                    while (parsedNumbers.size < 3) {
+                        parsedNumbers.add(0)
+                    }
+                    // Distinguish actual pre-release tags (-beta.1, -rc.2) from CI build suffixes (-build.18, -1)
+                    val preRelease = if (rawSuffix != null && PRERELEASE_KEYWORD_REGEX.matches(rawSuffix)) {
+                        rawSuffix
+                    } else {
+                        null
+                    }
+                    return SemanticVersion(
+                        numbers = parsedNumbers,
+                        preRelease = preRelease,
+                        raw = trimmed
+                    )
+                }
             }
 
-            val rawTokens = mainPart.split('.')
-            if (rawTokens.isEmpty()) return null
-            val parsedNumbers = mutableListOf<Int>()
-            for (token in rawTokens) {
-                val digits = Regex("^(\\d+)").find(token.trim())?.groupValues?.getOrNull(1)
-                    ?: return null
-                val number = digits.toIntOrNull() ?: return null
-                parsedNumbers.add(number)
+            // 2. Fallback for automated GitHub Actions build tags without dotted semver
+            //    (e.g., "debug-apk-build-18-1", "Debug APK Build #18", "Workflow Run Number: 18")
+            val buildMatch = CI_BUILD_TAG_REGEX.find(trimmed)
+            if (buildMatch != null) {
+                val runNumber = buildMatch.groupValues[1].toIntOrNull()
+                if (runNumber != null) {
+                    return SemanticVersion(
+                        numbers = listOf(0, 0, runNumber),
+                        preRelease = null,
+                        raw = trimmed
+                    )
+                }
             }
-            if (parsedNumbers.isEmpty()) return null
-            while (parsedNumbers.size < 3) {
-                parsedNumbers.add(0)
+
+            // 3. Fallback for any remaining digit sequence in the tag (e.g. "v18")
+            val singleNumber = Regex("(?:^|[vV])(\\d+)$").find(trimmed)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            if (singleNumber != null) {
+                return SemanticVersion(
+                    numbers = listOf(singleNumber, 0, 0),
+                    preRelease = null,
+                    raw = trimmed
+                )
             }
-            return SemanticVersion(
-                numbers = parsedNumbers,
-                preRelease = preReleasePart,
-                raw = input.trim()
-            )
+
+            return null
         }
 
         fun isNewerVersion(installedVersion: String, candidateVersion: String): Boolean {
@@ -141,9 +175,27 @@ data class GitHubReleaseInfo(
 object GitHubReleaseParser {
 
     fun parseReleaseJson(jsonString: String): GitHubReleaseInfo? {
+        if (jsonString.isBlank()) return null
         return try {
-            val root = JSONObject(jsonString)
-            parseReleaseObject(root)
+            val trimmed = jsonString.trim()
+            if (trimmed.startsWith("[")) {
+                val array = JSONArray(trimmed)
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val parsed = parseReleaseObject(obj)
+                    if (parsed != null && !parsed.isDraft && !parsed.isPrerelease) {
+                        return parsed
+                    }
+                }
+                if (array.length() > 0) {
+                    array.optJSONObject(0)?.let { parseReleaseObject(it) }
+                } else {
+                    null
+                }
+            } else {
+                val root = JSONObject(trimmed)
+                parseReleaseObject(root)
+            }
         } catch (_: Exception) {
             null
         }
@@ -152,18 +204,12 @@ object GitHubReleaseParser {
     fun parseReleaseObject(root: JSONObject): GitHubReleaseInfo? {
         val tagName = root.optString("tag_name", "").trim()
         val rawTitle = root.optString("name", "").trim()
-        val semVer = SemanticVersion.parseOrNull(tagName)
-            ?: SemanticVersion.parseOrNull(rawTitle)
-            ?: return null
+        val rawBody = root.optString("body", "").trim()
 
-        val isDraft = root.optBoolean("draft", false)
-        val isPrerelease = root.optBoolean("prerelease", false) || semVer.isPreRelease
-        val body = root.optString("body", "").trim().ifBlank {
-            "Performance improvements, playback stability updates, and bug fixes."
+        // Must look like a valid GitHub release payload
+        if (tagName.isEmpty() && rawTitle.isEmpty() && !root.has("assets") && !root.has("id")) {
+            return null
         }
-        val publishedAt = root.optString("published_at", "").trim()
-        val htmlUrl = root.optString("html_url", "").trim()
-            .ifBlank { AppUpdateConfig.RELEASES_PAGE_URL }
 
         val assetsArray: JSONArray? = root.optJSONArray("assets")
         val assets = mutableListOf<GitHubReleaseAsset>()
@@ -186,6 +232,22 @@ object GitHubReleaseParser {
                 }
             }
         }
+
+        val semVer = SemanticVersion.parseOrNull(tagName)
+            ?: SemanticVersion.parseOrNull(rawTitle)
+            ?: assets.firstNotNullOfOrNull { SemanticVersion.parseOrNull(it.name) }
+            ?: SemanticVersion.parseOrNull(rawBody)
+            ?: SemanticVersion(numbers = listOf(0, 0, 0), raw = tagName.ifBlank { rawTitle })
+
+        val isDraft = root.optBoolean("draft", false)
+        val isPrerelease = root.optBoolean("prerelease", false) || semVer.isPreRelease
+        val body = rawBody.ifBlank {
+            "Performance improvements, playback stability updates, and bug fixes."
+        }
+        val publishedAt = root.optString("published_at", "").trim()
+            .ifBlank { root.optString("created_at", "").trim() }
+        val htmlUrl = root.optString("html_url", "").trim()
+            .ifBlank { AppUpdateConfig.RELEASES_PAGE_URL }
 
         return GitHubReleaseInfo(
             tagName = tagName.ifBlank { "v${semVer.normalizedDisplay}" },
