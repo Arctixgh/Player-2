@@ -101,6 +101,26 @@ internal fun formatCompactSpeedLabel(speed: Float): String {
     }
 }
 
+/**
+ * Determines whether a downward gesture during a touch-and-hold should engage 2x playback speed
+ * instead of vertical brightness/volume drag.
+ */
+internal fun shouldEngage2xDownwardHoldGesture(
+    startX: Float,
+    layoutWidth: Float,
+    dx: Float,
+    dy: Float,
+    heldDurationMs: Long,
+    hasBriefStationaryHold: Boolean,
+    downwardEngageSlopPx: Float = 24f
+): Boolean {
+    if (dy <= downwardEngageSlopPx) return false
+    if (abs(dy) <= abs(dx) * 1.15f) return false
+    val safeWidth = layoutWidth.coerceAtLeast(1f)
+    val inCenterZone = startX in (safeWidth * 0.24f)..(safeWidth * 0.76f)
+    return inCenterZone || hasBriefStationaryHold || heldDurationMs >= 55L
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun PlayerGestureOverlay(
@@ -219,8 +239,9 @@ fun PlayerGestureOverlay(
     var layoutWidth by remember { mutableFloatStateOf(1000f) }
     var layoutHeight by remember { mutableFloatStateOf(1000f) }
 
-    val upwardReleaseSlopPx = 30f
-    val downwardEngageSlopPx = 28f
+    val upwardReleaseSlopPx = 28f
+    val downwardEngageSlopPx = 24f
+    var hasBriefStationaryHold by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -237,6 +258,7 @@ fun PlayerGestureOverlay(
                             startX = motionEvent.x
                             startY = motionEvent.y
                             touchDownTimeMs = System.currentTimeMillis()
+                            hasBriefStationaryHold = false
                             longPressTriggered = false
                             speedHoldSessionActive = false
                             speedReleasedByUpwardGesture = false
@@ -244,24 +266,24 @@ fun PlayerGestureOverlay(
                             minUpYDuringHold = motionEvent.y
                             longPressJob?.cancel()
                             longPressJob = coroutineScope.launch {
-                                delay(300L)
-                                longPressTriggered = true
-                                speedHoldSessionActive = true
-                                speedReleasedByUpwardGesture = false
-                                maxDownYDuringHold = startY
-                                minUpYDuringHold = startY
-                                speedActivityToken++
-                                latestOnTemporarySpeed(true)
+                                delay(230L)
+                                if (!speedHoldSessionActive) {
+                                    longPressTriggered = true
+                                    speedHoldSessionActive = true
+                                    speedReleasedByUpwardGesture = false
+                                    maxDownYDuringHold = startY
+                                    minUpYDuringHold = startY
+                                    speedActivityToken++
+                                    latestOnTemporarySpeed(true)
+                                }
                             }
                         }
 
                         MotionEvent.ACTION_MOVE -> {
                             val dx = motionEvent.x - startX
                             val dy = motionEvent.y - startY
-                            val heldMs = System.currentTimeMillis() - touchDownTimeMs
                             if (
                                 !speedHoldSessionActive &&
-                                heldMs >= 90L &&
                                 dy > downwardEngageSlopPx &&
                                 abs(dy) > abs(dx) * 1.15f
                             ) {
@@ -301,8 +323,8 @@ fun PlayerGestureOverlay(
 
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                             longPressJob?.cancel()
-                            if (speedHoldSessionActive || longPressTriggered) {
-                                if (longPressTriggered) {
+                            if (speedHoldSessionActive || longPressTriggered || latestIsTemporarySpeedActive) {
+                                if (longPressTriggered || latestIsTemporarySpeedActive) {
                                     latestOnTemporarySpeed(false)
                                 }
                                 longPressTriggered = false
@@ -328,6 +350,7 @@ fun PlayerGestureOverlay(
                         startX = motionEvent.x
                         startY = motionEvent.y
                         touchDownTimeMs = System.currentTimeMillis()
+                        hasBriefStationaryHold = false
                         isDragging = false
                         dragDirection = 0
                         seekDeltaMs = 0L
@@ -342,7 +365,7 @@ fun PlayerGestureOverlay(
 
                         longPressJob?.cancel()
                         longPressJob = coroutineScope.launch {
-                            delay(280L)
+                            delay(230L)
                             if (!isDragging && !speedHoldSessionActive) {
                                 longPressTriggered = true
                                 speedHoldSessionActive = true
@@ -363,13 +386,23 @@ fun PlayerGestureOverlay(
                         val dy = motionEvent.y - startY
                         val heldDurationMs = System.currentTimeMillis() - touchDownTimeMs
 
-                        // Tap & hold with a downward gesture engages 2x playback speed
+                        if (!isDragging && !speedHoldSessionActive && abs(dx) < 22f && abs(dy) < 22f && heldDurationMs >= 45L) {
+                            hasBriefStationaryHold = true
+                        }
+
+                        // Tap & hold with a downward gesture engages 2x playback speed reliably
                         if (
                             !speedHoldSessionActive &&
                             !isDragging &&
-                            heldDurationMs >= 95L &&
-                            dy > downwardEngageSlopPx &&
-                            abs(dy) > abs(dx) * 1.15f
+                            shouldEngage2xDownwardHoldGesture(
+                                startX = startX,
+                                layoutWidth = width,
+                                dx = dx,
+                                dy = dy,
+                                heldDurationMs = heldDurationMs,
+                                hasBriefStationaryHold = hasBriefStationaryHold,
+                                downwardEngageSlopPx = downwardEngageSlopPx
+                            )
                         ) {
                             longPressJob?.cancel()
                             longPressTriggered = true
@@ -485,7 +518,7 @@ fun PlayerGestureOverlay(
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         longPressJob?.cancel()
 
-                        if (speedHoldSessionActive || longPressTriggered) {
+                        if (speedHoldSessionActive || longPressTriggered || latestIsTemporarySpeedActive) {
                             if (longPressTriggered || latestIsTemporarySpeedActive) {
                                 latestOnTemporarySpeed(false)
                             }

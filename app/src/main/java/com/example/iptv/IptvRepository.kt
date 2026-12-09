@@ -71,7 +71,7 @@ class OkHttpIptvFetcher(
             }
         }
         if (!hasUserAgent) {
-            reqBuilder.header("User-Agent", "PrismPlay/3.4 (Android IPTV)")
+            reqBuilder.header("User-Agent", "PrismPlay/${com.example.BuildConfig.VERSION_NAME} (Android IPTV)")
         }
 
         return try {
@@ -216,6 +216,8 @@ class IptvRepository(
         }
     }
 
+    private val inFlightRefreshes = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+
     val playlists: Flow<List<IptvPlaylistEntity>> = iptvDao.getAllPlaylists()
     val allChannels: Flow<List<IptvChannelEntity>> = iptvDao.getAllChannels()
     val favorites: Flow<List<IptvFavoriteEntity>> = iptvDao.getAllFavorites()
@@ -287,34 +289,67 @@ class IptvRepository(
             is IptvM3uParseResult.Success -> {
                 val now = System.currentTimeMillis()
                 val resolvedEpg = cleanEpg ?: parsed.epgUrl
-                val entity = IptvPlaylistEntity(
-                    name = cleanName,
-                    sourceType = IptvSourceType.REMOTE_URL,
-                    sourceUri = cleanUrl,
-                    userAgent = userAgent?.trim()?.takeIf { it.isNotEmpty() },
-                    referer = referer?.trim()?.takeIf { it.isNotEmpty() },
-                    authHeader = authHeader?.trim()?.takeIf { it.isNotEmpty() },
-                    customHeadersRaw = customHeadersRaw?.trim()?.takeIf { it.isNotEmpty() },
-                    epgUrl = resolvedEpg,
-                    channelCount = parsed.channels.size,
-                    lastRefreshedAt = now,
-                    lastError = null,
-                    createdAt = now
-                )
-                val insertedId = iptvDao.insertPlaylist(entity)
-                val boundChannels = parsed.channels.map { it.copy(playlistId = insertedId) }
-                iptvDao.replaceChannelsForPlaylist(insertedId, boundChannels)
+                val existingSameSource = iptvDao.getAllPlaylistsOnce().firstOrNull {
+                    it.sourceType == IptvSourceType.REMOTE_URL &&
+                        it.sourceUri.trim().equals(cleanUrl, ignoreCase = true)
+                }
+                val targetId: Long
+                val saved: IptvPlaylistEntity
+                if (existingSameSource != null) {
+                    targetId = existingSameSource.id
+                    iptvDao.renamePlaylist(targetId, cleanName)
+                    iptvDao.updatePlaylistConfig(
+                        playlistId = targetId,
+                        userAgent = userAgent?.trim()?.takeIf { it.isNotEmpty() },
+                        referer = referer?.trim()?.takeIf { it.isNotEmpty() },
+                        authHeader = authHeader?.trim()?.takeIf { it.isNotEmpty() },
+                        customHeadersRaw = customHeadersRaw?.trim()?.takeIf { it.isNotEmpty() },
+                        epgUrl = resolvedEpg
+                    )
+                    val boundChannels = parsed.channels.map { it.copy(playlistId = targetId) }
+                    iptvDao.replaceChannelsForPlaylist(targetId, boundChannels)
+                    iptvDao.markPlaylistRefreshed(targetId, boundChannels.size, now)
+                    saved = existingSameSource.copy(
+                        name = cleanName,
+                        userAgent = userAgent?.trim()?.takeIf { it.isNotEmpty() },
+                        referer = referer?.trim()?.takeIf { it.isNotEmpty() },
+                        authHeader = authHeader?.trim()?.takeIf { it.isNotEmpty() },
+                        customHeadersRaw = customHeadersRaw?.trim()?.takeIf { it.isNotEmpty() },
+                        epgUrl = resolvedEpg,
+                        channelCount = boundChannels.size,
+                        lastRefreshedAt = now,
+                        lastError = null
+                    )
+                } else {
+                    val entity = IptvPlaylistEntity(
+                        name = cleanName,
+                        sourceType = IptvSourceType.REMOTE_URL,
+                        sourceUri = cleanUrl,
+                        userAgent = userAgent?.trim()?.takeIf { it.isNotEmpty() },
+                        referer = referer?.trim()?.takeIf { it.isNotEmpty() },
+                        authHeader = authHeader?.trim()?.takeIf { it.isNotEmpty() },
+                        customHeadersRaw = customHeadersRaw?.trim()?.takeIf { it.isNotEmpty() },
+                        epgUrl = resolvedEpg,
+                        channelCount = parsed.channels.size,
+                        lastRefreshedAt = now,
+                        lastError = null,
+                        createdAt = now
+                    )
+                    targetId = iptvDao.insertPlaylist(entity)
+                    val boundChannels = parsed.channels.map { it.copy(playlistId = targetId) }
+                    iptvDao.replaceChannelsForPlaylist(targetId, boundChannels)
+                    saved = entity.copy(id = targetId)
+                }
 
-                val saved = entity.copy(id = insertedId)
                 AppLogger.info(
                     category = LogCategory.STREAMING,
                     component = "IPTV",
                     message = "Imported remote IPTV playlist",
-                    details = "channels=${boundChannels.size}, hasEpg=${!resolvedEpg.isNullOrBlank()}"
+                    details = "channels=${parsed.channels.size}, hasEpg=${!resolvedEpg.isNullOrBlank()}"
                 )
                 IptvOperationResult.Success(
                     data = saved,
-                    message = "Loaded ${boundChannels.size} channels from \"$cleanName\""
+                    message = "Loaded ${parsed.channels.size} channels from \"$cleanName\""
                 )
             }
         }
@@ -408,77 +443,150 @@ class IptvRepository(
     }
 
     /**
-     * Refreshes an existing playlist without losing user favorites or watch history.
+     * Automatically checks and refreshes all saved remote M3U/M3U8 playlists when the application starts.
+     * Preserves previously cached playlists in Room if refreshing fails or the device is offline,
+     * avoids duplicate channels and unnecessary repeated downloads within [minIntervalMs].
      */
-    suspend fun refreshPlaylist(playlistId: Long): IptvOperationResult<Int> = withContext(Dispatchers.IO) {
+    suspend fun refreshRemotePlaylistsOnStartup(minIntervalMs: Long = 30_000L): Int = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val remotePlaylists = try {
+            iptvDao.getAllPlaylistsOnce().filter { it.sourceType == IptvSourceType.REMOTE_URL }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        var refreshedCount = 0
+        for (playlist in remotePlaylists) {
+            val lastRefreshed = playlist.lastRefreshedAt ?: 0L
+            if (minIntervalMs > 0L && lastRefreshed > 0L && (now - lastRefreshed) < minIntervalMs) {
+                continue
+            }
+            val res = refreshPlaylist(
+                playlistId = playlist.id,
+                preserveErrorClearWhenCached = true
+            )
+            if (res is IptvOperationResult.Success) {
+                refreshedCount++
+            }
+        }
+        refreshedCount
+    }
+
+    /**
+     * Refreshes an existing playlist without losing user favorites, watch history, or cached channels on failure.
+     */
+    suspend fun refreshPlaylist(
+        playlistId: Long,
+        preserveErrorClearWhenCached: Boolean = false
+    ): IptvOperationResult<Int> = withContext(Dispatchers.IO) {
         val playlist = iptvDao.getPlaylistById(playlistId)
             ?: return@withContext IptvOperationResult.Failure("Playlist no longer exists.")
 
-        val parsed: IptvM3uParseResult = if (playlist.sourceType == IptvSourceType.LOCAL_FILE) {
-            val stream = try {
-                context.contentResolver.openInputStream(Uri.parse(playlist.sourceUri))
-            } catch (_: Exception) {
-                null
-            }
-            if (stream == null) {
-                val err = "Local playlist file is no longer accessible. Re-import the file."
-                iptvDao.markPlaylistError(playlistId, err)
-                return@withContext IptvOperationResult.Failure(err)
-            }
-            BoundedInputStream(stream, MAX_M3U_BYTES).use {
-                IptvM3uParser.parse(it, playlistId)
-            }
-        } else {
-            val headers = buildRequestHeaders(
-                userAgent = playlist.userAgent,
-                referer = playlist.referer,
-                authHeader = playlist.authHeader,
-                customHeadersRaw = playlist.customHeadersRaw
+        if (!inFlightRefreshes.add(playlistId)) {
+            return@withContext IptvOperationResult.Success(
+                data = playlist.channelCount,
+                message = "Playlist refresh already in progress"
             )
-            AppLogger.info(
-                category = LogCategory.STREAMING,
-                component = "IPTV",
-                message = "Refreshing IPTV playlist",
-                details = "url=${UriSanitizer.sanitizeUrl(playlist.sourceUri)}, headers=${UriSanitizer.summarizeHeaderNames(headers)}"
-            )
-            when (val fetch = httpFetcher.openStream(playlist.sourceUri, headers, MAX_M3U_BYTES)) {
-                is IptvFetchResult.HttpError -> {
-                    iptvDao.markPlaylistError(playlistId, fetch.message)
-                    return@withContext IptvOperationResult.Failure(fetch.message)
+        }
+
+        try {
+            val parsed: IptvM3uParseResult = if (playlist.sourceType == IptvSourceType.LOCAL_FILE) {
+                val stream = try {
+                    context.contentResolver.openInputStream(Uri.parse(playlist.sourceUri))
+                } catch (_: Exception) {
+                    null
                 }
-                is IptvFetchResult.NetworkError -> {
-                    iptvDao.markPlaylistError(playlistId, fetch.message)
-                    return@withContext IptvOperationResult.Failure(fetch.message)
+                if (stream == null) {
+                    val err = "Local playlist file is no longer accessible. Re-import the file."
+                    if (!preserveErrorClearWhenCached) {
+                        iptvDao.markPlaylistError(playlistId, err)
+                    }
+                    return@withContext IptvOperationResult.Failure(err)
                 }
-                is IptvFetchResult.Success -> {
-                    fetch.closeable.use {
-                        IptvM3uParser.parse(fetch.stream, playlistId)
+                BoundedInputStream(stream, MAX_M3U_BYTES).use {
+                    IptvM3uParser.parse(it, playlistId)
+                }
+            } else {
+                val headers = buildRequestHeaders(
+                    userAgent = playlist.userAgent,
+                    referer = playlist.referer,
+                    authHeader = playlist.authHeader,
+                    customHeadersRaw = playlist.customHeadersRaw
+                )
+                AppLogger.info(
+                    category = LogCategory.STREAMING,
+                    component = "IPTV",
+                    message = "Refreshing IPTV playlist",
+                    details = "url=${UriSanitizer.sanitizeUrl(playlist.sourceUri)}, headers=${UriSanitizer.summarizeHeaderNames(headers)}"
+                )
+                when (val fetch = httpFetcher.openStream(playlist.sourceUri, headers, MAX_M3U_BYTES)) {
+                    is IptvFetchResult.HttpError -> {
+                        if (!preserveErrorClearWhenCached) {
+                            iptvDao.markPlaylistError(playlistId, fetch.message)
+                        }
+                        return@withContext IptvOperationResult.Failure(fetch.message)
+                    }
+                    is IptvFetchResult.NetworkError -> {
+                        if (!preserveErrorClearWhenCached) {
+                            iptvDao.markPlaylistError(playlistId, fetch.message)
+                        }
+                        return@withContext IptvOperationResult.Failure(fetch.message)
+                    }
+                    is IptvFetchResult.Success -> {
+                        fetch.closeable.use {
+                            IptvM3uParser.parse(fetch.stream, playlistId)
+                        }
                     }
                 }
             }
-        }
 
-        when (parsed) {
-            is IptvM3uParseResult.Error -> {
-                iptvDao.markPlaylistError(playlistId, parsed.message)
-                IptvOperationResult.Failure(parsed.message)
-            }
-
-            is IptvM3uParseResult.Success -> {
-                iptvDao.replaceChannelsForPlaylist(playlistId, parsed.channels)
-                iptvDao.markPlaylistRefreshed(
-                    playlistId = playlistId,
-                    channelCount = parsed.channels.size,
-                    refreshedAt = System.currentTimeMillis()
-                )
-                if (playlist.epgUrl.isNullOrBlank() && !parsed.epgUrl.isNullOrBlank()) {
-                    iptvDao.updatePlaylistEpgUrl(playlistId, parsed.epgUrl)
+            when (parsed) {
+                is IptvM3uParseResult.Error -> {
+                    if (!preserveErrorClearWhenCached) {
+                        iptvDao.markPlaylistError(playlistId, parsed.message)
+                    }
+                    IptvOperationResult.Failure(parsed.message)
                 }
-                IptvOperationResult.Success(
-                    data = parsed.channels.size,
-                    message = "Refreshed ${parsed.channels.size} channels"
-                )
+
+                is IptvM3uParseResult.Success -> {
+                    val existingChannels = iptvDao.getChannelsForPlaylistOnce(playlistId)
+                    val isIdenticalToCache = existingChannels.size == parsed.channels.size &&
+                        existingChannels.indices.all { idx ->
+                            val oldCh = existingChannels[idx]
+                            val newCh = parsed.channels[idx]
+                            oldCh.name == newCh.name &&
+                                oldCh.streamUrl == newCh.streamUrl &&
+                                oldCh.logoUrl == newCh.logoUrl &&
+                                oldCh.groupTitle == newCh.groupTitle &&
+                                oldCh.tvgId == newCh.tvgId &&
+                                oldCh.vlcUserAgent == newCh.vlcUserAgent &&
+                                oldCh.vlcReferer == newCh.vlcReferer &&
+                                oldCh.vlcOrigin == newCh.vlcOrigin &&
+                                oldCh.drmLicenseType == newCh.drmLicenseType &&
+                                oldCh.drmLicenseKey == newCh.drmLicenseKey
+                        }
+                    if (!isIdenticalToCache) {
+                        iptvDao.replaceChannelsForPlaylist(playlistId, parsed.channels)
+                    }
+                    iptvDao.markPlaylistRefreshed(
+                        playlistId = playlistId,
+                        channelCount = parsed.channels.size,
+                        refreshedAt = System.currentTimeMillis()
+                    )
+                    if (playlist.epgUrl.isNullOrBlank() && !parsed.epgUrl.isNullOrBlank()) {
+                        iptvDao.updatePlaylistEpgUrl(playlistId, parsed.epgUrl)
+                    }
+                    IptvOperationResult.Success(
+                        data = parsed.channels.size,
+                        message = if (isIdenticalToCache) {
+                            "Playlist is up to date (${parsed.channels.size} channels)"
+                        } else {
+                            "Refreshed ${parsed.channels.size} channels"
+                        }
+                    )
+                }
             }
+        } finally {
+            inFlightRefreshes.remove(playlistId)
         }
     }
 

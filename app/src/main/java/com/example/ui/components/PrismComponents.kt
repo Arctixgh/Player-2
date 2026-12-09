@@ -305,14 +305,15 @@ fun PrismTopBar(
     leading: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     modifier: Modifier = Modifier,
-    applyStatusBarPadding: Boolean = true
+    applyStatusBarPadding: Boolean = true,
+    horizontalPadding: Dp = 16.dp
 ) {
     val colors = PrismTheme.colors
     Row(
         modifier = modifier
             .fillMaxWidth()
             .then(if (applyStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = horizontalPadding, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {

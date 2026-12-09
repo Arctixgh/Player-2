@@ -91,7 +91,7 @@ fun ColorThemeScreen(
                 title = "Color Theme",
                 subtitle = "${selectedTheme.label} · ${selectedVisualStyle.label}",
                 applyStatusBarPadding = false,
-                modifier = Modifier.padding(horizontal = 0.dp),
+                horizontalPadding = 0.dp,
                 leading = {
                     PrismIconButton(
                         icon = Icons.AutoMirrored.Filled.ArrowBack,

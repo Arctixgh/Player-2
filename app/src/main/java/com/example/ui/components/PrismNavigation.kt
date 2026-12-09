@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -14,6 +15,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,9 +54,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,12 +72,17 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import com.example.data.preferences.NavigationPosition
 import com.example.data.preferences.NavigationStyle
 import com.example.ui.theme.PlusJakartaFontFamily
@@ -101,6 +113,44 @@ fun resolveVisibleNavItems(order: List<String>, hiddenIds: Set<String>): List<Pr
     return (ordered + missing).filter { item -> !item.canHide || item.id !in hiddenIds }
 }
 
+/**
+ * Computes a continuous fractional item index [0f .. (itemCount - 1).toFloat()]
+ * from a horizontal finger coordinate [touchX] inside a navigation bar of [barWidthPx].
+ */
+fun computeContinuousSwipeNavIndex(touchX: Float, barWidthPx: Float, itemCount: Int): Float {
+    if (itemCount <= 1) return 0f
+    val safeWidth = barWidthPx.coerceAtLeast(1f)
+    val clampedX = touchX.coerceIn(0f, safeWidth)
+    val normalized = (clampedX / safeWidth) * itemCount.toFloat() - 0.5f
+    return normalized.coerceIn(0f, (itemCount - 1).toFloat())
+}
+
+/**
+ * Resolves the nearest discrete navigation item index [0 .. itemCount - 1]
+ * when a horizontal swipe across the navigation bar finishes or crosses item boundaries.
+ */
+fun resolveNearestSwipeNavIndex(continuousIndex: Float, itemCount: Int): Int {
+    if (itemCount <= 1) return 0
+    return continuousIndex.roundToInt().coerceIn(0, itemCount - 1)
+}
+
+private val LocalNavSwipeOverrideIndex = compositionLocalOf<Float?> { null }
+
+@Composable
+private fun rememberActiveNavSlideIndex(selectedIndex: Int, label: String): Float {
+    val swipeOverride = LocalNavSwipeOverrideIndex.current
+    val animated by animateFloatAsState(
+        targetValue = swipeOverride ?: selectedIndex.toFloat(),
+        animationSpec = if (swipeOverride != null) {
+            tween(durationMillis = 32, easing = LinearEasing)
+        } else {
+            NavSlideSpec
+        },
+        label = label
+    )
+    return animated
+}
+
 fun prismNavClearance(
     style: NavigationStyle,
     compactMode: Boolean,
@@ -119,6 +169,12 @@ fun prismNavClearance(
         NavigationStyle.HALO_RING -> if (compactMode || !showLabels) 80.dp else 88.dp
         NavigationStyle.SPLIT_DOCK -> if (compactMode || !showLabels) 78.dp else 86.dp
         NavigationStyle.CURVED_WAVE -> if (compactMode || !showLabels) 82.dp else 90.dp
+        NavigationStyle.ANIMATED_GLASS_CAPSULE -> if (compactMode || !showLabels) 78.dp else 86.dp
+        NavigationStyle.MINIMAL_UNDERLINE -> if (compactMode || !showLabels) 76.dp else 84.dp
+        NavigationStyle.EXPANDING_PILL -> if (compactMode || !showLabels) 76.dp else 84.dp
+        NavigationStyle.FLOATING_ROUNDED -> if (compactMode || !showLabels) 80.dp else 88.dp
+        NavigationStyle.COMPACT_ICON -> if (compactMode || !showLabels) 72.dp else 80.dp
+        NavigationStyle.MODERN_FROST -> if (compactMode || !showLabels) 80.dp else 88.dp
     }
 }
 
@@ -138,6 +194,23 @@ fun PrismNavigationBar(
     val visibleItems = remember(navOrder, hiddenItems) {
         resolveVisibleNavItems(navOrder, hiddenItems)
     }
+    val colors = PrismTheme.colors
+
+    var barWidthPx by remember { mutableFloatStateOf(1f) }
+    var swipeContinuousIndex by remember { mutableStateOf<Float?>(null) }
+    val latestOnSelectDestination by rememberUpdatedState(onSelectDestination)
+    val latestVisibleItems by rememberUpdatedState(visibleItems)
+    val latestCurrentDestination by rememberUpdatedState(currentDestination)
+
+    val effectiveDestination = remember(currentDestination, swipeContinuousIndex, visibleItems) {
+        val overrideIdx = swipeContinuousIndex
+        if (overrideIdx != null && visibleItems.isNotEmpty()) {
+            val nearest = resolveNearestSwipeNavIndex(overrideIdx, visibleItems.size)
+            visibleItems[nearest].destination
+        } else {
+            currentDestination
+        }
+    }
 
     val insetModifier = when {
         style == NavigationStyle.FLOATING_DOCK || style == NavigationStyle.MINIMAL_LINE -> Modifier
@@ -150,117 +223,277 @@ fun PrismNavigationBar(
             .padding(top = 8.dp, start = 16.dp, end = 16.dp)
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(insetModifier),
-        contentAlignment = Alignment.Center
-    ) {
-        when (style) {
-            NavigationStyle.FLOATING_PILL -> FloatingPillNav(
-                items = visibleItems,
-                currentDestination = currentDestination,
-                compactMode = compactMode,
-                showLabels = showLabels,
-                onSelectDestination = onSelectDestination
-            )
+    val swipeGestureModifier = if (visibleItems.size > 1 && style != NavigationStyle.EXPANDABLE_BAR) {
+        Modifier
+            .onSizeChanged { size ->
+                barWidthPx = size.width.toFloat().coerceAtLeast(1f)
+            }
+            .pointerInput(visibleItems, style) {
+                val touchSlop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val startX = down.position.x
+                    val startY = down.position.y
+                    var isHorizontalSwipe = false
+                    var lastDispatchedDestination = latestCurrentDestination
 
-            NavigationStyle.FLOATING_DOCK -> DockedNavBar(
-                items = visibleItems,
-                currentDestination = currentDestination,
-                position = position,
-                compactMode = compactMode,
-                showLabels = showLabels,
-                onSelectDestination = onSelectDestination,
-                applySystemInsets = applySystemInsets
-            )
+                    while (true) {
+                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                            ?: event.changes.firstOrNull()
+                            ?: break
 
-            NavigationStyle.GLASS_CAPSULE -> GlassCapsuleNav(
-                items = visibleItems,
-                currentDestination = currentDestination,
-                compactMode = compactMode,
-                showLabels = showLabels,
-                onSelectDestination = onSelectDestination
-            )
+                        if (!change.pressed) {
+                            if (isHorizontalSwipe) {
+                                change.consume()
+                                val finalContinuous = swipeContinuousIndex
+                                    ?: computeContinuousSwipeNavIndex(change.position.x, barWidthPx, latestVisibleItems.size)
+                                val targetIdx = resolveNearestSwipeNavIndex(finalContinuous, latestVisibleItems.size)
+                                swipeContinuousIndex = null
+                                latestVisibleItems.getOrNull(targetIdx)?.let { targetItem ->
+                                    if (targetItem.destination != lastDispatchedDestination) {
+                                        latestOnSelectDestination(targetItem.destination)
+                                    }
+                                }
+                            } else {
+                                swipeContinuousIndex = null
+                            }
+                            break
+                        }
 
-            NavigationStyle.NEON_HORIZON -> NeonHorizonNav(
-                items = visibleItems,
-                currentDestination = currentDestination,
-                compactMode = compactMode,
-                showLabels = showLabels,
-                onSelectDestination = onSelectDestination
-            )
+                        val dx = change.position.x - startX
+                        val dy = change.position.y - startY
 
-            NavigationStyle.DETACHED_ISLANDS -> DetachedIslandsNav(
-                items = visibleItems,
-                currentDestination = currentDestination,
-                compactMode = compactMode,
-                showLabels = showLabels,
-                onSelectDestination = onSelectDestination
-            )
+                        if (!isHorizontalSwipe && abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.15f) {
+                            isHorizontalSwipe = true
+                        }
 
-            NavigationStyle.ELEVATED_ORBIT -> ElevatedOrbitNav(
-                items = visibleItems,
-                currentDestination = currentDestination,
-                compactMode = compactMode,
-                showLabels = showLabels,
-                onSelectDestination = onSelectDestination
-            )
+                        if (isHorizontalSwipe) {
+                            change.consume()
+                            val continuous = computeContinuousSwipeNavIndex(
+                                touchX = change.position.x,
+                                barWidthPx = barWidthPx,
+                                itemCount = latestVisibleItems.size
+                            )
+                            swipeContinuousIndex = continuous
+                            val nearestIdx = resolveNearestSwipeNavIndex(continuous, latestVisibleItems.size)
+                            latestVisibleItems.getOrNull(nearestIdx)?.let { hoveredItem ->
+                                if (hoveredItem.destination != lastDispatchedDestination) {
+                                    lastDispatchedDestination = hoveredItem.destination
+                                    latestOnSelectDestination(hoveredItem.destination)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+    } else {
+        Modifier
+    }
 
-            NavigationStyle.MINIMAL_LINE -> MinimalLineNav(
-                items = visibleItems,
-                currentDestination = currentDestination,
-                position = position,
-                compactMode = compactMode,
-                showLabels = showLabels,
-                onSelectDestination = onSelectDestination,
-                applySystemInsets = applySystemInsets
-            )
+    CompositionLocalProvider(LocalNavSwipeOverrideIndex provides swipeContinuousIndex) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .then(insetModifier),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(swipeGestureModifier),
+                contentAlignment = Alignment.Center
+            ) {
+                when (style) {
+                    NavigationStyle.FLOATING_PILL -> FloatingPillNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
 
-            NavigationStyle.CYBER_BRACKET -> CyberBracketNav(
-                items = visibleItems,
-                currentDestination = currentDestination,
-                compactMode = compactMode,
-                showLabels = showLabels,
-                onSelectDestination = onSelectDestination
-            )
+                    NavigationStyle.FLOATING_DOCK -> DockedNavBar(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        position = position,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination,
+                        applySystemInsets = applySystemInsets
+                    )
 
-            NavigationStyle.HALO_RING -> HaloRingNav(
-                items = visibleItems,
-                currentDestination = currentDestination,
-                compactMode = compactMode,
-                showLabels = showLabels,
-                onSelectDestination = onSelectDestination
-            )
+                    NavigationStyle.GLASS_CAPSULE -> GlassCapsuleNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
 
-            NavigationStyle.SPLIT_DOCK -> SplitDockNav(
-                items = visibleItems,
-                currentDestination = currentDestination,
-                compactMode = compactMode,
-                showLabels = showLabels,
-                onSelectDestination = onSelectDestination
-            )
+                    NavigationStyle.NEON_HORIZON -> NeonHorizonNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
 
-            NavigationStyle.CURVED_WAVE -> CurvedWaveNav(
-                items = visibleItems,
-                currentDestination = currentDestination,
-                compactMode = compactMode,
-                showLabels = showLabels,
-                onSelectDestination = onSelectDestination
-            )
+                    NavigationStyle.DETACHED_ISLANDS -> DetachedIslandsNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
 
-            NavigationStyle.EXPANDABLE_BAR -> ExpandableSwitcherNav(
-                items = visibleItems,
-                currentDestination = currentDestination,
-                showLabels = showLabels,
-                onSelectDestination = onSelectDestination
-            )
+                    NavigationStyle.ELEVATED_ORBIT -> ElevatedOrbitNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
+
+                    NavigationStyle.MINIMAL_LINE -> MinimalLineNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        position = position,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination,
+                        applySystemInsets = applySystemInsets
+                    )
+
+                    NavigationStyle.CYBER_BRACKET -> CyberBracketNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
+
+                    NavigationStyle.HALO_RING -> HaloRingNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
+
+                    NavigationStyle.SPLIT_DOCK -> SplitDockNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
+
+                    NavigationStyle.CURVED_WAVE -> CurvedWaveNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
+
+                    NavigationStyle.EXPANDABLE_BAR -> ExpandableSwitcherNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
+
+                    NavigationStyle.ANIMATED_GLASS_CAPSULE -> AnimatedGlassCapsuleNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
+
+                    NavigationStyle.MINIMAL_UNDERLINE -> MinimalUnderlineNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
+
+                    NavigationStyle.EXPANDING_PILL -> ExpandingPillNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
+
+                    NavigationStyle.FLOATING_ROUNDED -> FloatingRoundedNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
+
+                    NavigationStyle.COMPACT_ICON -> CompactIconNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
+
+                    NavigationStyle.MODERN_FROST -> ModernFrostNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
+                }
+
+                // Live glassmorphism sliding capsule sheen while user drags across the navigation bar
+                val liveDragIndex = swipeContinuousIndex
+                if (liveDragIndex != null && visibleItems.isNotEmpty()) {
+                    val capsuleHeight = if (compactMode || !showLabels) 52.dp else 60.dp
+                    Canvas(
+                        modifier = Modifier
+                            .widthIn(max = 460.dp)
+                            .fillMaxWidth()
+                            .height(capsuleHeight)
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    ) {
+                        val slotW = (size.width / visibleItems.size.toFloat()).coerceAtLeast(1f)
+                        val left = slotW * liveDragIndex
+                        val radius = size.height / 2f
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = if (colors.isDark) 0.16f else 0.34f),
+                                    colors.accent.copy(alpha = 0.14f)
+                                )
+                            ),
+                            topLeft = Offset(left, 0f),
+                            size = Size(slotW, size.height),
+                            cornerRadius = CornerRadius(radius, radius)
+                        )
+                        drawRoundRect(
+                            color = colors.accent.copy(alpha = 0.55f),
+                            topLeft = Offset(left, 0f),
+                            size = Size(slotW, size.height),
+                            cornerRadius = CornerRadius(radius, radius),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.3.dp.toPx())
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 private val NavSlideSpec = tween<Float>(
-    durationMillis = 260,
+    durationMillis = 250,
     easing = FastOutSlowInEasing
 )
 
@@ -277,11 +510,7 @@ private fun FloatingPillNav(
     val height = if (compactMode || !showLabels) 56.dp else 64.dp
     val pillShape = RoundedCornerShape(20.dp)
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = NavSlideSpec,
-        label = "floatingPillSlide"
-    )
+    val animatedIndex = rememberActiveNavSlideIndex(selectedIndex, "floatingPillSlide")
 
     Surface(
         modifier = Modifier
@@ -411,10 +640,11 @@ private fun DockedNavBar(
     val expandActiveLabel = showLabels && !compactMode
     val barHeight = if (expandActiveLabel) 66.dp else 58.dp
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val activeSlideIndex = rememberActiveNavSlideIndex(selectedIndex, "dockSlideIdx")
     val activeWeight = if (expandActiveLabel && items.size > 1) 1.85f else 1f
     val totalWeight = ((items.size - 1).coerceAtLeast(0) * 1f + activeWeight).coerceAtLeast(1f)
     val targetStartFraction = if (items.isNotEmpty()) {
-        selectedIndex.toFloat() / totalWeight
+        activeSlideIndex / totalWeight
     } else {
         0f
     }
@@ -652,11 +882,7 @@ private fun ExpandableSwitcherNav(
     var expanded by remember { mutableStateOf(false) }
     val activeItem = items.firstOrNull { it.destination == currentDestination } ?: items.first()
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = NavSlideSpec,
-        label = "expandablePillSlide"
-    )
+    val animatedIndex = rememberActiveNavSlideIndex(selectedIndex, "expandablePillSlide")
 
     Surface(
         modifier = Modifier
@@ -810,11 +1036,7 @@ private fun GlassCapsuleNav(
     val visualStyle = PrismTheme.visualStyle
     val height = if (compactMode) 54.dp else 60.dp
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = NavSlideSpec,
-        label = "glassCapsuleSlide"
-    )
+    val animatedIndex = rememberActiveNavSlideIndex(selectedIndex, "glassCapsuleSlide")
 
     Surface(
         modifier = Modifier
@@ -934,11 +1156,7 @@ private fun NeonHorizonNav(
     val visualStyle = PrismTheme.visualStyle
     val height = if (compactMode || !showLabels) 56.dp else 64.dp
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = NavSlideSpec,
-        label = "neonHorizonSlide"
-    )
+    val animatedIndex = rememberActiveNavSlideIndex(selectedIndex, "neonHorizonSlide")
     val shape = RoundedCornerShape(18.dp)
 
     Surface(
@@ -1083,10 +1301,11 @@ private fun DetachedIslandsNav(
     val podHeight = if (compactMode) 48.dp else 54.dp
     val expandActive = showLabels && !compactMode
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val activeSlideIndex = rememberActiveNavSlideIndex(selectedIndex, "detachedIslandsIdx")
     val activeWeight = if (expandActive && items.size > 1) 1.65f else 1f
     val totalWeight = ((items.size - 1).coerceAtLeast(0) * 1f + activeWeight).coerceAtLeast(1f)
     val targetCenterFraction = if (items.isNotEmpty()) {
-        (selectedIndex.toFloat() + (activeWeight / 2f)) / totalWeight
+        (activeSlideIndex + (activeWeight / 2f)) / totalWeight
     } else {
         0.5f
     }
@@ -1234,11 +1453,7 @@ private fun ElevatedOrbitNav(
     val barHeight = if (compactMode || !showLabels) 56.dp else 64.dp
     val barShape = RoundedCornerShape(22.dp)
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = NavSlideSpec,
-        label = "elevatedOrbitSlide"
-    )
+    val animatedIndex = rememberActiveNavSlideIndex(selectedIndex, "elevatedOrbitSlide")
 
     Box(
         modifier = Modifier
@@ -1401,11 +1616,7 @@ private fun MinimalLineNav(
     val visualStyle = PrismTheme.visualStyle
     val height = if (compactMode || !showLabels) 54.dp else 62.dp
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = NavSlideSpec,
-        label = "minimalLineSlide"
-    )
+    val animatedIndex = rememberActiveNavSlideIndex(selectedIndex, "minimalLineSlide")
     val insetMod = when {
         !applySystemInsets -> Modifier
         position == NavigationPosition.BOTTOM -> Modifier.navigationBarsPadding()
@@ -1550,11 +1761,7 @@ private fun CyberBracketNav(
     val visualStyle = PrismTheme.visualStyle
     val height = if (compactMode || !showLabels) 56.dp else 64.dp
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = NavSlideSpec,
-        label = "cyberBracketSlide"
-    )
+    val animatedIndex = rememberActiveNavSlideIndex(selectedIndex, "cyberBracketSlide")
     val shape = RoundedCornerShape(14.dp)
 
     Surface(
@@ -1692,11 +1899,7 @@ private fun HaloRingNav(
     val height = if (compactMode || !showLabels) 58.dp else 66.dp
     val shape = RoundedCornerShape(24.dp)
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = NavSlideSpec,
-        label = "haloRingSlide"
-    )
+    val animatedIndex = rememberActiveNavSlideIndex(selectedIndex, "haloRingSlide")
     val ringDiameter = if (compactMode) 34.dp else 36.dp
 
     Surface(
@@ -1835,11 +2038,7 @@ private fun SplitDockNav(
     val rightWing = items.drop(midpoint)
     val podShape = RoundedCornerShape(20.dp)
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = NavSlideSpec,
-        label = "splitDockSlide"
-    )
+    val animatedIndex = rememberActiveNavSlideIndex(selectedIndex, "splitDockSlide")
 
     Row(
         modifier = Modifier
@@ -2005,11 +2204,7 @@ private fun CurvedWaveNav(
     val visualStyle = PrismTheme.visualStyle
     val height = if (compactMode || !showLabels) 58.dp else 66.dp
     val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = NavSlideSpec,
-        label = "curvedWaveSlide"
-    )
+    val animatedIndex = rememberActiveNavSlideIndex(selectedIndex, "curvedWaveSlide")
     val shape = RoundedCornerShape(22.dp)
 
     Surface(
@@ -2128,6 +2323,695 @@ private fun CurvedWaveNav(
                                 Text(
                                     text = item.label,
                                     color = tint,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    fontFamily = PlusJakartaFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Style 13: Animated Glass Capsule — Frosted glassmorphism rail with a luminous sliding prism capsule
+ * and specular top-edge sheen.
+ */
+@Composable
+private fun AnimatedGlassCapsuleNav(
+    items: List<PrismNavItem>,
+    currentDestination: AppDestination,
+    compactMode: Boolean,
+    showLabels: Boolean,
+    onSelectDestination: (AppDestination) -> Unit
+) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val height = if (compactMode || !showLabels) 56.dp else 64.dp
+    val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val animatedIndex = rememberActiveNavSlideIndex(selectedIndex, "animatedGlassCapsuleSlide")
+
+    Surface(
+        modifier = Modifier
+            .widthIn(max = 460.dp)
+            .fillMaxWidth()
+            .prismVisualShadow(
+                visualStyle = visualStyle,
+                shape = CircleShape,
+                shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                offsetDp = 3.dp
+            )
+            .height(height)
+            .testTag("prism_nav_animated_glass_capsule"),
+        shape = CircleShape,
+        color = styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark).copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.28f)),
+        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 10.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+        ) {
+            if (items.isNotEmpty()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(height)
+                        .padding(horizontal = 6.dp, vertical = 5.dp)
+                ) {
+                    val slotWidth = size.width / items.size.toFloat()
+                    val pillLeft = slotWidth * animatedIndex
+                    val corner = size.height / 2f
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                colors.accent.copy(alpha = if (colors.isDark) 0.34f else 0.24f),
+                                colors.accentSoft.copy(alpha = 0.72f)
+                            )
+                        ),
+                        topLeft = Offset(pillLeft + 2.dp.toPx(), 0f),
+                        size = Size((slotWidth - 4.dp.toPx()).coerceAtLeast(1f), size.height),
+                        cornerRadius = CornerRadius(corner, corner)
+                    )
+                    drawRoundRect(
+                        color = colors.accent.copy(alpha = 0.65f),
+                        topLeft = Offset(pillLeft + 2.dp.toPx(), 0f),
+                        size = Size((slotWidth - 4.dp.toPx()).coerceAtLeast(1f), size.height),
+                        cornerRadius = CornerRadius(corner, corner),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2.dp.toPx())
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val selected = currentDestination == item.destination
+                    val fgColor by animateColorAsState(
+                        targetValue = if (selected) colors.accent else colors.textSecondary,
+                        animationSpec = tween(220),
+                        label = "animGlassFg_${item.id}"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.07f else 1f,
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        label = "animGlassScale_${item.id}"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(height - 10.dp)
+                            .clip(CircleShape)
+                            .clickable { onSelectDestination(item.destination) }
+                            .testTag("nav_${item.id.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.label,
+                                tint = fgColor,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .scale(iconScale)
+                            )
+                            if (showLabels && !compactMode) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = item.label,
+                                    color = fgColor,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    fontFamily = PlusJakartaFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Style 14: Minimal Underline — Clean floating bar with a precision sliding bottom underline & active glow.
+ */
+@Composable
+private fun MinimalUnderlineNav(
+    items: List<PrismNavItem>,
+    currentDestination: AppDestination,
+    compactMode: Boolean,
+    showLabels: Boolean,
+    onSelectDestination: (AppDestination) -> Unit
+) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val height = if (compactMode || !showLabels) 54.dp else 62.dp
+    val shape = RoundedCornerShape(16.dp)
+    val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val animatedIndex = rememberActiveNavSlideIndex(selectedIndex, "minimalUnderlineSlide")
+
+    Surface(
+        modifier = Modifier
+            .widthIn(max = 460.dp)
+            .fillMaxWidth()
+            .prismVisualShadow(
+                visualStyle = visualStyle,
+                shape = shape,
+                shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                offsetDp = 3.dp
+            )
+            .height(height)
+            .testTag("prism_nav_minimal_underline"),
+        shape = shape,
+        color = styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark),
+        border = styledBorderStroke(colors.border, visualStyle, colors.isDark, colors.textPrimary),
+        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 8.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+        ) {
+            if (items.isNotEmpty()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(height)
+                        .padding(horizontal = 8.dp)
+                ) {
+                    val slotWidth = size.width / items.size.toFloat()
+                    val lineW = (slotWidth * 0.56f).coerceAtLeast(22.dp.toPx())
+                    val lineH = 3.dp.toPx()
+                    val left = slotWidth * animatedIndex + (slotWidth - lineW) / 2f
+                    drawRoundRect(
+                        color = colors.accent,
+                        topLeft = Offset(left, size.height - lineH - 4.dp.toPx()),
+                        size = Size(lineW, lineH),
+                        cornerRadius = CornerRadius(lineH / 2f, lineH / 2f)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val selected = currentDestination == item.destination
+                    val fgColor by animateColorAsState(
+                        targetValue = if (selected) colors.accent else colors.textSecondary,
+                        animationSpec = tween(220),
+                        label = "minUnderlineFg_${item.id}"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(height)
+                            .clickable { onSelectDestination(item.destination) }
+                            .testTag("nav_${item.id.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.label,
+                                tint = fgColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            if (showLabels && !compactMode) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = item.label,
+                                    color = fgColor,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    fontFamily = PlusJakartaFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Style 15: Expanding Active Pill — Dynamic pill where the selected tab expands into a horizontal icon + label badge.
+ */
+@Composable
+private fun ExpandingPillNav(
+    items: List<PrismNavItem>,
+    currentDestination: AppDestination,
+    compactMode: Boolean,
+    showLabels: Boolean,
+    onSelectDestination: (AppDestination) -> Unit
+) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val height = if (compactMode) 52.dp else 58.dp
+    val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val animatedIndex = rememberActiveNavSlideIndex(selectedIndex, "expandingPillSlide")
+
+    Surface(
+        modifier = Modifier
+            .widthIn(max = 460.dp)
+            .fillMaxWidth()
+            .prismVisualShadow(
+                visualStyle = visualStyle,
+                shape = CircleShape,
+                shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                offsetDp = 3.dp
+            )
+            .height(height)
+            .testTag("prism_nav_expanding_pill"),
+        shape = CircleShape,
+        color = styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark),
+        border = styledBorderStroke(colors.border, visualStyle, colors.isDark, colors.textPrimary),
+        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 9.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+        ) {
+            if (items.isNotEmpty()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(height)
+                        .padding(horizontal = 6.dp, vertical = 5.dp)
+                ) {
+                    val slotWidth = size.width / items.size.toFloat()
+                    val left = slotWidth * animatedIndex
+                    val corner = size.height / 2f
+                    drawRoundRect(
+                        color = colors.accentSoft,
+                        topLeft = Offset(left + 2.dp.toPx(), 0f),
+                        size = Size((slotWidth - 4.dp.toPx()).coerceAtLeast(1f), size.height),
+                        cornerRadius = CornerRadius(corner, corner)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val selected = currentDestination == item.destination
+                    val fgColor by animateColorAsState(
+                        targetValue = if (selected) colors.accent else colors.textSecondary,
+                        animationSpec = tween(220),
+                        label = "expPillFg_${item.id}"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(if (selected && showLabels && !compactMode) 1.45f else 1f)
+                            .height(height - 10.dp)
+                            .clip(CircleShape)
+                            .background(if (selected) colors.accentSoft else Color.Transparent)
+                            .clickable { onSelectDestination(item.destination) }
+                            .testTag("nav_${item.id.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.label,
+                                tint = fgColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            AnimatedVisibility(visible = selected && showLabels && !compactMode) {
+                                Row {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = item.label,
+                                        color = fgColor,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = PlusJakartaFontFamily,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Style 16: Floating Rounded — Sculpted soft-cornered bar with a smooth radial backdrop highlight.
+ */
+@Composable
+private fun FloatingRoundedNav(
+    items: List<PrismNavItem>,
+    currentDestination: AppDestination,
+    compactMode: Boolean,
+    showLabels: Boolean,
+    onSelectDestination: (AppDestination) -> Unit
+) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val height = if (compactMode || !showLabels) 56.dp else 64.dp
+    val shape = RoundedCornerShape(26.dp)
+    val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val animatedIndex = rememberActiveNavSlideIndex(selectedIndex, "floatingRoundedSlide")
+
+    Surface(
+        modifier = Modifier
+            .widthIn(max = 450.dp)
+            .fillMaxWidth()
+            .prismVisualShadow(
+                visualStyle = visualStyle,
+                shape = shape,
+                shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                offsetDp = 3.dp
+            )
+            .height(height)
+            .testTag("prism_nav_floating_rounded"),
+        shape = shape,
+        color = styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark),
+        border = styledBorderStroke(colors.border, visualStyle, colors.isDark, colors.textPrimary),
+        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 10.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+        ) {
+            if (items.isNotEmpty()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(height)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                ) {
+                    val slotWidth = size.width / items.size.toFloat()
+                    val left = slotWidth * animatedIndex
+                    drawRoundRect(
+                        color = colors.accentSoft,
+                        topLeft = Offset(left + 3.dp.toPx(), 0f),
+                        size = Size((slotWidth - 6.dp.toPx()).coerceAtLeast(1f), size.height),
+                        cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx())
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val selected = currentDestination == item.destination
+                    val fgColor by animateColorAsState(
+                        targetValue = if (selected) colors.accent else colors.textSecondary,
+                        animationSpec = tween(220),
+                        label = "floatRoundFg_${item.id}"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(height)
+                            .clickable { onSelectDestination(item.destination) }
+                            .testTag("nav_${item.id.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.label,
+                                tint = fgColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            if (showLabels && !compactMode) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = item.label,
+                                    color = fgColor,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    fontFamily = PlusJakartaFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Style 17: Compact Icon Focus — High-density icon-centric rail with crisp active ring & micro-dot.
+ */
+@Composable
+private fun CompactIconNav(
+    items: List<PrismNavItem>,
+    currentDestination: AppDestination,
+    compactMode: Boolean,
+    showLabels: Boolean,
+    onSelectDestination: (AppDestination) -> Unit
+) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val height = if (compactMode || !showLabels) 50.dp else 56.dp
+    val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val animatedIndex = rememberActiveNavSlideIndex(selectedIndex, "compactIconSlide")
+
+    Surface(
+        modifier = Modifier
+            .widthIn(max = 390.dp)
+            .fillMaxWidth()
+            .prismVisualShadow(
+                visualStyle = visualStyle,
+                shape = CircleShape,
+                shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                offsetDp = 3.dp
+            )
+            .height(height)
+            .testTag("prism_nav_compact_icon"),
+        shape = CircleShape,
+        color = styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark),
+        border = styledBorderStroke(colors.border, visualStyle, colors.isDark, colors.textPrimary),
+        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 8.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+        ) {
+            if (items.isNotEmpty()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(height)
+                        .padding(horizontal = 8.dp)
+                ) {
+                    val slotWidth = size.width / items.size.toFloat()
+                    val centerX = slotWidth * (animatedIndex + 0.5f)
+                    drawCircle(
+                        color = colors.accentSoft,
+                        radius = 18.dp.toPx(),
+                        center = Offset(centerX, size.height / 2f - 2.dp.toPx())
+                    )
+                    drawCircle(
+                        color = colors.accent,
+                        radius = 2.4.dp.toPx(),
+                        center = Offset(centerX, size.height - 5.dp.toPx())
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val selected = currentDestination == item.destination
+                    val fgColor by animateColorAsState(
+                        targetValue = if (selected) colors.accent else colors.textSecondary,
+                        animationSpec = tween(220),
+                        label = "compactIconFg_${item.id}"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(height)
+                            .clickable { onSelectDestination(item.destination) }
+                            .testTag("nav_${item.id.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                            contentDescription = item.label,
+                            tint = fgColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Style 18: Modern Frosted Glass — Layered translucent frosted bar with dual specular borders & sliding lens.
+ */
+@Composable
+private fun ModernFrostNav(
+    items: List<PrismNavItem>,
+    currentDestination: AppDestination,
+    compactMode: Boolean,
+    showLabels: Boolean,
+    onSelectDestination: (AppDestination) -> Unit
+) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val height = if (compactMode || !showLabels) 56.dp else 64.dp
+    val shape = RoundedCornerShape(22.dp)
+    val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
+    val animatedIndex = rememberActiveNavSlideIndex(selectedIndex, "modernFrostSlide")
+
+    Surface(
+        modifier = Modifier
+            .widthIn(max = 460.dp)
+            .fillMaxWidth()
+            .prismVisualShadow(
+                visualStyle = visualStyle,
+                shape = shape,
+                shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                offsetDp = 3.dp
+            )
+            .height(height)
+            .testTag("prism_nav_modern_frost"),
+        shape = shape,
+        color = styledSurfaceColor(colors.surfaceElevated, PrismVisualStyle.GLASSY, colors.isDark),
+        border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.35f)),
+        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 10.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+                .prismGlassSheen(PrismVisualStyle.GLASSY, colors.isDark)
+        ) {
+            if (items.isNotEmpty()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(height)
+                        .padding(horizontal = 6.dp, vertical = 5.dp)
+                ) {
+                    val slotWidth = size.width / items.size.toFloat()
+                    val left = slotWidth * animatedIndex + 2.dp.toPx()
+                    val lensW = (slotWidth - 4.dp.toPx()).coerceAtLeast(1f)
+                    val corner = 16.dp.toPx()
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (colors.isDark) 0.14f else 0.30f),
+                                colors.accentSoft.copy(alpha = 0.65f)
+                            )
+                        ),
+                        topLeft = Offset(left, 0f),
+                        size = Size(lensW, size.height),
+                        cornerRadius = CornerRadius(corner, corner)
+                    )
+                    drawRoundRect(
+                        color = colors.accent.copy(alpha = 0.55f),
+                        topLeft = Offset(left, 0f),
+                        size = Size(lensW, size.height),
+                        cornerRadius = CornerRadius(corner, corner),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.1.dp.toPx())
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val selected = currentDestination == item.destination
+                    val fgColor by animateColorAsState(
+                        targetValue = if (selected) colors.accent else colors.textSecondary,
+                        animationSpec = tween(220),
+                        label = "modernFrostFg_${item.id}"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(height - 10.dp)
+                            .clickable { onSelectDestination(item.destination) }
+                            .testTag("nav_${item.id.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.label,
+                                tint = fgColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            if (showLabels && !compactMode) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = item.label,
+                                    color = fgColor,
                                     fontSize = 11.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     fontFamily = PlusJakartaFontFamily,

@@ -63,6 +63,24 @@ class IptvController(
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
+    init {
+        refreshAllRemotePlaylistsOnStart()
+    }
+
+    /**
+     * Refreshes all remote M3U/M3U8 playlists silently in the background when the application starts,
+     * preserving cached channels if offline and avoiding reloading the UI.
+     */
+    fun refreshAllRemotePlaylistsOnStart() {
+        scope.launch {
+            try {
+                repository.refreshRemotePlaylistsOnStartup()
+            } catch (_: Exception) {
+                // Keep cached playlists intact on startup network error
+            }
+        }
+    }
+
     fun selectPlaylist(playlistId: Long?) {
         _selectedPlaylistId.value = playlistId
     }

@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -35,12 +37,15 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.ScreenLockRotation
 import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Smartphone
@@ -49,6 +54,7 @@ import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Swipe
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -853,10 +859,22 @@ fun PlaybackToolsSheet(
     onSetPointB: () -> Unit,
     onClearABRepeat: () -> Unit,
     onSetSleepTimer: (Int) -> Unit,
+    onStartCustomSleepTimer: (Int, Int) -> Unit = { h, m -> onSetSleepTimer(h * 60 + m) },
+    onTogglePauseSleepTimer: () -> Unit = {},
+    onResetSleepTimer: () -> Unit = {},
+    onCancelSleepTimer: () -> Unit = { onSetSleepTimer(0) },
     onJumpToTimestamp: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
     var jumpInput by remember { mutableStateOf("") }
+    val initialHours = remember(state.sleepTimerTotalSec) {
+        if (state.sleepTimerTotalSec > 0L) ((state.sleepTimerTotalSec / 3600L).toInt()).toString() else "0"
+    }
+    val initialMinutes = remember(state.sleepTimerTotalSec) {
+        if (state.sleepTimerTotalSec > 0L) (((state.sleepTimerTotalSec % 3600L) / 60L).toInt()).toString() else "25"
+    }
+    var customHoursInput by remember { mutableStateOf(initialHours) }
+    var customMinutesInput by remember { mutableStateOf(initialMinutes) }
 
     PrismBottomSheet(
         title = "Playback Tools",
@@ -987,24 +1005,155 @@ fun PlaybackToolsSheet(
                 }
             },
             secondary = {
-                // Sleep Timer
+                // Sleep Timer (Presets + Custom Hours/Minutes Input + Start / Pause / Resume / Reset / Cancel)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PlayerSheetSectionLabel("Sleep Timer")
+                    val activeRemSec = state.sleepTimerRemainingSec
+                    val isTimerActive = activeRemSec != null && activeRemSec > 0L
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        listOf(0 to "Off", 15 to "15m", 30 to "30m", 45 to "45m", 60 to "60m").forEach { (min, label) ->
-                            PlayerOptionChip(
-                                label = label,
-                                selected = (min == 0 && (state.sleepTimerRemainingSec ?: 0L) <= 0L),
-                                onClick = {
-                                    onSetSleepTimer(min)
-                                    onDismiss()
+                        PlayerSheetSectionLabel("Sleep Timer")
+                        if (isTimerActive) {
+                            Text(
+                                text = if (state.sleepTimerIsPaused) {
+                                    "PAUSED • ${formatSleepTimerCountdown(activeRemSec ?: 0L)}"
+                                } else {
+                                    "ACTIVE • ${formatSleepTimerCountdown(activeRemSec ?: 0L)}"
                                 },
-                                useMonospace = true,
-                                modifier = Modifier.weight(1f)
+                                color = if (state.sleepTimerIsPaused) PlayerPalette.warning else PlayerPalette.accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                modifier = Modifier.testTag("sleep_timer_countdown_label")
                             )
+                        }
+                    }
+
+                    PlayerSheetCard {
+                        // Quick preset chips
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(15 to "15m", 30 to "30m", 45 to "45m", 60 to "1h", 90 to "1.5h").forEach { (min, label) ->
+                                val presetSec = min * 60L
+                                PlayerOptionChip(
+                                    label = label,
+                                    selected = isTimerActive && state.sleepTimerTotalSec == presetSec,
+                                    onClick = {
+                                        customHoursInput = (min / 60).toString()
+                                        customMinutesInput = (min % 60).toString()
+                                        onStartCustomSleepTimer(min / 60, min % 60)
+                                    },
+                                    useMonospace = true,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("sleep_timer_preset_${min}m")
+                                )
+                            }
+                        }
+
+                        // Custom Hours & Minutes Input Row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "HOURS (0–24)",
+                                    color = PlayerPalette.textMuted,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = JetBrainsMonoFontFamily
+                                )
+                                PrismTextField(
+                                    value = customHoursInput,
+                                    onValueChange = { raw ->
+                                        val digits = raw.filter { it.isDigit() }.take(2)
+                                        customHoursInput = digits
+                                    },
+                                    placeholder = "0",
+                                    useMonospace = true,
+                                    darkSurface = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("sleep_timer_hours_input")
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "MINUTES (0–59)",
+                                    color = PlayerPalette.textMuted,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = JetBrainsMonoFontFamily
+                                )
+                                PrismTextField(
+                                    value = customMinutesInput,
+                                    onValueChange = { raw ->
+                                        val digits = raw.filter { it.isDigit() }.take(2)
+                                        customMinutesInput = digits
+                                    },
+                                    placeholder = "25",
+                                    useMonospace = true,
+                                    darkSurface = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("sleep_timer_minutes_input")
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = " ",
+                                    fontSize = 10.sp
+                                )
+                                PrismButton(
+                                    text = if (isTimerActive) "Update" else "Start",
+                                    onClick = {
+                                        val h = (customHoursInput.toIntOrNull() ?: 0).coerceIn(0, 24)
+                                        val m = (customMinutesInput.toIntOrNull() ?: 0).coerceIn(0, 59)
+                                        if (h > 0 || m > 0) {
+                                            onStartCustomSleepTimer(h, m)
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("sleep_timer_start_button")
+                                )
+                            }
+                        }
+
+                        if (isTimerActive) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PrismButton(
+                                    text = if (state.sleepTimerIsPaused) "Resume" else "Pause",
+                                    style = PrismButtonStyle.TONAL,
+                                    onClick = onTogglePauseSleepTimer,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("sleep_timer_pause_resume_button")
+                                )
+                                PrismButton(
+                                    text = "Reset",
+                                    style = PrismButtonStyle.TONAL,
+                                    onClick = onResetSleepTimer,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("sleep_timer_reset_button")
+                                )
+                                PrismButton(
+                                    text = "Cancel",
+                                    style = PrismButtonStyle.DESTRUCTIVE,
+                                    onClick = onCancelSleepTimer,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("sleep_timer_cancel_button")
+                                )
+                            }
                         }
                     }
                 }
@@ -1314,117 +1463,255 @@ fun PlayerOptionsSheet(
 // 8. Interactive Player Guide Sheet
 // ==========================================
 
+enum class GuideSectionCategory(val id: String, val label: String) {
+    ALL("ALL", "All Features"),
+    GESTURES("GESTURES", "Gestures & 2x Hold"),
+    SLEEP_TIMER("SLEEP_TIMER", "Sleep Timer"),
+    IPTV_DRM("IPTV_DRM", "IPTV & ClearKey DRM"),
+    NAV_BAR("NAV_BAR", "Swipe Navigation"),
+    LOCK_PIP("LOCK_PIP", "Screen Lock & PiP"),
+    AUDIO_SUBS("AUDIO_SUBS", "Audio & Subtitles")
+}
+
 @Composable
 fun PlayerGuideSheet(
     seekStepSec: Int,
     tempSpeedValue: Float,
     onDismiss: () -> Unit
 ) {
+    var selectedCategory by remember { mutableStateOf(GuideSectionCategory.ALL) }
+
     PrismBottomSheet(
-        title = "Player Guide",
-        subtitle = "What every gesture, button & tool is used for",
+        title = "PrismPlay Feature Guide",
+        subtitle = "Step-by-step reference for gestures, IPTV, sleep timer & navigation",
         onDismiss = onDismiss,
         darkSurface = true,
         scrollable = true
     ) {
         val isWide = LocalSheetWideLayout.current
+        val formattedSpeed = if (tempSpeedValue % 1f == 0f) {
+            "${tempSpeedValue.toInt()}x"
+        } else {
+            "${tempSpeedValue}x"
+        }
 
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("player_guide_sheet")
+                .testTag("player_guide_sheet"),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Horizontal Filter Chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("guide_category_filter_row"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GuideSectionCategory.entries.forEach { category ->
+                    PlayerOptionChip(
+                        label = category.label,
+                        selected = selectedCategory == category,
+                        onClick = { selectedCategory = category },
+                        modifier = Modifier.testTag("guide_chip_${category.id.lowercase()}")
+                    )
+                }
+            }
+
+            // Quick Highlights Banner
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = PlayerPalette.accentSoft,
+                border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.45f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(PlayerPalette.accent.copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                            contentDescription = null,
+                            tint = PlayerPalette.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Pro Tip: Swipe Down on Any Sheet to Dismiss",
+                            color = PlayerPalette.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = OutfitFontFamily
+                        )
+                        Text(
+                            text = "Every bottom sheet inside the player supports smooth downward drag-to-dismiss or tapping the top-right close (✕) button.",
+                            color = PlayerPalette.textSecondary,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            fontFamily = PlusJakartaFontFamily
+                        )
+                    }
+                }
+            }
+
+            val showGestures = selectedCategory == GuideSectionCategory.ALL ||
+                selectedCategory == GuideSectionCategory.GESTURES
+            val showSleepTimer = selectedCategory == GuideSectionCategory.ALL ||
+                selectedCategory == GuideSectionCategory.SLEEP_TIMER
+            val showIptv = selectedCategory == GuideSectionCategory.ALL ||
+                selectedCategory == GuideSectionCategory.IPTV_DRM
+            val showNavBar = selectedCategory == GuideSectionCategory.ALL ||
+                selectedCategory == GuideSectionCategory.NAV_BAR
+            val showLockPip = selectedCategory == GuideSectionCategory.ALL ||
+                selectedCategory == GuideSectionCategory.LOCK_PIP
+            val showAudioSubs = selectedCategory == GuideSectionCategory.ALL ||
+                selectedCategory == GuideSectionCategory.AUDIO_SUBS
+
             PlayerAdaptiveTwoPane(
                 isWide = isWide,
                 primaryWeight = 1f,
                 secondaryWeight = 1f,
                 primary = {
-                    PlayerSheetSectionLabel("Touch Gestures")
-                    PlayerSheetCard {
-                        GuideItemRow(
-                            icon = Icons.Default.TouchApp,
-                            title = "Single Tap Screen",
-                            description = "Show or hide all on-screen playback controls."
-                        )
-                        GuideItemRow(
-                            icon = Icons.Default.FastForward,
-                            title = "Double-Tap Left / Right / Center",
-                            description = "Jump -${seekStepSec}s on the left, +${seekStepSec}s on the right, or play/pause in the center."
-                        )
-                        GuideItemRow(
-                            icon = Icons.Default.Speed,
-                            title = "Press & Hold Anywhere (${tempSpeedValue}x)",
-                            description = "Temporarily speeds up playback while holding. Also works in Screen Lock mode."
-                        )
-                        GuideItemRow(
-                            icon = Icons.Default.BrightnessMedium,
-                            title = "Swipe Left Edge Up / Down",
-                            description = "Adjust screen brightness (or software dimming while Night Mode is active)."
-                        )
-                        GuideItemRow(
-                            icon = Icons.AutoMirrored.Filled.VolumeUp,
-                            title = "Swipe Right Edge Up / Down",
-                            description = "Adjust volume from 0% to 100%, and keep swiping up to boost audio up to 200%."
-                        )
-                        GuideItemRow(
-                            icon = Icons.Default.Swipe,
-                            title = "Swipe Left / Right Across Video",
-                            description = "Scrub smoothly forward or backward through the timeline."
-                        )
+                    if (showGestures) {
+                        PlayerSheetSectionLabel("1. Touch Gestures & 2x Hold Playback")
+                        PlayerSheetCard {
+                            GuideItemRow(
+                                icon = Icons.Default.Speed,
+                                title = "Hold + Downward Swipe for $formattedSpeed Speed",
+                                description = "1) Touch and hold the video area or perform a hold + downward swipe to immediately engage $formattedSpeed playback with a clean circular 2x indicator. 2) Swipe upward while holding—or lift your finger—to smoothly restore your exact previous playback speed (e.g. 1.25x or 1.0x)."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.TouchApp,
+                                title = "Single Tap Auto-Hide Controls",
+                                description = "Tap once anywhere on the video canvas to reveal or hide all player overlays. Active overlays and indicators automatically fade out after inactivity."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.FastForward,
+                                title = "Double-Tap Left / Center / Right",
+                                description = "Double-tap the left third to rewind -${seekStepSec}s, the right third to fast-forward +${seekStepSec}s, or the center zone to toggle Play / Pause."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.BrightnessMedium,
+                                title = "Left Vertical Swipe: Brightness & Night Dim",
+                                description = "Slide up or down along the left side of the video to control screen brightness (or software extra-dimming when Night Mode is enabled)."
+                            )
+                            GuideItemRow(
+                                icon = Icons.AutoMirrored.Filled.VolumeUp,
+                                title = "Right Vertical Swipe: Volume & 200% Boost",
+                                description = "Slide up or down along the right side to adjust volume from 0% to 100%, and continue sliding up to engage the hardware Loudness Enhancer up to 200%."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.Swipe,
+                                title = "Horizontal Timeline Scrub",
+                                description = "Drag horizontally left or right across the video to preview and scrub accurately to any timestamp."
+                            )
+                        }
+                    }
+
+                    if (showSleepTimer) {
+                        PlayerSheetSectionLabel("2. Custom Input Sleep Timer")
+                        PlayerSheetCard {
+                            GuideItemRow(
+                                icon = Icons.Default.Bedtime,
+                                title = "Custom Hours & Minutes + Quick Presets",
+                                description = "Open Tools -> Sleep Timer to pick a quick preset (15m, 30m, 45m, 1h, 1.5h) or type any custom duration in Hours (0–24) and Minutes (0–59), then tap Start Timer."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.Tune,
+                                title = "Pause, Resume, Reset & Live Countdown",
+                                description = "While the timer runs, a live countdown badge appears in the top bar. You can Pause/Resume the countdown, Reset it back to its full duration, Update it with new hours/minutes, or Cancel it anytime. When time expires, playback pauses smoothly even in the background."
+                            )
+                        }
+                    }
+
+                    if (showIptv) {
+                        PlayerSheetSectionLabel("3. IPTV M3U/M3U8, EPG & ClearKey DRM")
+                        PlayerSheetCard {
+                            GuideItemRow(
+                                icon = Icons.Default.Refresh,
+                                title = "Automatic Startup Playlist Refresh & Offline Cache",
+                                description = "Remote M3U/M3U8 playlists automatically check for updates in the background when PrismPlay starts. Duplicate channels are merged cleanly, and your cached channels remain available if offline or if a server fails."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.Security,
+                                title = "ClearKey DRM (#KODIPROP) MPEG-DASH Support",
+                                description = "Parses #KODIPROP inputstream.adaptive.license_type=clearkey and hex/JWK license keys automatically, configuring Media3 ExoPlayer to play authorized DRM-protected DASH streams."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.LiveTv,
+                                title = "XMLTV EPG Guide & Custom HTTP Headers",
+                                description = "Attach an optional XMLTV URL to view Live Now / Up Next schedules matched by tvg-id, and configure custom User-Agent, Referer, Origin, or Authorization headers per playlist or channel."
+                            )
+                        }
                     }
                 },
                 secondary = {
-                    PlayerSheetSectionLabel("Top Bar Controls")
-                    PlayerSheetCard {
-                        GuideItemRow(
-                            icon = Icons.Default.Lock,
-                            title = "Lock Screen (with ${tempSpeedValue}x Speed)",
-                            description = "Prevents accidental touches. While locked, you can still tap the ${tempSpeedValue}x pill or press & hold anywhere for fast playback."
-                        )
-                        GuideItemRow(
-                            icon = Icons.Default.PictureInPictureAlt,
-                            title = "Picture-in-Picture (PiP)",
-                            description = "Floats video over other apps. Closing PiP stops playback; tap the PiP headphone button for background audio."
-                        )
-                        GuideItemRow(
-                            icon = Icons.Default.ContentCopy,
-                            title = "Options Menu (⋮)",
-                            description = "Copy the playing link/URL, toggle Audio-Only or Night Mode, take screenshots, repeat, lock rotation, adjust notch fit, or step frame-by-frame."
-                        )
+                    if (showNavBar) {
+                        PlayerSheetSectionLabel("4. Swipe Navigation Bar & 18 Bar Styles")
+                        PlayerSheetCard {
+                            GuideItemRow(
+                                icon = Icons.Default.Swipe,
+                                title = "Interactive Horizontal Swipe Navigation",
+                                description = "Slide your finger horizontally across the navigation bar to move the translucent glassmorphism indicator continuously with your finger. Release to settle smoothly into the highlighted destination."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.ViewCarousel,
+                                title = "18 Customizable Bar Styles & Live Preview",
+                                description = "Go to Settings -> Navigation Bar Style to preview and choose from 18 distinct styles—including Animated Glass Capsule, Minimal Underline, Expanding Active Pill, Floating Rounded, Compact Icon Focus, and Modern Frosted Glass—plus compact mode and tab reordering."
+                            )
+                        }
                     }
 
-                    PlayerSheetSectionLabel("Bottom Control Dock")
-                    PlayerSheetCard {
-                        GuideItemRow(
-                            icon = Icons.Default.Audiotrack,
-                            title = "Audio & Booster",
-                            description = "Switch embedded audio tracks, mute, sync audio delay, or boost quiet audio up to 200%."
-                        )
-                        GuideItemRow(
-                            icon = Icons.Default.Subtitles,
-                            title = "Subtitles",
-                            description = "Pick caption tracks, load external SRT/VTT files or URLs, adjust timing, and style font/size/colors."
-                        )
-                        GuideItemRow(
-                            icon = Icons.Default.Speed,
-                            title = "Speed",
-                            description = "Set permanent playback rate (0.25x–3.0x) and customize the hold-to-speed rate."
-                        )
-                        GuideItemRow(
-                            icon = Icons.Default.HighQuality,
-                            title = "Quality & Buffer",
-                            description = "Choose adaptive or manual video resolution and tune the anti-buffer profile for online streams."
-                        )
-                        GuideItemRow(
-                            icon = Icons.Default.AspectRatio,
-                            title = "Display & Aspect",
-                            description = "Switch Best Fit, Fill, 16:9, 4:3, rotate orientation, or toggle under-notch full-bleed display."
-                        )
-                        GuideItemRow(
-                            icon = Icons.Default.Tune,
-                            title = "Tools & Telemetry",
-                            description = "Set A-B loop repeat points, start a sleep timer, jump to an exact MM:SS timestamp, or inspect live codec & bitrate stats."
-                        )
+                    if (showLockPip) {
+                        PlayerSheetSectionLabel("5. Screen Lock & Picture-in-Picture")
+                        PlayerSheetCard {
+                            GuideItemRow(
+                                icon = Icons.Default.Lock,
+                                title = "Screen Lock with Auto-Hiding Unlock & 2x",
+                                description = "Tap the Lock icon in the top bar to immediately lock all controls. The Unlock pill and circular $formattedSpeed badge auto-hide after a short delay; tap the screen anytime to reveal Unlock temporarily, or hold + swipe down for $formattedSpeed speed while locked."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.PictureInPictureAlt,
+                                title = "Manual & Automatic Picture-in-Picture (PiP)",
+                                description = "Tap the PiP button or swipe home while playing to enter a floating window with Play/Pause, ±10s seek, and Background Audio headphone controls."
+                            )
+                        }
+                    }
+
+                    if (showAudioSubs) {
+                        PlayerSheetSectionLabel("6. Audio, Subtitles, Quality & Frame Tools")
+                        PlayerSheetCard {
+                            GuideItemRow(
+                                icon = Icons.Default.Audiotrack,
+                                title = "Multi-Track Audio, Sync & 200% Booster",
+                                description = "Switch embedded audio tracks, fine-tune audio sync delay in ±50ms steps, or boost quiet dialogue up to 200%."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.Subtitles,
+                                title = "Subtitles, External SRT/VTT & 7 Bold Fonts",
+                                description = "Import local or remote SRT/VTT/ASS captions, shift subtitle timing (±50ms), and customize size, position, colors, edge strokes, and 7 bundled bold fonts."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.HighQuality,
+                                title = "Adaptive Quality, Buffer Profiles & A-B Loop",
+                                description = "Lock specific video resolutions, select Fast Start / Smooth Live / Unstable Wi-Fi buffer profiles, set A-B repeat markers, or step frame-by-frame."
+                            )
+                        }
                     }
                 }
             )

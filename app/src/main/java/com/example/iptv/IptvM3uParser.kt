@@ -53,6 +53,7 @@ object IptvM3uParser {
 
     fun parse(reader: BufferedReader, playlistId: Long): IptvM3uParseResult {
         val channels = ArrayList<IptvChannelEntity>(256)
+        val channelIndexByDedupeKey = HashMap<String, Int>(256)
         var detectedEpgUrl: String? = null
         var sawExtM3u = false
         var sawHlsManifestDirective = false
@@ -262,26 +263,46 @@ object IptvM3uParser {
                         val keySeed = pendingTvgId?.lowercase(Locale.US)?.takeIf { it.isNotBlank() }
                             ?: cleanUrl.lowercase(Locale.US)
 
-                        channels.add(
-                            IptvChannelEntity(
-                                playlistId = playlistId,
-                                channelKey = keySeed,
-                                name = resolvedName,
-                                streamUrl = cleanUrl,
-                                logoUrl = pendingLogo,
-                                groupTitle = resolvedGroup,
-                                tvgId = pendingTvgId,
-                                tvgName = pendingTvgName,
-                                country = pendingCountry,
-                                language = pendingLanguage,
-                                vlcUserAgent = resolvedUa,
-                                vlcReferer = resolvedReferer,
-                                vlcOrigin = resolvedOrigin,
-                                drmLicenseType = resolvedDrmType,
-                                drmLicenseKey = resolvedDrmKey,
-                                orderIndex = channels.size
+                        val dedupeKey = "${cleanUrl.trim()}|${resolvedName.trim().lowercase(Locale.US)}"
+                        val existingIdx = channelIndexByDedupeKey[dedupeKey]
+                        if (existingIdx != null) {
+                            val prev = channels[existingIdx]
+                            channels[existingIdx] = prev.copy(
+                                logoUrl = prev.logoUrl ?: pendingLogo,
+                                groupTitle = if (prev.groupTitle == "Uncategorized" && resolvedGroup != "Uncategorized") resolvedGroup else prev.groupTitle,
+                                tvgId = prev.tvgId ?: pendingTvgId,
+                                tvgName = prev.tvgName ?: pendingTvgName,
+                                country = prev.country ?: pendingCountry,
+                                language = prev.language ?: pendingLanguage,
+                                vlcUserAgent = prev.vlcUserAgent ?: resolvedUa,
+                                vlcReferer = prev.vlcReferer ?: resolvedReferer,
+                                vlcOrigin = prev.vlcOrigin ?: resolvedOrigin,
+                                drmLicenseType = prev.drmLicenseType ?: resolvedDrmType,
+                                drmLicenseKey = prev.drmLicenseKey ?: resolvedDrmKey
                             )
-                        )
+                        } else {
+                            channelIndexByDedupeKey[dedupeKey] = channels.size
+                            channels.add(
+                                IptvChannelEntity(
+                                    playlistId = playlistId,
+                                    channelKey = keySeed,
+                                    name = resolvedName,
+                                    streamUrl = cleanUrl,
+                                    logoUrl = pendingLogo,
+                                    groupTitle = resolvedGroup,
+                                    tvgId = pendingTvgId,
+                                    tvgName = pendingTvgName,
+                                    country = pendingCountry,
+                                    language = pendingLanguage,
+                                    vlcUserAgent = resolvedUa,
+                                    vlcReferer = resolvedReferer,
+                                    vlcOrigin = resolvedOrigin,
+                                    drmLicenseType = resolvedDrmType,
+                                    drmLicenseKey = resolvedDrmKey,
+                                    orderIndex = channels.size
+                                )
+                            )
+                        }
                         clearPending()
                     }
                 }

@@ -28,7 +28,13 @@ enum class NavigationStyle(val label: String, val description: String) {
     HALO_RING("Halo Ring", "Frosted bar with a luminous dual-ring halo around the active icon"),
     SPLIT_DOCK("Split Twin Dock", "Symmetrical twin floating wing pods joined by an accent bridge"),
     CURVED_WAVE("Curved Wave", "Sculpted bar with a smooth rising wave arch under the active tab"),
-    EXPANDABLE_BAR("Compact Switcher", "Collapsible capsule that expands on tap")
+    EXPANDABLE_BAR("Compact Switcher", "Collapsible capsule that expands on tap"),
+    ANIMATED_GLASS_CAPSULE("Animated Glass Capsule", "Frosted glassmorphism rail with a luminous sliding prism capsule"),
+    MINIMAL_UNDERLINE("Minimal Underline", "Clean floating bar with a precision sliding bottom underline & active glow"),
+    EXPANDING_PILL("Expanding Active Pill", "Dynamic pill where the selected tab expands into an icon + label badge"),
+    FLOATING_ROUNDED("Floating Rounded", "Sculpted soft-cornered bar with a smooth radial backdrop highlight"),
+    COMPACT_ICON("Compact Icon Focus", "High-density icon-centric rail with crisp active ring & micro-dot"),
+    MODERN_FROST("Modern Frosted Glass", "Layered translucent frosted bar with dual specular borders & sliding lens")
 }
 
 enum class NavigationPosition(val label: String) {

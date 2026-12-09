@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -74,6 +75,7 @@ import com.example.data.preferences.StreamBufferMode
 import com.example.data.preferences.StreamingQualityLimit
 import com.example.diagnostics.DiagnosticsShareHelper
 import com.example.player.AspectRatioMode
+import com.example.player.PlayerGuideSheet
 import com.example.ui.components.ALL_PRISM_NAV_ITEMS
 import com.example.ui.components.PrismBadge
 import com.example.ui.components.PrismButton
@@ -138,6 +140,7 @@ fun SettingsScreen(
     val colors = PrismTheme.colors
     var showNavOrderEditor by remember { mutableStateOf(false) }
     var showClearLogsConfirm by remember { mutableStateOf(false) }
+    var showGuideSheet by remember { mutableStateOf(false) }
 
     val exportLogsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain")
@@ -167,7 +170,7 @@ fun SettingsScreen(
                 title = "Settings",
                 subtitle = "Appearance, playback engine, subtitles & diagnostics",
                 applyStatusBarPadding = false,
-                modifier = Modifier.padding(horizontal = 0.dp),
+                horizontalPadding = 0.dp,
                 leading = {
                     PrismIconButton(
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
@@ -768,62 +771,38 @@ fun SettingsScreen(
             }
         }
 
-        // 7. ABOUT
+        // 7. FEATURE GUIDE & ABOUT
         item {
-            PrismCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("about_navigation_card"),
-                shape = RoundedCornerShape(16.dp),
-                onClick = onNavigateToAbout
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(colors.accentSoft),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Info,
-                                contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = "About PrismPlay",
-                                color = colors.textPrimary,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
-                                color = colors.textSecondary,
-                                fontSize = 12.sp,
-                                fontFamily = JetBrainsMonoFontFamily
-                            )
-                        }
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = colors.textSecondary
-                    )
-                }
+            SettingsGroup(title = "Help & About") {
+                SettingsActionRow(
+                    title = "PrismPlay Feature Guide",
+                    subtitle = "Gestures, 2x hold, custom sleep timer, IPTV & swipe navigation",
+                    icon = Icons.AutoMirrored.Filled.HelpOutline,
+                    accent = colors.accent,
+                    accentSoft = colors.accentSoft,
+                    onClick = { showGuideSheet = true },
+                    testTag = "settings_open_guide_button"
+                )
+                PrismDivider()
+                SettingsActionRow(
+                    title = "About PrismPlay",
+                    subtitle = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                    icon = Icons.Default.Info,
+                    accent = colors.secondaryAccent,
+                    accentSoft = colors.secondaryAccent.copy(alpha = 0.16f),
+                    onClick = onNavigateToAbout,
+                    testTag = "about_navigation_card"
+                )
             }
         }
+    }
+
+    if (showGuideSheet) {
+        PlayerGuideSheet(
+            seekStepSec = settings.seekDurationSec,
+            tempSpeedValue = settings.temporarySpeed,
+            onDismiss = { showGuideSheet = false }
+        )
     }
 
     if (showClearLogsConfirm) {

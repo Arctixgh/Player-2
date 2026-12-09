@@ -1855,21 +1855,130 @@ class ApexPlayerManager(private val context: Context) {
     }
 
     fun setSleepTimer(durationMinutes: Int) {
-        sleepTimerJob?.cancel()
         if (durationMinutes <= 0) {
-            _uiState.update { it.copy(sleepTimerRemainingSec = null) }
+            cancelSleepTimer()
+        } else {
+            startSleepTimerSeconds(durationMinutes * 60L)
+        }
+    }
+
+    fun startCustomSleepTimer(hours: Int, minutes: Int) {
+        val safeHours = hours.coerceIn(0, 24)
+        val safeMinutes = minutes.coerceIn(0, 59)
+        val totalSec = safeHours * 3600L + safeMinutes * 60L
+        if (totalSec <= 0L) {
+            cancelSleepTimer()
+        } else {
+            startSleepTimerSeconds(totalSec)
+        }
+    }
+
+    fun startSleepTimerSeconds(totalSeconds: Long) {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        if (totalSeconds <= 0L) {
+            _uiState.update {
+                it.copy(
+                    sleepTimerRemainingSec = null,
+                    sleepTimerTotalSec = 0L,
+                    sleepTimerIsPaused = false
+                )
+            }
             return
         }
 
+        val clampedTotal = totalSeconds.coerceIn(1L, 24L * 3600L)
+        _uiState.update {
+            it.copy(
+                sleepTimerRemainingSec = clampedTotal,
+                sleepTimerTotalSec = clampedTotal,
+                sleepTimerIsPaused = false
+            )
+        }
+        launchSleepTimerTicker()
+    }
+
+    private fun launchSleepTimerTicker() {
+        sleepTimerJob?.cancel()
         sleepTimerJob = scope.launch {
-            var remainingSec = durationMinutes * 60L
-            while (remainingSec > 0 && isActive) {
-                _uiState.update { it.copy(sleepTimerRemainingSec = remainingSec) }
+            while (isActive) {
+                val currentRemaining = _uiState.value.sleepTimerRemainingSec ?: break
+                if (currentRemaining <= 0L) break
                 delay(1000L)
-                remainingSec--
+                val latestState = _uiState.value
+                val rem = latestState.sleepTimerRemainingSec ?: break
+                if (!latestState.sleepTimerIsPaused) {
+                    val nextRem = rem - 1L
+                    if (nextRem <= 0L) {
+                        _uiState.update {
+                            it.copy(
+                                sleepTimerRemainingSec = null,
+                                sleepTimerTotalSec = 0L,
+                                sleepTimerIsPaused = false
+                            )
+                        }
+                        pause()
+                        return@launch
+                    } else {
+                        _uiState.update { it.copy(sleepTimerRemainingSec = nextRem) }
+                    }
+                }
             }
-            _uiState.update { it.copy(sleepTimerRemainingSec = null) }
+        }
+    }
+
+    fun pauseSleepTimer() {
+        if (_uiState.value.sleepTimerRemainingSec != null) {
+            _uiState.update { it.copy(sleepTimerIsPaused = true) }
+        }
+    }
+
+    fun resumeSleepTimer() {
+        if (_uiState.value.sleepTimerRemainingSec != null) {
+            _uiState.update { it.copy(sleepTimerIsPaused = false) }
+            if (sleepTimerJob?.isActive != true) {
+                launchSleepTimerTicker()
+            }
+        }
+    }
+
+    fun togglePauseSleepTimer() {
+        if (_uiState.value.sleepTimerRemainingSec == null) return
+        if (_uiState.value.sleepTimerIsPaused) {
+            resumeSleepTimer()
+        } else {
+            pauseSleepTimer()
+        }
+    }
+
+    fun resetSleepTimer() {
+        val total = _uiState.value.sleepTimerTotalSec
+        if (total > 0L) {
+            startSleepTimerSeconds(total)
+        }
+    }
+
+    fun cancelSleepTimer() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        _uiState.update {
+            it.copy(
+                sleepTimerRemainingSec = null,
+                sleepTimerTotalSec = 0L,
+                sleepTimerIsPaused = false
+            )
+        }
+    }
+
+    internal fun advanceSleepTimerBySeconds(seconds: Long) {
+        val current = _uiState.value.sleepTimerRemainingSec ?: return
+        if (_uiState.value.sleepTimerIsPaused || seconds <= 0L) return
+        val next = current - seconds
+        if (next <= 0L) {
+            cancelSleepTimer()
             pause()
+        } else {
+            _uiState.update { it.copy(sleepTimerRemainingSec = next) }
         }
     }
 

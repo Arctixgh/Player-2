@@ -117,9 +117,23 @@ data class PlayerUiState(
     val abRepeat: ABRepeatState = ABRepeatState(),
     val stats: PlaybackStats = PlaybackStats(),
     val sleepTimerRemainingSec: Long? = null,
+    val sleepTimerTotalSec: Long = 0L,
+    val sleepTimerIsPaused: Boolean = false,
     val errorMessage: String? = null,
     val currentSubtitleText: String = ""
 )
+
+fun formatSleepTimerCountdown(remainingSec: Long): String {
+    val safeSec = remainingSec.coerceAtLeast(0L)
+    val hours = safeSec / 3600L
+    val minutes = (safeSec % 3600L) / 60L
+    val seconds = safeSec % 60L
+    return if (hours > 0L) {
+        String.format(java.util.Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(java.util.Locale.US, "%02d:%02d", minutes, seconds)
+    }
+}
 
 fun formatAudioCodecLabel(mimeType: String?): String {
     return when (mimeType?.lowercase()) {

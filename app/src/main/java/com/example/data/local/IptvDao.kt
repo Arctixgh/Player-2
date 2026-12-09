@@ -23,6 +23,9 @@ interface IptvDao {
     @Query("SELECT * FROM iptv_playlists ORDER BY createdAt DESC")
     fun getAllPlaylists(): Flow<List<IptvPlaylistEntity>>
 
+    @Query("SELECT * FROM iptv_playlists ORDER BY createdAt DESC")
+    suspend fun getAllPlaylistsOnce(): List<IptvPlaylistEntity>
+
     @Query("SELECT * FROM iptv_playlists WHERE id = :playlistId LIMIT 1")
     suspend fun getPlaylistById(playlistId: Long): IptvPlaylistEntity?
 

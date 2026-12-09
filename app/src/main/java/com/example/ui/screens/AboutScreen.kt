@@ -86,6 +86,7 @@ fun AboutScreen(
             PrismTopBar(
                 title = "About",
                 applyStatusBarPadding = false,
+                horizontalPadding = 0.dp,
                 leading = {
                     PrismIconButton(
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
@@ -96,8 +97,7 @@ fun AboutScreen(
                 },
                 actions = {
                     PrismBadge(text = "v${BuildConfig.VERSION_NAME}")
-                },
-                modifier = Modifier.padding(horizontal = 0.dp)
+                }
             )
         }
 

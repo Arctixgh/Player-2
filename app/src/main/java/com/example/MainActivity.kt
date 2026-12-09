@@ -29,11 +29,14 @@ import androidx.activity.viewModels
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -858,10 +861,26 @@ fun MainContent(
         AnimatedContent(
             targetState = currentDestination,
             transitionSpec = {
-                (fadeIn(tween(240)) + scaleIn(
-                    initialScale = 0.985f,
-                    animationSpec = tween(240)
-                )).togetherWith(fadeOut(tween(180)))
+                val initialOrder = navigationTransitionOrder(initialState, settings.navOrder)
+                val targetOrder = navigationTransitionOrder(targetState, settings.navOrder)
+                val isForward = targetOrder >= initialOrder
+                val slideDuration = 260
+                (slideInHorizontally(
+                    animationSpec = tween(slideDuration, easing = FastOutSlowInEasing),
+                    initialOffsetX = { fullWidth ->
+                        if (isForward) (fullWidth * 0.14f).toInt() else -(fullWidth * 0.14f).toInt()
+                    }
+                ) + fadeIn(tween(220)) + scaleIn(
+                    initialScale = 0.992f,
+                    animationSpec = tween(220, easing = FastOutSlowInEasing)
+                )).togetherWith(
+                    slideOutHorizontally(
+                        animationSpec = tween(200, easing = FastOutSlowInEasing),
+                        targetOffsetX = { fullWidth ->
+                            if (isForward) -(fullWidth * 0.10f).toInt() else (fullWidth * 0.10f).toInt()
+                        }
+                    ) + fadeOut(tween(180))
+                )
             },
             label = "mainDestinationTransition",
             modifier = Modifier.fillMaxSize()
@@ -1292,5 +1311,26 @@ fun MainContent(
                 }
             )
         }
+    }
+}
+
+internal fun navigationTransitionOrder(
+    destination: AppDestination,
+    navOrder: List<String> = emptyList()
+): Int {
+    val tabIndex = navOrder.indexOf(destination.id)
+    if (tabIndex >= 0) return tabIndex
+    return when (destination) {
+        AppDestination.HOME -> 0
+        AppDestination.LIBRARY -> 1
+        AppDestination.ONLINE -> 2
+        AppDestination.IPTV -> 3
+        AppDestination.PLAYLISTS -> 10
+        AppDestination.SETTINGS -> 20
+        AppDestination.NAV_BAR_STYLE -> 21
+        AppDestination.COLOR_THEME -> 22
+        AppDestination.DIAGNOSTICS -> 23
+        AppDestination.ABOUT -> 24
+        AppDestination.PLAYER -> 30
     }
 }

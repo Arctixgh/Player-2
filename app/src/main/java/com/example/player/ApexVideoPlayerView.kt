@@ -866,6 +866,10 @@ fun ApexVideoPlayerView(
                         onSetPointB = { playerManager.setPointB() },
                         onClearABRepeat = { playerManager.clearABRepeat() },
                         onSetSleepTimer = { playerManager.setSleepTimer(it) },
+                        onStartCustomSleepTimer = { h, m -> playerManager.startCustomSleepTimer(h, m) },
+                        onTogglePauseSleepTimer = { playerManager.togglePauseSleepTimer() },
+                        onResetSleepTimer = { playerManager.resetSleepTimer() },
+                        onCancelSleepTimer = { playerManager.cancelSleepTimer() },
                         onJumpToTimestamp = { playerManager.seekTo(it) },
                         onDismiss = { showToolsSheet = false }
                     )

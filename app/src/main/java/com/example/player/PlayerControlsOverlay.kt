@@ -409,9 +409,10 @@ fun PlayerControlsOverlay(
                                 )
                             }
                             if (sleepRemainingMs > 0L) {
+                                val countdownText = formatSleepTimerCountdown(state.sleepTimerRemainingSec ?: 0L)
                                 PlayerStatusPill(
-                                    text = "Sleep ${formatDuration(sleepRemainingMs)}",
-                                    tint = PlayerPalette.accent,
+                                    text = if (state.sleepTimerIsPaused) "Sleep $countdownText • Paused" else "Sleep $countdownText",
+                                    tint = if (state.sleepTimerIsPaused) PlayerPalette.warning else PlayerPalette.accent,
                                     onClick = onOpenToolsSheet
                                 )
                             }

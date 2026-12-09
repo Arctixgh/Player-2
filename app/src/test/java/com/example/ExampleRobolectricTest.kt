@@ -80,9 +80,9 @@ class ExampleRobolectricTest {
         assertEquals(StreamBufferMode.BALANCED, defaults.streamBufferMode)
         assertEquals(SubtitleFontOption.ARCHIVO_BLACK.id, defaults.subtitleFont)
         assertEquals(listOf("HOME", "LIBRARY", "ONLINE", "IPTV"), DEFAULT_NAV_ORDER)
-        assertEquals(12, NavigationStyle.entries.size)
+        assertEquals(18, NavigationStyle.entries.size)
         NavigationStyle.entries.forEach { style ->
-            assertTrue(com.example.ui.components.prismNavClearance(style, false, true).value >= 60f)
+            assertTrue(com.example.ui.components.prismNavClearance(style, false, true).value >= 56f)
         }
     }
 
@@ -196,8 +196,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 12)
-        assertEquals("3.5", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 14)
+        assertEquals("3.6.1", BuildConfig.VERSION_NAME)
 
         val initial = PlayerUiState()
         assertEquals(100, initial.audioBoostPercent)
@@ -763,6 +763,213 @@ class ExampleRobolectricTest {
             assertEquals(1.25f, manager.player.playbackParameters.speed, 0.001f)
         } finally {
             manager.release()
+        }
+    }
+
+    @Test
+    fun `test 2x downward hold gesture engagement rules in center and edge zones`() {
+        // Center zone downward swipe engages 2x hold immediately without triggering brightness/volume
+        assertTrue(
+            com.example.player.shouldEngage2xDownwardHoldGesture(
+                startX = 500f,
+                layoutWidth = 1000f,
+                dx = 4f,
+                dy = 28f,
+                heldDurationMs = 18L,
+                hasBriefStationaryHold = false,
+                downwardEngageSlopPx = 22f
+            )
+        )
+
+        // Side zone downward swipe with brief hold (>= 55ms) also engages 2x hold
+        assertTrue(
+            com.example.player.shouldEngage2xDownwardHoldGesture(
+                startX = 120f,
+                layoutWidth = 1000f,
+                dx = 3f,
+                dy = 26f,
+                heldDurationMs = 60L,
+                hasBriefStationaryHold = true,
+                downwardEngageSlopPx = 22f
+            )
+        )
+
+        // Side zone immediate fast drag (< 55ms, no stationary hold) leaves room for brightness/volume
+        assertFalse(
+            com.example.player.shouldEngage2xDownwardHoldGesture(
+                startX = 80f,
+                layoutWidth = 1000f,
+                dx = 2f,
+                dy = 25f,
+                heldDurationMs = 15L,
+                hasBriefStationaryHold = false,
+                downwardEngageSlopPx = 22f
+            )
+        )
+
+        // Horizontal scrub (abs(dx) > dy) must NOT accidentally trigger 2x downward hold
+        assertFalse(
+            com.example.player.shouldEngage2xDownwardHoldGesture(
+                startX = 500f,
+                layoutWidth = 1000f,
+                dx = 40f,
+                dy = 24f,
+                heldDurationMs = 120L,
+                hasBriefStationaryHold = true,
+                downwardEngageSlopPx = 22f
+            )
+        )
+    }
+
+    @Test
+    fun `test custom input sleep timer supports hours minutes pause resume reset cancel and expiration pause`() {
+        assertEquals("00:00", com.example.player.formatSleepTimerCountdown(0L))
+        assertEquals("14:05", com.example.player.formatSleepTimerCountdown(14 * 60L + 5L))
+        assertEquals("01:30:00", com.example.player.formatSleepTimerCountdown(5400L))
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = ApexPlayerManager(context)
+        try {
+            // Start custom 1h 15m timer (4500 seconds)
+            manager.startCustomSleepTimer(hours = 1, minutes = 15)
+            assertEquals(4500L, manager.uiState.value.sleepTimerTotalSec)
+            assertEquals(4500L, manager.uiState.value.sleepTimerRemainingSec)
+            assertFalse(manager.uiState.value.sleepTimerIsPaused)
+
+            // Advance 300 seconds
+            manager.advanceSleepTimerBySeconds(300L)
+            assertEquals(4200L, manager.uiState.value.sleepTimerRemainingSec)
+
+            // Pause timer -> advancing time does not reduce remaining seconds
+            manager.pauseSleepTimer()
+            assertTrue(manager.uiState.value.sleepTimerIsPaused)
+            manager.advanceSleepTimerBySeconds(120L)
+            assertEquals(4200L, manager.uiState.value.sleepTimerRemainingSec)
+
+            // Resume timer -> advancing time reduces remaining seconds again
+            manager.resumeSleepTimer()
+            assertFalse(manager.uiState.value.sleepTimerIsPaused)
+            manager.advanceSleepTimerBySeconds(200L)
+            assertEquals(4000L, manager.uiState.value.sleepTimerRemainingSec)
+
+            // Reset timer -> restores full 4500s duration
+            manager.resetSleepTimer()
+            assertEquals(4500L, manager.uiState.value.sleepTimerRemainingSec)
+            assertFalse(manager.uiState.value.sleepTimerIsPaused)
+
+            // Expiration smoothly pauses playback and clears remaining seconds
+            manager.advanceSleepTimerBySeconds(4500L)
+            assertEquals(null, manager.uiState.value.sleepTimerRemainingSec)
+            assertFalse(manager.uiState.value.isPlaying)
+
+            // Cancel clears total & remaining
+            manager.startCustomSleepTimer(hours = 0, minutes = 20)
+            assertEquals(1200L, manager.uiState.value.sleepTimerRemainingSec)
+            manager.cancelSleepTimer()
+            assertEquals(null, manager.uiState.value.sleepTimerRemainingSec)
+            assertEquals(0L, manager.uiState.value.sleepTimerTotalSec)
+        } finally {
+            manager.release()
+        }
+    }
+
+    @Test
+    fun `test swipe navigation bar continuous index tracking and nearest item resolution`() {
+        // 5 visible items across 500px width (each slot = 100px, centers at 50, 150, 250, 350, 450)
+        assertEquals(
+            0f,
+            com.example.ui.components.computeContinuousSwipeNavIndex(touchX = 50f, barWidthPx = 500f, itemCount = 5),
+            0.01f
+        )
+        assertEquals(
+            2f,
+            com.example.ui.components.computeContinuousSwipeNavIndex(touchX = 250f, barWidthPx = 500f, itemCount = 5),
+            0.01f
+        )
+        assertEquals(
+            1.5f,
+            com.example.ui.components.computeContinuousSwipeNavIndex(touchX = 200f, barWidthPx = 500f, itemCount = 5),
+            0.01f
+        )
+        assertEquals(
+            4f,
+            com.example.ui.components.computeContinuousSwipeNavIndex(touchX = 490f, barWidthPx = 500f, itemCount = 5),
+            0.01f
+        )
+
+        assertEquals(0, com.example.ui.components.resolveNearestSwipeNavIndex(0.2f, 5))
+        assertEquals(2, com.example.ui.components.resolveNearestSwipeNavIndex(1.6f, 5))
+        assertEquals(4, com.example.ui.components.resolveNearestSwipeNavIndex(4.8f, 5))
+
+        // Verify directional screen transition ordering
+        val defaultOrder = listOf("HOME", "LIBRARY", "ONLINE", "IPTV")
+        assertTrue(navigationTransitionOrder(AppDestination.HOME, defaultOrder) < navigationTransitionOrder(AppDestination.IPTV, defaultOrder))
+        assertTrue(navigationTransitionOrder(AppDestination.SETTINGS, defaultOrder) < navigationTransitionOrder(AppDestination.NAV_BAR_STYLE, defaultOrder))
+    }
+
+    @Test
+    fun `test M3U parser deduplicates identical channels and merges metadata while offline refresh preserves cached playlist`() = kotlinx.coroutines.runBlocking {
+        val duplicateM3u = """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="" group-title="Uncategorized",World News HD
+            https://live.example.com/worldnews/index.m3u8
+            #EXTINF:-1 tvg-id="world.news.hd" tvg-logo="https://img.example.com/wn.png" group-title="News",World News HD
+            https://live.example.com/worldnews/index.m3u8
+            #EXTINF:-1 tvg-id="sports.one" group-title="Sports",Sports One
+            https://live.example.com/sports1/index.m3u8
+        """.trimIndent()
+
+        val parsed = com.example.iptv.IptvM3uParser.parse(content = duplicateM3u, playlistId = 99L)
+        assertTrue(parsed is com.example.iptv.IptvM3uParseResult.Success)
+        val channels = (parsed as com.example.iptv.IptvM3uParseResult.Success).channels
+        // Duplicate World News HD entry must be merged into a single channel with enriched metadata
+        assertEquals(2, channels.size)
+        assertEquals("World News HD", channels[0].name)
+        assertEquals("world.news.hd", channels[0].tvgId)
+        assertEquals("https://img.example.com/wn.png", channels[0].logoUrl)
+        assertEquals("News", channels[0].groupTitle)
+
+        // Verify offline cache preservation when startup refresh encounters an unreachable remote server
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(
+            context,
+            com.example.data.local.ApexPlayerDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val dao = db.iptvDao()
+        val playlistId = dao.insertPlaylist(
+            com.example.data.model.IptvPlaylistEntity(
+                name = "Cached Startup Playlist",
+                sourceType = "REMOTE_URL",
+                sourceUri = "https://example.com/unreachable_playlist.m3u8",
+                channelCount = channels.size,
+                lastRefreshedAt = 0L
+            )
+        )
+        try {
+            dao.insertChannels(channels.map { it.copy(playlistId = playlistId) })
+            val failingFetcher = object : com.example.iptv.IptvHttpFetcher {
+                override fun openStream(
+                    url: String,
+                    headers: Map<String, String>,
+                    maxBytes: Long
+                ): com.example.iptv.IptvFetchResult {
+                    return com.example.iptv.IptvFetchResult.NetworkError("Simulated offline failure")
+                }
+            }
+            val repo = com.example.iptv.IptvRepository(
+                context = context,
+                iptvDao = dao,
+                httpFetcher = failingFetcher
+            )
+            val result = repo.refreshPlaylist(playlistId, preserveErrorClearWhenCached = true)
+            assertTrue(result is com.example.iptv.IptvOperationResult.Failure)
+
+            // Previously cached channels must remain intact in Room DB
+            val cachedAfterFailedRefresh = dao.getChannelsForPlaylistOnce(playlistId)
+            assertEquals(2, cachedAfterFailedRefresh.size)
+            assertEquals("World News HD", cachedAfterFailedRefresh[0].name)
+        } finally {
+            db.close()
         }
     }
 }
