@@ -1,0 +1,409 @@
+package com.example
+
+import android.content.Context
+import android.content.Intent
+import androidx.test.core.app.ApplicationProvider
+import com.example.updater.AndroidApkPackageVerifier
+import com.example.updater.ApkAssetSelector
+import com.example.updater.ApkStreamResponse
+import com.example.updater.ApkVerificationResult
+import com.example.updater.ApkVerifier
+import com.example.updater.AppUpdateConfig
+import com.example.updater.AppUpdateManager
+import com.example.updater.GitHubReleaseParser
+import com.example.updater.GitHubUpdateTransport
+import com.example.updater.PackageInstallPermissionChecker
+import com.example.updater.SemanticVersion
+import com.example.updater.UpdateCheckStatus
+import com.example.updater.UpdateHttpResponse
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.InputStream
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class AppUpdateRobolectricTest {
+
+    private class FakeUpdateTransport(
+        var releaseResponse: UpdateHttpResponse = UpdateHttpResponse.NetworkError("Not configured"),
+        var apkResponse: ApkStreamResponse = ApkStreamResponse.Failure("Not configured")
+    ) : GitHubUpdateTransport {
+        var fetchCallCount = 0
+        var lastRequestedUrl: String? = null
+        var lastRequestedDownloadUrl: String? = null
+
+        override suspend fun fetchLatestReleaseJson(apiUrl: String, etag: String?): UpdateHttpResponse {
+            fetchCallCount++
+            lastRequestedUrl = apiUrl
+            return releaseResponse
+        }
+
+        override suspend fun openApkDownloadStream(downloadUrl: String): ApkStreamResponse {
+            lastRequestedDownloadUrl = downloadUrl
+            return apkResponse
+        }
+    }
+
+    private class FakePermissionChecker(var granted: Boolean = true) : PackageInstallPermissionChecker {
+        override fun canRequestPackageInstalls(): Boolean = granted
+    }
+
+    private class FakeApkVerifier(
+        var result: ApkVerificationResult = ApkVerificationResult.Valid(
+            packageName = "com.aistudio.apexplayer.vqxlyt",
+            versionName = "4.2.0",
+            versionCode = 30L
+        )
+    ) : ApkVerifier {
+        override fun verifyDownloadedApk(apkFile: File): ApkVerificationResult {
+            if (!apkFile.exists() || !AndroidApkPackageVerifier.hasValidZipMagicHeader(apkFile)) {
+                return ApkVerificationResult.Invalid("Invalid APK archive magic header.")
+            }
+            return result
+        }
+    }
+
+    private fun sampleReleaseJson(
+        tagName: String = "v4.2.0",
+        title: String = "PrismPlay v4.2.0 Release",
+        body: String = "- Automatic GitHub updates\n- Faster IPTV channel switching",
+        publishedAt: String = "2026-12-09T02:00:00Z",
+        draft: Boolean = false,
+        prerelease: Boolean = false,
+        assetsJson: String = """
+            [
+              {
+                "name": "PrismPlay-v4.2.0-universal-release.apk",
+                "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v4.2.0/PrismPlay-v4.2.0-universal-release.apk",
+                "content_type": "application/vnd.android.package-archive",
+                "size": 1024
+              }
+            ]
+        """.trimIndent()
+    ): String {
+        return """
+            {
+              "tag_name": "$tagName",
+              "name": "$title",
+              "body": ${org.json.JSONObject.quote(body)},
+              "published_at": "$publishedAt",
+              "html_url": "https://github.com/Arctixgh/Player-2/releases/tag/$tagName",
+              "draft": $draft,
+              "prerelease": $prerelease,
+              "assets": $assetsJson
+            }
+        """.trimIndent()
+    }
+
+    private fun validZipPayload(sizeBytes: Int = 512): ByteArray {
+        val bytes = ByteArray(sizeBytes.coerceAtLeast(64))
+        // PK\x03\x04 ZIP header
+        bytes[0] = 0x50
+        bytes[1] = 0x4B
+        bytes[2] = 0x03
+        bytes[3] = 0x04
+        return bytes
+    }
+
+    @Test
+    fun `test github repository configuration and semantic version comparison`() {
+        assertEquals("Arctixgh", AppUpdateConfig.REPO_OWNER)
+        assertEquals("Player-2", AppUpdateConfig.REPO_NAME)
+        assertEquals("https://github.com/Arctixgh/Player-2", AppUpdateConfig.REPO_URL)
+        assertEquals(
+            "https://api.github.com/repos/Arctixgh/Player-2/releases/latest",
+            AppUpdateConfig.LATEST_RELEASE_API_URL
+        )
+
+        // Numeric semantic comparison (NOT alphabetical: 3.10.0 > 3.9.0 and 1.2.10 > 1.2.2)
+        assertTrue(SemanticVersion.isNewerVersion("3.9.0", "v3.10.0"))
+        assertTrue(SemanticVersion.isNewerVersion("1.2.2", "v1.2.10"))
+        assertFalse(SemanticVersion.isNewerVersion("3.10.0", "v3.9.0"))
+        assertFalse(SemanticVersion.isNewerVersion("3.10.0", "v3.10.0"))
+        assertTrue(SemanticVersion.isNewerVersion("3.10.0-beta.1", "v3.10.0"))
+        assertFalse(SemanticVersion.isNewerVersion("3.10.0", "v3.10.0-rc.1"))
+    }
+
+    @Test
+    fun `test scenario 1 and 2 - fresh installation and no newer version available`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("test_updater_scen1_2", Context.MODE_PRIVATE).apply {
+            edit().clear().apply()
+        }
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val transport = FakeUpdateTransport(
+            releaseResponse = UpdateHttpResponse.Success(sampleReleaseJson(tagName = "v3.10.0"))
+        )
+        val manager = AppUpdateManager(
+            context = context,
+            scope = kotlinx.coroutines.CoroutineScope(dispatcher),
+            transport = transport,
+            prefs = prefs,
+            installedVersionName = "3.10.0",
+            installedVersionCode = 24,
+            ioDispatcher = dispatcher
+        )
+
+        // Fresh installation initial state
+        assertEquals(0L, manager.uiState.value.lastCheckedEpochMs)
+        assertEquals("Not checked yet", manager.uiState.value.formattedLastChecked)
+        assertFalse(manager.uiState.value.showUpdatePromptDialog)
+
+        // Launch check when already on latest version
+        manager.onApplicationLaunch()
+        assertEquals(1, transport.fetchCallCount)
+        assertEquals(AppUpdateConfig.LATEST_RELEASE_API_URL, transport.lastRequestedUrl)
+        assertTrue(manager.uiState.value.status is UpdateCheckStatus.UpToDate)
+        assertEquals("You are using the latest version.", manager.uiState.value.statusSummaryText)
+        assertFalse(manager.uiState.value.showUpdatePromptDialog)
+
+        // Draft and prerelease releases are ignored
+        transport.releaseResponse = UpdateHttpResponse.Success(
+            sampleReleaseJson(tagName = "v5.0.0-beta.1", prerelease = true)
+        )
+        manager.checkForUpdates(isManual = true)
+        assertTrue(manager.uiState.value.status is UpdateCheckStatus.UpToDate)
+        assertFalse(manager.uiState.value.showUpdatePromptDialog)
+        manager.shutdown()
+    }
+
+    @Test
+    fun `test scenario 3 and 4 - newer release available and session dismissal`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("test_updater_scen3_4", Context.MODE_PRIVATE).apply {
+            edit().clear().apply()
+        }
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        var fakeNow = 1_700_000_000_000L
+        val transport = FakeUpdateTransport(
+            releaseResponse = UpdateHttpResponse.Success(sampleReleaseJson(tagName = "v4.2.0"))
+        )
+        val manager = AppUpdateManager(
+            context = context,
+            scope = kotlinx.coroutines.CoroutineScope(dispatcher),
+            transport = transport,
+            prefs = prefs,
+            installedVersionName = "3.10.0",
+            installedVersionCode = 24,
+            ioDispatcher = dispatcher,
+            clockMs = { fakeNow }
+        )
+
+        manager.onApplicationLaunch()
+        val stateAfterLaunch = manager.uiState.value
+        assertTrue(stateAfterLaunch.isUpdateAvailable)
+        assertEquals("4.2.0", stateAfterLaunch.latestAvailableVersion)
+        assertTrue(stateAfterLaunch.showUpdatePromptDialog)
+        assertNotNull(stateAfterLaunch.selectedApkAsset)
+
+        // Dismiss notification during session ("Later")
+        manager.dismissUpdateDialogForSession()
+        assertFalse(manager.uiState.value.showUpdatePromptDialog)
+        assertEquals("4.2.0", manager.uiState.value.dismissedVersionInSession)
+
+        // Subsequent automatic check during the same session must NOT re-show the dismissed dialog
+        // and must respect the 15-minute throttle without making a redundant network request
+        fakeNow += 60_000L
+        manager.checkForUpdates(isManual = false)
+        assertEquals(1, transport.fetchCallCount)
+        assertFalse(manager.uiState.value.showUpdatePromptDialog)
+
+        // Even after 20 minutes, automatic check does not re-prompt the dismissed version in the same session
+        fakeNow += 20 * 60_000L
+        manager.checkForUpdates(isManual = false)
+        assertEquals(2, transport.fetchCallCount)
+        assertFalse(manager.uiState.value.showUpdatePromptDialog)
+
+        // Manual check from Settings re-opens the prompt
+        manager.checkForUpdates(isManual = true)
+        assertTrue(manager.uiState.value.showUpdatePromptDialog)
+        manager.shutdown()
+    }
+
+    @Test
+    fun `test scenario 5, 9, 10, 11 - download, permission handling, installer launch, cancel and data preservation`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("test_updater_scen5_9_10_11", Context.MODE_PRIVATE).apply {
+            edit().clear().apply()
+        }
+        // Seed existing user preference to verify application data is untouched during update flow
+        val appDataPrefs = context.getSharedPreferences("user_existing_app_data", Context.MODE_PRIVATE)
+        appDataPrefs.edit().putString("saved_playlist", "My IPTV Favorites").commit()
+
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val payload = validZipPayload(1024)
+        val transport = FakeUpdateTransport(
+            releaseResponse = UpdateHttpResponse.Success(sampleReleaseJson(tagName = "v4.2.0")),
+            apkResponse = ApkStreamResponse.Success(
+                inputStream = ByteArrayInputStream(payload),
+                contentLength = payload.size.toLong(),
+                closeable = AutoCloseable {}
+            )
+        )
+        val permissionChecker = FakePermissionChecker(granted = false)
+        val verifier = FakeApkVerifier()
+        val launchedIntents = mutableListOf<Intent>()
+
+        val manager = AppUpdateManager(
+            context = context,
+            scope = kotlinx.coroutines.CoroutineScope(dispatcher),
+            transport = transport,
+            apkVerifier = verifier,
+            permissionChecker = permissionChecker,
+            prefs = prefs,
+            installedVersionName = "3.10.0",
+            installedVersionCode = 24,
+            ioDispatcher = dispatcher,
+            installerLauncher = { intent ->
+                launchedIntents.add(intent)
+                true
+            }
+        )
+
+        manager.checkForUpdates(isManual = true)
+        assertTrue(manager.uiState.value.status is UpdateCheckStatus.UpdateAvailable)
+
+        // Scenario 9: Start download when install unknown apps permission is initially denied
+        manager.startUpdateDownloadAndInstall()
+        val permStatus = manager.uiState.value.status
+        assertTrue(permStatus is UpdateCheckStatus.PermissionRequired)
+        val downloadedFile = (permStatus as UpdateCheckStatus.PermissionRequired).downloadedApkFile
+        assertTrue(downloadedFile.exists())
+
+        // Guide user to unknown app sources settings
+        assertTrue(manager.openUnknownAppSourcesSettings())
+        assertEquals(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, launchedIntents.last().action)
+
+        // User grants permission and returns to app -> automatically launches official package installer
+        permissionChecker.granted = true
+        manager.onActivityResumed()
+        val readyStatus = manager.uiState.value.status
+        assertTrue(readyStatus is UpdateCheckStatus.ReadyToInstall)
+        assertTrue((readyStatus as UpdateCheckStatus.ReadyToInstall).installerLaunched)
+        assertEquals(Intent.ACTION_VIEW, launchedIntents.last().action)
+        assertEquals("application/vnd.android.package-archive", launchedIntents.last().type)
+
+        // Scenario 10: User cancels installation and taps Install Now again without re-downloading
+        val countBeforeReinstall = launchedIntents.size
+        manager.startUpdateDownloadAndInstall()
+        assertEquals(countBeforeReinstall + 1, launchedIntents.size)
+        assertEquals(Intent.ACTION_VIEW, launchedIntents.last().action)
+
+        // Scenario 11: Existing user data and settings remain intact
+        assertEquals("My IPTV Favorites", appDataPrefs.getString("saved_playlist", null))
+    }
+
+    @Test
+    fun `test scenario 6, 7, 8, 12 - interrupted download, no internet, rate limit, and incompatible or badly signed APK`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("test_updater_scen6_7_8_12", Context.MODE_PRIVATE).apply {
+            edit().clear().apply()
+        }
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+
+        // Scenario 7: No internet connection on check
+        val transport = FakeUpdateTransport(
+            releaseResponse = UpdateHttpResponse.NetworkError("Unable to resolve host api.github.com")
+        )
+        val verifier = FakeApkVerifier()
+        val manager = AppUpdateManager(
+            context = context,
+            scope = kotlinx.coroutines.CoroutineScope(dispatcher),
+            transport = transport,
+            apkVerifier = verifier,
+            permissionChecker = FakePermissionChecker(granted = true),
+            prefs = prefs,
+            installedVersionName = "3.10.0",
+            installedVersionCode = 24,
+            supportedAbis = listOf("arm64-v8a"),
+            ioDispatcher = dispatcher,
+            installerLauncher = { true }
+        )
+
+        manager.checkForUpdates(isManual = true)
+        assertTrue(manager.uiState.value.status is UpdateCheckStatus.CheckFailed)
+
+        // Scenario 8: GitHub API rate-limited (HTTP 403/429)
+        transport.releaseResponse = UpdateHttpResponse.HttpError(
+            code = 403,
+            message = "GitHub API rate limit reached.",
+            isRateLimited = true,
+            rateLimitResetEpochMs = System.currentTimeMillis() + 60_000L
+        )
+        manager.checkForUpdates(isManual = true)
+        val rateLimitStatus = manager.uiState.value.status as UpdateCheckStatus.CheckFailed
+        assertTrue(rateLimitStatus.isRateLimited)
+
+        // Clear rate limit and return valid release
+        prefs.edit().clear().commit()
+        transport.releaseResponse = UpdateHttpResponse.Success(sampleReleaseJson(tagName = "v4.3.0"))
+        manager.checkForUpdates(isManual = true)
+        assertTrue(manager.uiState.value.status is UpdateCheckStatus.UpdateAvailable)
+
+        // Scenario 6: Download interrupted mid-stream
+        val failingStream = object : InputStream() {
+            private var bytesGiven = 0
+            override fun read(): Int {
+                if (bytesGiven++ < 16) return 0x50
+                throw java.io.IOException("Connection reset by peer during APK download")
+            }
+        }
+        transport.apkResponse = ApkStreamResponse.Success(
+            inputStream = failingStream,
+            contentLength = 4096L,
+            closeable = AutoCloseable {}
+        )
+        manager.startUpdateDownloadAndInstall()
+        val interruptedStatus = manager.uiState.value.status
+        assertTrue(interruptedStatus is UpdateCheckStatus.DownloadOrVerifyFailed)
+        assertTrue((interruptedStatus as UpdateCheckStatus.DownloadOrVerifyFailed).errorMessage.contains("Connection reset"))
+
+        // Scenario 12a: Incorrectly signed APK rejected before launching installer
+        val validZip = validZipPayload(512)
+        transport.apkResponse = ApkStreamResponse.Success(
+            inputStream = ByteArrayInputStream(validZip),
+            contentLength = validZip.size.toLong(),
+            closeable = AutoCloseable {}
+        )
+        verifier.result = ApkVerificationResult.Invalid(
+            "Incompatible signing certificate: The downloaded APK was signed with a different key than the installed app."
+        )
+        manager.startUpdateDownloadAndInstall()
+        val badSigStatus = manager.uiState.value.status as UpdateCheckStatus.DownloadOrVerifyFailed
+        assertTrue(badSigStatus.errorMessage.contains("signing certificate"))
+
+        // Scenario 12b: Release with only incompatible ABI APK (e.g., x86_64 only on arm64-v8a device)
+        val x86OnlyJson = sampleReleaseJson(
+            tagName = "v4.4.0",
+            assetsJson = """
+                [
+                  {
+                    "name": "PrismPlay-v4.4.0-x86_64.apk",
+                    "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v4.4.0/PrismPlay-v4.4.0-x86_64.apk",
+                    "content_type": "application/vnd.android.package-archive",
+                    "size": 1024
+                  }
+                ]
+            """.trimIndent()
+        )
+        val parsedX86Release = GitHubReleaseParser.parseReleaseJson(x86OnlyJson)!!
+        assertNull(ApkAssetSelector.selectBestApkAsset(parsedX86Release.assets, listOf("arm64-v8a")))
+
+        transport.releaseResponse = UpdateHttpResponse.Success(x86OnlyJson)
+        manager.checkForUpdates(isManual = true)
+        assertTrue(manager.uiState.value.status is UpdateCheckStatus.NoCompatibleApk)
+    }
+}

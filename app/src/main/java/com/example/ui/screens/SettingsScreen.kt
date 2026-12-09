@@ -94,6 +94,8 @@ import com.example.ui.theme.PrismColorTheme
 import com.example.ui.theme.PrismTheme
 import com.example.ui.theme.PrismVisualStyle
 import com.example.ui.theme.SubtitleFontOption
+import com.example.updater.AppUpdateUiState
+import com.example.updater.SettingsUpdateSectionCard
 
 @Composable
 fun SettingsScreen(
@@ -134,6 +136,11 @@ fun SettingsScreen(
     onOpenCrashReports: () -> Unit,
     onClearDiagnosticLogs: () -> Unit,
     onNavigateToAbout: () -> Unit,
+    updateState: AppUpdateUiState = AppUpdateUiState(),
+    onCheckForUpdates: () -> Unit = {},
+    onStartUpdateDownload: () -> Unit = {},
+    onOpenUpdateDialog: () -> Unit = {},
+    onOpenGitHubReleasePage: () -> Unit = {},
     onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -771,12 +778,34 @@ fun SettingsScreen(
             }
         }
 
-        // 7. FEATURE GUIDE & ABOUT
+        // 7. SOFTWARE UPDATES
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "SOFTWARE UPDATES",
+                    color = colors.textMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    letterSpacing = 0.8.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                SettingsUpdateSectionCard(
+                    updateState = updateState,
+                    onCheckForUpdates = onCheckForUpdates,
+                    onUpdateNow = onStartUpdateDownload,
+                    onOpenReleaseDialog = onOpenUpdateDialog,
+                    onOpenGitHubReleasePage = onOpenGitHubReleasePage
+                )
+            }
+        }
+
+        // 8. FEATURE GUIDE & ABOUT
         item {
             SettingsGroup(title = "Help & About") {
                 SettingsActionRow(
                     title = "PrismPlay Feature Guide",
-                    subtitle = "Gestures, 2x hold, custom sleep timer, IPTV & swipe navigation",
+                    subtitle = "Gestures, 2x hold, custom sleep timer, IPTV, auto updates & swipe navigation",
                     icon = Icons.AutoMirrored.Filled.HelpOutline,
                     accent = colors.accent,
                     accentSoft = colors.accentSoft,

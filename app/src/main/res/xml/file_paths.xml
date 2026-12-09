@@ -6,4 +6,10 @@
     <files-path
         name="diagnostic_logs"
         path="diagnostics/" />
+    <cache-path
+        name="apk_updates_cache"
+        path="updates/" />
+    <files-path
+        name="apk_updates_files"
+        path="updates/" />
 </paths>

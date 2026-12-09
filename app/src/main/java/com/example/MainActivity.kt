@@ -112,6 +112,7 @@ import com.example.ui.theme.PlayerPalette
 import com.example.ui.theme.PrismVisualStyle
 import com.example.ui.viewmodel.AppDestination
 import com.example.ui.viewmodel.PlayerViewModel
+import com.example.updater.AppUpdateNotificationDialog
 
 internal fun isPiPAutoEnterEligible(dest: AppDestination, pState: PlayerUiState, isInAppPip: Boolean = false): Boolean {
     return (dest == AppDestination.PLAYER || isInAppPip) &&
@@ -298,6 +299,7 @@ class MainActivity : ComponentActivity() {
         }
 
         handleIncomingIntent(intent)
+        viewModel.updateManager.onApplicationLaunch()
 
         setContent {
             val playerState by viewModel.playerState.collectAsState()
@@ -782,6 +784,7 @@ class MainActivity : ComponentActivity() {
         if (!inPipNow && !isExplicitAudio && pState.isAudioOnlyMode) {
             viewModel.playerManager.setAudioOnlyMode(false)
         }
+        viewModel.updateManager.onActivityResumed()
     }
 
     override fun onPictureInPictureModeChanged(
@@ -857,6 +860,7 @@ fun MainContent(
     val crashReports by viewModel.crashReports.collectAsState()
     val diagnosticsFilter by viewModel.diagnosticsFilter.collectAsState()
     val isInAppPip by viewModel.isInAppPip.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
 
     val saveableStateHolder = rememberSaveableStateHolder()
     val context = LocalContext.current
@@ -1276,6 +1280,19 @@ fun MainContent(
                             onNavigateToAbout = {
                                 viewModel.navigateTo(AppDestination.ABOUT)
                             },
+                            updateState = updateState,
+                            onCheckForUpdates = {
+                                viewModel.updateManager.checkForUpdates(isManual = true)
+                            },
+                            onStartUpdateDownload = {
+                                viewModel.updateManager.startUpdateDownloadAndInstall()
+                            },
+                            onOpenUpdateDialog = {
+                                viewModel.updateManager.openUpdateDialog()
+                            },
+                            onOpenGitHubReleasePage = {
+                                viewModel.updateManager.openGitHubReleaseInBrowser()
+                            },
                             onBack = {
                                 viewModel.navigateBack()
                             }
@@ -1414,6 +1431,30 @@ fun MainContent(
                 onExpand = { viewModel.expandFromInAppPip() },
                 onClose = { viewModel.closeInAppPip() },
                 onVideoBoundsChanged = onVideoBoundsChanged
+            )
+        }
+
+        if (updateState.showUpdatePromptDialog && updateState.latestRelease != null && !isInPiP) {
+            AppUpdateNotificationDialog(
+                updateState = updateState,
+                onUpdateNow = {
+                    viewModel.updateManager.startUpdateDownloadAndInstall()
+                },
+                onLater = {
+                    viewModel.updateManager.dismissUpdateDialogForSession()
+                },
+                onRetryDownload = {
+                    viewModel.updateManager.startUpdateDownloadAndInstall()
+                },
+                onCancelDownload = {
+                    viewModel.updateManager.cancelActiveDownload()
+                },
+                onOpenInstallPermissionSettings = {
+                    viewModel.updateManager.openUnknownAppSourcesSettings()
+                },
+                onOpenGitHubRelease = {
+                    viewModel.updateManager.openGitHubReleaseInBrowser()
+                }
             )
         }
     }

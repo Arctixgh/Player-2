@@ -1,0 +1,859 @@
+package com.example.updater
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.ui.components.PrismBadge
+import com.example.ui.components.PrismButton
+import com.example.ui.components.PrismButtonStyle
+import com.example.ui.components.PrismCard
+import com.example.ui.components.PrismDialog
+import com.example.ui.components.PrismDivider
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.PlusJakartaFontFamily
+import com.example.ui.theme.PrismTheme
+import java.util.Locale
+
+@Composable
+fun AppUpdateNotificationDialog(
+    updateState: AppUpdateUiState,
+    onUpdateNow: () -> Unit,
+    onLater: () -> Unit,
+    onRetryDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onOpenInstallPermissionSettings: () -> Unit,
+    onOpenGitHubRelease: () -> Unit
+) {
+    val release = updateState.latestRelease ?: return
+    val colors = PrismTheme.colors
+    val status = updateState.status
+    val isDownloading = status is UpdateCheckStatus.Downloading
+    val isVerifying = status is UpdateCheckStatus.Verifying
+
+    PrismDialog(
+        onDismissRequest = {
+            if (!isDownloading && !isVerifying) {
+                onLater()
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("app_update_notification_dialog"),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Header Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.accentSoft)
+                        .border(1.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SystemUpdate,
+                        contentDescription = "Update Available",
+                        tint = colors.accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Update Available",
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontFamily = OutfitFontFamily
+                        )
+                        PrismBadge(
+                            text = "v${release.versionName}",
+                            color = colors.accent,
+                            containerColor = colors.accentSoft,
+                            modifier = Modifier.testTag("update_dialog_new_version")
+                        )
+                    }
+                    Text(
+                        text = release.title,
+                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Version & Release Date Metadata Strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.surfaceSubtle)
+                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "INSTALLED",
+                        color = colors.textMuted,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = JetBrainsMonoFontFamily
+                    )
+                    Text(
+                        text = "v${updateState.installedVersionName}",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        modifier = Modifier.testTag("update_dialog_installed_version")
+                    )
+                }
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "NEW RELEASE",
+                        color = colors.textMuted,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = JetBrainsMonoFontFamily
+                    )
+                    Text(
+                        text = "v${release.versionName}",
+                        color = colors.accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = JetBrainsMonoFontFamily
+                    )
+                }
+
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "RELEASE DATE",
+                        color = colors.textMuted,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = JetBrainsMonoFontFamily
+                    )
+                    Text(
+                        text = release.formattedReleaseDate,
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        modifier = Modifier.testTag("update_dialog_release_date")
+                    )
+                }
+            }
+
+            // Selected APK Asset summary
+            updateState.selectedApkAsset?.let { asset ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = asset.name,
+                        color = colors.textMuted,
+                        fontSize = 11.sp,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (asset.sizeBytes > 0L) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = formatFileSizeMb(asset.sizeBytes),
+                            color = colors.textSecondary,
+                            fontSize = 11.sp,
+                            fontFamily = JetBrainsMonoFontFamily
+                        )
+                    }
+                }
+            }
+
+            // Release Changelog Box
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "WHAT'S NEW IN THIS RELEASE",
+                    color = colors.textMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    letterSpacing = 0.6.sp
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 76.dp, max = 180.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surfaceSubtle)
+                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(12.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = release.changelog,
+                        color = colors.textPrimary,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        fontFamily = PlusJakartaFontFamily,
+                        modifier = Modifier.testTag("update_dialog_changelog")
+                    )
+                }
+            }
+
+            // Status-specific Progress / Warning / Error Banner
+            when (status) {
+                is UpdateCheckStatus.Downloading -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.accentSoft)
+                            .border(1.dp, colors.accent.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Downloading APK package...",
+                                color = colors.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = OutfitFontFamily
+                            )
+                            Text(
+                                text = "${status.progressPercent}%",
+                                color = colors.accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                modifier = Modifier.testTag("update_dialog_progress_text")
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { (status.progressPercent / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .testTag("update_dialog_progress_bar"),
+                            color = colors.accent,
+                            trackColor = colors.surfaceContainer
+                        )
+                        if (status.totalBytes > 0L) {
+                            Text(
+                                text = "${formatFileSizeMb(status.bytesDownloaded)} / ${formatFileSizeMb(status.totalBytes)}",
+                                color = colors.textSecondary,
+                                fontSize = 11.sp,
+                                fontFamily = JetBrainsMonoFontFamily
+                            )
+                        }
+                    }
+                }
+
+                is UpdateCheckStatus.Verifying -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.accentSoft)
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = colors.accent
+                        )
+                        Text(
+                            text = "Verifying package signature & version compatibility...",
+                            color = colors.textPrimary,
+                            fontSize = 12.sp,
+                            fontFamily = PlusJakartaFontFamily
+                        )
+                    }
+                }
+
+                is UpdateCheckStatus.PermissionRequired -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.warningSoft)
+                            .border(1.dp, colors.warning.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                            .testTag("update_dialog_permission_banner"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Security,
+                                contentDescription = null,
+                                tint = colors.warning,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Installation Permission Required",
+                                color = colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = OutfitFontFamily
+                            )
+                        }
+                        Text(
+                            text = "To install downloaded updates directly, enable 'Allow from this source' for PrismPlay in Android Settings. Your app data and playlists will be preserved.",
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            fontFamily = PlusJakartaFontFamily
+                        )
+                        PrismButton(
+                            text = "Allow in Android Settings",
+                            icon = Icons.Default.Security,
+                            style = PrismButtonStyle.PRIMARY,
+                            onClick = onOpenInstallPermissionSettings,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("update_dialog_permission_button")
+                        )
+                    }
+                }
+
+                is UpdateCheckStatus.DownloadOrVerifyFailed -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.dangerSoft)
+                            .border(1.dp, colors.danger.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                            .testTag("update_dialog_error_banner"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ErrorOutline,
+                                contentDescription = null,
+                                tint = colors.danger,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Update Error",
+                                color = colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = OutfitFontFamily
+                            )
+                        }
+                        Text(
+                            text = status.errorMessage,
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            fontFamily = PlusJakartaFontFamily,
+                            modifier = Modifier.testTag("update_dialog_error_message")
+                        )
+                    }
+                }
+
+                is UpdateCheckStatus.NoCompatibleApk -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.warningSoft)
+                            .border(1.dp, colors.warning.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                            .testTag("update_dialog_incompatible_banner"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ErrorOutline,
+                                contentDescription = null,
+                                tint = colors.warning,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "No Compatible APK Found",
+                                color = colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = OutfitFontFamily
+                            )
+                        }
+                        Text(
+                            text = status.reason,
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            fontFamily = PlusJakartaFontFamily
+                        )
+                        PrismButton(
+                            text = "Open GitHub Release Page",
+                            icon = Icons.AutoMirrored.Filled.OpenInNew,
+                            style = PrismButtonStyle.PRIMARY,
+                            onClick = onOpenGitHubRelease,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("update_dialog_open_github_button")
+                        )
+                    }
+                }
+
+                else -> Unit
+            }
+
+            // Action Buttons Row
+            when (status) {
+                is UpdateCheckStatus.Downloading -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        PrismButton(
+                            text = "Cancel Download",
+                            style = PrismButtonStyle.TONAL,
+                            onClick = onCancelDownload,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("update_dialog_cancel_download_button")
+                        )
+                    }
+                }
+
+                is UpdateCheckStatus.DownloadOrVerifyFailed -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            PrismButton(
+                                text = "Later",
+                                style = PrismButtonStyle.TONAL,
+                                onClick = onLater,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("update_dialog_later_button")
+                            )
+                            PrismButton(
+                                text = "Retry",
+                                icon = Icons.Default.Refresh,
+                                style = PrismButtonStyle.PRIMARY,
+                                onClick = onRetryDownload,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("update_dialog_retry_button")
+                            )
+                        }
+                        PrismButton(
+                            text = "Open GitHub Release Page",
+                            icon = Icons.AutoMirrored.Filled.OpenInNew,
+                            style = PrismButtonStyle.TONAL,
+                            onClick = onOpenGitHubRelease,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("update_dialog_open_github_button")
+                        )
+                    }
+                }
+
+                is UpdateCheckStatus.NoCompatibleApk -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        PrismButton(
+                            text = "Later",
+                            style = PrismButtonStyle.TONAL,
+                            onClick = onLater,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("update_dialog_later_button")
+                        )
+                    }
+                }
+
+                else -> {
+                    val primaryButtonLabel = when (status) {
+                        is UpdateCheckStatus.ReadyToInstall -> "Install Now"
+                        is UpdateCheckStatus.PermissionRequired -> "Install Update"
+                        else -> "Update Now"
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        PrismButton(
+                            text = "Later",
+                            style = PrismButtonStyle.TONAL,
+                            enabled = !isVerifying,
+                            onClick = onLater,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("update_dialog_later_button")
+                        )
+                        PrismButton(
+                            text = primaryButtonLabel,
+                            icon = Icons.Default.CloudDownload,
+                            style = PrismButtonStyle.PRIMARY,
+                            enabled = !isVerifying,
+                            onClick = onUpdateNow,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("update_dialog_update_now_button")
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsUpdateSectionCard(
+    updateState: AppUpdateUiState,
+    onCheckForUpdates: () -> Unit,
+    onUpdateNow: () -> Unit,
+    onOpenReleaseDialog: () -> Unit,
+    onOpenGitHubReleasePage: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    val status = updateState.status
+    val isChecking = status is UpdateCheckStatus.Checking
+    val isDownloading = status is UpdateCheckStatus.Downloading
+
+    PrismCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_updates_card"),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    val badgeColor = when {
+                        updateState.isUpdateAvailable -> colors.accent
+                        status is UpdateCheckStatus.UpToDate -> colors.success
+                        status is UpdateCheckStatus.CheckFailed -> colors.warning
+                        else -> colors.accent
+                    }
+                    val badgeBg = when {
+                        updateState.isUpdateAvailable -> colors.accentSoft
+                        status is UpdateCheckStatus.UpToDate -> colors.successSoft
+                        status is UpdateCheckStatus.CheckFailed -> colors.warningSoft
+                        else -> colors.accentSoft
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(badgeBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isChecking) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = colors.accent
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (status is UpdateCheckStatus.UpToDate) {
+                                    Icons.Default.CheckCircle
+                                } else {
+                                    Icons.Default.SystemUpdate
+                                },
+                                contentDescription = null,
+                                tint = badgeColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Automatic GitHub Updates",
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "${AppUpdateConfig.REPO_OWNER}/${AppUpdateConfig.REPO_NAME} · Last checked: ${updateState.formattedLastChecked}",
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.testTag("settings_update_last_checked")
+                        )
+                    }
+                }
+            }
+
+            // Installed vs Latest Version Table
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.surfaceSubtle)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "INSTALLED VERSION",
+                        color = colors.textMuted,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = JetBrainsMonoFontFamily
+                    )
+                    Text(
+                        text = "v${updateState.installedVersionName} (${updateState.installedVersionCode})",
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        modifier = Modifier.testTag("settings_installed_version_text")
+                    )
+                }
+
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "LATEST AVAILABLE",
+                        color = colors.textMuted,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = JetBrainsMonoFontFamily
+                    )
+                    val latestLabel = updateState.latestAvailableVersion?.let { "v$it" }
+                        ?: "v${updateState.installedVersionName}"
+                    Text(
+                        text = latestLabel,
+                        color = if (updateState.isUpdateAvailable) colors.accent else colors.success,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        modifier = Modifier.testTag("settings_latest_version_text")
+                    )
+                }
+            }
+
+            // Status Message Row
+            Text(
+                text = updateState.statusSummaryText,
+                color = when (status) {
+                    is UpdateCheckStatus.UpToDate -> colors.success
+                    is UpdateCheckStatus.CheckFailed, is UpdateCheckStatus.DownloadOrVerifyFailed -> colors.danger
+                    is UpdateCheckStatus.UpdateAvailable -> colors.accent
+                    else -> colors.textSecondary
+                },
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.testTag("settings_update_status_text")
+            )
+
+            // Download Progress inside Settings if active
+            if (status is UpdateCheckStatus.Downloading) {
+                LinearProgressIndicator(
+                    progress = { (status.progressPercent / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(CircleShape),
+                    color = colors.accent,
+                    trackColor = colors.surfaceContainer
+                )
+            }
+
+            // Release Details Preview if an update is available
+            AnimatedVisibility(visible = updateState.isUpdateAvailable && updateState.latestRelease != null) {
+                val release = updateState.latestRelease
+                if (release != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.accentSoft.copy(alpha = 0.55f))
+                            .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = release.title,
+                                color = colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = OutfitFontFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = release.formattedReleaseDate,
+                                color = colors.accent,
+                                fontSize = 11.sp,
+                                fontFamily = JetBrainsMonoFontFamily
+                            )
+                        }
+                        Text(
+                            text = release.changelog,
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            fontFamily = PlusJakartaFontFamily
+                        )
+                    }
+                }
+            }
+
+            PrismDivider()
+
+            // Action Buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PrismButton(
+                    text = if (isChecking) "Checking..." else "Check for Updates",
+                    icon = Icons.Default.Refresh,
+                    style = if (updateState.isUpdateAvailable) PrismButtonStyle.TONAL else PrismButtonStyle.PRIMARY,
+                    enabled = !isChecking && !isDownloading,
+                    onClick = onCheckForUpdates,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("settings_check_updates_button")
+                )
+
+                if (updateState.isUpdateAvailable) {
+                    if (status is UpdateCheckStatus.NoCompatibleApk) {
+                        PrismButton(
+                            text = "Open GitHub",
+                            icon = Icons.AutoMirrored.Filled.OpenInNew,
+                            style = PrismButtonStyle.PRIMARY,
+                            onClick = onOpenGitHubReleasePage,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_open_github_release_button")
+                        )
+                    } else {
+                        val actionLabel = when (status) {
+                            is UpdateCheckStatus.ReadyToInstall -> "Install Now"
+                            is UpdateCheckStatus.Downloading -> "${status.progressPercent}%"
+                            else -> "Update Now"
+                        }
+                        PrismButton(
+                            text = actionLabel,
+                            icon = Icons.Default.CloudDownload,
+                            style = PrismButtonStyle.PRIMARY,
+                            enabled = !isDownloading,
+                            onClick = {
+                                onOpenReleaseDialog()
+                                onUpdateNow()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_update_now_button")
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun formatFileSizeMb(bytes: Long): String {
+    if (bytes <= 0L) return "0 MB"
+    val mb = bytes.toDouble() / (1024.0 * 1024.0)
+    return if (mb >= 1.0) {
+        String.format(Locale.US, "%.1f MB", mb)
+    } else {
+        val kb = bytes.toDouble() / 1024.0
+        String.format(Locale.US, "%.0f KB", kb)
+    }
+}

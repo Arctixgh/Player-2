@@ -24,8 +24,8 @@ android {
         applicationId = "com.aistudio.apexplayer.vqxlyt"
         minSdk = 24
         targetSdk = 36
-        versionCode = 23        // MUST increment (+1) on every change
-        versionName = "3.9.0"   // MUST bump MAJOR.MINOR.PATCH per change type
+        versionCode = 24        // MUST increment (+1) on every change
+        versionName = "3.10.0"  // MUST bump MAJOR.MINOR.PATCH per change type
     }
 }
 ```

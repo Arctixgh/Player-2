@@ -1,0 +1,480 @@
+package com.example.updater
+
+import android.content.Context
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.os.Build
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.RandomAccessFile
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+object AppUpdateConfig {
+    const val REPO_OWNER = "Arctixgh"
+    const val REPO_NAME = "Player-2"
+    const val REPO_URL = "https://github.com/Arctixgh/Player-2"
+    const val RELEASES_PAGE_URL = "https://github.com/Arctixgh/Player-2/releases"
+    const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/Arctixgh/Player-2/releases/latest"
+
+    /** Minimum interval between automatic launch checks (15 minutes) to respect GitHub API rate limits. */
+    const val AUTO_CHECK_MIN_INTERVAL_MS = 15 * 60 * 1000L
+
+    /** Optional periodic recheck interval while the application remains running (6 hours). */
+    const val PERIODIC_RECHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
+}
+
+/**
+ * Semantic Version parser and comparator (SemVer 2.0 compatible).
+ * Compares version numbers numerically segment-by-segment rather than alphabetically
+ * (e.g., v3.10.0 > v3.9.0 and v1.2.10 > v1.2.2).
+ */
+data class SemanticVersion(
+    val numbers: List<Int>,
+    val preRelease: String? = null,
+    val raw: String = ""
+) : Comparable<SemanticVersion> {
+
+    val major: Int get() = numbers.getOrElse(0) { 0 }
+    val minor: Int get() = numbers.getOrElse(1) { 0 }
+    val patch: Int get() = numbers.getOrElse(2) { 0 }
+    val isPreRelease: Boolean get() = !preRelease.isNullOrBlank()
+
+    val normalizedDisplay: String
+        get() {
+            val base = "${major}.${minor}.${patch}" +
+                if (numbers.size > 3) "." + numbers.drop(3).joinToString(".") else ""
+            return if (preRelease.isNullOrBlank()) base else "$base-$preRelease"
+        }
+
+    override fun compareTo(other: SemanticVersion): Int {
+        val maxLen = maxOf(this.numbers.size, other.numbers.size, 3)
+        for (i in 0 until maxLen) {
+            val a = this.numbers.getOrElse(i) { 0 }
+            val b = other.numbers.getOrElse(i) { 0 }
+            if (a != b) return a.compareTo(b)
+        }
+        // In SemVer, a normal release (no preRelease) is newer than a pre-release of the same version
+        val aPre = this.preRelease
+        val bPre = other.preRelease
+        return when {
+            aPre.isNullOrBlank() && bPre.isNullOrBlank() -> 0
+            aPre.isNullOrBlank() && !bPre.isNullOrBlank() -> 1
+            !aPre.isNullOrBlank() && bPre.isNullOrBlank() -> -1
+            else -> aPre!!.compareTo(bPre!!, ignoreCase = true)
+        }
+    }
+
+    companion object {
+        fun parseOrNull(input: String?): SemanticVersion? {
+            if (input.isNullOrBlank()) return null
+            var cleaned = input.trim()
+            // Strip leading 'v', 'V', 'version', or 'release-' prefixes
+            cleaned = cleaned.replace(Regex("^(?:version\\s*|release[-_\\s]*|[vV])+", RegexOption.IGNORE_CASE), "").trim()
+            if (cleaned.isEmpty()) return null
+
+            // Strip build metadata (+...)
+            val withoutBuild = cleaned.substringBefore('+')
+            val mainPart = withoutBuild.substringBefore('-')
+            val preReleasePart = if ('-' in withoutBuild) {
+                withoutBuild.substringAfter('-').trim().takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
+
+            val rawTokens = mainPart.split('.')
+            if (rawTokens.isEmpty()) return null
+            val parsedNumbers = mutableListOf<Int>()
+            for (token in rawTokens) {
+                val digits = Regex("^(\\d+)").find(token.trim())?.groupValues?.getOrNull(1)
+                    ?: return null
+                val number = digits.toIntOrNull() ?: return null
+                parsedNumbers.add(number)
+            }
+            if (parsedNumbers.isEmpty()) return null
+            while (parsedNumbers.size < 3) {
+                parsedNumbers.add(0)
+            }
+            return SemanticVersion(
+                numbers = parsedNumbers,
+                preRelease = preReleasePart,
+                raw = input.trim()
+            )
+        }
+
+        fun isNewerVersion(installedVersion: String, candidateVersion: String): Boolean {
+            val installed = parseOrNull(installedVersion) ?: return false
+            val candidate = parseOrNull(candidateVersion) ?: return false
+            return candidate > installed
+        }
+    }
+}
+
+data class GitHubReleaseAsset(
+    val name: String,
+    val downloadUrl: String,
+    val contentType: String,
+    val sizeBytes: Long
+) {
+    val isApk: Boolean
+        get() = name.endsWith(".apk", ignoreCase = true) ||
+            contentType.equals("application/vnd.android.package-archive", ignoreCase = true)
+}
+
+data class GitHubReleaseInfo(
+    val tagName: String,
+    val versionName: String,
+    val title: String,
+    val changelog: String,
+    val publishedAtIso: String,
+    val formattedReleaseDate: String,
+    val htmlUrl: String,
+    val isDraft: Boolean,
+    val isPrerelease: Boolean,
+    val assets: List<GitHubReleaseAsset>
+)
+
+object GitHubReleaseParser {
+
+    fun parseReleaseJson(jsonString: String): GitHubReleaseInfo? {
+        return try {
+            val root = JSONObject(jsonString)
+            parseReleaseObject(root)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun parseReleaseObject(root: JSONObject): GitHubReleaseInfo? {
+        val tagName = root.optString("tag_name", "").trim()
+        val rawTitle = root.optString("name", "").trim()
+        val semVer = SemanticVersion.parseOrNull(tagName)
+            ?: SemanticVersion.parseOrNull(rawTitle)
+            ?: return null
+
+        val isDraft = root.optBoolean("draft", false)
+        val isPrerelease = root.optBoolean("prerelease", false) || semVer.isPreRelease
+        val body = root.optString("body", "").trim().ifBlank {
+            "Performance improvements, playback stability updates, and bug fixes."
+        }
+        val publishedAt = root.optString("published_at", "").trim()
+        val htmlUrl = root.optString("html_url", "").trim()
+            .ifBlank { AppUpdateConfig.RELEASES_PAGE_URL }
+
+        val assetsArray: JSONArray? = root.optJSONArray("assets")
+        val assets = mutableListOf<GitHubReleaseAsset>()
+        if (assetsArray != null) {
+            for (i in 0 until assetsArray.length()) {
+                val assetObj = assetsArray.optJSONObject(i) ?: continue
+                val assetName = assetObj.optString("name", "").trim()
+                val downloadUrl = assetObj.optString("browser_download_url", "").trim()
+                val contentType = assetObj.optString("content_type", "").trim()
+                val sizeBytes = assetObj.optLong("size", 0L)
+                if (assetName.isNotEmpty() && downloadUrl.startsWith("https://", ignoreCase = true)) {
+                    assets.add(
+                        GitHubReleaseAsset(
+                            name = assetName,
+                            downloadUrl = downloadUrl,
+                            contentType = contentType,
+                            sizeBytes = sizeBytes
+                        )
+                    )
+                }
+            }
+        }
+
+        return GitHubReleaseInfo(
+            tagName = tagName.ifBlank { "v${semVer.normalizedDisplay}" },
+            versionName = semVer.normalizedDisplay,
+            title = rawTitle.ifBlank { "PrismPlay v${semVer.normalizedDisplay}" },
+            changelog = body,
+            publishedAtIso = publishedAt,
+            formattedReleaseDate = formatIsoDate(publishedAt),
+            htmlUrl = htmlUrl,
+            isDraft = isDraft,
+            isPrerelease = isPrerelease,
+            assets = assets
+        )
+    }
+
+    fun formatIsoDate(isoDate: String): String {
+        if (isoDate.isBlank()) return "Recent Release"
+        val patterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd"
+        )
+        for (pattern in patterns) {
+            try {
+                val parser = SimpleDateFormat(pattern, Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }
+                val parsed: Date = parser.parse(isoDate) ?: continue
+                val formatter = SimpleDateFormat("MMM d, yyyy", Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }
+                return formatter.format(parsed)
+            } catch (_: Exception) {
+            }
+        }
+        return isoDate.substringBefore('T').ifBlank { isoDate }
+    }
+}
+
+/**
+ * Selects the best compatible APK asset from a GitHub Release without hardcoding APK filenames.
+ * Supports both universal APKs and ABI-specific APKs matching the device's supported ABIs.
+ */
+object ApkAssetSelector {
+
+    private val KNOWN_ABI_TOKENS = mapOf(
+        "arm64-v8a" to listOf("arm64-v8a", "arm64_v8a", "arm64", "aarch64"),
+        "armeabi-v7a" to listOf("armeabi-v7a", "armeabi_v7a", "armv7a", "armv7", "arm32"),
+        "x86_64" to listOf("x86_64", "x86-64", "amd64"),
+        "x86" to listOf("x86")
+    )
+
+    fun selectBestApkAsset(
+        assets: List<GitHubReleaseAsset>,
+        supportedAbis: List<String> = Build.SUPPORTED_ABIS?.toList() ?: listOf("arm64-v8a", "armeabi-v7a")
+    ): GitHubReleaseAsset? {
+        val apkAssets = assets.filter { it.isApk }
+        if (apkAssets.isEmpty()) return null
+
+        val normalizedDeviceAbis = supportedAbis.map { it.lowercase(Locale.US) }
+
+        val scoredCandidates = apkAssets.mapNotNull { asset ->
+            val lowerName = asset.name.lowercase(Locale.US)
+            val detectedAbis = detectAssetAbis(lowerName)
+            val isExplicitUniversal = lowerName.contains("universal") || lowerName.contains("all")
+
+            val abiScore: Int = when {
+                isExplicitUniversal || detectedAbis.isEmpty() -> {
+                    // Universal APK (no restricted ABI token or explicitly marked universal)
+                    500
+                }
+                else -> {
+                    val bestDeviceIndex = normalizedDeviceAbis.indexOfFirst { it in detectedAbis }
+                    if (bestDeviceIndex < 0) {
+                        // Asset is restricted to an ABI not supported by this device
+                        return@mapNotNull null
+                    }
+                    // Prefer primary device ABI (index 0 -> 1000, index 1 -> 900, etc.)
+                    1000 - (bestDeviceIndex * 100)
+                }
+            }
+
+            val buildVariantBonus = when {
+                lowerName.contains("unsigned") -> -200
+                lowerName.contains("release") -> 50
+                else -> 0
+            }
+
+            asset to (abiScore + buildVariantBonus)
+        }
+
+        return scoredCandidates.maxByOrNull { it.second }?.first
+    }
+
+    private fun detectAssetAbis(lowerFileName: String): Set<String> {
+        val matched = mutableSetOf<String>()
+        // Check x86_64 before x86 so "x86_64" doesn't falsely match standalone "x86"
+        val cleanedForX86Check = lowerFileName
+            .replace("x86_64", "")
+            .replace("x86-64", "")
+
+        for ((canonicalAbi, aliases) in KNOWN_ABI_TOKENS) {
+            val targetName = if (canonicalAbi == "x86") cleanedForX86Check else lowerFileName
+            val hasAlias = aliases.any { alias ->
+                Regex("(^|[^a-z0-9])${Regex.escape(alias)}([^a-z0-9]|$)").containsMatchIn(targetName)
+            }
+            if (hasAlias) {
+                matched.add(canonicalAbi)
+            }
+        }
+        return matched
+    }
+}
+
+sealed class ApkVerificationResult {
+    data class Valid(
+        val packageName: String,
+        val versionName: String,
+        val versionCode: Long
+    ) : ApkVerificationResult()
+
+    data class Invalid(val reason: String) : ApkVerificationResult()
+}
+
+interface ApkVerifier {
+    fun verifyDownloadedApk(apkFile: File): ApkVerificationResult
+}
+
+/**
+ * Verifies a downloaded APK's ZIP header integrity, package name, version progression,
+ * and signing certificate compatibility with the currently installed application.
+ */
+class AndroidApkPackageVerifier(
+    private val context: Context,
+    private val installedPackageName: String = context.packageName,
+    private val installedVersionName: String = com.example.BuildConfig.VERSION_NAME,
+    private val installedVersionCode: Long = com.example.BuildConfig.VERSION_CODE.toLong()
+) : ApkVerifier {
+
+    override fun verifyDownloadedApk(apkFile: File): ApkVerificationResult {
+        if (!apkFile.exists() || !apkFile.isFile || apkFile.length() < 64L) {
+            return ApkVerificationResult.Invalid(
+                "Downloaded APK file is missing or incomplete. Please retry the download."
+            )
+        }
+
+        if (!hasValidZipMagicHeader(apkFile)) {
+            return ApkVerificationResult.Invalid(
+                "The downloaded file is not a valid Android APK package (corrupted archive header)."
+            )
+        }
+
+        val pm = context.packageManager
+        val archiveInfo: PackageInfo = getArchivePackageInfo(pm, apkFile.absolutePath)
+            ?: return ApkVerificationResult.Invalid(
+                "Android Package Manager could not parse the downloaded APK file. It may be corrupted or incomplete."
+            )
+
+        val apkPackageName = archiveInfo.packageName.orEmpty()
+        if (apkPackageName != installedPackageName) {
+            return ApkVerificationResult.Invalid(
+                "Package ID mismatch: Update APK has package '$apkPackageName', expected '$installedPackageName'."
+            )
+        }
+
+        val apkVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            archiveInfo.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            archiveInfo.versionCode.toLong()
+        }
+        val apkVersionName = archiveInfo.versionName ?: ""
+
+        val semVerNewer = SemanticVersion.isNewerVersion(installedVersionName, apkVersionName)
+        if (apkVersionCode < installedVersionCode && !semVerNewer) {
+            return ApkVerificationResult.Invalid(
+                "Downgrade blocked: Downloaded APK version ($apkVersionName / build $apkVersionCode) is older than installed version ($installedVersionName / build $installedVersionCode)."
+            )
+        }
+
+        val installedCertDigests = getInstalledCertificateDigests(pm, installedPackageName)
+        val archiveCertDigests = extractCertificateDigests(archiveInfo)
+
+        // If both installed and archive certificates are available, verify signature compatibility
+        if (installedCertDigests.isNotEmpty()) {
+            if (archiveCertDigests.isEmpty()) {
+                return ApkVerificationResult.Invalid(
+                    "The downloaded APK is unsigned and cannot be installed over the existing application."
+                )
+            }
+            val matchesCertificate = archiveCertDigests.any { it in installedCertDigests }
+            if (!matchesCertificate) {
+                return ApkVerificationResult.Invalid(
+                    "Incompatible signing certificate: The downloaded APK was signed with a different key than the installed app."
+                )
+            }
+        }
+
+        return ApkVerificationResult.Valid(
+            packageName = apkPackageName,
+            versionName = apkVersionName.ifBlank { installedVersionName },
+            versionCode = apkVersionCode
+        )
+    }
+
+    companion object {
+        fun hasValidZipMagicHeader(file: File): Boolean {
+            if (!file.exists() || file.length() < 4L) return false
+            return try {
+                RandomAccessFile(file, "r").use { raf ->
+                    val b0 = raf.read()
+                    val b1 = raf.read()
+                    val b2 = raf.read()
+                    val b3 = raf.read()
+                    // ZIP local file header signature: 0x50 0x4B 0x03 0x04 ("PK\x03\x04")
+                    b0 == 0x50 && b1 == 0x4B && b2 == 0x03 && b3 == 0x04
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @Suppress("DEPRECATION")
+        private fun getArchivePackageInfo(pm: PackageManager, archivePath: String): PackageInfo? {
+            return try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val flags = PackageManager.PackageInfoFlags.of(
+                        PackageManager.GET_SIGNING_CERTIFICATES.toLong()
+                    )
+                    pm.getPackageArchiveInfo(archivePath, flags)
+                        ?: pm.getPackageArchiveInfo(archivePath, PackageManager.PackageInfoFlags.of(0L))
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    pm.getPackageArchiveInfo(archivePath, PackageManager.GET_SIGNING_CERTIFICATES)
+                        ?: pm.getPackageArchiveInfo(archivePath, 0)
+                } else {
+                    pm.getPackageArchiveInfo(archivePath, PackageManager.GET_SIGNATURES)
+                        ?: pm.getPackageArchiveInfo(archivePath, 0)
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        @Suppress("DEPRECATION")
+        private fun getInstalledCertificateDigests(pm: PackageManager, packageName: String): Set<String> {
+            return try {
+                val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getPackageInfo(
+                        packageName,
+                        PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+                    )
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                } else {
+                    pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+                }
+                extractCertificateDigests(info)
+            } catch (_: Exception) {
+                emptySet()
+            }
+        }
+
+        @Suppress("DEPRECATION")
+        internal fun extractCertificateDigests(info: PackageInfo): Set<String> {
+            val signatures = mutableListOf<ByteArray>()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val signingInfo = info.signingInfo
+                if (signingInfo != null) {
+                    val signers = if (signingInfo.hasMultipleSigners()) {
+                        signingInfo.apkContentsSigners
+                    } else {
+                        signingInfo.signingCertificateHistory
+                    }
+                    signers?.forEach { sig ->
+                        signatures.add(sig.toByteArray())
+                    }
+                }
+            }
+            if (signatures.isEmpty()) {
+                info.signatures?.forEach { sig ->
+                    signatures.add(sig.toByteArray())
+                }
+            }
+            return signatures.map { sha256Hex(it) }.toSet()
+        }
+
+        internal fun sha256Hex(bytes: ByteArray): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            return digest.joinToString("") { "%02x".format(it) }
+        }
+    }
+}

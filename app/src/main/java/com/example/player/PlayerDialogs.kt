@@ -1472,7 +1472,8 @@ enum class GuideSectionCategory(val id: String, val label: String) {
     IPTV_DRM("IPTV_DRM", "IPTV & ClearKey DRM"),
     NAV_BAR("NAV_BAR", "Swipe Navigation"),
     LOCK_PIP("LOCK_PIP", "Screen Lock & PiP"),
-    AUDIO_SUBS("AUDIO_SUBS", "Audio & Subtitles")
+    AUDIO_SUBS("AUDIO_SUBS", "Audio & Subtitles"),
+    UPDATES("UPDATES", "Auto Updates")
 }
 
 @Composable
@@ -1583,6 +1584,8 @@ fun PlayerGuideSheet(
                 selectedCategory == GuideSectionCategory.LOCK_PIP
             val showAudioSubs = selectedCategory == GuideSectionCategory.ALL ||
                 selectedCategory == GuideSectionCategory.AUDIO_SUBS
+            val showUpdates = selectedCategory == GuideSectionCategory.ALL ||
+                selectedCategory == GuideSectionCategory.UPDATES
 
             PlayerAdaptiveTwoPane(
                 isWide = isWide,
@@ -1722,6 +1725,32 @@ fun PlayerGuideSheet(
                                 icon = Icons.Default.HighQuality,
                                 title = "Adaptive Quality, Buffer Profiles & A-B Loop",
                                 description = "Lock specific video resolutions, select Fast Start / Smooth Live / Unstable Wi-Fi buffer profiles, set A-B repeat markers, or step frame-by-frame."
+                            )
+                        }
+                    }
+
+                    if (showUpdates) {
+                        PlayerSheetSectionLabel("7. Automatic In-App Updates (GitHub Releases)")
+                        PlayerSheetCard {
+                            GuideItemRow(
+                                icon = Icons.Default.Refresh,
+                                title = "Automatic Launch Check & Semantic Comparison",
+                                description = "Whenever PrismPlay launches, it silently checks Arctixgh/Player-2 GitHub Releases for a newer semantic version (ignoring draft and prerelease tags) while respecting GitHub API rate limits. If you tap Later, the prompt will not interrupt you again during the same session."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.HighQuality,
+                                title = "In-App APK Download & Signature Verification",
+                                description = "Tap Update Now to automatically select the compatible APK asset for your device architecture, stream the download with live percentage progress, and verify the APK archive header, package ID, version progression, and signing certificate before installation."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.Security,
+                                title = "Install Unknown Apps Permission & Official Installer",
+                                description = "If Android requires 'Install unknown apps' permission for PrismPlay, tap 'Allow in Android Settings' to grant permission and return—the verified APK installs immediately via Android's official package installer while preserving all playlists, watch history, and settings."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.Tune,
+                                title = "Manual Check for Updates in Settings",
+                                description = "Open Settings -> Software Updates anytime to view your installed version, latest available release, last checked timestamp, and tap 'Check for Updates' or 'Update Now'."
                             )
                         }
                     }

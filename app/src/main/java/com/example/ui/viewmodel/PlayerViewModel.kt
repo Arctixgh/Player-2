@@ -43,6 +43,8 @@ import com.example.iptv.IptvRepository
 import com.example.ui.theme.PrismColorTheme
 import com.example.ui.theme.PrismVisualStyle
 import com.example.ui.theme.ThemeProvider
+import com.example.updater.AppUpdateManager
+import com.example.updater.AppUpdateUiState
 
 enum class AppDestination(val id: String, val label: String) {
     HOME("HOME", "Home"),
@@ -69,6 +71,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val selectedColorTheme: StateFlow<PrismColorTheme> = themeProvider.selectedTheme
     val selectedVisualStyle: StateFlow<PrismVisualStyle> = themeProvider.selectedVisualStyle
     val playerManager = ApexPlayerManager(application)
+    val updateManager = AppUpdateManager(
+        context = application,
+        scope = viewModelScope
+    )
+    val updateState: StateFlow<AppUpdateUiState> = updateManager.uiState
     val iptv = IptvController(
         repository = IptvRepository(application),
         scope = viewModelScope,
@@ -563,6 +570,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         super.onCleared()
+        updateManager.shutdown()
         PrismMediaSessionBridge.registerQueueNavigator(null)
         recordCurrentProgress()
         playerManager.release()
