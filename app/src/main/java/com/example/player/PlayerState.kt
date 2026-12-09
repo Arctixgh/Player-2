@@ -92,6 +92,7 @@ data class PlayerUiState(
     val bufferedPositionMs: Long = 0L,
     val playbackSpeed: Float = 1.0f,
     val isTemporarySpeedActive: Boolean = false,
+    val isTemporarySpeedLocked: Boolean = false,
     val temporarySpeedValue: Float = 2.0f,
     val volumePercent: Float = 1.0f,
     val audioBoostPercent: Int = 100,

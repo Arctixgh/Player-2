@@ -1458,12 +1458,17 @@ class ApexPlayerManager(private val context: Context) {
         _uiState.update {
             it.copy(
                 playbackSpeed = speed,
-                isTemporarySpeedActive = false
+                isTemporarySpeedActive = false,
+                isTemporarySpeedLocked = false
             )
         }
     }
 
-    fun setTemporarySpeedActive(active: Boolean, temporarySpeed: Float = 2.0f) {
+    fun setTemporarySpeedActive(
+        active: Boolean,
+        temporarySpeed: Float = 2.0f,
+        locked: Boolean = false
+    ) {
         if (isReleased) return
         if (active) {
             if (!_uiState.value.isTemporarySpeedActive) {
@@ -1476,6 +1481,7 @@ class ApexPlayerManager(private val context: Context) {
             _uiState.update {
                 it.copy(
                     isTemporarySpeedActive = true,
+                    isTemporarySpeedLocked = locked || it.isTemporarySpeedLocked,
                     temporarySpeedValue = temporarySpeed
                 )
             }
@@ -1488,9 +1494,31 @@ class ApexPlayerManager(private val context: Context) {
             _uiState.update {
                 it.copy(
                     isTemporarySpeedActive = false,
+                    isTemporarySpeedLocked = false,
                     playbackSpeed = restoredSpeed
                 )
             }
+        }
+    }
+
+    fun setTemporarySpeedLocked(
+        locked: Boolean,
+        temporarySpeed: Float = _uiState.value.temporarySpeedValue
+    ) {
+        if (isReleased) return
+        if (locked) {
+            setTemporarySpeedActive(
+                active = true,
+                temporarySpeed = temporarySpeed,
+                locked = true
+            )
+            _uiState.update { it.copy(isTemporarySpeedLocked = true) }
+        } else {
+            setTemporarySpeedActive(
+                active = false,
+                temporarySpeed = temporarySpeed,
+                locked = false
+            )
         }
     }
 

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeMute
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
@@ -102,7 +103,7 @@ internal fun formatCompactSpeedLabel(speed: Float): String {
 }
 
 /**
- * Determines whether a downward gesture during a touch-and-hold should engage 2x playback speed
+ * Determines whether a downward gesture during a touch-and-hold should engage and lock 2x playback speed
  * instead of vertical brightness/volume drag.
  */
 internal fun shouldEngage2xDownwardHoldGesture(
@@ -112,13 +113,41 @@ internal fun shouldEngage2xDownwardHoldGesture(
     dy: Float,
     heldDurationMs: Long,
     hasBriefStationaryHold: Boolean,
-    downwardEngageSlopPx: Float = 24f
+    downwardEngageSlopPx: Float = 20f
 ): Boolean {
     if (dy <= downwardEngageSlopPx) return false
     if (abs(dy) <= abs(dx) * 1.15f) return false
     val safeWidth = layoutWidth.coerceAtLeast(1f)
-    val inCenterZone = startX in (safeWidth * 0.24f)..(safeWidth * 0.76f)
+    val inCenterZone = startX in (safeWidth * 0.22f)..(safeWidth * 0.78f)
     return inCenterZone || hasBriefStationaryHold || heldDurationMs >= 55L
+}
+
+/**
+ * Determines whether a downward swipe while 2x hold is active locks 2x speed hands-free
+ * so lifting the finger keeps playback at 2x speed.
+ */
+internal fun shouldLock2xSpeedOnDownwardSwipe(
+    dyFromStart: Float,
+    dyFromHoldOrigin: Float,
+    dx: Float,
+    downwardLockSlopPx: Float = 18f
+): Boolean {
+    val maxDownDelta = maxOf(dyFromStart, dyFromHoldOrigin)
+    if (maxDownDelta < downwardLockSlopPx) return false
+    return maxDownDelta >= abs(dx) * 0.9f
+}
+
+/**
+ * Determines whether an upward swipe while 2x speed is active/locked releases 2x speed
+ * and restores the user's previous playback speed.
+ */
+internal fun shouldRelease2xSpeedOnUpwardSwipe(
+    upwardDelta: Float,
+    dx: Float,
+    upwardReleaseSlopPx: Float = 22f
+): Boolean {
+    if (upwardDelta < upwardReleaseSlopPx) return false
+    return upwardDelta >= abs(dx) * 0.9f
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -129,6 +158,7 @@ fun PlayerGestureOverlay(
     currentPositionMs: Long,
     durationMs: Long,
     isTemporarySpeedActive: Boolean,
+    isTemporarySpeedLocked: Boolean = false,
     temporarySpeedValue: Float,
     volumePercent: Float,
     brightnessPercent: Float,
@@ -142,6 +172,7 @@ fun PlayerGestureOverlay(
     onDoubleTapSeek: (Long) -> Unit,
     onDoubleTapPlayPause: () -> Unit,
     onTemporarySpeed: (Boolean) -> Unit,
+    onLockTemporarySpeed: (Boolean) -> Unit = {},
     onAdjustBrightness: (Float) -> Unit,
     onAdjustVolume: (Float) -> Unit,
     onSeekConfirm: (Long) -> Unit,
@@ -156,6 +187,8 @@ fun PlayerGestureOverlay(
 
     var startX by remember { mutableFloatStateOf(0f) }
     var startY by remember { mutableFloatStateOf(0f) }
+    var currentTouchY by remember { mutableFloatStateOf(0f) }
+    var holdOriginY by remember { mutableFloatStateOf(0f) }
     var touchDownTimeMs by remember { mutableLongStateOf(0L) }
     var isDragging by remember { mutableStateOf(false) }
     var dragDirection by remember { mutableIntStateOf(0) }
@@ -170,6 +203,8 @@ fun PlayerGestureOverlay(
     var longPressJob by remember { mutableStateOf<Job?>(null) }
     var longPressTriggered by remember { mutableStateOf(false) }
     var speedHoldSessionActive by remember { mutableStateOf(false) }
+    var speedLockedInThisGesture by remember { mutableStateOf(false) }
+    var wasSpeedLockedAtTouchDown by remember { mutableStateOf(false) }
     var speedReleasedByUpwardGesture by remember { mutableStateOf(false) }
     var maxDownYDuringHold by remember { mutableFloatStateOf(0f) }
     var minUpYDuringHold by remember { mutableFloatStateOf(0f) }
@@ -182,6 +217,7 @@ fun PlayerGestureOverlay(
     var showCircularSpeedIndicator by remember { mutableStateOf(false) }
     LaunchedEffect(
         isTemporarySpeedActive,
+        isTemporarySpeedLocked,
         controlsVisible,
         isLocked,
         speedActivityToken,
@@ -212,6 +248,9 @@ fun PlayerGestureOverlay(
             delay(250L)
             if (pendingSingleTap) {
                 pendingSingleTap = false
+                if (isTemporarySpeedActive) {
+                    speedActivityToken++
+                }
                 onToggleControls()
             }
         }
@@ -222,6 +261,7 @@ fun PlayerGestureOverlay(
     val latestCurrentPositionMs by rememberUpdatedState(currentPositionMs)
     val latestDurationMs by rememberUpdatedState(durationMs)
     val latestIsTemporarySpeedActive by rememberUpdatedState(isTemporarySpeedActive)
+    val latestIsTemporarySpeedLocked by rememberUpdatedState(isTemporarySpeedLocked)
     val latestVolumePercent by rememberUpdatedState(volumePercent)
     val latestBrightnessPercent by rememberUpdatedState(brightnessPercent)
     val latestSeekStepSec by rememberUpdatedState(seekStepSec)
@@ -232,6 +272,7 @@ fun PlayerGestureOverlay(
     val latestOnDoubleTapSeek by rememberUpdatedState(onDoubleTapSeek)
     val latestOnDoubleTapPlayPause by rememberUpdatedState(onDoubleTapPlayPause)
     val latestOnTemporarySpeed by rememberUpdatedState(onTemporarySpeed)
+    val latestOnLockTemporarySpeed by rememberUpdatedState(onLockTemporarySpeed)
     val latestOnAdjustBrightness by rememberUpdatedState(onAdjustBrightness)
     val latestOnAdjustVolume by rememberUpdatedState(onAdjustVolume)
     val latestOnSeekConfirm by rememberUpdatedState(onSeekConfirm)
@@ -239,8 +280,9 @@ fun PlayerGestureOverlay(
     var layoutWidth by remember { mutableFloatStateOf(1000f) }
     var layoutHeight by remember { mutableFloatStateOf(1000f) }
 
-    val upwardReleaseSlopPx = 28f
-    val downwardEngageSlopPx = 24f
+    val upwardReleaseSlopPx = 22f
+    val downwardEngageSlopPx = 20f
+    val downwardLockSlopPx = 18f
     var hasBriefStationaryHold by remember { mutableStateOf(false) }
 
     Box(
@@ -257,31 +299,59 @@ fun PlayerGestureOverlay(
                         MotionEvent.ACTION_DOWN -> {
                             startX = motionEvent.x
                             startY = motionEvent.y
+                            currentTouchY = motionEvent.y
+                            holdOriginY = motionEvent.y
                             touchDownTimeMs = System.currentTimeMillis()
                             hasBriefStationaryHold = false
                             longPressTriggered = false
                             speedHoldSessionActive = false
+                            speedLockedInThisGesture = false
+                            wasSpeedLockedAtTouchDown = latestIsTemporarySpeedLocked || latestIsTemporarySpeedActive
                             speedReleasedByUpwardGesture = false
                             maxDownYDuringHold = motionEvent.y
                             minUpYDuringHold = motionEvent.y
                             longPressJob?.cancel()
                             longPressJob = coroutineScope.launch {
-                                delay(230L)
-                                if (!speedHoldSessionActive) {
+                                delay(200L)
+                                if (!speedHoldSessionActive && !speedReleasedByUpwardGesture) {
                                     longPressTriggered = true
                                     speedHoldSessionActive = true
-                                    speedReleasedByUpwardGesture = false
-                                    maxDownYDuringHold = startY
-                                    minUpYDuringHold = startY
+                                    holdOriginY = currentTouchY
+                                    maxDownYDuringHold = currentTouchY
+                                    minUpYDuringHold = currentTouchY
                                     speedActivityToken++
                                     latestOnTemporarySpeed(true)
+                                    // If user already moved downward before the 200ms timer elapsed, lock 2x immediately
+                                    if (currentTouchY - startY >= downwardLockSlopPx) {
+                                        speedLockedInThisGesture = true
+                                        latestOnLockTemporarySpeed(true)
+                                    }
                                 }
                             }
                         }
 
                         MotionEvent.ACTION_MOVE -> {
+                            currentTouchY = motionEvent.y
                             val dx = motionEvent.x - startX
                             val dy = motionEvent.y - startY
+
+                            // If 2x speed was already locked and user swipes upward, unlock and restore previous speed
+                            if (
+                                wasSpeedLockedAtTouchDown &&
+                                !speedHoldSessionActive &&
+                                shouldRelease2xSpeedOnUpwardSwipe(-dy, dx, upwardReleaseSlopPx)
+                            ) {
+                                longPressJob?.cancel()
+                                speedHoldSessionActive = true
+                                speedLockedInThisGesture = false
+                                speedReleasedByUpwardGesture = true
+                                minUpYDuringHold = motionEvent.y
+                                longPressTriggered = false
+                                latestOnLockTemporarySpeed(false)
+                                latestOnTemporarySpeed(false)
+                                return@pointerInteropFilter true
+                            }
+
                             if (
                                 !speedHoldSessionActive &&
                                 dy > downwardEngageSlopPx &&
@@ -290,20 +360,46 @@ fun PlayerGestureOverlay(
                                 longPressJob?.cancel()
                                 longPressTriggered = true
                                 speedHoldSessionActive = true
+                                speedLockedInThisGesture = true
                                 speedReleasedByUpwardGesture = false
+                                holdOriginY = startY
                                 maxDownYDuringHold = motionEvent.y
                                 minUpYDuringHold = motionEvent.y
                                 speedActivityToken++
                                 latestOnTemporarySpeed(true)
+                                latestOnLockTemporarySpeed(true)
                             } else if (speedHoldSessionActive) {
                                 if (!speedReleasedByUpwardGesture) {
                                     if (motionEvent.y > maxDownYDuringHold) {
                                         maxDownYDuringHold = motionEvent.y
                                     }
-                                    if (maxDownYDuringHold - motionEvent.y >= upwardReleaseSlopPx) {
+                                    // Downward swipe during hold locks 2x speed
+                                    if (
+                                        !speedLockedInThisGesture &&
+                                        shouldLock2xSpeedOnDownwardSwipe(
+                                            dyFromStart = dy,
+                                            dyFromHoldOrigin = motionEvent.y - holdOriginY,
+                                            dx = dx,
+                                            downwardLockSlopPx = downwardLockSlopPx
+                                        )
+                                    ) {
+                                        speedLockedInThisGesture = true
+                                        speedActivityToken++
+                                        latestOnLockTemporarySpeed(true)
+                                    }
+                                    // Upward swipe during hold unlocks and releases 2x speed
+                                    if (
+                                        shouldRelease2xSpeedOnUpwardSwipe(
+                                            upwardDelta = maxDownYDuringHold - motionEvent.y,
+                                            dx = dx,
+                                            upwardReleaseSlopPx = upwardReleaseSlopPx
+                                        )
+                                    ) {
                                         speedReleasedByUpwardGesture = true
+                                        speedLockedInThisGesture = false
                                         minUpYDuringHold = motionEvent.y
                                         longPressTriggered = false
+                                        latestOnLockTemporarySpeed(false)
                                         latestOnTemporarySpeed(false)
                                     }
                                 } else {
@@ -312,10 +408,12 @@ fun PlayerGestureOverlay(
                                     }
                                     if (motionEvent.y - minUpYDuringHold >= downwardEngageSlopPx) {
                                         speedReleasedByUpwardGesture = false
+                                        speedLockedInThisGesture = true
                                         maxDownYDuringHold = motionEvent.y
                                         longPressTriggered = true
                                         speedActivityToken++
                                         latestOnTemporarySpeed(true)
+                                        latestOnLockTemporarySpeed(true)
                                     }
                                 }
                             }
@@ -323,17 +421,27 @@ fun PlayerGestureOverlay(
 
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                             longPressJob?.cancel()
-                            if (speedHoldSessionActive || longPressTriggered || latestIsTemporarySpeedActive) {
-                                if (longPressTriggered || latestIsTemporarySpeedActive) {
+                            if (speedHoldSessionActive || longPressTriggered) {
+                                if (speedLockedInThisGesture && !speedReleasedByUpwardGesture) {
+                                    // Keep 2x speed LOCKED after finger is lifted!
+                                    latestOnLockTemporarySpeed(true)
+                                    speedActivityToken++
+                                } else {
+                                    // Not locked (or released by upward swipe) -> restore previous speed
+                                    latestOnLockTemporarySpeed(false)
                                     latestOnTemporarySpeed(false)
                                 }
                                 longPressTriggered = false
                                 speedHoldSessionActive = false
+                                speedLockedInThisGesture = false
                                 speedReleasedByUpwardGesture = false
                             } else if (motionEvent.actionMasked == MotionEvent.ACTION_UP) {
                                 val dx = abs(motionEvent.x - startX)
                                 val dy = abs(motionEvent.y - startY)
                                 if (dx < 28f && dy < 28f) {
+                                    if (latestIsTemporarySpeedActive) {
+                                        speedActivityToken++
+                                    }
                                     latestOnToggleControls()
                                 }
                             }
@@ -349,6 +457,8 @@ fun PlayerGestureOverlay(
                     MotionEvent.ACTION_DOWN -> {
                         startX = motionEvent.x
                         startY = motionEvent.y
+                        currentTouchY = motionEvent.y
+                        holdOriginY = motionEvent.y
                         touchDownTimeMs = System.currentTimeMillis()
                         hasBriefStationaryHold = false
                         isDragging = false
@@ -356,6 +466,8 @@ fun PlayerGestureOverlay(
                         seekDeltaMs = 0L
                         longPressTriggered = false
                         speedHoldSessionActive = false
+                        speedLockedInThisGesture = false
+                        wasSpeedLockedAtTouchDown = latestIsTemporarySpeedLocked || latestIsTemporarySpeedActive
                         speedReleasedByUpwardGesture = false
                         maxDownYDuringHold = motionEvent.y
                         minUpYDuringHold = motionEvent.y
@@ -365,32 +477,60 @@ fun PlayerGestureOverlay(
 
                         longPressJob?.cancel()
                         longPressJob = coroutineScope.launch {
-                            delay(230L)
-                            if (!isDragging && !speedHoldSessionActive) {
+                            delay(200L)
+                            if (!isDragging && !speedHoldSessionActive && !speedReleasedByUpwardGesture) {
                                 longPressTriggered = true
                                 speedHoldSessionActive = true
-                                speedReleasedByUpwardGesture = false
-                                maxDownYDuringHold = startY
-                                minUpYDuringHold = startY
+                                holdOriginY = currentTouchY
+                                maxDownYDuringHold = currentTouchY
+                                minUpYDuringHold = currentTouchY
                                 pendingSingleTap = false
                                 activeHud = GestureHudType.NONE
                                 speedActivityToken++
                                 latestOnTemporarySpeed(true)
+                                // If the user already slid downward while holding, lock 2x speed immediately
+                                if (currentTouchY - startY >= downwardLockSlopPx) {
+                                    speedLockedInThisGesture = true
+                                    latestOnLockTemporarySpeed(true)
+                                }
                             }
                         }
                         true
                     }
 
                     MotionEvent.ACTION_MOVE -> {
+                        currentTouchY = motionEvent.y
                         val dx = motionEvent.x - startX
                         val dy = motionEvent.y - startY
                         val heldDurationMs = System.currentTimeMillis() - touchDownTimeMs
+                        val inCenterZone = startX in (width * 0.22f)..(width * 0.78f)
 
-                        if (!isDragging && !speedHoldSessionActive && abs(dx) < 22f && abs(dy) < 22f && heldDurationMs >= 45L) {
+                        if (!isDragging && !speedHoldSessionActive && abs(dx) < 24f && abs(dy) < 24f && heldDurationMs >= 45L) {
                             hasBriefStationaryHold = true
                         }
 
-                        // Tap & hold with a downward gesture engages 2x playback speed reliably
+                        // If 2x speed was already locked from a previous gesture, an upward swipe in center (or after brief hold) unlocks it
+                        if (
+                            wasSpeedLockedAtTouchDown &&
+                            !speedHoldSessionActive &&
+                            !isDragging &&
+                            (inCenterZone || hasBriefStationaryHold || heldDurationMs >= 55L) &&
+                            shouldRelease2xSpeedOnUpwardSwipe(-dy, dx, upwardReleaseSlopPx)
+                        ) {
+                            longPressJob?.cancel()
+                            pendingSingleTap = false
+                            activeHud = GestureHudType.NONE
+                            speedHoldSessionActive = true
+                            speedLockedInThisGesture = false
+                            speedReleasedByUpwardGesture = true
+                            minUpYDuringHold = motionEvent.y
+                            longPressTriggered = false
+                            latestOnLockTemporarySpeed(false)
+                            latestOnTemporarySpeed(false)
+                            return@pointerInteropFilter true
+                        }
+
+                        // Tap & hold with a downward gesture engages AND locks 2x playback speed reliably
                         if (
                             !speedHoldSessionActive &&
                             !isDragging &&
@@ -407,17 +547,20 @@ fun PlayerGestureOverlay(
                             longPressJob?.cancel()
                             longPressTriggered = true
                             speedHoldSessionActive = true
+                            speedLockedInThisGesture = true
                             speedReleasedByUpwardGesture = false
+                            holdOriginY = startY
                             maxDownYDuringHold = motionEvent.y
                             minUpYDuringHold = motionEvent.y
                             pendingSingleTap = false
                             activeHud = GestureHudType.NONE
                             speedActivityToken++
                             latestOnTemporarySpeed(true)
+                            latestOnLockTemporarySpeed(true)
                             return@pointerInteropFilter true
                         }
 
-                        // While 2x hold session is active, upward gesture releases 2x speed and downward re-engages it without triggering other controls
+                        // While 2x hold session is active: downward swipe LOCKS 2x speed, upward swipe UNLOCKS & releases 2x speed
                         if (speedHoldSessionActive || longPressTriggered) {
                             pendingSingleTap = false
                             isDragging = false
@@ -428,11 +571,34 @@ fun PlayerGestureOverlay(
                                 if (motionEvent.y > maxDownYDuringHold) {
                                     maxDownYDuringHold = motionEvent.y
                                 }
+                                // Swiping downward during 2x hold locks 2x speed so lifting finger keeps 2x active
+                                if (
+                                    !speedLockedInThisGesture &&
+                                    shouldLock2xSpeedOnDownwardSwipe(
+                                        dyFromStart = dy,
+                                        dyFromHoldOrigin = motionEvent.y - holdOriginY,
+                                        dx = dx,
+                                        downwardLockSlopPx = downwardLockSlopPx
+                                    )
+                                ) {
+                                    speedLockedInThisGesture = true
+                                    speedActivityToken++
+                                    latestOnLockTemporarySpeed(true)
+                                }
+
                                 val upwardDelta = maxDownYDuringHold - motionEvent.y
-                                if (upwardDelta >= upwardReleaseSlopPx) {
+                                if (
+                                    shouldRelease2xSpeedOnUpwardSwipe(
+                                        upwardDelta = upwardDelta,
+                                        dx = dx,
+                                        upwardReleaseSlopPx = upwardReleaseSlopPx
+                                    )
+                                ) {
                                     speedReleasedByUpwardGesture = true
+                                    speedLockedInThisGesture = false
                                     minUpYDuringHold = motionEvent.y
                                     longPressTriggered = false
+                                    latestOnLockTemporarySpeed(false)
                                     latestOnTemporarySpeed(false)
                                 }
                             } else {
@@ -442,10 +608,12 @@ fun PlayerGestureOverlay(
                                 val downwardDelta = motionEvent.y - minUpYDuringHold
                                 if (downwardDelta >= downwardEngageSlopPx) {
                                     speedReleasedByUpwardGesture = false
+                                    speedLockedInThisGesture = true
                                     maxDownYDuringHold = motionEvent.y
                                     longPressTriggered = true
                                     speedActivityToken++
                                     latestOnTemporarySpeed(true)
+                                    latestOnLockTemporarySpeed(true)
                                 }
                             }
                             return@pointerInteropFilter true
@@ -460,13 +628,20 @@ fun PlayerGestureOverlay(
                                     pendingSingleTap = false
                                     longPressJob?.cancel()
                                 }
-                            } else if (abs(dy) > touchSlop && abs(dy) > abs(dx) * 1.25f) {
-                                val isLeftSide = startX < width / 2f
-                                if ((isLeftSide && latestEnableBrightness) || (!isLeftSide && latestEnableVolume)) {
+                            } else if (
+                                abs(dy) > touchSlop &&
+                                abs(dy) > abs(dx) * 1.25f &&
+                                !inCenterZone &&
+                                !hasBriefStationaryHold &&
+                                heldDurationMs < 120L
+                            ) {
+                                val isLeftEdgeZone = startX < width * 0.22f
+                                val isRightEdgeZone = startX > width * 0.78f
+                                if ((isLeftEdgeZone && latestEnableBrightness) || (isRightEdgeZone && latestEnableVolume)) {
                                     isDragging = true
                                     pendingSingleTap = false
                                     longPressJob?.cancel()
-                                    dragDirection = if (isLeftSide) 2 else 3
+                                    dragDirection = if (isLeftEdgeZone) 2 else 3
                                 }
                             }
                         }
@@ -518,12 +693,19 @@ fun PlayerGestureOverlay(
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         longPressJob?.cancel()
 
-                        if (speedHoldSessionActive || longPressTriggered || latestIsTemporarySpeedActive) {
-                            if (longPressTriggered || latestIsTemporarySpeedActive) {
+                        if (speedHoldSessionActive || longPressTriggered) {
+                            if (speedLockedInThisGesture && !speedReleasedByUpwardGesture) {
+                                // Downward swipe locked 2x speed -> keep 2x speed active when finger lifts!
+                                latestOnLockTemporarySpeed(true)
+                                speedActivityToken++
+                            } else {
+                                // Normal hold release (or upward swipe release) -> unlock and restore original speed
+                                latestOnLockTemporarySpeed(false)
                                 latestOnTemporarySpeed(false)
                             }
                             longPressTriggered = false
                             speedHoldSessionActive = false
+                            speedLockedInThisGesture = false
                             speedReleasedByUpwardGesture = false
                             pendingSingleTap = false
                             return@pointerInteropFilter true
@@ -610,7 +792,7 @@ fun PlayerGestureOverlay(
                 }
             }
     ) {
-        // 1. Clean circular 2x Speed Indicator (subtle circle at top-center, auto-hides with player overlay timeout)
+        // 1. Clean circular 2x Speed Indicator (subtle circle at top-center, auto-hides with player overlay timeout; tap to unlock when locked)
         AnimatedVisibility(
             visible = isTemporarySpeedActive && showCircularSpeedIndicator && (!isLocked || !controlsVisible),
             enter = fadeIn() + scaleIn(initialScale = 0.88f),
@@ -621,25 +803,45 @@ fun PlayerGestureOverlay(
                 .padding(top = 18.dp)
         ) {
             Surface(
+                onClick = {
+                    onLockTemporarySpeed(false)
+                    onTemporarySpeed(false)
+                },
                 shape = CircleShape,
-                color = PlayerPalette.overlayPill,
-                border = BorderStroke(1.2.dp, PlayerPalette.accent.copy(alpha = 0.68f)),
+                color = if (isTemporarySpeedLocked) {
+                    PlayerPalette.accent.copy(alpha = 0.24f)
+                } else {
+                    PlayerPalette.overlayPill
+                },
+                border = BorderStroke(
+                    1.3.dp,
+                    if (isTemporarySpeedLocked) PlayerPalette.accent else PlayerPalette.accent.copy(alpha = 0.68f)
+                ),
                 shadowElevation = 6.dp,
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(48.dp)
                     .testTag("player_temp_speed_circle_indicator")
             ) {
-                Box(
+                Column(
                     modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
                     Text(
                         text = formatCompactSpeedLabel(temporarySpeedValue),
-                        color = PlayerPalette.textPrimary,
+                        color = if (isTemporarySpeedLocked) PlayerPalette.accent else PlayerPalette.textPrimary,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                        fontSize = if (isTemporarySpeedLocked) 13.sp else 14.sp,
                         fontFamily = OutfitFontFamily
                     )
+                    if (isTemporarySpeedLocked) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = "2x Speed Locked",
+                            tint = PlayerPalette.accent,
+                            modifier = Modifier.size(10.dp)
+                        )
+                    }
                 }
             }
         }
