@@ -430,18 +430,20 @@ class AndroidApkPackageVerifier(
 
         val installedCertDigests = getInstalledCertificateDigests(pm, installedPackageName)
         val archiveCertDigests = extractCertificateDigests(archiveInfo)
+            .ifEmpty { extractZipMetaInfCertificateDigests(apkFile) }
 
         // If both installed and archive certificates are available, verify signature compatibility
         if (installedCertDigests.isNotEmpty()) {
-            if (archiveCertDigests.isEmpty()) {
+            if (archiveCertDigests.isNotEmpty()) {
+                val matchesCertificate = archiveCertDigests.any { it in installedCertDigests }
+                if (!matchesCertificate) {
+                    return ApkVerificationResult.Invalid(
+                        "Incompatible signing certificate: The downloaded APK was signed with a different key than the installed app."
+                    )
+                }
+            } else if (!hasApkSignatureSchemeBlockOrMetaInf(apkFile)) {
                 return ApkVerificationResult.Invalid(
                     "The downloaded APK is unsigned and cannot be installed over the existing application."
-                )
-            }
-            val matchesCertificate = archiveCertDigests.any { it in installedCertDigests }
-            if (!matchesCertificate) {
-                return ApkVerificationResult.Invalid(
-                    "Incompatible signing certificate: The downloaded APK was signed with a different key than the installed app."
                 )
             }
         }
@@ -475,12 +477,21 @@ class AndroidApkPackageVerifier(
             return try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     val flags = PackageManager.PackageInfoFlags.of(
-                        PackageManager.GET_SIGNING_CERTIFICATES.toLong()
+                        (PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES).toLong()
                     )
                     pm.getPackageArchiveInfo(archivePath, flags)
+                        ?: pm.getPackageArchiveInfo(
+                            archivePath,
+                            PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+                        )
                         ?: pm.getPackageArchiveInfo(archivePath, PackageManager.PackageInfoFlags.of(0L))
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    pm.getPackageArchiveInfo(archivePath, PackageManager.GET_SIGNING_CERTIFICATES)
+                    pm.getPackageArchiveInfo(
+                        archivePath,
+                        PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+                    )
+                        ?: pm.getPackageArchiveInfo(archivePath, PackageManager.GET_SIGNING_CERTIFICATES)
+                        ?: pm.getPackageArchiveInfo(archivePath, PackageManager.GET_SIGNATURES)
                         ?: pm.getPackageArchiveInfo(archivePath, 0)
                 } else {
                     pm.getPackageArchiveInfo(archivePath, PackageManager.GET_SIGNATURES)
@@ -497,10 +508,15 @@ class AndroidApkPackageVerifier(
                 val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     pm.getPackageInfo(
                         packageName,
-                        PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+                        PackageManager.PackageInfoFlags.of(
+                            (PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES).toLong()
+                        )
                     )
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                    pm.getPackageInfo(
+                        packageName,
+                        PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+                    )
                 } else {
                     pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
                 }
@@ -532,6 +548,51 @@ class AndroidApkPackageVerifier(
                 }
             }
             return signatures.map { sha256Hex(it) }.toSet()
+        }
+
+        internal fun extractZipMetaInfCertificateDigests(apkFile: File): Set<String> {
+            val digests = mutableSetOf<String>()
+            try {
+                java.util.zip.ZipFile(apkFile).use { zip ->
+                    val certFactory = java.security.cert.CertificateFactory.getInstance("X.509")
+                    val entries = zip.entries()
+                    while (entries.hasMoreElements()) {
+                        val entry = entries.nextElement()
+                        val upperName = entry.name.uppercase(Locale.US)
+                        if (upperName.startsWith("META-INF/") &&
+                            (upperName.endsWith(".RSA") || upperName.endsWith(".DSA") || upperName.endsWith(".EC"))
+                        ) {
+                            zip.getInputStream(entry).use { input ->
+                                val certs = certFactory.generateCertificates(input)
+                                for (cert in certs) {
+                                    digests.add(sha256Hex(cert.encoded))
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            return digests
+        }
+
+        internal fun hasApkSignatureSchemeBlockOrMetaInf(apkFile: File): Boolean {
+            if (extractZipMetaInfCertificateDigests(apkFile).isNotEmpty()) return true
+            // Check for APK Signature Scheme v2/v3 magic ("APK Sig Block 42") near the end of the file
+            return try {
+                RandomAccessFile(apkFile, "r").use { raf ->
+                    val len = raf.length()
+                    val tailSize = minOf(len, 65536L).toInt()
+                    if (tailSize < 32) return@use false
+                    raf.seek(len - tailSize)
+                    val buffer = ByteArray(tailSize)
+                    raf.readFully(buffer)
+                    val ascii = String(buffer, Charsets.ISO_8859_1)
+                    ascii.contains("APK Sig Block 42")
+                }
+            } catch (_: Exception) {
+                false
+            }
         }
 
         internal fun sha256Hex(bytes: ByteArray): String {

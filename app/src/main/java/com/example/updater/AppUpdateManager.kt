@@ -82,6 +82,7 @@ class OkHttpGitHubUpdateTransport(
                     .url(apiUrl)
                     .header("Accept", "application/vnd.github+json")
                     .header("X-GitHub-Api-Version", "2022-11-28")
+                    .header("Cache-Control", "no-cache")
                     .header("User-Agent", "PrismPlay/${BuildConfig.VERSION_NAME} (Android; +${AppUpdateConfig.REPO_URL})")
 
                 if (!etag.isNullOrBlank()) {
@@ -442,7 +443,7 @@ class AppUpdateManager(
                 return@launch
             }
 
-            val cachedEtag = prefs.getString(KEY_CACHED_ETAG, null)
+            val cachedEtag = if (isManual) null else prefs.getString(KEY_CACHED_ETAG, null)
             val response = transport.fetchLatestReleaseJson(
                 apiUrl = AppUpdateConfig.LATEST_RELEASE_API_URL,
                 etag = cachedEtag

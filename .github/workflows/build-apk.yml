@@ -165,7 +165,11 @@ jobs:
             SAFE_REPO_NAME="android-app"
           fi
 
-          ASSET_NAME="${SAFE_REPO_NAME}-debug-build-${GITHUB_RUN_NUMBER}.apk"
+          APP_VERSION_NAME=$(sed -n 's/.*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
+          if [ -z "$APP_VERSION_NAME" ]; then
+            APP_VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          fi
+          ASSET_NAME="PrismPlay-v${APP_VERSION_NAME}-universal-build-${GITHUB_RUN_NUMBER}.apk"
           RELEASE_DIR="${RUNNER_TEMP}/release-asset-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           mkdir -p "$RELEASE_DIR"
 

@@ -467,6 +467,28 @@ class AppUpdateRobolectricTest {
             manager.uiState.value.status is UpdateCheckStatus.UpToDate
         )
         assertEquals("You are using the latest version.", manager.uiState.value.statusSummaryText)
+
+        // Now simulate GitHub Actions publishing v3.10.2-build.20.1 and verify installed v3.10.1 detects it immediately
+        val v3102ReleaseJson = sampleReleaseJson(
+            tagName = "v3.10.2-build.20.1",
+            title = "PrismPlay v3.10.2 (Build #26)",
+            assetsJson = """
+                [
+                  {
+                    "name": "PrismPlay-v3.10.2-universal-build-20.apk",
+                    "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v3.10.2-build.20.1/PrismPlay-v3.10.2-universal-build-20.apk",
+                    "content_type": "application/vnd.android.package-archive",
+                    "size": 31838932
+                  }
+                ]
+            """.trimIndent()
+        )
+        transport.releaseResponse = UpdateHttpResponse.Success(v3102ReleaseJson, etag = "\"v3102-etag\"")
+        manager.checkForUpdates(isManual = true)
+        assertTrue(manager.uiState.value.isUpdateAvailable)
+        assertEquals("3.10.2", manager.uiState.value.latestAvailableVersion)
+        assertEquals("PrismPlay-v3.10.2-universal-build-20.apk", manager.uiState.value.selectedApkAsset?.name)
+        assertTrue(manager.uiState.value.showUpdatePromptDialog)
         manager.shutdown()
     }
 }
