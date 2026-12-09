@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -37,13 +39,18 @@ import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SettingsEthernet
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -64,18 +71,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.IptvChannelEntity
 import com.example.data.model.IptvChannelSort
 import com.example.data.model.IptvEpgProgramEntity
 import com.example.data.model.IptvPlaylistEntity
+import com.example.data.model.IptvSourceType
 import com.example.data.model.IptvViewMode
 import com.example.iptv.IptvController
 import com.example.iptv.IptvXmltvParser
+import com.example.ui.components.PrismBadge
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
 import com.example.ui.components.PrismCard
@@ -84,16 +99,19 @@ import com.example.ui.components.PrismEmptyState
 import com.example.ui.components.PrismIconButton
 import com.example.ui.components.PrismSearchField
 import com.example.ui.components.PrismSegmentedControl
+import com.example.ui.components.styledBorderStroke
+import com.example.ui.components.styledSurfaceColor
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.PrismTheme
 import java.util.Locale
 
 private enum class IptvPrimaryView(val label: String) {
-    CHANNELS("Channels"),
-    GUIDE("TV Guide"),
-    PLAYLISTS("Playlists")
+    CHANNELS("Live TV"),
+    GUIDE("EPG Guide"),
+    PLAYLISTS("Sources")
 }
 
-private const val MAX_INLINE_CATEGORY_CHIPS = 12
+private const val MAX_INLINE_CATEGORY_CHIPS = 14
 
 @Composable
 fun IptvScreen(
@@ -135,7 +153,6 @@ fun IptvScreen(
         playlists.firstOrNull { it.id == selectedPlaylistId }
     }
 
-    // Channels scoped to selected playlist (or all playlists)
     val scopedChannels = remember(allChannels, selectedPlaylistId) {
         if (selectedPlaylistId == null) {
             allChannels
@@ -144,14 +161,12 @@ fun IptvScreen(
         }
     }
 
-    // Categories computed reactively with channel counts
     val categories = remember(scopedChannels) {
         scopedChannels.groupingBy { it.groupTitle }.eachCount()
             .entries
             .sortedBy { it.key.lowercase(Locale.US) }
     }
 
-    // Channels filtered by favorites, category, search query, and sort order
     val filteredChannels = remember(
         scopedChannels,
         favorites,
@@ -164,7 +179,6 @@ fun IptvScreen(
     ) {
         val baseList = if (favoritesOnly) {
             val matchedFromScope = scopedChannels.filter { it.streamUrl in favoriteUrls }
-            // Also include persisted favorites even if their source playlist was removed
             val presentUrls = matchedFromScope.map { it.streamUrl }.toSet()
             val orphanFavorites = if (selectedPlaylistId == null) {
                 favorites
@@ -214,7 +228,6 @@ fun IptvScreen(
         }
     }
 
-    // Group channels by category when sorted by category for crisp section headings
     val groupedChannels = remember(filteredChannels, sortMode) {
         if (sortMode == IptvChannelSort.CATEGORY) {
             filteredChannels.groupBy { it.groupTitle }.entries.toList()
@@ -256,19 +269,33 @@ fun IptvScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Compact Header (Title, Playlist Selector, Refresh Indicator, Manage & Add actions)
+            // 1. Broadcast Command Deck Header
             item(key = "iptv_compact_header") {
-                IptvCompactHeader(
+                IptvCommandDeckHeader(
                     playlists = playlists,
                     activePlaylist = activePlaylist,
                     totalChannelCount = scopedChannels.size,
+                    categoryCount = categories.size,
                     favoriteCount = favorites.size,
+                    epgProgramCount = epgPrograms.size,
+                    favoritesOnly = favoritesOnly,
                     isBusy = isBusy,
                     onOpenPlaylistSwitcher = { showPlaylistSwitcher = true },
                     onRefresh = {
                         refreshTargetPlaylist?.let { controller.refreshPlaylist(it.id) }
                     },
                     onManagePlaylists = { activeView = IptvPrimaryView.PLAYLISTS },
+                    onToggleFavoritesFilter = {
+                        activeView = IptvPrimaryView.CHANNELS
+                        favoritesOnly = !favoritesOnly
+                    },
+                    onOpenCategoriesSheet = {
+                        if (categories.isNotEmpty()) {
+                            activeView = IptvPrimaryView.CHANNELS
+                            showCategorySheet = true
+                        }
+                    },
+                    onOpenGuideView = { activeView = IptvPrimaryView.GUIDE },
                     onAddPlaylist = {
                         controller.clearFeedback()
                         showAddDialog = true
@@ -276,7 +303,7 @@ fun IptvScreen(
                 )
             }
 
-            // 2. Inline Progress / Status / Error Feedback
+            // 2. Inline Telemetry / Status / Error Banner
             item(key = "iptv_feedback_strip") {
                 AnimatedVisibility(
                     visible = isBusy || !statusMessage.isNullOrBlank() || !errorMessage.isNullOrBlank(),
@@ -293,7 +320,7 @@ fun IptvScreen(
                 }
             }
 
-            // 3. Clean 3-Segment View Switcher (Channels / TV Guide / Playlists — zero horizontal scroll)
+            // 3. 3-Segment Broadcast Deck Mode Switcher
             if (playlists.isNotEmpty() || favorites.isNotEmpty()) {
                 item(key = "iptv_view_switcher") {
                     PrismSegmentedControl(
@@ -301,9 +328,9 @@ fun IptvScreen(
                         selectedItem = activeView,
                         labelProvider = { tab ->
                             when (tab) {
-                                IptvPrimaryView.CHANNELS -> "Channels"
-                                IptvPrimaryView.GUIDE -> "TV Guide"
-                                IptvPrimaryView.PLAYLISTS -> "Playlists (${playlists.size})"
+                                IptvPrimaryView.CHANNELS -> "Live TV (${scopedChannels.size})"
+                                IptvPrimaryView.GUIDE -> "EPG Guide"
+                                IptvPrimaryView.PLAYLISTS -> "Sources (${playlists.size})"
                             }
                         },
                         onSelect = { activeView = it },
@@ -316,19 +343,15 @@ fun IptvScreen(
                 IptvPrimaryView.CHANNELS -> {
                     if (playlists.isEmpty() && favorites.isEmpty()) {
                         item(key = "iptv_empty_landing") {
-                            PrismEmptyState(
-                                icon = Icons.Default.LiveTv,
-                                title = "Set Up Live IPTV",
-                                description = "Add a remote M3U/M3U8 subscription URL or import a local playlist file to browse live TV channels and optional program guides.",
-                                actionLabel = "Add IPTV Playlist",
-                                onActionClick = {
+                            IptvOnboardingHeroDeck(
+                                onAddPlaylist = {
                                     controller.clearFeedback()
                                     showAddDialog = true
                                 }
                             )
                         }
                     } else {
-                        // Recently Watched compact strip (shown when browsing unfiltered home view)
+                        // Quick Zapper Carousel (Recently Watched channels)
                         if (
                             recentChannels.isNotEmpty() &&
                             searchQuery.isBlank() &&
@@ -336,30 +359,42 @@ fun IptvScreen(
                             !favoritesOnly
                         ) {
                             item(key = "iptv_recent_strip") {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(4.dp)
+                                                    .height(16.dp)
+                                                    .clip(RoundedCornerShape(2.dp))
+                                                    .background(colors.accent)
+                                            )
+                                            Text(
+                                                text = "Quick Zapper • Recently Tuned",
+                                                color = colors.textPrimary,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                         Text(
-                                            text = "Recently Watched",
-                                            color = colors.textPrimary,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = "Clear",
+                                            text = "Clear History",
                                             color = colors.textMuted,
                                             style = MaterialTheme.typography.labelMedium,
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
+                                                .clip(RoundedCornerShape(8.dp))
                                                 .clickable { controller.clearRecentChannels() }
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
                                     }
                                     LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("iptv_recent_row")
@@ -389,236 +424,57 @@ fun IptvScreen(
                             }
                         }
 
-                        // Search Bar + Favorites Shortcut/Filter + Categories + Sort + List/Grid Toolbar
+                        // Integrated Filter, Search, Category Matrix, Sort & View Mode Console
                         item(key = "iptv_browser_toolbar") {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PrismSearchField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    placeholder = "Search channels, category, country...",
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("iptv_channel_search")
-                                )
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    // Favorites shortcut & filter toggle
-                                    Surface(
-                                        onClick = { favoritesOnly = !favoritesOnly },
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = if (favoritesOnly) colors.accentSoft else colors.surface,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (favoritesOnly) colors.accent else colors.borderSubtle
-                                        ),
-                                        modifier = Modifier.testTag("iptv_favorites_filter")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = if (favoritesOnly) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                                contentDescription = null,
-                                                tint = if (favoritesOnly) colors.danger else colors.textSecondary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Text(
-                                                text = if (favorites.isNotEmpty()) "Favorites (${favorites.size})" else "Favorites",
-                                                color = if (favoritesOnly) colors.accent else colors.textPrimary,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = if (favoritesOnly) FontWeight.SemiBold else FontWeight.Medium,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-
-                                    // Category drawer trigger
-                                    if (categories.isNotEmpty()) {
-                                        Surface(
-                                            onClick = { showCategorySheet = true },
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = if (selectedCategory != null) colors.accentSoft else colors.surface,
-                                            border = BorderStroke(
-                                                1.dp,
-                                                if (selectedCategory != null) colors.accent else colors.borderSubtle
-                                            ),
-                                            modifier = Modifier
-                                                .weight(1f, fill = false)
-                                                .testTag("iptv_categories_drawer_btn")
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Category,
-                                                    contentDescription = null,
-                                                    tint = if (selectedCategory != null) colors.accent else colors.textSecondary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Text(
-                                                    text = selectedCategory ?: "Categories",
-                                                    color = if (selectedCategory != null) colors.accent else colors.textPrimary,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = if (selectedCategory != null) FontWeight.SemiBold else FontWeight.Medium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Icon(
-                                                    imageVector = Icons.Default.KeyboardArrowDown,
-                                                    contentDescription = null,
-                                                    tint = if (selectedCategory != null) colors.accent else colors.textMuted,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.weight(1f))
-
-                                    // Sort menu
-                                    Box {
-                                        IconButton(
-                                            onClick = { showSortMenu = true },
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .testTag("iptv_sort_toggle")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.Sort,
-                                                contentDescription = "Sort channels (${sortMode.label})",
-                                                tint = if (sortMode != IptvChannelSort.DEFAULT) colors.accent else colors.textSecondary,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                        DropdownMenu(
-                                            expanded = showSortMenu,
-                                            onDismissRequest = { showSortMenu = false },
-                                            containerColor = colors.surfaceElevated
-                                        ) {
-                                            IptvChannelSort.entries.forEach { option ->
-                                                val active = option == sortMode
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Text(
-                                                            text = option.label,
-                                                            color = if (active) colors.accent else colors.textPrimary,
-                                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
-                                                        )
-                                                    },
-                                                    trailingIcon = if (active) {
-                                                        {
-                                                            Icon(
-                                                                Icons.Default.Check,
-                                                                contentDescription = null,
-                                                                tint = colors.accent,
-                                                                modifier = Modifier.size(16.dp)
-                                                            )
-                                                        }
-                                                    } else null,
-                                                    onClick = {
-                                                        sortMode = option
-                                                        showSortMenu = false
-                                                    }
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    // List / Grid view toggle
-                                    IconButton(
-                                        onClick = {
-                                            viewMode = if (viewMode == IptvViewMode.COMPACT) {
-                                                IptvViewMode.GRID
-                                            } else {
-                                                IptvViewMode.COMPACT
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .testTag("iptv_view_mode_toggle")
-                                    ) {
-                                        Icon(
-                                            imageVector = if (viewMode == IptvViewMode.COMPACT) {
-                                                Icons.Default.GridView
-                                            } else {
-                                                Icons.AutoMirrored.Filled.ViewList
-                                            },
-                                            contentDescription = if (viewMode == IptvViewMode.COMPACT) {
-                                                "Switch to grid view"
-                                            } else {
-                                                "Switch to list view"
-                                            },
-                                            tint = colors.textSecondary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
+                            IptvFilterAndSearchConsole(
+                                searchQuery = searchQuery,
+                                onSearchQueryChange = { searchQuery = it },
+                                favoritesOnly = favoritesOnly,
+                                favoriteCount = favorites.size,
+                                onToggleFavoritesOnly = { favoritesOnly = !favoritesOnly },
+                                categories = categories,
+                                totalScopedChannels = scopedChannels.size,
+                                selectedCategory = selectedCategory,
+                                onSelectCategory = { selectedCategory = it },
+                                onOpenCategorySheet = { showCategorySheet = true },
+                                sortMode = sortMode,
+                                showSortMenu = showSortMenu,
+                                onToggleSortMenu = { showSortMenu = it },
+                                onSelectSortMode = {
+                                    sortMode = it
+                                    showSortMenu = false
+                                },
+                                viewMode = viewMode,
+                                onToggleViewMode = {
+                                    viewMode = if (viewMode == IptvViewMode.COMPACT) {
+                                        IptvViewMode.GRID
+                                    } else {
+                                        IptvViewMode.COMPACT
                                     }
                                 }
-
-                                // Compact horizontal category chips (capped to avoid excessive scrolling)
-                                if (categories.isNotEmpty()) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState())
-                                            .testTag("iptv_category_chips"),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        PrismChip(
-                                            label = "All Channels (${scopedChannels.size})",
-                                            selected = selectedCategory == null,
-                                            onClick = { selectedCategory = null }
-                                        )
-                                        val inlineCategories = categories.take(MAX_INLINE_CATEGORY_CHIPS)
-                                        inlineCategories.forEach { (group, count) ->
-                                            PrismChip(
-                                                label = "$group ($count)",
-                                                selected = selectedCategory == group,
-                                                onClick = {
-                                                    selectedCategory = if (selectedCategory == group) null else group
-                                                }
-                                            )
-                                        }
-                                        if (categories.size > MAX_INLINE_CATEGORY_CHIPS) {
-                                            PrismChip(
-                                                label = "+${categories.size - MAX_INLINE_CATEGORY_CHIPS} more",
-                                                selected = selectedCategory != null &&
-                                                    inlineCategories.none { it.key == selectedCategory },
-                                                onClick = { showCategorySheet = true }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            )
                         }
 
                         // Channel Results or Empty State
                         if (filteredChannels.isEmpty()) {
                             item(key = "iptv_channels_empty_match") {
                                 val emptyTitle = when {
-                                    favoritesOnly && favorites.isEmpty() -> "No Favorite Channels Yet"
+                                    favoritesOnly && favorites.isEmpty() -> "No Favorite Channels Saved"
                                     favoritesOnly -> "No Matching Favorites"
                                     else -> "No Matching Channels"
                                 }
                                 val emptyDesc = when {
                                     favoritesOnly && favorites.isEmpty() ->
-                                        "Tap the heart icon on any channel to save it here. Favorites stay preserved when playlists refresh."
+                                        "Tap the heart icon on any live channel card to pin it to your Favorites deck. Favorites persist even when playlists refresh."
                                     else ->
-                                        "Try a different search keyword or reset your active filters."
+                                        "No channels matched your active search or category filter. Try another query or reset filters."
                                 }
                                 PrismEmptyState(
                                     icon = if (favoritesOnly) Icons.Default.FavoriteBorder else Icons.Default.LiveTv,
                                     title = emptyTitle,
                                     description = emptyDesc,
                                     actionLabel = if (searchQuery.isNotBlank() || selectedCategory != null || favoritesOnly) {
-                                        "Show All Channels"
+                                        "Reset Filters"
                                     } else null,
                                     onActionClick = {
                                         searchQuery = ""
@@ -628,7 +484,6 @@ fun IptvScreen(
                                 )
                             }
                         } else if (sortMode == IptvChannelSort.CATEGORY && selectedCategory == null) {
-                            // Grouped by category with clear category headings
                             groupedChannels.forEach { (groupTitle, groupItems) ->
                                 item(key = "cat_header_$groupTitle") {
                                     IptvCategoryHeading(
@@ -650,17 +505,23 @@ fun IptvScreen(
                                 )
                             }
                         } else {
-                            // Active section heading + channel list/grid
                             item(key = "active_channels_heading") {
                                 val headingTitle = when {
-                                    favoritesOnly && selectedCategory != null -> "Favorites · $selectedCategory"
-                                    favoritesOnly -> "Favorite Channels"
+                                    favoritesOnly && selectedCategory != null -> "Favorites • $selectedCategory"
+                                    favoritesOnly -> "Pinned Favorite Channels"
                                     selectedCategory != null -> selectedCategory!!
-                                    else -> "All Channels"
+                                    activePlaylist != null -> "${activePlaylist.name} • Channels"
+                                    else -> "All Live Channels"
+                                }
+                                val headingSub = if (searchQuery.isNotBlank()) {
+                                    "Matching \"$searchQuery\" • Sorted by ${sortMode.label}"
+                                } else {
+                                    "Sorted by ${sortMode.label}"
                                 }
                                 IptvCategoryHeading(
                                     title = headingTitle,
-                                    count = filteredChannels.size
+                                    count = filteredChannels.size,
+                                    subtitle = headingSub
                                 )
                             }
                             renderChannelCollection(
@@ -685,9 +546,9 @@ fun IptvScreen(
                         item(key = "guide_no_playlist") {
                             PrismEmptyState(
                                 icon = Icons.Default.Schedule,
-                                title = "Optional TV Guide (EPG)",
-                                description = "Import an IPTV playlist first, then optionally link an XMLTV guide URL to see Now & Next program schedules.",
-                                actionLabel = "Add IPTV Playlist",
+                                title = "XMLTV Live Program Guide",
+                                description = "Add an IPTV playlist first, then link an optional XMLTV (.xml or .xml.gz) feed to see live On-Air progress and Up-Next broadcast schedules.",
+                                actionLabel = "Add IPTV Source",
                                 onActionClick = {
                                     controller.clearFeedback()
                                     showAddDialog = true
@@ -695,65 +556,6 @@ fun IptvScreen(
                             )
                         }
                     } else {
-                        item(key = "guide_config_bar") {
-                            PrismCard(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = "XMLTV Guide · ${targetPlaylist.name}",
-                                            color = colors.textPrimary,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = when {
-                                                !targetPlaylist.epgLastError.isNullOrBlank() -> targetPlaylist.epgLastError
-                                                targetPlaylist.epgLastRefreshedAt > 0L ->
-                                                    "Updated ${formatIptvTimestamp(targetPlaylist.epgLastRefreshedAt)}"
-                                                !targetPlaylist.epgUrl.isNullOrBlank() -> "EPG URL linked · tap Sync Guide"
-                                                else -> "Link an optional XMLTV URL to display live schedules"
-                                            },
-                                            color = if (!targetPlaylist.epgLastError.isNullOrBlank()) colors.danger else colors.textSecondary,
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        PrismButton(
-                                            text = if (targetPlaylist.epgUrl.isNullOrBlank()) "Add EPG URL" else "Edit EPG URL",
-                                            icon = Icons.Default.Schedule,
-                                            onClick = { epgConfigPlaylist = targetPlaylist },
-                                            style = PrismButtonStyle.TONAL,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("iptv_epg_configure_button")
-                                        )
-                                        if (!targetPlaylist.epgUrl.isNullOrBlank()) {
-                                            PrismButton(
-                                                text = "Sync Guide",
-                                                icon = Icons.Default.Refresh,
-                                                onClick = { controller.refreshEpg(targetPlaylist.id) },
-                                                enabled = !isBusy,
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("iptv_epg_sync_button")
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
                         val guideChannels = scopedChannels.mapNotNull { ch ->
                             val key = ch.tvgId?.trim()?.lowercase(Locale.US) ?: return@mapNotNull null
                             val progs = epgByTvgId[key] ?: return@mapNotNull null
@@ -763,23 +565,42 @@ fun IptvScreen(
                             } else null
                         }
 
+                        item(key = "guide_config_bar") {
+                            IptvEpgCommandCard(
+                                targetPlaylist = targetPlaylist,
+                                matchedChannelCount = guideChannels.size,
+                                isBusy = isBusy,
+                                onConfigureEpg = { epgConfigPlaylist = targetPlaylist },
+                                onSyncEpg = { controller.refreshEpg(targetPlaylist.id) }
+                            )
+                        }
+
                         if (guideChannels.isEmpty()) {
                             item(key = "guide_empty_matches") {
                                 PrismEmptyState(
                                     icon = Icons.Default.Schedule,
-                                    title = if (targetPlaylist.epgUrl.isNullOrBlank()) "No TV Guide Linked" else "No Matching Programs",
+                                    title = if (targetPlaylist.epgUrl.isNullOrBlank()) "No XMLTV Guide Linked" else "No Active Program Schedules",
                                     description = if (targetPlaylist.epgUrl.isNullOrBlank()) {
-                                        "EPG is optional. Add an XMLTV URL matching your channels' tvg-id attributes to view live schedules."
+                                        "Link an optional XMLTV URL matching your channels' tvg-id attributes to unlock live On-Air progress bars and Up-Next schedules."
                                     } else {
-                                        "Tap Sync Guide or verify that your playlist channels include matching tvg-id values."
+                                        "Tap Sync Guide to fetch the latest XMLTV schedule or verify that your playlist channels include matching tvg-id tags."
+                                    },
+                                    actionLabel = if (targetPlaylist.epgUrl.isNullOrBlank()) "Link XMLTV URL" else "Sync Guide Now",
+                                    onActionClick = {
+                                        if (targetPlaylist.epgUrl.isNullOrBlank()) {
+                                            epgConfigPlaylist = targetPlaylist
+                                        } else {
+                                            controller.refreshEpg(targetPlaylist.id)
+                                        }
                                     }
                                 )
                             }
                         } else {
                             item(key = "guide_section_heading") {
                                 IptvCategoryHeading(
-                                    title = "On Now & Up Next",
-                                    count = guideChannels.size
+                                    title = "On Air Now & Up Next",
+                                    count = guideChannels.size,
+                                    subtitle = "Tap any channel to launch live stream or tap the clock icon for full schedule"
                                 )
                             }
                             itemsIndexed(
@@ -802,12 +623,8 @@ fun IptvScreen(
                 IptvPrimaryView.PLAYLISTS -> {
                     if (playlists.isEmpty()) {
                         item(key = "playlists_empty") {
-                            PrismEmptyState(
-                                icon = Icons.Default.LiveTv,
-                                title = "No Saved IPTV Playlists",
-                                description = "Add a remote M3U/M3U8 URL or import a local playlist file to start watching live channels.",
-                                actionLabel = "Add IPTV Playlist",
-                                onActionClick = {
+                            IptvOnboardingHeroDeck(
+                                onAddPlaylist = {
                                     controller.clearFeedback()
                                     showAddDialog = true
                                 }
@@ -815,22 +632,40 @@ fun IptvScreen(
                         }
                     } else {
                         item(key = "playlists_summary_header") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Saved Playlists (${playlists.size})",
-                                    color = colors.textPrimary,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                IptvCategoryHeading(
+                                    title = "Connected IPTV Sources",
+                                    count = allChannels.size,
+                                    subtitle = "${playlists.size} active subscriptions • Auto-refreshed on startup"
                                 )
-                                Text(
-                                    text = "${allChannels.size} total channels",
-                                    color = colors.textSecondary,
-                                    style = MaterialTheme.typography.labelMedium
-                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (selectedPlaylistId != null) {
+                                        PrismButton(
+                                            text = "Browse All Sources (${allChannels.size} CH)",
+                                            icon = Icons.Default.LiveTv,
+                                            style = PrismButtonStyle.TONAL,
+                                            onClick = {
+                                                controller.selectPlaylist(null)
+                                                selectedCategory = null
+                                                activeView = IptvPrimaryView.CHANNELS
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    PrismButton(
+                                        text = "Add New Source",
+                                        icon = Icons.Default.Add,
+                                        onClick = {
+                                            controller.clearFeedback()
+                                            showAddDialog = true
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                             }
                         }
 
@@ -998,158 +833,837 @@ fun IptvScreen(
 }
 
 /**
- * Compact, high-clarity IPTV landing header with title, inline playlist selector,
- * channel count, refresh indicator, playlist management shortcut, and Add Playlist button.
+ * Redesigned Broadcast Command Deck Header with radial glow canvas, active source tuner bar,
+ * interactive telemetry metric tiles, and action dock.
  */
 @Composable
-private fun IptvCompactHeader(
+private fun IptvCommandDeckHeader(
     playlists: List<IptvPlaylistEntity>,
     activePlaylist: IptvPlaylistEntity?,
     totalChannelCount: Int,
+    categoryCount: Int,
     favoriteCount: Int,
+    epgProgramCount: Int,
+    favoritesOnly: Boolean,
     isBusy: Boolean,
     onOpenPlaylistSwitcher: () -> Unit,
     onRefresh: () -> Unit,
     onManagePlaylists: () -> Unit,
+    onToggleFavoritesFilter: () -> Unit,
+    onOpenCategoriesSheet: () -> Unit,
+    onOpenGuideView: () -> Unit,
     onAddPlaylist: () -> Unit
 ) {
     val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val shape = RoundedCornerShape(22.dp)
+    val glowColor = colors.accent.copy(alpha = if (colors.isDark) 0.18f else 0.10f)
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    Surface(
+        shape = shape,
+        color = styledSurfaceColor(colors.surface, visualStyle, colors.isDark),
+        border = styledBorderStroke(colors.borderSubtle, visualStyle, colors.isDark, colors.textPrimary),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(glowColor, Color.Transparent),
+                            center = Offset(size.width * 0.88f, size.height * 0.15f),
+                            radius = size.maxDimension * 0.65f
+                        )
+                    )
+                }
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "IPTV",
-                    color = colors.textPrimary,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-                val summary = when {
-                    playlists.isEmpty() -> "Live TV Playlist Manager"
-                    activePlaylist != null && activePlaylist.lastRefreshedAt > 0L ->
-                        "$totalChannelCount channels · Updated ${formatIptvTimestamp(activePlaylist.lastRefreshedAt)}"
-                    else -> buildString {
-                        append("$totalChannelCount channels")
-                        if (favoriteCount > 0) append(" · $favoriteCount favorites")
+            // Top bar: Studio Title + Live Signal Badge + Quick Action Dock
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "IPTV Studio",
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (isBusy) colors.warningSoft else colors.successSoft
+                                )
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isBusy) colors.warning else colors.success)
+                            )
+                            Text(
+                                text = if (isBusy) "SYNCING" else "LIVE DECK",
+                                color = if (isBusy) colors.warning else colors.success,
+                                fontSize = 10.sp,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    val subline = when {
+                        playlists.isEmpty() -> "M3U / M3U8 Live Tuner • XMLTV Guide • ClearKey DRM"
+                        activePlaylist != null && activePlaylist.lastRefreshedAt > 0L ->
+                            "Synced ${formatIptvTimestamp(activePlaylist.lastRefreshedAt)}"
+                        else -> "${playlists.size} connected sources • Ready to stream"
+                    }
+                    Text(
+                        text = subline,
+                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (playlists.isNotEmpty()) {
+                    // Sync button
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.surfaceContainer)
+                            .border(1.dp, colors.borderSubtle, RoundedCornerShape(14.dp))
+                            .clickable(enabled = !isBusy, onClick = onRefresh)
+                            .testTag("iptv_header_refresh_btn"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = colors.accent
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Refresh active playlist",
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    // Sources Hub button
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.surfaceContainer)
+                            .border(1.dp, colors.borderSubtle, RoundedCornerShape(14.dp))
+                            .clickable(onClick = onManagePlaylists)
+                            .testTag("iptv_manage_playlists_btn"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Subscriptions,
+                            contentDescription = "Manage IPTV playlists",
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
-                Text(
-                    text = summary,
-                    color = colors.textSecondary,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+
+                PrismIconButton(
+                    icon = Icons.Default.Add,
+                    contentDescription = "Add IPTV Playlist",
+                    onClick = onAddPlaylist,
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent,
+                    borderColor = colors.accent,
+                    size = 48.dp,
+                    modifier = Modifier.testTag("iptv_add_playlist_button")
                 )
             }
 
             if (playlists.isNotEmpty()) {
-                // Refresh indicator / action
-                Box(
+                // Hardware-style Source Tuner Selector Pill
+                Surface(
+                    onClick = onOpenPlaylistSwitcher,
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.surfaceContainer.copy(alpha = 0.75f),
+                    border = BorderStroke(1.dp, colors.borderSubtle),
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = !isBusy, onClick = onRefresh)
-                        .testTag("iptv_header_refresh_btn"),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .testTag("iptv_playlist_selector_pill")
                 ) {
-                    if (isBusy) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = colors.accent
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(colors.accentSoft),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.LiveTv,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "ACTIVE TUNER SOURCE",
+                                color = colors.textMuted,
+                                fontSize = 9.sp,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = activePlaylist?.name ?: "All Combined Sources (${playlists.size})",
+                                color = colors.textPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        PrismBadge(
+                            text = if (activePlaylist != null) {
+                                if (activePlaylist.sourceType == IptvSourceType.LOCAL_FILE) "FILE" else "M3U8"
+                            } else {
+                                "MULTI"
+                            },
+                            color = colors.accent,
+                            containerColor = colors.accentSoft
                         )
-                    } else {
+
                         Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Refresh active playlist",
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = "Switch playlist",
                             tint = colors.textSecondary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                 }
 
-                // Manage playlists access
-                IconButton(
-                    onClick = onManagePlaylists,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("iptv_manage_playlists_btn")
+                // Interactive Telemetry Metrics Strip
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IptvMetricTile(
+                        label = "CHANNELS",
+                        value = "$totalChannelCount",
+                        highlighted = false,
+                        onClick = null,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IptvMetricTile(
+                        label = "CATEGORIES",
+                        value = "$categoryCount",
+                        highlighted = false,
+                        onClick = onOpenCategoriesSheet,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IptvMetricTile(
+                        label = "FAVORITES",
+                        value = "$favoriteCount",
+                        highlighted = favoritesOnly,
+                        onClick = onToggleFavoritesFilter,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IptvMetricTile(
+                        label = "EPG SLOTS",
+                        value = if (epgProgramCount > 0) "$epgProgramCount" else "LINK",
+                        highlighted = false,
+                        onClick = onOpenGuideView,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IptvMetricTile(
+    label: String,
+    value: String,
+    highlighted: Boolean,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val colors = PrismTheme.colors
+    val shape = RoundedCornerShape(12.dp)
+    val baseModifier = modifier
+        .clip(shape)
+        .background(
+            if (highlighted) colors.accentSoft else colors.surfaceContainer.copy(alpha = 0.65f)
+        )
+        .border(
+            1.dp,
+            if (highlighted) colors.accent else colors.borderSubtle,
+            shape
+        )
+        .let { m -> if (onClick != null) m.clickable(onClick = onClick) else m }
+        .padding(horizontal = 8.dp, vertical = 8.dp)
+
+    Column(
+        modifier = baseModifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = value,
+            color = if (highlighted) colors.accent else colors.textPrimary,
+            fontSize = 14.sp,
+            fontFamily = JetBrainsMonoFontFamily,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1
+        )
+        Text(
+            text = label,
+            color = if (highlighted) colors.accent else colors.textMuted,
+            fontSize = 9.sp,
+            fontFamily = JetBrainsMonoFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * Integrated Search, Favorites Filter, Category Matrix Trigger, Sort Menu, View Mode Switcher,
+ * and Horizontal Category Ribbon.
+ */
+@Composable
+private fun IptvFilterAndSearchConsole(
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    favoritesOnly: Boolean,
+    favoriteCount: Int,
+    onToggleFavoritesOnly: () -> Unit,
+    categories: List<Map.Entry<String, Int>>,
+    totalScopedChannels: Int,
+    selectedCategory: String?,
+    onSelectCategory: (String?) -> Unit,
+    onOpenCategorySheet: () -> Unit,
+    sortMode: IptvChannelSort,
+    showSortMenu: Boolean,
+    onToggleSortMenu: (Boolean) -> Unit,
+    onSelectSortMode: (IptvChannelSort) -> Unit,
+    viewMode: IptvViewMode,
+    onToggleViewMode: () -> Unit
+) {
+    val colors = PrismTheme.colors
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        PrismSearchField(
+            value = searchQuery,
+            onValueChange = onSearchQueryChange,
+            placeholder = "Search channel name, group, country, language, or tvg-id...",
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("iptv_channel_search")
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Favorites Toggle Pill
+            Surface(
+                onClick = onToggleFavoritesOnly,
+                shape = RoundedCornerShape(12.dp),
+                color = if (favoritesOnly) colors.accentSoft else colors.surface,
+                border = BorderStroke(
+                    1.dp,
+                    if (favoritesOnly) colors.accent else colors.borderSubtle
+                ),
+                modifier = Modifier.testTag("iptv_favorites_filter")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Subscriptions,
-                        contentDescription = "Manage IPTV playlists",
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(20.dp)
+                        imageVector = if (favoritesOnly) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = null,
+                        tint = if (favoritesOnly) colors.danger else colors.textSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (favoriteCount > 0) "Favorites ($favoriteCount)" else "Favorites",
+                        color = if (favoritesOnly) colors.accent else colors.textPrimary,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (favoritesOnly) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1
                     )
                 }
             }
 
-            PrismIconButton(
-                icon = Icons.Default.Add,
-                contentDescription = "Add IPTV Playlist",
-                onClick = onAddPlaylist,
-                containerColor = colors.accentSoft,
-                contentColor = colors.accent,
-                borderColor = colors.accent.copy(alpha = 0.35f),
-                size = 48.dp,
-                modifier = Modifier.testTag("iptv_add_playlist_button")
-            )
+            // Category Matrix Drawer Button
+            if (categories.isNotEmpty()) {
+                Surface(
+                    onClick = onOpenCategorySheet,
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selectedCategory != null) colors.accentSoft else colors.surface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (selectedCategory != null) colors.accent else colors.borderSubtle
+                    ),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .testTag("iptv_categories_drawer_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Category,
+                            contentDescription = null,
+                            tint = if (selectedCategory != null) colors.accent else colors.textSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = selectedCategory ?: "All Groups (${categories.size})",
+                            color = if (selectedCategory != null) colors.accent else colors.textPrimary,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selectedCategory != null) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (selectedCategory != null) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear category filter",
+                                tint = colors.accent,
+                                modifier = Modifier
+                                    .size(15.dp)
+                                    .clickable { onSelectCategory(null) }
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = colors.textMuted,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            // Sort selector
+            Box {
+                IconButton(
+                    onClick = { onToggleSortMenu(true) },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("iptv_sort_toggle")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                        contentDescription = "Sort channels (${sortMode.label})",
+                        tint = if (sortMode != IptvChannelSort.DEFAULT) colors.accent else colors.textSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = showSortMenu,
+                    onDismissRequest = { onToggleSortMenu(false) },
+                    containerColor = colors.surfaceElevated
+                ) {
+                    IptvChannelSort.entries.forEach { option ->
+                        val active = option == sortMode
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = option.label,
+                                    color = if (active) colors.accent else colors.textPrimary,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            trailingIcon = if (active) {
+                                {
+                                    Icon(
+                                        Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = colors.accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else null,
+                            onClick = { onSelectSortMode(option) }
+                        )
+                    }
+                }
+            }
+
+            // View Mode toggle (List vs Grid)
+            IconButton(
+                onClick = onToggleViewMode,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("iptv_view_mode_toggle")
+            ) {
+                Icon(
+                    imageVector = if (viewMode == IptvViewMode.COMPACT) {
+                        Icons.Default.GridView
+                    } else {
+                        Icons.AutoMirrored.Filled.ViewList
+                    },
+                    contentDescription = if (viewMode == IptvViewMode.COMPACT) {
+                        "Switch to grid view"
+                    } else {
+                        "Switch to list view"
+                    },
+                    tint = colors.accent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
 
-        // Compact playlist selector pill when at least 1 playlist exists
-        if (playlists.isNotEmpty()) {
-            Surface(
-                onClick = onOpenPlaylistSwitcher,
-                shape = RoundedCornerShape(10.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.borderSubtle),
+        // Category Ribbon Chips
+        if (categories.isNotEmpty()) {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("iptv_playlist_selector_pill")
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("iptv_category_chips"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
+                PrismChip(
+                    label = "All ($totalScopedChannels)",
+                    selected = selectedCategory == null,
+                    onClick = { onSelectCategory(null) }
+                )
+                val inlineCategories = categories.take(MAX_INLINE_CATEGORY_CHIPS)
+                inlineCategories.forEach { (group, count) ->
+                    PrismChip(
+                        label = "$group ($count)",
+                        selected = selectedCategory == group,
+                        onClick = {
+                            onSelectCategory(if (selectedCategory == group) null else group)
+                        }
+                    )
+                }
+                if (categories.size > MAX_INLINE_CATEGORY_CHIPS) {
+                    PrismChip(
+                        label = "+${categories.size - MAX_INLINE_CATEGORY_CHIPS} More Groups",
+                        selected = selectedCategory != null &&
+                            inlineCategories.none { it.key == selectedCategory },
+                        onClick = onOpenCategorySheet
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Redesigned EPG Command Banner for the TV Guide view.
+ */
+@Composable
+private fun IptvEpgCommandCard(
+    targetPlaylist: IptvPlaylistEntity,
+    matchedChannelCount: Int,
+    isBusy: Boolean,
+    onConfigureEpg: () -> Unit,
+    onSyncEpg: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    val hasEpgUrl = !targetPlaylist.epgUrl.isNullOrBlank()
+    val hasError = !targetPlaylist.epgLastError.isNullOrBlank()
+
+    PrismCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.accentSoft),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Schedule,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "XMLTV Guide • ${targetPlaylist.name}",
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        PrismBadge(
+                            text = when {
+                                hasError -> "ERROR"
+                                matchedChannelCount > 0 -> "$matchedChannelCount LIVE"
+                                hasEpgUrl -> "LINKED"
+                                else -> "OPTIONAL"
+                            },
+                            color = when {
+                                hasError -> colors.danger
+                                matchedChannelCount > 0 -> colors.success
+                                hasEpgUrl -> colors.accent
+                                else -> colors.textSecondary
+                            },
+                            containerColor = when {
+                                hasError -> colors.dangerSoft
+                                matchedChannelCount > 0 -> colors.successSoft
+                                hasEpgUrl -> colors.accentSoft
+                                else -> colors.surfaceContainer
+                            }
+                        )
+                    }
+                    Text(
+                        text = when {
+                            hasError -> targetPlaylist.epgLastError!!
+                            targetPlaylist.epgLastRefreshedAt > 0L ->
+                                "Last synced ${formatIptvTimestamp(targetPlaylist.epgLastRefreshedAt)}"
+                            hasEpgUrl -> "XMLTV endpoint linked • Tap Sync Guide to update schedules"
+                            else -> "Connect an XMLTV (.xml or .xml.gz) feed to display live On-Air & Up-Next schedules"
+                        },
+                        color = if (hasError) colors.danger else colors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PrismButton(
+                    text = if (!hasEpgUrl) "Link XMLTV Feed" else "Edit XMLTV URL",
+                    icon = Icons.Default.Schedule,
+                    onClick = onConfigureEpg,
+                    style = PrismButtonStyle.TONAL,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("iptv_epg_configure_button")
+                )
+                if (hasEpgUrl) {
+                    PrismButton(
+                        text = "Sync Guide",
+                        icon = Icons.Default.Refresh,
+                        onClick = onSyncEpg,
+                        enabled = !isBusy,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("iptv_epg_sync_button")
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * First-Launch Broadcast Studio Onboarding Deck with feature capability cards and action CTA.
+ */
+@Composable
+private fun IptvOnboardingHeroDeck(
+    onAddPlaylist: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val shape = RoundedCornerShape(22.dp)
+
+    Surface(
+        shape = shape,
+        color = styledSurfaceColor(colors.surface, visualStyle, colors.isDark),
+        border = styledBorderStroke(colors.borderSubtle, visualStyle, colors.isDark, colors.textPrimary),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.accentSoft)
+                        .border(1.dp, colors.accent.copy(alpha = 0.4f), RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.LiveTv,
                         contentDescription = null,
                         tint = colors.accent,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(28.dp)
                     )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
                     Text(
-                        text = activePlaylist?.name ?: "All Playlists (${playlists.size})",
+                        text = "Launch Your Live IPTV Deck",
                         color = colors.textPrimary,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = "$totalChannelCount ch",
-                        color = colors.textMuted,
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = "Switch playlist",
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(18.dp)
+                        text = "Connect remote M3U/M3U8 subscriptions or local playlists with full XMLTV EPG and W3C ClearKey DRM.",
+                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
+
+            // Feature capability grid
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OnboardingFeatureBadge(
+                    icon = Icons.Default.CloudQueue,
+                    title = "M3U / M3U8",
+                    subtitle = "Remote URL & Local Files",
+                    modifier = Modifier.weight(1f)
+                )
+                OnboardingFeatureBadge(
+                    icon = Icons.Default.Schedule,
+                    title = "XMLTV EPG",
+                    subtitle = "Live On-Air & Up-Next",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OnboardingFeatureBadge(
+                    icon = Icons.Default.Lock,
+                    title = "ClearKey DRM",
+                    subtitle = "#KODIPROP DASH Keys",
+                    modifier = Modifier.weight(1f)
+                )
+                OnboardingFeatureBadge(
+                    icon = Icons.Default.SettingsEthernet,
+                    title = "HTTP Headers",
+                    subtitle = "User-Agent & Referer",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            PrismButton(
+                text = "Add IPTV Playlist Source",
+                icon = Icons.Default.Add,
+                onClick = onAddPlaylist,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun OnboardingFeatureBadge(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = PrismTheme.colors
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surfaceContainer.copy(alpha = 0.65f))
+            .border(1.dp, colors.borderSubtle, RoundedCornerShape(14.dp))
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.accent,
+            modifier = Modifier.size(20.dp)
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = title,
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                color = colors.textMuted,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -1181,8 +1695,10 @@ private fun LazyListScope.renderChannelCollection(
             }
             IptvChannelListItem(
                 channel = channel,
+                channelNumber = index + 1,
                 isFavorite = channel.streamUrl in favoriteUrls,
                 nowNext = epgNowNext,
+                nowMs = nowMs,
                 showDivider = index < channels.lastIndex,
                 onPlay = { onPlay(channel) },
                 onToggleFavorite = { onToggleFavorite(channel) },
@@ -1194,12 +1710,13 @@ private fun LazyListScope.renderChannelCollection(
         itemsIndexed(
             items = rows,
             key = { rowIndex, row -> "${keyPrefix}_grid_${rowIndex}_${row.first().id}" }
-        ) { _, row ->
+        ) { rowIndex, row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                row.forEach { channel ->
+                row.forEachIndexed { colIndex, channel ->
+                    val channelNum = rowIndex * gridColumns + colIndex + 1
                     val epgNowNext = remember(channel.tvgId, epgByTvgId, nowMs) {
                         val key = channel.tvgId?.trim()?.lowercase(Locale.US)
                         val list = if (key != null) epgByTvgId[key] else null
@@ -1207,8 +1724,10 @@ private fun LazyListScope.renderChannelCollection(
                     }
                     IptvChannelGridCard(
                         channel = channel,
+                        channelNumber = channelNum,
                         isFavorite = channel.streamUrl in favoriteUrls,
                         nowNext = epgNowNext,
+                        nowMs = nowMs,
                         onPlay = { onPlay(channel) },
                         onToggleFavorite = { onToggleFavorite(channel) },
                         onShowDetails = { onShowDetails(channel) },

@@ -18,18 +18,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SettingsEthernet
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -49,6 +54,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -73,32 +82,42 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.PrismTheme
 
 /**
- * Medium-sized channel artwork container that preserves image aspect ratio without stretching
- * or distorting logos, and renders a crisp monogram fallback when logos are missing or fail.
- *
- * Sizing standards:
- * - List rows / TV Guide / Recents: 56.dp (within 52–64dp)
- * - Channel grid cards: 88.dp (within 80–100dp)
+ * Extracts a broadcast quality badge (e.g., 4K, UHD, FHD, HD, HEVC) from a channel title if present.
+ */
+internal fun extractChannelQualityBadge(channelName: String): String? {
+    val upper = channelName.uppercase()
+    return when {
+        Regex("\\b(4K|UHD|2160P)\\b").containsMatchIn(upper) -> "4K UHD"
+        Regex("\\b(FHD|1080P|1080I)\\b").containsMatchIn(upper) -> "FHD"
+        Regex("\\b(HD|720P)\\b").containsMatchIn(upper) -> "HD"
+        Regex("\\b(HEVC|H265)\\b").containsMatchIn(upper) -> "HEVC"
+        else -> null
+    }
+}
+
+/**
+ * Studio-grade channel logo stage with radial accent backlight, aspect-ratio-safe image rendering,
+ * and a bold broadcast monogram fallback when logos are missing or unreachable.
  */
 @Composable
 internal fun IptvChannelArtwork(
     logoUrl: String?,
     channelName: String,
-    width: Dp = 84.dp,
-    height: Dp = 62.dp,
+    width: Dp = 88.dp,
+    height: Dp = 64.dp,
     fillWidth: Boolean = false,
-    cornerRadius: Dp = 12.dp,
+    cornerRadius: Dp = 14.dp,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val colors = PrismTheme.colors
     val shape = RoundedCornerShape(cornerRadius)
-    val innerPadding = if (height >= 90.dp) 6.dp else 3.dp
-    val monogramSizeSp = if (height >= 90.dp) 22.sp else 17.sp
+    val innerPadding = if (height >= 90.dp) 10.dp else 6.dp
+    val monogramSizeSp = if (height >= 90.dp) 22.sp else 16.sp
 
     val initials = remember(channelName) {
         channelName.trim()
-            .split(" ", "-", "_", "/", "|")
+            .split(" ", "-", "_", "/", "|", ".")
             .filter { it.isNotBlank() }
             .take(2)
             .joinToString("") { token ->
@@ -107,12 +126,12 @@ internal fun IptvChannelArtwork(
             .ifBlank { "TV" }
     }
 
-    // Subtle neutral backdrop so both light and dark transparent channel logos remain legible
-    val containerBg = if (colors.isDark) {
+    val stageBaseColor = if (colors.isDark) {
         colors.surfaceContainer
     } else {
         colors.surfaceSubtle
     }
+    val glowColor = colors.accent.copy(alpha = if (colors.isDark) 0.16f else 0.10f)
 
     val sizeModifier = if (fillWidth) {
         modifier
@@ -127,7 +146,16 @@ internal fun IptvChannelArtwork(
     Box(
         modifier = sizeModifier
             .clip(shape)
-            .background(containerBg)
+            .background(stageBaseColor)
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(glowColor, Color.Transparent),
+                        center = Offset(size.width * 0.5f, size.height * 0.5f),
+                        radius = size.maxDimension * 0.75f
+                    )
+                )
+            }
             .border(1.dp, colors.borderSubtle, shape),
         contentAlignment = Alignment.Center
     ) {
@@ -173,299 +201,219 @@ private fun ChannelArtworkFallback(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.accentSoft.copy(alpha = 0.55f)),
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        colors.accentSoft.copy(alpha = 0.65f),
+                        colors.surfaceContainer.copy(alpha = 0.35f)
+                    )
+                )
+            ),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = initials,
             color = colors.accent,
             fontSize = fontSizeSp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             fontFamily = JetBrainsMonoFontFamily,
+            letterSpacing = 1.sp,
             maxLines = 1
         )
     }
 }
 
 /**
- * Clean, modern list row for IPTV channel browsing.
- * Uses 56.dp medium channel artwork, clear typography hierarchy, full-row tap-to-play,
- * accessible 48.dp Favorite button, and a More Options overflow menu.
+ * Redesigned Broadcast Deck List Card for IPTV channel browsing.
+ * Features a tactile card container, channel number badge, artwork stage, quality/DRM tags,
+ * live EPG program title + progress bar, and accessible Favorite & Overflow controls.
  */
 @Composable
 internal fun IptvChannelListItem(
     channel: IptvChannelEntity,
+    channelNumber: Int = 0,
     isFavorite: Boolean,
     nowNext: IptvEpgNowNext?,
-    showDivider: Boolean,
+    nowMs: Long = System.currentTimeMillis(),
+    showDivider: Boolean = false,
     onPlay: () -> Unit,
     onToggleFavorite: () -> Unit,
     onShowDetails: () -> Unit
 ) {
     val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
     var menuExpanded by remember { mutableStateOf(false) }
+    val qualityBadge = remember(channel.name) { extractChannelQualityBadge(channel.name) }
+    val hasDrm = !channel.drmLicenseType.isNullOrBlank()
+    val liveProgram = nowNext?.current
+    val liveProgress = remember(nowNext, nowMs) {
+        nowNext?.progressFraction(nowMs) ?: 0f
+    }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onPlay)
-                .padding(horizontal = 4.dp, vertical = 10.dp)
-                .testTag("iptv_channel_row_${channel.id}"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            IptvChannelArtwork(
-                logoUrl = channel.logoUrl,
-                channelName = channel.name,
-                width = 84.dp,
-                height = 62.dp,
-                cornerRadius = 12.dp
-            )
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+    val shape = RoundedCornerShape(16.dp)
+    Surface(
+        onClick = onPlay,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("iptv_channel_row_${channel.id}"),
+        shape = shape,
+        color = styledSurfaceColor(colors.surface, visualStyle, colors.isDark),
+        border = styledBorderStroke(
+            if (isFavorite) colors.accent.copy(alpha = 0.38f) else colors.borderSubtle,
+            visualStyle,
+            colors.isDark,
+            colors.textPrimary
+        ),
+        tonalElevation = 1.dp
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = channel.name,
-                    color = colors.textPrimary,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                val subtitleLine = remember(channel.groupTitle, channel.country, channel.language) {
-                    buildList {
-                        add(channel.groupTitle)
-                        channel.country?.takeIf { it.isNotBlank() }?.let { add(it) }
-                        channel.language?.takeIf { it.isNotBlank() }?.let { add(it) }
-                    }.joinToString(" · ")
+                // Artwork stage with optional top-left channel number pill
+                Box(contentAlignment = Alignment.TopStart) {
+                    IptvChannelArtwork(
+                        logoUrl = channel.logoUrl,
+                        channelName = channel.name,
+                        width = 88.dp,
+                        height = 62.dp,
+                        cornerRadius = 12.dp
+                    )
+                    if (channelNumber > 0) {
+                        Box(
+                            modifier = Modifier
+                                .padding(4.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(colors.background.copy(alpha = 0.84f))
+                                .border(0.5.dp, colors.borderSubtle, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = String.format("%02d", channelNumber),
+                                color = colors.textSecondary,
+                                fontSize = 10.sp,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
-                Text(
-                    text = subtitleLine,
-                    color = colors.textSecondary,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
 
-                nowNext?.current?.let { liveProg ->
+                // Channel identity, metadata chips & live EPG snippet
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(colors.accent)
-                        )
                         Text(
-                            text = "${liveProg.title} · ${formatEpgTime(liveProg.startTimeMs)}–${formatEpgTime(liveProg.endTimeMs)}",
-                            color = colors.accent,
-                            style = MaterialTheme.typography.labelSmall,
+                            text = channel.name,
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+                        if (qualityBadge != null) {
+                            PrismBadge(
+                                text = qualityBadge,
+                                color = colors.accent,
+                                containerColor = colors.accentSoft
+                            )
+                        }
+                        if (hasDrm) {
+                            PrismBadge(
+                                text = "DRM",
+                                color = colors.warning,
+                                containerColor = colors.warningSoft
+                            )
+                        }
                     }
-                }
-            }
 
-            IconButton(
-                onClick = onToggleFavorite,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("iptv_fav_btn_${channel.id}")
-            ) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                    contentDescription = if (isFavorite) "Remove ${channel.name} from favorites" else "Add ${channel.name} to favorites",
-                    tint = if (isFavorite) colors.danger else colors.textMuted,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            Box {
-                IconButton(
-                    onClick = { menuExpanded = true },
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("iptv_more_btn_${channel.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = "More options for ${channel.name}",
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                ChannelOverflowMenu(
-                    expanded = menuExpanded,
-                    isFavorite = isFavorite,
-                    onDismiss = { menuExpanded = false },
-                    onPlay = {
-                        menuExpanded = false
-                        onPlay()
-                    },
-                    onToggleFavorite = {
-                        menuExpanded = false
-                        onToggleFavorite()
-                    },
-                    onShowDetails = {
-                        menuExpanded = false
-                        onShowDetails()
+                    // Category, Country, Language pill row
+                    val metaSummary = remember(channel.groupTitle, channel.country, channel.language) {
+                        buildList {
+                            add(channel.groupTitle)
+                            channel.country?.takeIf { it.isNotBlank() }?.let { add(it) }
+                            channel.language?.takeIf { it.isNotBlank() }?.let { add(it) }
+                        }.joinToString(" • ")
                     }
-                )
-            }
-        }
-
-        if (showDivider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 100.dp),
-                thickness = 1.dp,
-                color = colors.borderSubtle.copy(alpha = 0.65f)
-            )
-        }
-    }
-}
-
-/**
- * Balanced, uniform-height channel grid card with centered 88.dp medium artwork,
- * crisp channel name and category, optional live EPG snippet, favorite toggle, and more menu.
- */
-@Composable
-internal fun IptvChannelGridCard(
-    channel: IptvChannelEntity,
-    isFavorite: Boolean,
-    nowNext: IptvEpgNowNext?,
-    onPlay: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onShowDetails: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = PrismTheme.colors
-    val visualStyle = PrismTheme.visualStyle
-    var menuExpanded by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(14.dp)
-
-    Surface(
-        onClick = onPlay,
-        modifier = modifier
-            .height(214.dp)
-            .testTag("iptv_channel_grid_${channel.id}"),
-        shape = shape,
-        color = styledSurfaceColor(colors.surface, visualStyle, colors.isDark),
-        border = styledBorderStroke(colors.borderSubtle, visualStyle, colors.isDark, colors.textPrimary),
-        tonalElevation = 0.dp
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Wide, prominent channel artwork stage preserving logo aspect ratio
-            IptvChannelArtwork(
-                logoUrl = channel.logoUrl,
-                channelName = channel.name,
-                height = 108.dp,
-                fillWidth = true,
-                cornerRadius = 12.dp
-            )
-
-            // Readable channel name & optional live program line
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = channel.name,
-                    color = colors.textPrimary,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val liveTitle = nowNext?.current?.title
-                if (!liveTitle.isNullOrBlank()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(colors.accent)
-                        )
-                        Text(
-                            text = liveTitle,
-                            color = colors.accent,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                } else {
                     Text(
-                        text = channel.groupTitle,
+                        text = metaSummary,
                         color = colors.textSecondary,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+
+                    if (liveProgram != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.success)
+                            )
+                            Text(
+                                text = liveProgram.title,
+                                color = colors.accent,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Text(
+                                text = "${formatEpgTime(liveProgram.startTimeMs)}–${formatEpgTime(liveProgram.endTimeMs)}",
+                                color = colors.textMuted,
+                                fontSize = 10.sp,
+                                fontFamily = JetBrainsMonoFontFamily
+                            )
+                        }
+                    }
                 }
-            }
 
-            // Clean bottom row: category tag (when EPG occupies above) + favorite & overflow menu
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = if (!nowNext?.current?.title.isNullOrBlank()) channel.groupTitle else (channel.country ?: ""),
-                    color = colors.textMuted,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
+                // Actions: Favorite toggle + Overflow menu
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(0.dp)
+                ) {
+                    IconButton(
+                        onClick = onToggleFavorite,
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onToggleFavorite),
-                        contentAlignment = Alignment.Center
+                            .minimumInteractiveComponentSize()
+                            .testTag("iptv_fav_btn_${channel.id}")
                     ) {
                         Icon(
                             imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
+                            contentDescription = if (isFavorite) "Remove ${channel.name} from favorites" else "Add ${channel.name} to favorites",
                             tint = if (isFavorite) colors.danger else colors.textMuted,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
                     Box {
-                        Box(
+                        IconButton(
+                            onClick = { menuExpanded = true },
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .clickable { menuExpanded = true },
-                            contentAlignment = Alignment.Center
+                                .minimumInteractiveComponentSize()
+                                .testTag("iptv_more_btn_${channel.id}")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
                                 contentDescription = "More options for ${channel.name}",
                                 tint = colors.textSecondary,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                         ChannelOverflowMenu(
@@ -488,6 +436,294 @@ internal fun IptvChannelGridCard(
                     }
                 }
             }
+
+            // Bottom EPG progress bar when a live program is active
+            if (liveProgram != null && liveProgress > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(colors.surfaceContainer)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(liveProgress.coerceIn(0.04f, 1f))
+                            .height(3.dp)
+                            .background(colors.accent)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Broadcast Studio Grid Card with top showcase stage, floating category & favorite badges,
+ * live play indicator, channel identity, and EPG progress bar.
+ */
+@Composable
+internal fun IptvChannelGridCard(
+    channel: IptvChannelEntity,
+    channelNumber: Int = 0,
+    isFavorite: Boolean,
+    nowNext: IptvEpgNowNext?,
+    nowMs: Long = System.currentTimeMillis(),
+    onPlay: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onShowDetails: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    var menuExpanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(18.dp)
+    val qualityBadge = remember(channel.name) { extractChannelQualityBadge(channel.name) }
+    val hasDrm = !channel.drmLicenseType.isNullOrBlank()
+    val liveProgram = nowNext?.current
+    val liveProgress = remember(nowNext, nowMs) {
+        nowNext?.progressFraction(nowMs) ?: 0f
+    }
+
+    Surface(
+        onClick = onPlay,
+        modifier = modifier
+            .height(228.dp)
+            .testTag("iptv_channel_grid_${channel.id}"),
+        shape = shape,
+        color = styledSurfaceColor(colors.surface, visualStyle, colors.isDark),
+        border = styledBorderStroke(
+            if (isFavorite) colors.accent.copy(alpha = 0.45f) else colors.borderSubtle,
+            visualStyle,
+            colors.isDark,
+            colors.textPrimary
+        ),
+        tonalElevation = 1.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(10.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Top artwork stage with overlaid badges
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(112.dp)
+            ) {
+                IptvChannelArtwork(
+                    logoUrl = channel.logoUrl,
+                    channelName = channel.name,
+                    height = 112.dp,
+                    fillWidth = true,
+                    cornerRadius = 14.dp
+                )
+
+                // Top-left channel number / quality pill
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (channelNumber > 0) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(colors.background.copy(alpha = 0.84f))
+                                .border(0.5.dp, colors.borderSubtle, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = String.format("#%02d", channelNumber),
+                                color = colors.textSecondary,
+                                fontSize = 10.sp,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    if (qualityBadge != null) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(colors.accent.copy(alpha = 0.90f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = qualityBadge,
+                                color = colors.onAccent,
+                                fontSize = 9.sp,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                // Top-right favorite quick toggle
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(colors.background.copy(alpha = 0.82f))
+                        .border(0.5.dp, colors.borderSubtle, CircleShape)
+                        .clickable(onClick = onToggleFavorite),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
+                        tint = if (isFavorite) colors.danger else colors.textSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                // Bottom-right play badge
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(colors.accent),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        tint = colors.onAccent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            // Channel title + EPG / category subtitle
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = channel.name,
+                    color = colors.textPrimary,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                if (liveProgram != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(colors.success)
+                        )
+                        Text(
+                            text = liveProgram.title,
+                            color = colors.accent,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (liveProgress > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(colors.surfaceContainer)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(liveProgress.coerceIn(0.05f, 1f))
+                                    .height(3.dp)
+                                    .background(colors.accent)
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = channel.groupTitle,
+                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Bottom metadata tag + overflow trigger
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (hasDrm) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = "ClearKey DRM",
+                            tint = colors.warning,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                    Text(
+                        text = if (liveProgram != null) channel.groupTitle else (channel.country ?: channel.language ?: "LIVE"),
+                        color = colors.textMuted,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .clickable { menuExpanded = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "More options for ${channel.name}",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    ChannelOverflowMenu(
+                        expanded = menuExpanded,
+                        isFavorite = isFavorite,
+                        onDismiss = { menuExpanded = false },
+                        onPlay = {
+                            menuExpanded = false
+                            onPlay()
+                        },
+                        onToggleFavorite = {
+                            menuExpanded = false
+                            onToggleFavorite()
+                        },
+                        onShowDetails = {
+                            menuExpanded = false
+                            onShowDetails()
+                        }
+                    )
+                }
+            }
         }
     }
 }
@@ -508,7 +744,7 @@ private fun ChannelOverflowMenu(
         containerColor = colors.surfaceElevated
     ) {
         DropdownMenuItem(
-            text = { Text("Watch Live", color = colors.textPrimary) },
+            text = { Text("Watch Live Stream", color = colors.textPrimary) },
             leadingIcon = {
                 Icon(Icons.Default.PlayArrow, contentDescription = null, tint = colors.accent)
             },
@@ -517,7 +753,7 @@ private fun ChannelOverflowMenu(
         DropdownMenuItem(
             text = {
                 Text(
-                    if (isFavorite) "Remove Favorite" else "Add to Favorites",
+                    if (isFavorite) "Remove from Favorites" else "Save to Favorites",
                     color = colors.textPrimary
                 )
             },
@@ -531,7 +767,7 @@ private fun ChannelOverflowMenu(
             onClick = onToggleFavorite
         )
         DropdownMenuItem(
-            text = { Text("Channel Info & Guide", color = colors.textPrimary) },
+            text = { Text("Channel Specs & EPG Guide", color = colors.textPrimary) },
             leadingIcon = {
                 Icon(Icons.Default.Info, contentDescription = null, tint = colors.textSecondary)
             },
@@ -541,8 +777,8 @@ private fun ChannelOverflowMenu(
 }
 
 /**
- * Compact recently watched channel tile for the IPTV landing header strip.
- * Uses 56.dp medium channel artwork with clean label underneath.
+ * Redesigned Quick Zapper Tile for Recently Watched IPTV channels.
+ * Styled as a horizontal broadcast monitor card with live play indicator and group label.
  */
 @Composable
 internal fun IptvRecentChannelTile(
@@ -550,37 +786,72 @@ internal fun IptvRecentChannelTile(
     onPlay: () -> Unit
 ) {
     val colors = PrismTheme.colors
-    Column(
+    val visualStyle = PrismTheme.visualStyle
+    val shape = RoundedCornerShape(16.dp)
+
+    Surface(
+        onClick = onPlay,
+        shape = shape,
+        color = styledSurfaceColor(colors.surface, visualStyle, colors.isDark),
+        border = styledBorderStroke(colors.borderSubtle, visualStyle, colors.isDark, colors.textPrimary),
         modifier = Modifier
-            .width(104.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onPlay)
-            .padding(vertical = 4.dp, horizontal = 4.dp)
-            .testTag("iptv_recent_tile_${recent.id}"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .width(156.dp)
+            .testTag("iptv_recent_tile_${recent.id}")
     ) {
-        IptvChannelArtwork(
-            logoUrl = recent.logoUrl,
-            channelName = recent.name,
-            width = 96.dp,
-            height = 68.dp,
-            cornerRadius = 12.dp
-        )
-        Text(
-            text = recent.name,
-            color = colors.textPrimary,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                IptvChannelArtwork(
+                    logoUrl = recent.logoUrl,
+                    channelName = recent.name,
+                    height = 72.dp,
+                    fillWidth = true,
+                    cornerRadius = 12.dp
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(5.dp)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(colors.accent),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        tint = colors.onAccent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = recent.name,
+                    color = colors.textPrimary,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = recent.groupTitle,
+                    color = colors.textMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
 /**
- * Clear, compact playlist management card containing playlist name, source tag,
- * channel count, last refreshed time, error state (if any), and management actions.
+ * Redesigned IPTV Source Card with active tuner indicator, protocol & EPG badges,
+ * sanitized monospace endpoint pill, error banner, and direct quick-action bar.
  */
 @Composable
 internal fun IptvPlaylistCompactCard(
@@ -596,45 +867,61 @@ internal fun IptvPlaylistCompactCard(
 ) {
     val colors = PrismTheme.colors
     var menuExpanded by remember { mutableStateOf(false) }
+    val hasCustomHeaders = !playlist.userAgent.isNullOrBlank() ||
+        !playlist.referer.isNullOrBlank() ||
+        !playlist.authHeader.isNullOrBlank() ||
+        !playlist.customHeadersRaw.isNullOrBlank()
+    val hasEpg = !playlist.epgUrl.isNullOrBlank()
 
     PrismCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("iptv_playlist_card_${playlist.id}"),
-        shape = RoundedCornerShape(14.dp),
-        containerColor = if (isActive) colors.accentSoft.copy(alpha = 0.55f) else colors.surface,
+        shape = RoundedCornerShape(18.dp),
+        containerColor = if (isActive) colors.accentSoft.copy(alpha = 0.42f) else colors.surface,
         borderColor = if (isActive) colors.accent else colors.borderSubtle,
         onClick = onSelectAndBrowse
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isActive) colors.accent.copy(alpha = 0.16f) else colors.surfaceContainer),
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (isActive) colors.accent.copy(alpha = 0.20f) else colors.surfaceContainer
+                        )
+                        .border(
+                            1.dp,
+                            if (isActive) colors.accent.copy(alpha = 0.45f) else colors.borderSubtle,
+                            RoundedCornerShape(14.dp)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.LiveTv,
+                        imageVector = if (playlist.sourceType == IptvSourceType.LOCAL_FILE) {
+                            Icons.Default.Folder
+                        } else {
+                            Icons.Default.CloudQueue
+                        },
                         contentDescription = null,
                         tint = if (isActive) colors.accent else colors.textSecondary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -644,29 +931,49 @@ internal fun IptvPlaylistCompactCard(
                             text = playlist.name,
                             color = colors.textPrimary,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        PrismBadge(
-                            text = if (playlist.sourceType == IptvSourceType.LOCAL_FILE) "FILE" else "URL",
-                            color = if (isActive) colors.accent else colors.textSecondary,
-                            containerColor = if (isActive) colors.accentSoft else colors.surfaceContainer
-                        )
+                        if (isActive) {
+                            PrismBadge(
+                                text = "ACTIVE SOURCE",
+                                color = colors.accent,
+                                containerColor = colors.accentSoft
+                            )
+                        }
                     }
-                    Text(
-                        text = buildString {
-                            append("${playlist.channelCount} channels")
-                            if (playlist.lastRefreshedAt > 0L) {
-                                append(" · Updated ${formatIptvTimestamp(playlist.lastRefreshedAt)}")
-                            }
-                        },
-                        color = colors.textSecondary,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        PrismBadge(
+                            text = if (playlist.sourceType == IptvSourceType.LOCAL_FILE) "LOCAL M3U" else "REMOTE M3U8",
+                            color = colors.textSecondary,
+                            containerColor = colors.surfaceContainer
+                        )
+                        PrismBadge(
+                            text = "${playlist.channelCount} CH",
+                            color = colors.accent,
+                            containerColor = colors.accentSoft.copy(alpha = 0.7f)
+                        )
+                        if (hasEpg) {
+                            PrismBadge(
+                                text = "XMLTV EPG",
+                                color = colors.success,
+                                containerColor = colors.successSoft
+                            )
+                        }
+                        if (hasCustomHeaders) {
+                            PrismBadge(
+                                text = "HEADERS",
+                                color = colors.warning,
+                                containerColor = colors.warningSoft
+                            )
+                        }
+                    }
                 }
 
                 IconButton(
@@ -679,7 +986,7 @@ internal fun IptvPlaylistCompactCard(
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = "Refresh ${playlist.name}",
-                        tint = colors.textSecondary,
+                        tint = colors.accent,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -704,7 +1011,7 @@ internal fun IptvPlaylistCompactCard(
                         containerColor = colors.surfaceElevated
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Browse Channels", color = colors.textPrimary) },
+                            text = { Text("Tune Source Channels", color = colors.textPrimary) },
                             leadingIcon = { Icon(Icons.Default.LiveTv, null, tint = colors.accent) },
                             onClick = {
                                 menuExpanded = false
@@ -712,7 +1019,7 @@ internal fun IptvPlaylistCompactCard(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Refresh Playlist", color = colors.textPrimary) },
+                            text = { Text("Sync Playlist Now", color = colors.textPrimary) },
                             leadingIcon = { Icon(Icons.Default.Refresh, null, tint = colors.textSecondary) },
                             onClick = {
                                 menuExpanded = false
@@ -720,7 +1027,7 @@ internal fun IptvPlaylistCompactCard(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Rename", color = colors.textPrimary) },
+                            text = { Text("Rename Source", color = colors.textPrimary) },
                             leadingIcon = { Icon(Icons.Default.Edit, null, tint = colors.textSecondary) },
                             onClick = {
                                 menuExpanded = false
@@ -728,7 +1035,7 @@ internal fun IptvPlaylistCompactCard(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("TV Guide (EPG)", color = colors.textPrimary) },
+                            text = { Text("XMLTV Guide (EPG)", color = colors.textPrimary) },
                             leadingIcon = { Icon(Icons.Default.Schedule, null, tint = colors.textSecondary) },
                             onClick = {
                                 menuExpanded = false
@@ -736,7 +1043,7 @@ internal fun IptvPlaylistCompactCard(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Details & Headers", color = colors.textPrimary) },
+                            text = { Text("HTTP Headers & Details", color = colors.textPrimary) },
                             leadingIcon = { Icon(Icons.Default.Tune, null, tint = colors.textSecondary) },
                             onClick = {
                                 menuExpanded = false
@@ -756,23 +1063,72 @@ internal fun IptvPlaylistCompactCard(
                 }
             }
 
-            // Compact sanitized source line
-            Text(
-                text = UriSanitizer.sanitizeUrl(playlist.sourceUri),
-                color = colors.textMuted,
-                fontSize = 11.sp,
-                fontFamily = JetBrainsMonoFontFamily,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            // Sanitized endpoint & last sync pill
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.surfaceContainer.copy(alpha = 0.65f))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = UriSanitizer.sanitizeUrl(playlist.sourceUri),
+                    color = colors.textMuted,
+                    fontSize = 11.sp,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (playlist.lastRefreshedAt > 0L) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = formatIptvTimestamp(playlist.lastRefreshedAt),
+                        color = colors.textSecondary,
+                        fontSize = 10.sp,
+                        fontFamily = JetBrainsMonoFontFamily
+                    )
+                }
+            }
+
+            // Quick studio action pills (EPG, Headers, Rename, Browse)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PlaylistActionChip(
+                    icon = Icons.Default.LiveTv,
+                    label = "Browse",
+                    emphasized = true,
+                    onClick = onSelectAndBrowse,
+                    modifier = Modifier.weight(1f)
+                )
+                PlaylistActionChip(
+                    icon = Icons.Default.Schedule,
+                    label = if (hasEpg) "EPG Synced" else "Link EPG",
+                    emphasized = false,
+                    onClick = onConfigureEpg,
+                    modifier = Modifier.weight(1f)
+                )
+                PlaylistActionChip(
+                    icon = Icons.Default.SettingsEthernet,
+                    label = "Headers",
+                    emphasized = false,
+                    onClick = onOpenDetails,
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
             if (!playlist.lastError.isNullOrBlank()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(colors.dangerSoft)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -780,7 +1136,7 @@ internal fun IptvPlaylistCompactCard(
                         imageVector = Icons.Default.ErrorOutline,
                         contentDescription = null,
                         tint = colors.danger,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                     Text(
                         text = playlist.lastError,
@@ -795,163 +1151,257 @@ internal fun IptvPlaylistCompactCard(
     }
 }
 
-/**
- * Clean TV Guide row with 56.dp medium channel artwork, Now Playing progress bar,
- * Next Up schedule, full-item tap to watch live, and schedule details action.
- */
 @Composable
-internal fun IptvGuideChannelRow(
-    channel: IptvChannelEntity,
-    nowNext: IptvEpgNowNext,
-    nowMs: Long,
-    showDivider: Boolean,
-    onPlay: () -> Unit,
-    onShowDetails: () -> Unit
+private fun PlaylistActionChip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    emphasized: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = PrismTheme.colors
-    val progress = nowNext.progressFraction(nowMs)
-
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = if (emphasized) colors.accent else colors.surfaceContainer,
+        border = BorderStroke(
+            1.dp,
+            if (emphasized) colors.accent else colors.borderSubtle
+        ),
+        modifier = modifier
+    ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onPlay)
-                .padding(horizontal = 4.dp, vertical = 12.dp)
-                .testTag("iptv_guide_card_${channel.id}"),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            IptvChannelArtwork(
-                logoUrl = channel.logoUrl,
-                channelName = channel.name,
-                width = 80.dp,
-                height = 60.dp,
-                cornerRadius = 12.dp
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (emphasized) colors.onAccent else colors.textSecondary,
+                modifier = Modifier.size(14.dp)
             )
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = channel.name,
-                        color = colors.textPrimary,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = channel.groupTitle,
-                        color = colors.textMuted,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1
-                    )
-                }
-
-                nowNext.current?.let { live ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = live.title,
-                            color = colors.textPrimary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "${formatEpgTime(live.startTimeMs)}–${formatEpgTime(live.endTimeMs)}",
-                            color = colors.accent,
-                            fontSize = 11.sp,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(colors.surfaceContainer)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progress)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(colors.accent)
-                        )
-                    }
-                }
-
-                nowNext.next?.let { upcoming ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Next · ${upcoming.title}",
-                            color = colors.textSecondary,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = formatEpgTime(upcoming.startTimeMs),
-                            color = colors.textMuted,
-                            fontSize = 11.sp,
-                            fontFamily = JetBrainsMonoFontFamily
-                        )
-                    }
-                }
-            }
-
-            IconButton(
-                onClick = onShowDetails,
-                modifier = Modifier.minimumInteractiveComponentSize()
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MoreVert,
-                    contentDescription = "Full schedule for ${channel.name}",
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-
-        if (showDivider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 96.dp),
-                thickness = 1.dp,
-                color = colors.borderSubtle.copy(alpha = 0.65f)
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = label,
+                color = if (emphasized) colors.onAccent else colors.textPrimary,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
 
 /**
- * Clean category section heading displayed above grouped or filtered channels.
+ * Redesigned Broadcast EPG Timeline Card with "ON AIR" progress gauge, elapsed percentage,
+ * and structured "UP NEXT" schedule row.
+ */
+@Composable
+internal fun IptvGuideChannelRow(
+    channel: IptvChannelEntity,
+    nowNext: IptvEpgNowNext,
+    nowMs: Long,
+    showDivider: Boolean = false,
+    onPlay: () -> Unit,
+    onShowDetails: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val progress = nowNext.progressFraction(nowMs)
+    val percentInt = (progress * 100f).toInt().coerceIn(0, 100)
+
+    Surface(
+        onClick = onPlay,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("iptv_guide_card_${channel.id}"),
+        shape = RoundedCornerShape(16.dp),
+        color = styledSurfaceColor(colors.surface, visualStyle, colors.isDark),
+        border = styledBorderStroke(colors.borderSubtle, visualStyle, colors.isDark, colors.textPrimary),
+        tonalElevation = 1.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Top channel header row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                IptvChannelArtwork(
+                    logoUrl = channel.logoUrl,
+                    channelName = channel.name,
+                    width = 78.dp,
+                    height = 54.dp,
+                    cornerRadius = 12.dp
+                )
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = channel.name,
+                        color = colors.textPrimary,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        PrismBadge(
+                            text = channel.groupTitle,
+                            color = colors.textSecondary,
+                            containerColor = colors.surfaceContainer
+                        )
+                        if (nowNext.current != null) {
+                            PrismBadge(
+                                text = "ON AIR • $percentInt%",
+                                color = colors.success,
+                                containerColor = colors.successSoft
+                            )
+                        }
+                    }
+                }
+
+                IconButton(
+                    onClick = onShowDetails,
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Schedule,
+                        contentDescription = "Full schedule for ${channel.name}",
+                        tint = colors.accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            // ON AIR program block
+            nowNext.current?.let { live ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.accentSoft.copy(alpha = 0.45f))
+                        .border(1.dp, colors.accent.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.success)
+                            )
+                            Text(
+                                text = live.title,
+                                color = colors.textPrimary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "${formatEpgTime(live.startTimeMs)} – ${formatEpgTime(live.endTimeMs)}",
+                            color = colors.accent,
+                            fontSize = 11.sp,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(colors.surfaceContainer)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress.coerceIn(0.04f, 1f))
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(colors.accent)
+                        )
+                    }
+                }
+            }
+
+            // UP NEXT program block
+            nowNext.next?.let { upcoming ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.surfaceContainer.copy(alpha = 0.55f))
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "UP NEXT",
+                            color = colors.textMuted,
+                            fontSize = 10.sp,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = upcoming.title,
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = formatEpgTime(upcoming.startTimeMs),
+                        color = colors.textMuted,
+                        fontSize = 11.sp,
+                        fontFamily = JetBrainsMonoFontFamily
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Editorial Broadcast Section Heading with accent bar and monospace channel counter pill.
  */
 @Composable
 internal fun IptvCategoryHeading(
     title: String,
     count: Int,
+    subtitle: String? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = PrismTheme.colors
@@ -962,27 +1412,57 @@ internal fun IptvCategoryHeading(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = title,
-            color = colors.textPrimary,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = "$count",
-            color = colors.textMuted,
-            fontSize = 12.sp,
-            fontFamily = JetBrainsMonoFontFamily,
-            fontWeight = FontWeight.Medium
-        )
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(18.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(colors.accent)
+            )
+            Column {
+                Text(
+                    text = title,
+                    color = colors.textPrimary,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(colors.surfaceContainer)
+                .border(1.dp, colors.borderSubtle, RoundedCornerShape(8.dp))
+                .padding(horizontal = 8.dp, vertical = 3.dp)
+        ) {
+            Text(
+                text = "$count CH",
+                color = colors.accent,
+                fontSize = 11.sp,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 
 /**
- * Compact progress / feedback strip for playlist imports, refreshes, and error states.
+ * Studio telemetry banner for playlist imports, EPG syncs, and network diagnostics.
  */
 @Composable
 internal fun IptvFeedbackStrip(
@@ -1009,35 +1489,37 @@ internal fun IptvFeedbackStrip(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("iptv_feedback_banner"),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(14.dp),
         color = bgColor,
-        border = BorderStroke(1.dp, fgColor.copy(alpha = 0.35f))
+        border = BorderStroke(1.dp, fgColor.copy(alpha = 0.40f))
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (isError) {
-                    Icon(
-                        imageVector = Icons.Default.ErrorOutline,
-                        contentDescription = null,
-                        tint = fgColor,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+                Icon(
+                    imageVector = when {
+                        isBusy -> Icons.Default.Refresh
+                        isError -> Icons.Default.ErrorOutline
+                        else -> Icons.Default.CheckCircle
+                    },
+                    contentDescription = null,
+                    tint = fgColor,
+                    modifier = Modifier.size(18.dp)
+                )
                 Text(
                     text = when {
-                        isBusy -> busyLabel ?: "Updating IPTV..."
+                        isBusy -> busyLabel ?: "Synchronizing live IPTV streams..."
                         isError -> errorMessage!!
                         else -> statusMessage.orEmpty()
                     },
                     color = fgColor,
                     style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
                 )
                 if (!isBusy) {
@@ -1052,7 +1534,7 @@ internal fun IptvFeedbackStrip(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Dismiss message",
                             tint = fgColor,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -1061,7 +1543,7 @@ internal fun IptvFeedbackStrip(
                 LinearProgressIndicator(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(2.5.dp),
+                        .height(3.dp),
                     color = colors.accent,
                     trackColor = colors.accent.copy(alpha = 0.18f)
                 )
