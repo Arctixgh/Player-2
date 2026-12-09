@@ -51,12 +51,16 @@
   </div>
   <script>
     (function () {
-      var prefix = "/Player-2/open";
       var path = window.location.pathname || "";
+      var lower = path.toLowerCase();
+      var prefixes = ["/player-2/open", "/open"];
       var route = "play";
-      if (path.toLowerCase().indexOf(prefix.toLowerCase()) === 0) {
-        var rest = path.slice(prefix.length).replace(/^\/+|\/+$/g, "");
-        if (rest) route = rest.split("/")[0].toLowerCase();
+      for (var i = 0; i < prefixes.length; i++) {
+        if (lower.indexOf(prefixes[i]) === 0) {
+          var rest = path.slice(prefixes[i].length).replace(/^\/+|\/+$/g, "");
+          if (rest) route = rest.split("/")[0].toLowerCase();
+          break;
+        }
       }
       var allowed = { play: true, stream: true, playlist: true, queue: true, subtitle: true, history: true, settings: true };
       if (!allowed[route]) route = "play";
