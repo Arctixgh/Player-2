@@ -121,6 +121,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _diagnosticsFilter = MutableStateFlow(LogViewerFilter.ALL)
     val diagnosticsFilter: StateFlow<LogViewerFilter> = _diagnosticsFilter.asStateFlow()
 
+    private val _isInAppPip = MutableStateFlow(false)
+    val isInAppPip: StateFlow<Boolean> = _isInAppPip.asStateFlow()
+
     private var previousDestination: AppDestination = AppDestination.HOME
     private var historySaveJob: Job? = null
 
@@ -206,11 +209,35 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
+    fun enterInAppPip() {
+        if (_currentDestination.value == AppDestination.PLAYER || playerManager.uiState.value.uri.isNotBlank()) {
+            _isInAppPip.value = true
+            val target = if (previousDestination != AppDestination.PLAYER) {
+                previousDestination
+            } else {
+                AppDestination.HOME
+            }
+            _currentDestination.value = target
+        }
+    }
+
+    fun expandFromInAppPip() {
+        _isInAppPip.value = false
+        _currentDestination.value = AppDestination.PLAYER
+    }
+
+    fun closeInAppPip() {
+        _isInAppPip.value = false
+        recordCurrentProgress()
+        playerManager.stopPlaybackAndNotification()
+    }
+
     fun navigateBack(): Boolean {
         return when {
             _currentDestination.value == AppDestination.PLAYER -> {
                 recordCurrentProgress()
                 playerManager.stopPlaybackAndNotification()
+                _isInAppPip.value = false
                 _currentDestination.value = previousDestination
                 true
             }
@@ -262,6 +289,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             activeQueueIndex = -1
         }
 
+        _isInAppPip.value = false
+        if (_currentDestination.value != AppDestination.PLAYER) {
+            previousDestination = _currentDestination.value
+        }
+        _currentDestination.value = AppDestination.PLAYER
+
         viewModelScope.launch {
             val historyEntry = repository.getHistoryEntry(uri)
             var actualStartPos = startPosMs
@@ -299,11 +332,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 else -> com.example.player.AspectRatioMode.BEST_FIT
             }
             playerManager.setAspectRatio(mappedRatio)
-
-            if (_currentDestination.value != AppDestination.PLAYER) {
-                previousDestination = _currentDestination.value
-            }
-            _currentDestination.value = AppDestination.PLAYER
         }
     }
 

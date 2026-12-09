@@ -14,11 +14,14 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
+import android.graphics.Color as AndroidColor
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -64,7 +67,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -72,6 +77,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.launch
 import coil.Coil
 import coil.request.CachePolicy
@@ -80,8 +88,10 @@ import com.example.data.preferences.NavigationPosition
 import com.example.diagnostics.AppLogger
 import com.example.diagnostics.LogCategory
 import com.example.diagnostics.LogViewerFilter
+import com.example.player.ApexPlayerManager
 import com.example.player.ApexVideoPlayerView
 import com.example.player.PlayerUiState
+import com.example.ui.components.InAppFloatingPipWindow
 import com.example.ui.components.PrismNavigationBar
 import com.example.ui.components.VideoThumbnailLoader
 import com.example.ui.components.prismNavClearance
@@ -103,16 +113,16 @@ import com.example.ui.theme.PrismVisualStyle
 import com.example.ui.viewmodel.AppDestination
 import com.example.ui.viewmodel.PlayerViewModel
 
-internal fun isPiPAutoEnterEligible(dest: AppDestination, pState: PlayerUiState): Boolean {
-    return dest == AppDestination.PLAYER &&
+internal fun isPiPAutoEnterEligible(dest: AppDestination, pState: PlayerUiState, isInAppPip: Boolean = false): Boolean {
+    return (dest == AppDestination.PLAYER || isInAppPip) &&
         pState.uri.isNotBlank() &&
         pState.isPlaying &&
         !pState.isAudioOnlyMode &&
         pState.hasVideoTrack
 }
 
-internal fun canEnterPiPManually(dest: AppDestination, pState: PlayerUiState): Boolean {
-    return dest == AppDestination.PLAYER &&
+internal fun canEnterPiPManually(dest: AppDestination, pState: PlayerUiState, isInAppPip: Boolean = false): Boolean {
+    return (dest == AppDestination.PLAYER || isInAppPip) &&
         pState.uri.isNotBlank() &&
         !pState.isAudioOnlyMode &&
         (pState.hasVideoTrack || !com.example.data.model.isAudioMediaRef(pState.uri, pState.title))
@@ -334,6 +344,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val isInAppPip by viewModel.isInAppPip.collectAsState()
+
             LaunchedEffect(
                 playerState.uri,
                 playerState.isPlaying,
@@ -342,9 +354,10 @@ class MainActivity : ComponentActivity() {
                 playerState.videoWidthPx,
                 playerState.videoHeightPx,
                 currentDest,
+                isInAppPip,
                 isInPiPMode
             ) {
-                if (currentDest != AppDestination.PLAYER) {
+                if (currentDest != AppDestination.PLAYER && !isInAppPip) {
                     pipSourceRect = null
                 }
 
@@ -365,15 +378,12 @@ class MainActivity : ComponentActivity() {
                     onRequestMediaPermission = {
                         permissionLauncher.launch(requiredMediaPermissions())
                     },
-                    onEnterPiP = { enterPiP() },
+                    onEnterPiP = { viewModel.enterInAppPip() },
                     onVideoBoundsChanged = { rect ->
                         pipSourceRect = rect
-
-                        if (viewModel.currentDestination.value == AppDestination.PLAYER) {
-                            updatePiPParamsIfNeeded(
-                                viewModel.playerState.value.isPlaying
-                            )
-                        }
+                        updatePiPParamsIfNeeded(
+                            viewModel.playerState.value.isPlaying
+                        )
                     }
                 )
             }
@@ -590,7 +600,10 @@ class MainActivity : ComponentActivity() {
             .setAspectRatio(aspectRatio)
             .setActions(actions)
 
-        if (includeSourceRectHint && currentDest == AppDestination.PLAYER) {
+        val isInAppPip = viewModel.isInAppPip.value
+        val shouldIncludeHint = includeSourceRectHint && (currentDest == AppDestination.PLAYER || isInAppPip)
+
+        if (shouldIncludeHint) {
             pipSourceRect?.let { rawRect ->
                 val decorView = window?.decorView
                 val maxW = decorView?.width?.takeIf { it > 0 } ?: Int.MAX_VALUE
@@ -610,9 +623,10 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val canAutoEnter = isPiPAutoEnterEligible(
                 currentDest,
-                pState.copy(isPlaying = isPlaying)
+                pState.copy(isPlaying = isPlaying),
+                isInAppPip = isInAppPip
             )
-            val canSeamlessResize = canEnterPiPManually(currentDest, pState)
+            val canSeamlessResize = canEnterPiPManually(currentDest, pState, isInAppPip = isInAppPip)
 
             builder.setAutoEnterEnabled(canAutoEnter)
             builder.setSeamlessResizeEnabled(canSeamlessResize)
@@ -633,14 +647,24 @@ class MainActivity : ComponentActivity() {
     }
 
     fun enterPiP() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            moveTaskToBack(true)
+            return
+        }
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            moveTaskToBack(true)
+            return
+        }
         if (isInPictureInPictureMode) return
 
         val currentDest = viewModel.currentDestination.value
         val pState = viewModel.playerState.value
+        val isInAppPip = viewModel.isInAppPip.value
 
-        if (!canEnterPiPManually(currentDest, pState)) return
+        if (!canEnterPiPManually(currentDest, pState, isInAppPip)) {
+            moveTaskToBack(true)
+            return
+        }
 
         manualPiPEntryInProgressUntilMs = System.currentTimeMillis() + 3000L
         playbackStopRequested = false
@@ -652,6 +676,8 @@ class MainActivity : ComponentActivity() {
             if (entered) {
                 isInPiPMode = true
                 wasInPiPMode = true
+            } else {
+                moveTaskToBack(true)
             }
         } catch (_: Exception) {
             try {
@@ -661,10 +687,13 @@ class MainActivity : ComponentActivity() {
                 if (enteredFallback) {
                     isInPiPMode = true
                     wasInPiPMode = true
+                } else {
+                    moveTaskToBack(true)
                 }
             } catch (e: Exception) {
                 manualPiPEntryInProgressUntilMs = 0L
                 AppLogger.warn(LogCategory.PLAYER, "MainActivity", "Failed to enter Picture-in-Picture", e.message.orEmpty())
+                moveTaskToBack(true)
             }
         }
     }
@@ -678,8 +707,9 @@ class MainActivity : ComponentActivity() {
 
         val currentDest = viewModel.currentDestination.value
         val pState = viewModel.playerState.value
+        val isInAppPip = viewModel.isInAppPip.value
 
-        if (!alreadyInPiP && isPiPAutoEnterEligible(currentDest, pState)) {
+        if (!alreadyInPiP && isPiPAutoEnterEligible(currentDest, pState, isInAppPip)) {
             enterPiP()
         }
     }
@@ -781,11 +811,25 @@ fun MainContent(
     val diagnosticLogs by viewModel.diagnosticLogs.collectAsState()
     val crashReports by viewModel.crashReports.collectAsState()
     val diagnosticsFilter by viewModel.diagnosticsFilter.collectAsState()
+    val isInAppPip by viewModel.isInAppPip.collectAsState()
 
     val saveableStateHolder = rememberSaveableStateHolder()
+    val context = LocalContext.current
+
+    BackHandler(enabled = currentDestination == AppDestination.HOME && isInAppPip && !isInPiP) {
+        (context as? MainActivity)?.enterPiP()
+    }
 
     BackHandler(enabled = currentDestination != AppDestination.HOME && !isInPiP) {
         viewModel.navigateBack()
+    }
+
+    if (isInPiP) {
+        NativePipVideoView(
+            playerManager = viewModel.playerManager,
+            modifier = Modifier.fillMaxSize()
+        )
+        return
     }
 
     val showFloatingNav =
@@ -1316,6 +1360,60 @@ fun MainContent(
                 }
             )
         }
+
+        if (isInAppPip && currentDestination != AppDestination.PLAYER && playerState.uri.isNotBlank()) {
+            InAppFloatingPipWindow(
+                playerManager = viewModel.playerManager,
+                state = playerState,
+                bottomClearance = bottomNavClearance,
+                onExpand = { viewModel.expandFromInAppPip() },
+                onClose = { viewModel.closeInAppPip() },
+                onVideoBoundsChanged = onVideoBoundsChanged
+            )
+        }
+    }
+}
+
+/**
+ * Dedicated full-bleed video surface used exclusively while the Activity is in
+ * Android's native OS Picture-in-Picture mode.
+ * Ensures the native PiP window displays 100% video fitted with the correct aspect ratio,
+ * without any residual app bars, branding text, floating window cards, or background screen artifacts.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+fun NativePipVideoView(
+    playerManager: ApexPlayerManager,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .testTag("native_pip_video_view"),
+        contentAlignment = Alignment.Center
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    useController = false
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    setShutterBackgroundColor(AndroidColor.BLACK)
+                    player = playerManager.player
+                }
+            },
+            update = { pv ->
+                if (pv.player != playerManager.player) {
+                    pv.player = playerManager.player
+                }
+                pv.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+            },
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
 

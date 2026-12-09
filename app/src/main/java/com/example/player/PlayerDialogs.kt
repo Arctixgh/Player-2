@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PictureInPicture
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
@@ -1591,9 +1592,19 @@ fun PlayerGuideSheet(
                         PlayerSheetSectionLabel("1. Touch Gestures & 2x Hold Playback")
                         PlayerSheetCard {
                             GuideItemRow(
+                                icon = Icons.Default.BrightnessMedium,
+                                title = "Left Side Swipe: Brightness & Night Dim",
+                                description = "Slide your finger vertically along the left 40% of the video canvas to adjust screen brightness from 1% to 100%. If Night Mode is enabled, it smoothly applies software extra-dimming."
+                            )
+                            GuideItemRow(
+                                icon = Icons.AutoMirrored.Filled.VolumeUp,
+                                title = "Right Side Swipe: Volume & 200% Booster",
+                                description = "Slide your finger vertically along the right 40% of the video canvas to adjust volume from 0% to 100%, and continue sliding upward to activate the hardware Loudness Enhancer up to 200%."
+                            )
+                            GuideItemRow(
                                 icon = Icons.Default.Speed,
-                                title = "Hold + Downward Swipe to Lock $formattedSpeed Speed",
-                                description = "1) Touch and hold the video area to engage $formattedSpeed playback. 2) Swipe downward while holding to lock $formattedSpeed hands-free (a lock badge appears on the circular indicator). 3) Swipe upward while holding, or tap the circular indicator anytime to unlock and restore your previous playback speed."
+                                title = "Center Area: Hold + Downward Swipe to Lock $formattedSpeed",
+                                description = "Touch and hold the center video area to engage $formattedSpeed speed. Swipe downward while holding to lock $formattedSpeed hands-free (a lock icon appears). Swipe upward or tap the circular indicator to unlock."
                             )
                             GuideItemRow(
                                 icon = Icons.Default.TouchApp,
@@ -1604,16 +1615,6 @@ fun PlayerGuideSheet(
                                 icon = Icons.Default.FastForward,
                                 title = "Double-Tap Left / Center / Right",
                                 description = "Double-tap the left third to rewind -${seekStepSec}s, the right third to fast-forward +${seekStepSec}s, or the center zone to toggle Play / Pause."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.BrightnessMedium,
-                                title = "Left Vertical Swipe: Brightness & Night Dim",
-                                description = "Slide up or down along the left side of the video to control screen brightness (or software extra-dimming when Night Mode is enabled)."
-                            )
-                            GuideItemRow(
-                                icon = Icons.AutoMirrored.Filled.VolumeUp,
-                                title = "Right Vertical Swipe: Volume & 200% Boost",
-                                description = "Slide up or down along the right side to adjust volume from 0% to 100%, and continue sliding up to engage the hardware Loudness Enhancer up to 200%."
                             )
                             GuideItemRow(
                                 icon = Icons.Default.Swipe,
@@ -1681,14 +1682,19 @@ fun PlayerGuideSheet(
                         PlayerSheetSectionLabel("5. Screen Lock & Picture-in-Picture")
                         PlayerSheetCard {
                             GuideItemRow(
+                                icon = Icons.Default.PictureInPictureAlt,
+                                title = "In-App Floating PiP Window (Keep Browsing)",
+                                description = "Tap the PiP button while watching a video to minimize playback into a floating, draggable window. You stay inside the app to browse Home, Library, Playlists, Online, IPTV, and Settings without stopping playback! Tap to toggle controls, expand to fullscreen, or close."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.PictureInPicture,
+                                title = "Seamless System Picture-in-Picture (OS PiP)",
+                                description = "Pressing Home, navigating away, or pressing Back on Home while in-app floating PiP is active transitions smoothly into Android's native system PiP window. The video displays full-bleed with the correct aspect ratio, no residual app bars or layout artifacts, and continuous playback with Play/Pause and background audio controls."
+                            )
+                            GuideItemRow(
                                 icon = Icons.Default.Lock,
                                 title = "Screen Lock with Auto-Hiding Unlock & 2x",
                                 description = "Tap the Lock icon in the top bar to immediately lock all controls. The Unlock pill and circular $formattedSpeed badge auto-hide after a short delay; tap the screen anytime to reveal Unlock temporarily, or hold + swipe down for $formattedSpeed speed while locked."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.PictureInPictureAlt,
-                                title = "Manual & Automatic Picture-in-Picture (PiP)",
-                                description = "Tap the PiP button or swipe home while playing to enter a floating window with Play/Pause, ±10s seek, and Background Audio headphone controls."
                             )
                         }
                     }

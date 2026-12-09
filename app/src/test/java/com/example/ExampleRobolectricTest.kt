@@ -1,7 +1,9 @@
 package com.example
 
+import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.example.ui.viewmodel.PlayerViewModel
 import com.example.data.model.MediaItemModel
 import com.example.data.model.isAudioMediaRef
 import com.example.data.preferences.DEFAULT_NAV_ORDER
@@ -196,8 +198,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 16)
-        assertEquals("3.6.3", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 18)
+        assertEquals("3.6.5", BuildConfig.VERSION_NAME)
 
         val initial = PlayerUiState()
         assertEquals(100, initial.audioBoostPercent)
@@ -267,10 +269,14 @@ class ExampleRobolectricTest {
         assertTrue(isPiPAutoEnterEligible(AppDestination.PLAYER, activeVideoPlaying))
         assertTrue(canEnterPiPManually(AppDestination.PLAYER, activeVideoPlaying))
 
-        // Leaving Player to Home/Library/Settings must NEVER auto-enter PiP
-        assertFalse(isPiPAutoEnterEligible(AppDestination.HOME, activeVideoPlaying))
-        assertFalse(isPiPAutoEnterEligible(AppDestination.LIBRARY, activeVideoPlaying))
-        assertFalse(canEnterPiPManually(AppDestination.HOME, activeVideoPlaying))
+        // Leaving Player to Home/Library/Settings without in-app PiP must NEVER auto-enter PiP
+        assertFalse(isPiPAutoEnterEligible(AppDestination.HOME, activeVideoPlaying, isInAppPip = false))
+        assertFalse(isPiPAutoEnterEligible(AppDestination.LIBRARY, activeVideoPlaying, isInAppPip = false))
+        assertFalse(canEnterPiPManually(AppDestination.HOME, activeVideoPlaying, isInAppPip = false))
+
+        // When in-app PiP is active, auto-enter and manual PiP are enabled across Home/Library destinations
+        assertTrue(isPiPAutoEnterEligible(AppDestination.HOME, activeVideoPlaying, isInAppPip = true))
+        assertTrue(canEnterPiPManually(AppDestination.HOME, activeVideoPlaying, isInAppPip = true))
 
         // Blank URI, paused video, or audio-only playback must NEVER auto-enter PiP
         assertFalse(isPiPAutoEnterEligible(AppDestination.PLAYER, PlayerUiState()))
@@ -781,8 +787,8 @@ class ExampleRobolectricTest {
             )
         )
 
-        // Side zone downward swipe with brief hold (>= 55ms) also engages 2x hold
-        assertTrue(
+        // Side zone downward swipe does not engage 2x hold, leaving left/right areas strictly for brightness and volume
+        assertFalse(
             com.example.player.shouldEngage2xDownwardHoldGesture(
                 startX = 120f,
                 layoutWidth = 1000f,
@@ -1070,6 +1076,121 @@ class ExampleRobolectricTest {
             assertEquals(45_000L, manager.uiState.value.currentPositionMs)
         } finally {
             manager.release()
+        }
+    }
+
+    @Test
+    fun `test in-app PiP mode transitions and state handling`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = PlayerViewModel(app)
+        try {
+            // Initially not in in-app PiP
+            assertFalse(vm.isInAppPip.value)
+            assertEquals(AppDestination.HOME, vm.currentDestination.value)
+
+            // Start playing media
+            vm.playMedia(
+                uri = "https://example.com/stream.m3u8",
+                title = "PiP In-App Test",
+                isStream = true
+            )
+            assertEquals(AppDestination.PLAYER, vm.currentDestination.value)
+            assertFalse(vm.isInAppPip.value)
+
+            // Enter In-App PiP -> Keep user in app on previous destination while floating window plays
+            vm.enterInAppPip()
+            assertTrue(vm.isInAppPip.value)
+            assertEquals(AppDestination.HOME, vm.currentDestination.value)
+
+            // Expand from In-App PiP -> Restores PLAYER full screen
+            vm.expandFromInAppPip()
+            assertFalse(vm.isInAppPip.value)
+            assertEquals(AppDestination.PLAYER, vm.currentDestination.value)
+
+            // Re-enter in-app PiP and close it
+            vm.enterInAppPip()
+            assertTrue(vm.isInAppPip.value)
+            vm.closeInAppPip()
+            assertFalse(vm.isInAppPip.value)
+        } finally {
+            vm.playerManager.release()
+        }
+    }
+
+    @Test
+    fun `test brightness and volume gesture isolation from 2x hold gesture`() {
+        val layoutWidth = 1000f
+
+        // Left 40% (Brightness zone): startX = 150f
+        val leftZoneDown = com.example.player.shouldEngage2xDownwardHoldGesture(
+            startX = 150f,
+            layoutWidth = layoutWidth,
+            dx = 0f,
+            dy = 50f,
+            heldDurationMs = 100L,
+            hasBriefStationaryHold = false
+        )
+        // Must be FALSE so brightness swipe is never hijacked by 2x speed!
+        assertFalse(leftZoneDown)
+
+        // Right 40% (Volume zone): startX = 850f
+        val rightZoneDown = com.example.player.shouldEngage2xDownwardHoldGesture(
+            startX = 850f,
+            layoutWidth = layoutWidth,
+            dx = 0f,
+            dy = 50f,
+            heldDurationMs = 100L,
+            hasBriefStationaryHold = false
+        )
+        // Must be FALSE so volume swipe is never hijacked by 2x speed!
+        assertFalse(rightZoneDown)
+
+        // Center area (2x zone): startX = 500f
+        val centerZoneDown = com.example.player.shouldEngage2xDownwardHoldGesture(
+            startX = 500f,
+            layoutWidth = layoutWidth,
+            dx = 0f,
+            dy = 50f,
+            heldDurationMs = 100L,
+            hasBriefStationaryHold = false
+        )
+        // Must be TRUE in the center zone
+        assertTrue(centerZoneDown)
+    }
+
+    @Test
+    fun `test in-app floating pip to native pip eligibility and destination preservation`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = PlayerViewModel(app)
+        try {
+            vm.playMedia(
+                uri = "https://example.com/video.mp4",
+                title = "Big Buck Bunny",
+                isStream = true
+            )
+            assertEquals(AppDestination.PLAYER, vm.currentDestination.value)
+
+            // Minimize to in-app PiP
+            vm.enterInAppPip()
+            assertTrue(vm.isInAppPip.value)
+            assertEquals(AppDestination.HOME, vm.currentDestination.value)
+
+            // In-app PiP active on Home screen must be eligible for native PiP entry
+            val playingState = PlayerUiState(
+                uri = "https://example.com/video.mp4",
+                title = "Big Buck Bunny",
+                isPlaying = true,
+                hasVideoTrack = true
+            )
+            assertTrue(isPiPAutoEnterEligible(vm.currentDestination.value, playingState, isInAppPip = vm.isInAppPip.value))
+            assertTrue(canEnterPiPManually(vm.currentDestination.value, playingState, isInAppPip = vm.isInAppPip.value))
+
+            // Expanding restores destination back to PLAYER
+            vm.expandFromInAppPip()
+            assertEquals(AppDestination.PLAYER, vm.currentDestination.value)
+            assertFalse(vm.isInAppPip.value)
+        } finally {
+            vm.playerManager.release()
         }
     }
 }

@@ -118,8 +118,8 @@ internal fun shouldEngage2xDownwardHoldGesture(
     if (dy <= downwardEngageSlopPx) return false
     if (abs(dy) <= abs(dx) * 1.15f) return false
     val safeWidth = layoutWidth.coerceAtLeast(1f)
-    val inCenterZone = startX in (safeWidth * 0.22f)..(safeWidth * 0.78f)
-    return inCenterZone || hasBriefStationaryHold || heldDurationMs >= 55L
+    val inCenterZone = startX in (safeWidth * 0.32f)..(safeWidth * 0.68f)
+    return inCenterZone && (hasBriefStationaryHold || heldDurationMs >= 40L || dy >= downwardEngageSlopPx)
 }
 
 /**
@@ -475,23 +475,26 @@ fun PlayerGestureOverlay(
                         initialBrightnessOnDrag = latestBrightnessPercent
                         initialVolumeOnDrag = latestVolumePercent
 
+                        val inCenterZoneAtDown = motionEvent.x in (width * 0.32f)..(width * 0.68f)
                         longPressJob?.cancel()
-                        longPressJob = coroutineScope.launch {
-                            delay(200L)
-                            if (!isDragging && !speedHoldSessionActive && !speedReleasedByUpwardGesture) {
-                                longPressTriggered = true
-                                speedHoldSessionActive = true
-                                holdOriginY = currentTouchY
-                                maxDownYDuringHold = currentTouchY
-                                minUpYDuringHold = currentTouchY
-                                pendingSingleTap = false
-                                activeHud = GestureHudType.NONE
-                                speedActivityToken++
-                                latestOnTemporarySpeed(true)
-                                // If the user already slid downward while holding, lock 2x speed immediately
-                                if (currentTouchY - startY >= downwardLockSlopPx) {
-                                    speedLockedInThisGesture = true
-                                    latestOnLockTemporarySpeed(true)
+                        if (inCenterZoneAtDown) {
+                            longPressJob = coroutineScope.launch {
+                                delay(200L)
+                                if (!isDragging && !speedHoldSessionActive && !speedReleasedByUpwardGesture) {
+                                    longPressTriggered = true
+                                    speedHoldSessionActive = true
+                                    holdOriginY = currentTouchY
+                                    maxDownYDuringHold = currentTouchY
+                                    minUpYDuringHold = currentTouchY
+                                    pendingSingleTap = false
+                                    activeHud = GestureHudType.NONE
+                                    speedActivityToken++
+                                    latestOnTemporarySpeed(true)
+                                    // If the user already slid downward while holding, lock 2x speed immediately
+                                    if (currentTouchY - startY >= downwardLockSlopPx) {
+                                        speedLockedInThisGesture = true
+                                        latestOnLockTemporarySpeed(true)
+                                    }
                                 }
                             }
                         }
@@ -503,7 +506,9 @@ fun PlayerGestureOverlay(
                         val dx = motionEvent.x - startX
                         val dy = motionEvent.y - startY
                         val heldDurationMs = System.currentTimeMillis() - touchDownTimeMs
-                        val inCenterZone = startX in (width * 0.22f)..(width * 0.78f)
+                        val inCenterZone = startX in (width * 0.32f)..(width * 0.68f)
+                        val isLeftBrightnessZone = startX <= width * 0.40f
+                        val isRightVolumeZone = startX >= width * 0.60f
 
                         if (!isDragging && !speedHoldSessionActive && abs(dx) < 24f && abs(dy) < 24f && heldDurationMs >= 45L) {
                             hasBriefStationaryHold = true
@@ -619,8 +624,8 @@ fun PlayerGestureOverlay(
                             return@pointerInteropFilter true
                         }
 
-                        if (!longPressTriggered && !isDragging) {
-                            val touchSlop = 28f
+                        if (!longPressTriggered && !isDragging && !speedHoldSessionActive) {
+                            val touchSlop = 24f
                             if (abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.25f) {
                                 if (latestEnableSeek) {
                                     isDragging = true
@@ -628,20 +633,17 @@ fun PlayerGestureOverlay(
                                     pendingSingleTap = false
                                     longPressJob?.cancel()
                                 }
-                            } else if (
-                                abs(dy) > touchSlop &&
-                                abs(dy) > abs(dx) * 1.25f &&
-                                !inCenterZone &&
-                                !hasBriefStationaryHold &&
-                                heldDurationMs < 120L
-                            ) {
-                                val isLeftEdgeZone = startX < width * 0.22f
-                                val isRightEdgeZone = startX > width * 0.78f
-                                if ((isLeftEdgeZone && latestEnableBrightness) || (isRightEdgeZone && latestEnableVolume)) {
+                            } else if (abs(dy) > touchSlop && abs(dy) > abs(dx) * 1.15f) {
+                                if (isLeftBrightnessZone && latestEnableBrightness) {
                                     isDragging = true
                                     pendingSingleTap = false
                                     longPressJob?.cancel()
-                                    dragDirection = if (isLeftEdgeZone) 2 else 3
+                                    dragDirection = 2
+                                } else if (isRightVolumeZone && latestEnableVolume) {
+                                    isDragging = true
+                                    pendingSingleTap = false
+                                    longPressJob?.cancel()
+                                    dragDirection = 3
                                 }
                             }
                         }
