@@ -571,6 +571,7 @@ fun ApexVideoPlayerView(
                 currentPositionMs = state.currentPositionMs,
                 durationMs = state.durationMs,
                 isTemporarySpeedActive = state.isTemporarySpeedActive,
+                isTemporarySpeedLocked = state.isTemporarySpeedLocked,
                 temporarySpeedValue = state.temporarySpeedValue,
                 volumePercent = if (state.audioBoostPercent > 100) {
                     1f + ((state.audioBoostPercent - 100) / 100f)
@@ -598,6 +599,9 @@ fun ApexVideoPlayerView(
                 },
                 onTemporarySpeed = { active ->
                     playerManager.setTemporarySpeedActive(active, state.temporarySpeedValue)
+                },
+                onLockTemporarySpeed = { locked ->
+                    playerManager.setTemporarySpeedLocked(locked, state.temporarySpeedValue)
                 },
                 onAdjustBrightness = { newBrightness ->
                     playerManager.setBrightnessPercent(newBrightness)
@@ -654,12 +658,12 @@ fun ApexVideoPlayerView(
                 },
                 onToggleLockedFastSpeed = {
                     val fastTarget = state.temporarySpeedValue.coerceAtLeast(1.5f)
-                    if (state.isTemporarySpeedActive) {
-                        playerManager.setTemporarySpeedActive(false, fastTarget)
+                    if (state.isTemporarySpeedActive || state.isTemporarySpeedLocked) {
+                        playerManager.setTemporarySpeedLocked(false, fastTarget)
                     } else if (state.playbackSpeed >= fastTarget - 0.01f) {
                         playerManager.setPlaybackSpeed(1.0f)
                     } else {
-                        playerManager.setTemporarySpeedActive(true, fastTarget)
+                        playerManager.setTemporarySpeedLocked(true, fastTarget)
                     }
                     userInteractedTime = System.currentTimeMillis()
                 },

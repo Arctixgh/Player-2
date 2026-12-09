@@ -131,7 +131,7 @@ fun PlayerControlsOverlay(
 
             if (state.isLocked) {
                 val fastSpeedTarget = state.temporarySpeedValue.coerceAtLeast(1.5f)
-                val isFastSpeedOn = state.isTemporarySpeedActive || state.playbackSpeed >= fastSpeedTarget - 0.01f
+                val isFastSpeedOn = state.isTemporarySpeedActive || state.isTemporarySpeedLocked || state.playbackSpeed >= fastSpeedTarget - 0.01f
                 val compactSpeedLabel = formatCompactSpeedLabel(fastSpeedTarget)
 
                 Column(

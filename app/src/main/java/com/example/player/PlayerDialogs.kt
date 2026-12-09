@@ -1592,8 +1592,8 @@ fun PlayerGuideSheet(
                         PlayerSheetCard {
                             GuideItemRow(
                                 icon = Icons.Default.Speed,
-                                title = "Hold + Downward Swipe for $formattedSpeed Speed",
-                                description = "1) Touch and hold the video area or perform a hold + downward swipe to immediately engage $formattedSpeed playback with a clean circular 2x indicator. 2) Swipe upward while holding—or lift your finger—to smoothly restore your exact previous playback speed (e.g. 1.25x or 1.0x)."
+                                title = "Hold + Downward Swipe to Lock $formattedSpeed Speed",
+                                description = "1) Touch and hold the video area to engage $formattedSpeed playback. 2) Swipe downward while holding to lock $formattedSpeed hands-free (a lock badge appears on the circular indicator). 3) Swipe upward while holding, or tap the circular indicator anytime to unlock and restore your previous playback speed."
                             )
                             GuideItemRow(
                                 icon = Icons.Default.TouchApp,

@@ -196,8 +196,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 14)
-        assertEquals("3.6.1", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 15)
+        assertEquals("3.6.2", BuildConfig.VERSION_NAME)
 
         val initial = PlayerUiState()
         assertEquals(100, initial.audioBoostPercent)
@@ -819,6 +819,56 @@ class ExampleRobolectricTest {
                 downwardEngageSlopPx = 22f
             )
         )
+
+        // Downward swipe during 2x hold locks 2x speed
+        assertTrue(
+            com.example.player.shouldLock2xSpeedOnDownwardSwipe(
+                dyFromStart = 24f,
+                dyFromHoldOrigin = 22f,
+                dx = 4f
+            )
+        )
+        assertFalse(
+            com.example.player.shouldLock2xSpeedOnDownwardSwipe(
+                dyFromStart = 6f,
+                dyFromHoldOrigin = 5f,
+                dx = 12f
+            )
+        )
+
+        // Upward swipe releases 2x speed
+        assertTrue(
+            com.example.player.shouldRelease2xSpeedOnUpwardSwipe(
+                upwardDelta = 26f,
+                dx = 3f
+            )
+        )
+        assertFalse(
+            com.example.player.shouldRelease2xSpeedOnUpwardSwipe(
+                upwardDelta = 10f,
+                dx = 20f
+            )
+        )
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = ApexPlayerManager(context)
+        try {
+            manager.setPlaybackSpeed(1.25f)
+            // Lock 2x speed
+            manager.setTemporarySpeedLocked(true, 2.0f)
+            assertTrue(manager.uiState.value.isTemporarySpeedActive)
+            assertTrue(manager.uiState.value.isTemporarySpeedLocked)
+            assertEquals(2.0f, manager.player.playbackParameters.speed, 0.001f)
+
+            // Unlock 2x speed -> restores 1.25f
+            manager.setTemporarySpeedLocked(false, 2.0f)
+            assertFalse(manager.uiState.value.isTemporarySpeedActive)
+            assertFalse(manager.uiState.value.isTemporarySpeedLocked)
+            assertEquals(1.25f, manager.uiState.value.playbackSpeed, 0.001f)
+            assertEquals(1.25f, manager.player.playbackParameters.speed, 0.001f)
+        } finally {
+            manager.release()
+        }
     }
 
     @Test

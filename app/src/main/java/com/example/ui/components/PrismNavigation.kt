@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -55,6 +56,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -139,16 +141,29 @@ private val LocalNavSwipeOverrideIndex = compositionLocalOf<Float?> { null }
 @Composable
 private fun rememberActiveNavSlideIndex(selectedIndex: Int, label: String): Float {
     val swipeOverride = LocalNavSwipeOverrideIndex.current
-    val animated by animateFloatAsState(
-        targetValue = swipeOverride ?: selectedIndex.toFloat(),
-        animationSpec = if (swipeOverride != null) {
-            tween(durationMillis = 32, easing = LinearEasing)
+    val animatable = remember { Animatable(selectedIndex.toFloat()) }
+
+    LaunchedEffect(selectedIndex) {
+        if (swipeOverride == null) {
+            animatable.animateTo(
+                targetValue = selectedIndex.toFloat(),
+                animationSpec = NavSlideSpec
+            )
+        }
+    }
+
+    LaunchedEffect(swipeOverride) {
+        if (swipeOverride != null) {
+            animatable.snapTo(swipeOverride)
         } else {
-            NavSlideSpec
-        },
-        label = label
-    )
-    return animated
+            animatable.animateTo(
+                targetValue = selectedIndex.toFloat(),
+                animationSpec = NavSlideSpec
+            )
+        }
+    }
+
+    return swipeOverride ?: animatable.value
 }
 
 fun prismNavClearance(
@@ -235,7 +250,6 @@ fun PrismNavigationBar(
                     val startX = down.position.x
                     val startY = down.position.y
                     var isHorizontalSwipe = false
-                    var lastDispatchedDestination = latestCurrentDestination
 
                     while (true) {
                         val event = awaitPointerEvent(pass = PointerEventPass.Initial)
@@ -251,7 +265,7 @@ fun PrismNavigationBar(
                                 val targetIdx = resolveNearestSwipeNavIndex(finalContinuous, latestVisibleItems.size)
                                 swipeContinuousIndex = null
                                 latestVisibleItems.getOrNull(targetIdx)?.let { targetItem ->
-                                    if (targetItem.destination != lastDispatchedDestination) {
+                                    if (targetItem.destination != latestCurrentDestination) {
                                         latestOnSelectDestination(targetItem.destination)
                                     }
                                 }
@@ -276,13 +290,6 @@ fun PrismNavigationBar(
                                 itemCount = latestVisibleItems.size
                             )
                             swipeContinuousIndex = continuous
-                            val nearestIdx = resolveNearestSwipeNavIndex(continuous, latestVisibleItems.size)
-                            latestVisibleItems.getOrNull(nearestIdx)?.let { hoveredItem ->
-                                if (hoveredItem.destination != lastDispatchedDestination) {
-                                    lastDispatchedDestination = hoveredItem.destination
-                                    latestOnSelectDestination(hoveredItem.destination)
-                                }
-                            }
                         }
                     }
                 }
@@ -451,41 +458,6 @@ fun PrismNavigationBar(
                         showLabels = showLabels,
                         onSelectDestination = onSelectDestination
                     )
-                }
-
-                // Live glassmorphism sliding capsule sheen while user drags across the navigation bar
-                val liveDragIndex = swipeContinuousIndex
-                if (liveDragIndex != null && visibleItems.isNotEmpty()) {
-                    val capsuleHeight = if (compactMode || !showLabels) 52.dp else 60.dp
-                    Canvas(
-                        modifier = Modifier
-                            .widthIn(max = 460.dp)
-                            .fillMaxWidth()
-                            .height(capsuleHeight)
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                    ) {
-                        val slotW = (size.width / visibleItems.size.toFloat()).coerceAtLeast(1f)
-                        val left = slotW * liveDragIndex
-                        val radius = size.height / 2f
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = if (colors.isDark) 0.16f else 0.34f),
-                                    colors.accent.copy(alpha = 0.14f)
-                                )
-                            ),
-                            topLeft = Offset(left, 0f),
-                            size = Size(slotW, size.height),
-                            cornerRadius = CornerRadius(radius, radius)
-                        )
-                        drawRoundRect(
-                            color = colors.accent.copy(alpha = 0.55f),
-                            topLeft = Offset(left, 0f),
-                            size = Size(slotW, size.height),
-                            cornerRadius = CornerRadius(radius, radius),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.3.dp.toPx())
-                        )
-                    }
                 }
             }
         }
