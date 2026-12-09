@@ -43,11 +43,13 @@ class AppUpdateRobolectricTest {
     ) : GitHubUpdateTransport {
         var fetchCallCount = 0
         var lastRequestedUrl: String? = null
+        var lastRequestedEtag: String? = null
         var lastRequestedDownloadUrl: String? = null
 
         override suspend fun fetchLatestReleaseJson(apiUrl: String, etag: String?): UpdateHttpResponse {
             fetchCallCount++
             lastRequestedUrl = apiUrl
+            lastRequestedEtag = etag
             return releaseResponse
         }
 
@@ -491,5 +493,115 @@ class AppUpdateRobolectricTest {
         assertTrue(manager.uiState.value.showUpdatePromptDialog)
         manager.shutdown()
     }
+
+    @Test
+    fun `test every fresh app launch checks for updates after closing without being blocked by in-session throttle`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("test_updater_every_fresh_launch", Context.MODE_PRIVATE).apply {
+            edit().clear().commit()
+        }
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        var fakeNow = 1_750_000_000_000L
+
+        val transport = FakeUpdateTransport(
+            releaseResponse = UpdateHttpResponse.Success(
+                body = sampleReleaseJson(tagName = "v3.11.2"),
+                etag = "\"etag-3112\""
+            )
+        )
+
+        // Launch #1: Installed version matches latest release -> checks GitHub, stays silent (no dialog)
+        val launch1Manager = AppUpdateManager(
+            context = context,
+            scope = kotlinx.coroutines.CoroutineScope(dispatcher),
+            transport = transport,
+            prefs = prefs,
+            installedVersionName = "3.11.2",
+            installedVersionCode = 30,
+            ioDispatcher = dispatcher,
+            clockMs = { fakeNow }
+        )
+        launch1Manager.onApplicationLaunch(isFreshLaunch = true)
+        assertEquals(1, transport.fetchCallCount)
+        assertNull(transport.lastRequestedEtag)
+        assertTrue(launch1Manager.uiState.value.status is UpdateCheckStatus.UpToDate)
+        assertFalse(launch1Manager.uiState.value.showUpdatePromptDialog)
+        launch1Manager.shutdown()
+
+        // User closes app and reopens it 10 seconds later (well under 15-minute in-session throttle)
+        // after a newer release v3.12.0 is published on GitHub.
+        fakeNow += 10_000L
+        transport.releaseResponse = UpdateHttpResponse.Success(
+            body = sampleReleaseJson(tagName = "v3.12.0", title = "PrismPlay v3.12.0 Release"),
+            etag = "\"etag-3120\""
+        )
+        val launch2Manager = AppUpdateManager(
+            context = context,
+            scope = kotlinx.coroutines.CoroutineScope(dispatcher),
+            transport = transport,
+            prefs = prefs,
+            installedVersionName = "3.11.2",
+            installedVersionCode = 30,
+            ioDispatcher = dispatcher,
+            clockMs = { fakeNow }
+        )
+        launch2Manager.onApplicationLaunch(isFreshLaunch = true)
+        assertEquals(2, transport.fetchCallCount)
+        assertEquals("\"etag-3112\"", transport.lastRequestedEtag)
+        assertTrue(launch2Manager.uiState.value.isUpdateAvailable)
+        assertEquals("3.12.0", launch2Manager.uiState.value.latestAvailableVersion)
+        assertTrue(launch2Manager.uiState.value.showUpdatePromptDialog)
+
+        // User taps Later -> dismissed for the remainder of this session; configuration change must NOT re-check or re-show
+        launch2Manager.dismissUpdateDialogForSession()
+        assertFalse(launch2Manager.uiState.value.showUpdatePromptDialog)
+        fakeNow += 5_000L
+        launch2Manager.onApplicationLaunch(isFreshLaunch = false)
+        assertEquals(2, transport.fetchCallCount)
+        assertFalse(launch2Manager.uiState.value.showUpdatePromptDialog)
+        launch2Manager.shutdown()
+
+        // Launch #3: User closes app and opens it freshly 15 seconds later; server responds 304 Not Modified
+        // -> must send ETag, stay rate-limit-safe, and prompt for the still-available v3.12.0 update on fresh launch.
+        fakeNow += 15_000L
+        transport.releaseResponse = UpdateHttpResponse.NotModified
+        val launch3Manager = AppUpdateManager(
+            context = context,
+            scope = kotlinx.coroutines.CoroutineScope(dispatcher),
+            transport = transport,
+            prefs = prefs,
+            installedVersionName = "3.11.2",
+            installedVersionCode = 30,
+            ioDispatcher = dispatcher,
+            clockMs = { fakeNow }
+        )
+        launch3Manager.onApplicationLaunch(isFreshLaunch = true)
+        assertEquals(3, transport.fetchCallCount)
+        assertEquals("\"etag-3120\"", transport.lastRequestedEtag)
+        assertTrue(launch3Manager.uiState.value.isUpdateAvailable)
+        assertEquals("3.12.0", launch3Manager.uiState.value.latestAvailableVersion)
+        assertTrue(launch3Manager.uiState.value.showUpdatePromptDialog)
+        launch3Manager.shutdown()
+
+        // Launch #4: User opens app freshly while offline -> must not crash or show an intrusive dialog
+        fakeNow += 15_000L
+        transport.releaseResponse = UpdateHttpResponse.NetworkError("Offline")
+        val launch4Manager = AppUpdateManager(
+            context = context,
+            scope = kotlinx.coroutines.CoroutineScope(dispatcher),
+            transport = transport,
+            prefs = prefs,
+            installedVersionName = "3.11.2",
+            installedVersionCode = 30,
+            ioDispatcher = dispatcher,
+            clockMs = { fakeNow }
+        )
+        launch4Manager.onApplicationLaunch(isFreshLaunch = true)
+        assertEquals(4, transport.fetchCallCount)
+        assertTrue(launch4Manager.uiState.value.status is UpdateCheckStatus.CheckFailed)
+        assertFalse(launch4Manager.uiState.value.showUpdatePromptDialog)
+        launch4Manager.shutdown()
+    }
 }
+
 

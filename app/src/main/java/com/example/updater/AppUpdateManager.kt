@@ -370,12 +370,22 @@ class AppUpdateManager(
     }
 
     /**
-     * Triggers an automatic update check on application launch and starts the background periodic recheck loop.
+     * Triggers an automatic update check on every fresh application launch and starts the background
+     * periodic recheck loop.
+     *
+     * Fresh app launches bypass the in-session throttle and perform an ETag-conditional check against
+     * GitHub Releases (HTTP 304 Not Modified does not count against rate limits) so newly published
+     * updates are detected immediately whenever the user closes and reopens the app. Configuration
+     * changes that retain the same [AppUpdateManager] instance do not re-trigger the launch check.
      */
-    fun onApplicationLaunch() {
+    fun onApplicationLaunch(isFreshLaunch: Boolean = true) {
         if (!hasPerformedLaunchCheck) {
             hasPerformedLaunchCheck = true
-            checkForUpdates(isManual = false)
+            checkForUpdates(isManual = false, bypassThrottle = true)
+        } else if (isFreshLaunch && activeCheckJob?.isActive != true) {
+            // Defensive path if a fresh launch explicitly reuses the same manager instance
+            _uiState.update { it.copy(dismissedVersionInSession = null) }
+            checkForUpdates(isManual = false, bypassThrottle = true)
         }
         startPeriodicRecheckLoop()
     }
@@ -392,11 +402,15 @@ class AppUpdateManager(
 
     /**
      * Checks GitHub Releases for a newer version.
-     * - If [isManual] is false, respects [AppUpdateConfig.AUTO_CHECK_MIN_INTERVAL_MS] and never re-prompts
-     *   for an update already dismissed during the current session.
-     * - If [isManual] is true, forces a check and displays the result in Settings (and opens the dialog if an update is found).
+     * - If [isManual] is false and [bypassThrottle] is false, respects [AppUpdateConfig.AUTO_CHECK_MIN_INTERVAL_MS]
+     *   to prevent redundant repeated checks during the same session.
+     * - If [isManual] is false and [bypassThrottle] is true (fresh app launch), always performs an
+     *   ETag-conditional check against GitHub Releases without interrupting the user unless a newer
+     *   version is available.
+     * - If [isManual] is true, forces a fresh check and displays the result in Settings (and opens the
+     *   dialog if an update is found).
      */
-    fun checkForUpdates(isManual: Boolean) {
+    fun checkForUpdates(isManual: Boolean, bypassThrottle: Boolean = false) {
         val currentStatus = _uiState.value.status
         if (currentStatus is UpdateCheckStatus.Downloading || currentStatus is UpdateCheckStatus.Verifying) {
             if (isManual) {
@@ -408,8 +422,9 @@ class AppUpdateManager(
         val now = clockMs()
         val lastChecked = prefs.getLong(KEY_LAST_CHECKED_MS, 0L)
 
-        // Avoid redundant automatic API requests if we checked recently
-        if (!isManual && lastChecked > 0L && (now - lastChecked) < AppUpdateConfig.AUTO_CHECK_MIN_INTERVAL_MS) {
+        // Avoid redundant automatic API requests during the same session if we checked recently.
+        // Fresh app launches (bypassThrottle = true) and manual checks always query GitHub Releases.
+        if (!isManual && !bypassThrottle && lastChecked > 0L && (now - lastChecked) < AppUpdateConfig.AUTO_CHECK_MIN_INTERVAL_MS) {
             val cachedJson = prefs.getString(KEY_CACHED_RELEASE_JSON, null)
             val cachedRelease = cachedJson?.let { GitHubReleaseParser.parseReleaseJson(it) }
             if (cachedRelease != null) {
@@ -443,7 +458,9 @@ class AppUpdateManager(
                 return@launch
             }
 
-            val cachedEtag = if (isManual) null else prefs.getString(KEY_CACHED_ETAG, null)
+            val hasValidCachedRelease = prefs.getString(KEY_CACHED_RELEASE_JSON, null)
+                ?.let { GitHubReleaseParser.parseReleaseJson(it) } != null
+            val cachedEtag = if (isManual || !hasValidCachedRelease) null else prefs.getString(KEY_CACHED_ETAG, null)
             val response = transport.fetchLatestReleaseJson(
                 apiUrl = AppUpdateConfig.LATEST_RELEASE_API_URL,
                 etag = cachedEtag

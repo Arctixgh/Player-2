@@ -21,7 +21,7 @@ object AppUpdateConfig {
     const val RELEASES_PAGE_URL = "https://github.com/Arctixgh/Player-2/releases"
     const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/Arctixgh/Player-2/releases/latest"
 
-    /** Minimum interval between automatic launch checks (15 minutes) to respect GitHub API rate limits. */
+    /** Minimum interval between repeated in-session automatic checks (15 minutes) to avoid redundant API calls. */
     const val AUTO_CHECK_MIN_INTERVAL_MS = 15 * 60 * 1000L
 
     /** Optional periodic recheck interval while the application remains running (6 hours). */

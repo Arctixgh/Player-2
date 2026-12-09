@@ -299,7 +299,7 @@ class MainActivity : ComponentActivity() {
         }
 
         handleIncomingIntent(intent)
-        viewModel.updateManager.onApplicationLaunch()
+        viewModel.updateManager.onApplicationLaunch(isFreshLaunch = savedInstanceState == null)
 
         setContent {
             val playerState by viewModel.playerState.collectAsState()

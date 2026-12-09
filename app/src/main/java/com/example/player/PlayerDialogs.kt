@@ -1739,8 +1739,8 @@ fun PlayerGuideSheet(
                         PlayerSheetCard {
                             GuideItemRow(
                                 icon = Icons.Default.Refresh,
-                                title = "Automatic Launch Check & Semantic Comparison",
-                                description = "Whenever PrismPlay launches, it silently checks Arctixgh/Player-2 GitHub Releases for a newer semantic version (ignoring draft and prerelease tags) while respecting GitHub API rate limits. If you tap Later, the prompt will not interrupt you again during the same session."
+                                title = "Automatic Fresh-Launch Check & Semantic Comparison",
+                                description = "Every time you open PrismPlay after closing it, the app silently checks Arctixgh/Player-2 GitHub Releases for a newer semantic version (ignoring draft and prerelease tags) using ETag-conditional requests to respect GitHub API rate limits. You are only prompted when an update is available, and tapping Later hides the prompt for the rest of that session."
                             )
                             GuideItemRow(
                                 icon = Icons.Default.HighQuality,
