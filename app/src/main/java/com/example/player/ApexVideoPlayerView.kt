@@ -26,13 +26,16 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -80,6 +83,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
@@ -89,6 +93,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalContext
@@ -120,6 +125,7 @@ import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.SubtitleFontOption
 import com.example.ui.theme.resolveSubtitleTypeface
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -179,6 +185,127 @@ fun ApexVideoPlayerView(
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     var screenshotMessage by remember { mutableStateOf<String?>(null) }
     var screenshotPreview by remember { mutableStateOf<Bitmap?>(null) }
+
+    // Pinch-to-Zoom & Pan Transform State (uniform scaleX == scaleY preserves video aspect ratio)
+    var videoContainerWidthPx by remember { mutableFloatStateOf(0f) }
+    var videoContainerHeightPx by remember { mutableFloatStateOf(0f) }
+    val liveZoomStateRef = remember { arrayOf(VideoZoomState.DEFAULT) }
+    val zoomScaleAnim = remember { Animatable(VideoZoomState.MIN_ZOOM_SCALE) }
+    val zoomOffsetXAnim = remember { Animatable(0f) }
+    val zoomOffsetYAnim = remember { Animatable(0f) }
+    var zoomAnimJob by remember { mutableStateOf<Job?>(null) }
+
+    fun applySurfaceZoomTransform(
+        pv: PlayerView?,
+        scale: Float,
+        offsetX: Float,
+        offsetY: Float
+    ) {
+        val targetView = pv?.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)
+            ?: pv?.videoSurfaceView
+            ?: return
+        targetView.scaleX = scale
+        targetView.scaleY = scale
+        targetView.translationX = offsetX
+        targetView.translationY = offsetY
+    }
+
+    fun currentVisualZoomState(): VideoZoomState = liveZoomStateRef[0]
+
+    fun applyZoomImmediate(next: VideoZoomState) {
+        zoomAnimJob?.cancel()
+        liveZoomStateRef[0] = next
+        applySurfaceZoomTransform(playerViewRef, next.scale, next.offsetX, next.offsetY)
+        zoomAnimJob = coroutineScope.launch {
+            zoomScaleAnim.snapTo(next.scale)
+            zoomOffsetXAnim.snapTo(next.offsetX)
+            zoomOffsetYAnim.snapTo(next.offsetY)
+        }
+    }
+
+    fun animateZoomTo(next: VideoZoomState) {
+        val zoomSpring = spring<Float>(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        )
+        val start = liveZoomStateRef[0]
+        zoomAnimJob?.cancel()
+        zoomAnimJob = coroutineScope.launch {
+            zoomScaleAnim.snapTo(start.scale)
+            zoomOffsetXAnim.snapTo(start.offsetX)
+            zoomOffsetYAnim.snapTo(start.offsetY)
+            launch {
+                zoomScaleAnim.animateTo(next.scale, zoomSpring) {
+                    liveZoomStateRef[0] = liveZoomStateRef[0].copy(scale = value)
+                }
+            }
+            launch {
+                zoomOffsetXAnim.animateTo(next.offsetX, zoomSpring) {
+                    liveZoomStateRef[0] = liveZoomStateRef[0].copy(offsetX = value)
+                }
+            }
+            launch {
+                zoomOffsetYAnim.animateTo(next.offsetY, zoomSpring) {
+                    liveZoomStateRef[0] = liveZoomStateRef[0].copy(offsetY = value)
+                }
+            }
+        }
+    }
+
+    fun resetZoomImmediate() {
+        applyZoomImmediate(VideoZoomState.DEFAULT)
+    }
+
+    // Apply RenderNode transform directly on exo_content_frame so subtitles stay unscaled
+    // and SurfaceView/DRM playback continues with zero frame drops or re-initialization.
+    LaunchedEffect(
+        playerViewRef,
+        zoomScaleAnim.value,
+        zoomOffsetXAnim.value,
+        zoomOffsetYAnim.value
+    ) {
+        applySurfaceZoomTransform(
+            pv = playerViewRef,
+            scale = zoomScaleAnim.value,
+            offsetX = zoomOffsetXAnim.value,
+            offsetY = zoomOffsetYAnim.value
+        )
+    }
+
+    // Requirement 9: Automatically reset zoom when switching to another channel or video
+    LaunchedEffect(state.uri) {
+        resetZoomImmediate()
+    }
+
+    // Reset zoom cleanly when entering PiP, switching to audio-only, or changing aspect ratio
+    LaunchedEffect(isInPiP, state.isAudioOnlyMode, state.aspectRatio) {
+        if (isInPiP || state.isAudioOnlyMode || currentVisualZoomState().isZoomed) {
+            resetZoomImmediate()
+        }
+    }
+
+    // Re-clamp zoom offsets smoothly across portrait <-> landscape rotations and resolution shifts
+    LaunchedEffect(
+        videoContainerWidthPx,
+        videoContainerHeightPx,
+        state.videoWidthPx,
+        state.videoHeightPx
+    ) {
+        val current = currentVisualZoomState()
+        if (current.isZoomed && videoContainerWidthPx > 1f && videoContainerHeightPx > 1f) {
+            val reclamped = VideoZoomMath.reclampForContainer(
+                current = current,
+                containerWidth = videoContainerWidthPx,
+                containerHeight = videoContainerHeightPx,
+                videoWidthPx = state.videoWidthPx,
+                videoHeightPx = state.videoHeightPx,
+                aspectRatioMode = state.aspectRatio
+            )
+            if (reclamped != current) {
+                applyZoomImmediate(reclamped)
+            }
+        }
+    }
 
     val triggerPiP = {
         controlsVisible = false
@@ -410,9 +537,14 @@ fun ApexVideoPlayerView(
             }
         }
 
-        // VIDEO SURFACE CONTAINER (with Aspect Ratio & Notch Display handling)
+        // VIDEO SURFACE CONTAINER (with Aspect Ratio, Pinch-to-Zoom clipping & Notch Display handling)
         BoxWithConstraints(
-            modifier = cutoutContainerModifier,
+            modifier = cutoutContainerModifier
+                .clipToBounds()
+                .onSizeChanged { size ->
+                    videoContainerWidthPx = size.width.toFloat()
+                    videoContainerHeightPx = size.height.toFloat()
+                },
             contentAlignment = Alignment.Center
         ) {
             val density = LocalDensity.current
@@ -444,6 +576,8 @@ fun ApexVideoPlayerView(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
                         )
+                        clipChildren = true
+                        clipToPadding = true
                         useController = false
                         setShutterBackgroundColor(AndroidColor.TRANSPARENT)
                         player = playerManager.player
@@ -590,6 +724,8 @@ fun ApexVideoPlayerView(
                 enableBrightnessGesture = settings.gestureBrightness,
                 enableVolumeGesture = settings.gestureVolume,
                 enableSeekGesture = settings.gestureSeek,
+                enableZoomGesture = !state.isAudioOnlyMode && !isInPiP,
+                zoomScale = zoomScaleAnim.value,
                 controlsVisible = controlsVisible,
                 controlsTimeoutSec = settings.controlsTimeoutSec,
                 onToggleControls = {
@@ -618,6 +754,67 @@ fun ApexVideoPlayerView(
                 },
                 onSeekConfirm = { targetMs ->
                     playerManager.seekTo(targetMs)
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onPinchZoom = { scaleFactor, focusX, focusY, panDx, panDy ->
+                    if (videoContainerWidthPx > 1f && videoContainerHeightPx > 1f) {
+                        val next = VideoZoomMath.applyPinchZoom(
+                            current = currentVisualZoomState(),
+                            scaleFactor = scaleFactor,
+                            focusX = focusX,
+                            focusY = focusY,
+                            panDx = panDx,
+                            panDy = panDy,
+                            containerWidth = videoContainerWidthPx,
+                            containerHeight = videoContainerHeightPx,
+                            videoWidthPx = state.videoWidthPx,
+                            videoHeightPx = state.videoHeightPx,
+                            aspectRatioMode = state.aspectRatio
+                        )
+                        applyZoomImmediate(next)
+                    }
+                },
+                onPinchEnd = {
+                    val current = currentVisualZoomState()
+                    val finalized = VideoZoomMath.finalizeAfterPinch(current)
+                    if (finalized != current) {
+                        animateZoomTo(finalized)
+                    }
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onPanZoom = { panDx, panDy ->
+                    if (videoContainerWidthPx > 1f && videoContainerHeightPx > 1f) {
+                        val next = VideoZoomMath.applyPan(
+                            current = currentVisualZoomState(),
+                            panDx = panDx,
+                            panDy = panDy,
+                            containerWidth = videoContainerWidthPx,
+                            containerHeight = videoContainerHeightPx,
+                            videoWidthPx = state.videoWidthPx,
+                            videoHeightPx = state.videoHeightPx,
+                            aspectRatioMode = state.aspectRatio
+                        )
+                        applyZoomImmediate(next)
+                    }
+                },
+                onDoubleTapZoomToggle = { tapX, tapY ->
+                    if (videoContainerWidthPx > 1f && videoContainerHeightPx > 1f) {
+                        val next = VideoZoomMath.toggleDoubleTapZoom(
+                            current = currentVisualZoomState(),
+                            tapX = tapX,
+                            tapY = tapY,
+                            containerWidth = videoContainerWidthPx,
+                            containerHeight = videoContainerHeightPx,
+                            videoWidthPx = state.videoWidthPx,
+                            videoHeightPx = state.videoHeightPx,
+                            aspectRatioMode = state.aspectRatio
+                        )
+                        animateZoomTo(next)
+                        userInteractedTime = System.currentTimeMillis()
+                    }
+                },
+                onResetZoom = {
+                    animateZoomTo(VideoZoomState.DEFAULT)
                     userInteractedTime = System.currentTimeMillis()
                 }
             )
@@ -901,10 +1098,15 @@ fun ApexVideoPlayerView(
                         currentAspectRatio = state.aspectRatio,
                         videoUnderNotch = settings.videoUnderNotch,
                         isRotationLocked = state.isRotationLocked,
+                        currentZoomScale = zoomScaleAnim.value,
                         onSelectAspectRatio = { playerManager.setAspectRatio(it) },
                         onToggleVideoUnderNotch = onUpdateVideoUnderNotch,
                         onRotateScreen = { rotateScreen() },
                         onToggleRotationLock = { playerManager.toggleRotationLocked() },
+                        onResetZoom = {
+                            animateZoomTo(VideoZoomState.DEFAULT)
+                            userInteractedTime = System.currentTimeMillis()
+                        },
                         onDismiss = { showDisplaySheet = false }
                     )
                 }

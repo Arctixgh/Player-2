@@ -57,6 +57,8 @@ import androidx.compose.material.icons.filled.Swipe
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewCarousel
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -741,26 +743,47 @@ fun DisplayAspectSheet(
     currentAspectRatio: AspectRatioMode,
     videoUnderNotch: Boolean,
     isRotationLocked: Boolean,
+    currentZoomScale: Float = VideoZoomState.MIN_ZOOM_SCALE,
     onSelectAspectRatio: (AspectRatioMode) -> Unit,
     onToggleVideoUnderNotch: (Boolean) -> Unit,
     onRotateScreen: () -> Unit,
     onToggleRotationLock: () -> Unit,
+    onResetZoom: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     PrismBottomSheet(
         title = "Display & Aspect Ratio",
-        subtitle = "Video framing, display cutout, and orientation",
+        subtitle = "Video framing, zoom, display cutout, and orientation",
         onDismiss = onDismiss,
         darkSurface = true,
         scrollable = true
     ) {
         val isWide = LocalSheetWideLayout.current
+        val isZoomed = currentZoomScale > VideoZoomState.ZOOM_ACTIVE_THRESHOLD
 
         PlayerAdaptiveTwoPane(
             isWide = isWide,
             primaryWeight = 1f,
             secondaryWeight = 1f,
             primary = {
+                if (isZoomed) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlayerSheetSectionLabel("Video Zoom (${VideoZoomMath.formatZoomLabel(currentZoomScale)})")
+                        PrismButton(
+                            text = "Reset Zoom to Fit (${VideoZoomMath.formatZoomLabel(currentZoomScale)} -> 1.0x)",
+                            icon = Icons.Default.ZoomOutMap,
+                            style = PrismButtonStyle.PRIMARY,
+                            onClick = {
+                                onResetZoom()
+                                onDismiss()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("display_sheet_reset_zoom_button")
+                        )
+                    }
+                }
+
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PlayerSheetSectionLabel("Display Cutout")
                     Row(
@@ -1635,12 +1658,17 @@ fun PlayerGuideSheet(
                             GuideItemRow(
                                 icon = Icons.Default.FastForward,
                                 title = "Double-Tap Left / Center / Right",
-                                description = "Double-tap the left third to rewind -${seekStepSec}s, the right third to fast-forward +${seekStepSec}s, or the center zone to toggle Play / Pause."
+                                description = "Double-tap the left third to rewind -${seekStepSec}s, the right third to fast-forward +${seekStepSec}s, or the center zone to toggle 2.0x Zoom <-> Fit (or Play / Pause in Audio-Only mode)."
+                            )
+                            GuideItemRow(
+                                icon = Icons.Default.ZoomIn,
+                                title = "Pinch-to-Zoom, Drag-to-Pan & Reset Zoom",
+                                description = "Pinch outward with two fingers to zoom smoothly up to 4.0x while keeping the exact video aspect ratio, or pinch inward to zoom back out. Drag with one or two fingers while zoomed to pan around the frame, tap the Reset Zoom pill (or Display -> Reset Zoom) to snap back to fit-to-screen, and zoom resets automatically whenever you switch channels or videos."
                             )
                             GuideItemRow(
                                 icon = Icons.Default.Swipe,
                                 title = "Horizontal Timeline Scrub",
-                                description = "Drag horizontally left or right across the video to preview and scrub accurately to any timestamp."
+                                description = "Drag horizontally left or right across the video (at 1.0x view) to preview and scrub accurately to any timestamp."
                             )
                         }
                     }

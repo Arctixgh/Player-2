@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -37,10 +38,13 @@ import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeMute
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BrightnessMedium
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -79,6 +83,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 enum class GestureHudType {
@@ -88,7 +93,8 @@ enum class GestureHudType {
     SEEK,
     DOUBLE_TAP_REWIND,
     DOUBLE_TAP_FORWARD,
-    DOUBLE_TAP_PLAY_PAUSE
+    DOUBLE_TAP_PLAY_PAUSE,
+    ZOOM
 }
 
 internal fun formatCompactSpeedLabel(speed: Float): String {
@@ -166,6 +172,8 @@ fun PlayerGestureOverlay(
     enableBrightnessGesture: Boolean,
     enableVolumeGesture: Boolean,
     enableSeekGesture: Boolean,
+    enableZoomGesture: Boolean = true,
+    zoomScale: Float = VideoZoomState.MIN_ZOOM_SCALE,
     controlsVisible: Boolean = false,
     controlsTimeoutSec: Int = 4,
     onToggleControls: () -> Unit,
@@ -176,6 +184,11 @@ fun PlayerGestureOverlay(
     onAdjustBrightness: (Float) -> Unit,
     onAdjustVolume: (Float) -> Unit,
     onSeekConfirm: (Long) -> Unit,
+    onPinchZoom: (scaleFactor: Float, focusX: Float, focusY: Float, panDx: Float, panDy: Float) -> Unit = { _, _, _, _, _ -> },
+    onPinchEnd: () -> Unit = {},
+    onPanZoom: (panDx: Float, panDy: Float) -> Unit = { _, _ -> },
+    onDoubleTapZoomToggle: (tapX: Float, tapY: Float) -> Unit = { _, _ -> },
+    onResetZoom: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -268,6 +281,8 @@ fun PlayerGestureOverlay(
     val latestEnableBrightness by rememberUpdatedState(enableBrightnessGesture)
     val latestEnableVolume by rememberUpdatedState(enableVolumeGesture)
     val latestEnableSeek by rememberUpdatedState(enableSeekGesture)
+    val latestEnableZoom by rememberUpdatedState(enableZoomGesture)
+    val latestZoomScale by rememberUpdatedState(zoomScale)
     val latestOnToggleControls by rememberUpdatedState(onToggleControls)
     val latestOnDoubleTapSeek by rememberUpdatedState(onDoubleTapSeek)
     val latestOnDoubleTapPlayPause by rememberUpdatedState(onDoubleTapPlayPause)
@@ -276,9 +291,36 @@ fun PlayerGestureOverlay(
     val latestOnAdjustBrightness by rememberUpdatedState(onAdjustBrightness)
     val latestOnAdjustVolume by rememberUpdatedState(onAdjustVolume)
     val latestOnSeekConfirm by rememberUpdatedState(onSeekConfirm)
+    val latestOnPinchZoom by rememberUpdatedState(onPinchZoom)
+    val latestOnPinchEnd by rememberUpdatedState(onPinchEnd)
+    val latestOnPanZoom by rememberUpdatedState(onPanZoom)
+    val latestOnDoubleTapZoomToggle by rememberUpdatedState(onDoubleTapZoomToggle)
+    val latestOnResetZoom by rememberUpdatedState(onResetZoom)
 
     var layoutWidth by remember { mutableFloatStateOf(1000f) }
     var layoutHeight by remember { mutableFloatStateOf(1000f) }
+
+    // Native multi-touch pinch-to-zoom & zoomed pan tracking state (zero-allocation primitives)
+    var isPinching by remember { mutableStateOf(false) }
+    var pinchOccurredInGesture by remember { mutableStateOf(false) }
+    var lastPinchSpan by remember { mutableFloatStateOf(0f) }
+    var lastPinchFocusX by remember { mutableFloatStateOf(0f) }
+    var lastPinchFocusY by remember { mutableFloatStateOf(0f) }
+    var isPanningZoomed by remember { mutableStateOf(false) }
+    var lastPanX by remember { mutableFloatStateOf(0f) }
+    var lastPanY by remember { mutableFloatStateOf(0f) }
+    var activePanPointerId by remember { mutableIntStateOf(MotionEvent.INVALID_POINTER_ID) }
+    var zoomHudPulseToken by remember { mutableIntStateOf(0) }
+
+    // Keep zoom HUD visible briefly whenever zoomScale updates during pinch/double-tap
+    LaunchedEffect(zoomHudPulseToken) {
+        if (zoomHudPulseToken > 0) {
+            delay(900L)
+            if (activeHud == GestureHudType.ZOOM && !isPinching) {
+                activeHud = GestureHudType.NONE
+            }
+        }
+    }
 
     val upwardReleaseSlopPx = 22f
     val downwardEngageSlopPx = 20f
@@ -288,14 +330,18 @@ fun PlayerGestureOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .testTag("gesture_overlay")
             .onSizeChanged { size ->
                 layoutWidth = size.width.toFloat().coerceAtLeast(1f)
                 layoutHeight = size.height.toFloat().coerceAtLeast(1f)
             }
-            .pointerInteropFilter { motionEvent ->
-                if (latestIsLocked) {
-                    when (motionEvent.actionMasked) {
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("gesture_overlay")
+                .pointerInteropFilter { motionEvent ->
+                    if (latestIsLocked) {
+                        when (motionEvent.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
                             startX = motionEvent.x
                             startY = motionEvent.y
@@ -457,6 +503,12 @@ fun PlayerGestureOverlay(
                     MotionEvent.ACTION_DOWN -> {
                         startX = motionEvent.x
                         startY = motionEvent.y
+                        lastPanX = motionEvent.x
+                        lastPanY = motionEvent.y
+                        activePanPointerId = motionEvent.getPointerId(0)
+                        isPinching = false
+                        pinchOccurredInGesture = false
+                        isPanningZoomed = false
                         currentTouchY = motionEvent.y
                         holdOriginY = motionEvent.y
                         touchDownTimeMs = System.currentTimeMillis()
@@ -475,12 +527,14 @@ fun PlayerGestureOverlay(
                         initialBrightnessOnDrag = latestBrightnessPercent
                         initialVolumeOnDrag = latestVolumePercent
 
+                        val isCurrentlyZoomed = latestEnableZoom &&
+                            latestZoomScale > VideoZoomState.ZOOM_ACTIVE_THRESHOLD
                         val inCenterZoneAtDown = motionEvent.x in (width * 0.32f)..(width * 0.68f)
                         longPressJob?.cancel()
-                        if (inCenterZoneAtDown) {
+                        if (inCenterZoneAtDown && !isCurrentlyZoomed) {
                             longPressJob = coroutineScope.launch {
                                 delay(200L)
-                                if (!isDragging && !speedHoldSessionActive && !speedReleasedByUpwardGesture) {
+                                if (!isDragging && !isPinching && !isPanningZoomed && !speedHoldSessionActive && !speedReleasedByUpwardGesture) {
                                     longPressTriggered = true
                                     speedHoldSessionActive = true
                                     holdOriginY = currentTouchY
@@ -501,7 +555,149 @@ fun PlayerGestureOverlay(
                         true
                     }
 
+                    MotionEvent.ACTION_POINTER_DOWN -> {
+                        if (latestEnableZoom && motionEvent.pointerCount >= 2) {
+                            // Immediately cancel any single-finger gesture when a second finger lands
+                            longPressJob?.cancel()
+                            pendingSingleTap = false
+                            if (speedHoldSessionActive || longPressTriggered) {
+                                if (!speedLockedInThisGesture) {
+                                    latestOnLockTemporarySpeed(false)
+                                    latestOnTemporarySpeed(false)
+                                }
+                                longPressTriggered = false
+                                speedHoldSessionActive = false
+                            }
+                            isDragging = false
+                            dragDirection = 0
+                            isPanningZoomed = false
+                            isPinching = true
+                            pinchOccurredInGesture = true
+
+                            val x0 = motionEvent.getX(0)
+                            val y0 = motionEvent.getY(0)
+                            val x1 = motionEvent.getX(1)
+                            val y1 = motionEvent.getY(1)
+                            lastPinchSpan = hypot(x1 - x0, y1 - y0)
+                            lastPinchFocusX = (x0 + x1) * 0.5f
+                            lastPinchFocusY = (y0 + y1) * 0.5f
+                        }
+                        true
+                    }
+
+                    MotionEvent.ACTION_POINTER_UP -> {
+                        if (isPinching) {
+                            val liftedIndex = motionEvent.actionIndex
+                            if (motionEvent.pointerCount <= 2) {
+                                // Transition cleanly from 2-finger pinch to 1-finger pan on the remaining pointer
+                                isPinching = false
+                                val remainingIndex = if (liftedIndex == 0) 1 else 0
+                                if (remainingIndex < motionEvent.pointerCount) {
+                                    activePanPointerId = motionEvent.getPointerId(remainingIndex)
+                                    lastPanX = motionEvent.getX(remainingIndex)
+                                    lastPanY = motionEvent.getY(remainingIndex)
+                                    startX = lastPanX
+                                    startY = lastPanY
+                                }
+                            } else {
+                                // 3+ fingers -> pick first two remaining pointers for continuous pinch
+                                var firstIdx = -1
+                                var secondIdx = -1
+                                for (i in 0 until motionEvent.pointerCount) {
+                                    if (i == liftedIndex) continue
+                                    if (firstIdx == -1) firstIdx = i else if (secondIdx == -1) {
+                                        secondIdx = i
+                                        break
+                                    }
+                                }
+                                if (firstIdx >= 0 && secondIdx >= 0) {
+                                    val x0 = motionEvent.getX(firstIdx)
+                                    val y0 = motionEvent.getY(firstIdx)
+                                    val x1 = motionEvent.getX(secondIdx)
+                                    val y1 = motionEvent.getY(secondIdx)
+                                    lastPinchSpan = hypot(x1 - x0, y1 - y0)
+                                    lastPinchFocusX = (x0 + x1) * 0.5f
+                                    lastPinchFocusY = (y0 + y1) * 0.5f
+                                }
+                            }
+                        } else if (motionEvent.pointerCount > 1) {
+                            val liftedId = motionEvent.getPointerId(motionEvent.actionIndex)
+                            if (liftedId == activePanPointerId) {
+                                val newIdx = if (motionEvent.actionIndex == 0) 1 else 0
+                                if (newIdx < motionEvent.pointerCount) {
+                                    activePanPointerId = motionEvent.getPointerId(newIdx)
+                                    lastPanX = motionEvent.getX(newIdx)
+                                    lastPanY = motionEvent.getY(newIdx)
+                                }
+                            }
+                        }
+                        true
+                    }
+
                     MotionEvent.ACTION_MOVE -> {
+                        // Priority 1: Active two-finger pinch-to-zoom + two-finger pan
+                        if (latestEnableZoom && isPinching && motionEvent.pointerCount >= 2) {
+                            val x0 = motionEvent.getX(0)
+                            val y0 = motionEvent.getY(0)
+                            val x1 = motionEvent.getX(1)
+                            val y1 = motionEvent.getY(1)
+                            val currentSpan = hypot(x1 - x0, y1 - y0)
+                            val focusX = (x0 + x1) * 0.5f
+                            val focusY = (y0 + y1) * 0.5f
+
+                            if (lastPinchSpan > 12f && currentSpan > 12f) {
+                                val scaleFactor = (currentSpan / lastPinchSpan).coerceIn(0.6f, 1.8f)
+                                val panDx = focusX - lastPinchFocusX
+                                val panDy = focusY - lastPinchFocusY
+                                latestOnPinchZoom(scaleFactor, focusX, focusY, panDx, panDy)
+                                val projectedScale = (latestZoomScale * scaleFactor).coerceIn(
+                                    VideoZoomState.MIN_ZOOM_SCALE,
+                                    VideoZoomState.MAX_ZOOM_SCALE
+                                )
+                                activeHud = GestureHudType.ZOOM
+                                hudText = VideoZoomMath.formatZoomLabel(projectedScale)
+                                hudSubText = if (projectedScale <= VideoZoomState.ZOOM_SNAP_RESET_THRESHOLD) {
+                                    "Fit to Screen"
+                                } else {
+                                    "Pinch or drag to adjust"
+                                }
+                                zoomHudPulseToken++
+                            }
+                            lastPinchSpan = currentSpan
+                            lastPinchFocusX = focusX
+                            lastPinchFocusY = focusY
+                            return@pointerInteropFilter true
+                        }
+
+                        // Priority 2: Single-finger pan while video is zoomed in (prevents conflict with seek/brightness/volume)
+                        val isCurrentlyZoomed = latestEnableZoom &&
+                            latestZoomScale > VideoZoomState.ZOOM_ACTIVE_THRESHOLD
+                        if (isCurrentlyZoomed && !speedHoldSessionActive && !isDragging) {
+                            val pointerIdx = motionEvent.findPointerIndex(activePanPointerId)
+                                .takeIf { it >= 0 } ?: 0
+                            val curX = motionEvent.getX(pointerIdx)
+                            val curY = motionEvent.getY(pointerIdx)
+                            val totalDx = curX - startX
+                            val totalDy = curY - startY
+
+                            if (!isPanningZoomed && (abs(totalDx) > 14f || abs(totalDy) > 14f)) {
+                                isPanningZoomed = true
+                                pendingSingleTap = false
+                                longPressJob?.cancel()
+                            }
+                            if (isPanningZoomed) {
+                                val stepDx = curX - lastPanX
+                                val stepDy = curY - lastPanY
+                                latestOnPanZoom(stepDx, stepDy)
+                                lastPanX = curX
+                                lastPanY = curY
+                                return@pointerInteropFilter true
+                            }
+                        } else if (pinchOccurredInGesture) {
+                            // After pinching back down to 1.0x, ignore residual single-finger movement until finger lifts
+                            return@pointerInteropFilter true
+                        }
+
                         currentTouchY = motionEvent.y
                         val dx = motionEvent.x - startX
                         val dy = motionEvent.y - startY
@@ -694,6 +890,20 @@ fun PlayerGestureOverlay(
 
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         longPressJob?.cancel()
+                        activePanPointerId = MotionEvent.INVALID_POINTER_ID
+
+                        if (isPinching || pinchOccurredInGesture || isPanningZoomed) {
+                            val wasPinch = isPinching || pinchOccurredInGesture
+                            isPinching = false
+                            pinchOccurredInGesture = false
+                            isPanningZoomed = false
+                            pendingSingleTap = false
+                            if (wasPinch) {
+                                latestOnPinchEnd()
+                                zoomHudPulseToken++
+                            }
+                            return@pointerInteropFilter true
+                        }
 
                         if (speedHoldSessionActive || longPressTriggered) {
                             if (speedLockedInThisGesture && !speedReleasedByUpwardGesture) {
@@ -729,14 +939,15 @@ fun PlayerGestureOverlay(
                         } else if (motionEvent.actionMasked == MotionEvent.ACTION_UP) {
                             val now = System.currentTimeMillis()
                             val tapX = motionEvent.x
+                            val tapY = motionEvent.y
                             val timeSinceLast = now - lastTapTime
                             val distSinceLast = abs(tapX - lastTapX)
                             val timeSinceDoubleTap = now - lastDoubleTapTime
                             val stepSec = latestSeekStepSec
 
                             if (timeSinceDoubleTap < 750L && lastDoubleTapSide != 0) {
-                                val isLeft = tapX < width * 0.38f && lastDoubleTapSide == 1
-                                val isRight = tapX > width * 0.62f && lastDoubleTapSide == 2
+                                val isLeft = tapX < width * 0.35f && lastDoubleTapSide == 1
+                                val isRight = tapX > width * 0.65f && lastDoubleTapSide == 2
                                 if (isLeft || isRight) {
                                     pendingSingleTap = false
                                     val seekMs = stepSec * 1000L
@@ -759,14 +970,14 @@ fun PlayerGestureOverlay(
                                 pendingSingleTap = false
                                 val seekMs = stepSec * 1000L
 
-                                if (tapX < width * 0.38f) {
+                                if (tapX < width * 0.35f) {
                                     accumulatedSeekSec = stepSec
                                     lastDoubleTapSide = 1
                                     lastDoubleTapTime = now
                                     latestOnDoubleTapSeek(-seekMs)
                                     activeHud = GestureHudType.DOUBLE_TAP_REWIND
                                     hudText = "$accumulatedSeekSec seconds"
-                                } else if (tapX > width * 0.62f) {
+                                } else if (tapX > width * 0.65f) {
                                     accumulatedSeekSec = stepSec
                                     lastDoubleTapSide = 2
                                     lastDoubleTapTime = now
@@ -776,9 +987,22 @@ fun PlayerGestureOverlay(
                                 } else {
                                     lastDoubleTapSide = 0
                                     accumulatedSeekSec = 0
-                                    latestOnDoubleTapPlayPause()
-                                    activeHud = GestureHudType.DOUBLE_TAP_PLAY_PAUSE
-                                    hudText = if (latestIsPlaying) "Paused" else "Playing"
+                                    if (latestEnableZoom) {
+                                        val willReset = latestZoomScale > VideoZoomState.ZOOM_ACTIVE_THRESHOLD
+                                        latestOnDoubleTapZoomToggle(tapX, tapY)
+                                        activeHud = GestureHudType.ZOOM
+                                        hudText = if (willReset) {
+                                            "1.0x"
+                                        } else {
+                                            VideoZoomMath.formatZoomLabel(VideoZoomState.DOUBLE_TAP_ZOOM_SCALE)
+                                        }
+                                        hudSubText = if (willReset) "Fit to Screen" else "Zoomed View"
+                                        zoomHudPulseToken++
+                                    } else {
+                                        latestOnDoubleTapPlayPause()
+                                        activeHud = GestureHudType.DOUBLE_TAP_PLAY_PAUSE
+                                        hudText = if (latestIsPlaying) "Paused" else "Playing"
+                                    }
                                 }
                                 lastTapTime = 0L
                             } else {
@@ -793,7 +1017,8 @@ fun PlayerGestureOverlay(
                     else -> false
                 }
             }
-    ) {
+        )
+
         // 1. Clean circular 2x Speed Indicator (subtle circle at top-center, auto-hides with player overlay timeout; tap to unlock when locked)
         AnimatedVisibility(
             visible = isTemporarySpeedActive && showCircularSpeedIndicator && (!isLocked || !controlsVisible),
@@ -995,6 +1220,101 @@ fun PlayerGestureOverlay(
                             modifier = Modifier.size(28.dp)
                         )
                     }
+                }
+            }
+        }
+
+        // 7. Live Zoom Magnification HUD (shown during pinch-to-zoom or double-tap zoom toggle)
+        AnimatedVisibility(
+            visible = activeHud == GestureHudType.ZOOM,
+            enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.92f),
+            exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.92f),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .testTag("player_zoom_hud")
+        ) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = PlayerPalette.overlayPill,
+                border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.6f)),
+                shadowElevation = 6.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ZoomIn,
+                        contentDescription = "Zoom Level",
+                        tint = PlayerPalette.accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(horizontalAlignment = Alignment.Start) {
+                        Text(
+                            text = hudText.ifBlank { VideoZoomMath.formatZoomLabel(zoomScale) },
+                            color = PlayerPalette.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            fontFamily = JetBrainsMonoFontFamily
+                        )
+                        if (hudSubText.isNotBlank()) {
+                            Text(
+                                text = hudSubText,
+                                color = PlayerPalette.textSecondary,
+                                fontSize = 11.sp,
+                                fontFamily = OutfitFontFamily
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 8. Floating Reset Zoom Pill (visible when zoomed in so users can return to Fit-to-Screen with one tap)
+        AnimatedVisibility(
+            visible = enableZoomGesture && zoomScale > VideoZoomState.ZOOM_ACTIVE_THRESHOLD && !isLocked,
+            enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.9f),
+            exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.9f),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .safeDrawingPadding()
+                .padding(bottom = if (controlsVisible) 118.dp else 24.dp)
+        ) {
+            Surface(
+                onClick = {
+                    activeHud = GestureHudType.ZOOM
+                    hudText = "1.0x"
+                    hudSubText = "Fit to Screen"
+                    zoomHudPulseToken++
+                    latestOnResetZoom()
+                },
+                shape = CircleShape,
+                color = PlayerPalette.overlayPill,
+                border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.65f)),
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("player_zoom_reset_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CenterFocusStrong,
+                        contentDescription = "Reset video zoom",
+                        tint = PlayerPalette.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Reset Zoom • ${VideoZoomMath.formatZoomLabel(zoomScale)}",
+                        color = PlayerPalette.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = OutfitFontFamily
+                    )
                 }
             }
         }
