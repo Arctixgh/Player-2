@@ -465,12 +465,15 @@ fun IptvPlaylistSwitcherSheet(
     isBusy: Boolean,
     onSelectPlaylist: (Long?) -> Unit,
     onRefreshPlaylist: (Long) -> Unit,
+    onToggleFavorite: (IptvPlaylistEntity) -> Unit = {},
     onOpenPlaylistDetails: (IptvPlaylistEntity) -> Unit,
     onAddPlaylist: () -> Unit,
     onManageAllPlaylists: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = PrismTheme.colors
+    val favoritePlaylists = remember(playlists) { playlists.filter { it.isFavorite } }
+    val regularPlaylists = remember(playlists) { playlists.filter { !it.isFavorite } }
 
     PrismBottomSheet(
         title = "Select Active IPTV Source",
@@ -490,11 +493,150 @@ fun IptvPlaylistSwitcherSheet(
                 }
             )
 
-            if (playlists.isNotEmpty()) {
+            if (favoritePlaylists.isNotEmpty()) {
                 HorizontalDivider(color = colors.borderSubtle)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Favorite,
+                        contentDescription = null,
+                        tint = colors.danger,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "FAVOURITE PLAYLISTS (${favoritePlaylists.size})",
+                        color = colors.textPrimary,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                favoritePlaylists.forEach { pl ->
+                    val isSelected = selectedPlaylistId == pl.id
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isSelected) colors.accentSoft else colors.surfaceContainer.copy(alpha = 0.4f))
+                            .border(
+                                1.dp,
+                                if (isSelected) colors.accent else colors.borderSubtle,
+                                RoundedCornerShape(14.dp)
+                            )
+                            .clickable {
+                                onSelectPlaylist(pl.id)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSelected) colors.accent else colors.surfaceContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isSelected) Icons.Default.Check else Icons.Default.LiveTv,
+                                contentDescription = null,
+                                tint = if (isSelected) colors.onAccent else colors.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = pl.name,
+                                    color = if (isSelected) colors.accent else colors.textPrimary,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                PrismBadge(
+                                    text = "FAV",
+                                    color = colors.danger,
+                                    containerColor = colors.danger.copy(alpha = 0.16f)
+                                )
+                            }
+                            Text(
+                                text = buildString {
+                                    append("${pl.channelCount} channels")
+                                    if (pl.lastRefreshedAt > 0L) {
+                                        append(" • ${formatIptvTimestamp(pl.lastRefreshedAt)}")
+                                    }
+                                },
+                                color = colors.textSecondary,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = { onToggleFavorite(pl) },
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Favorite,
+                                contentDescription = "Unfavorite ${pl.name}",
+                                tint = colors.danger,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { onRefreshPlaylist(pl.id) },
+                            enabled = !isBusy,
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Refresh ${pl.name}",
+                                tint = colors.accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenPlaylistDetails(pl)
+                            },
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = "Playlist settings for ${pl.name}",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
             }
 
-            playlists.forEach { pl ->
+            if (regularPlaylists.isNotEmpty()) {
+                HorizontalDivider(color = colors.borderSubtle)
+                if (favoritePlaylists.isNotEmpty()) {
+                    Text(
+                        text = "ALL OTHER SOURCES (${regularPlaylists.size})",
+                        color = colors.textMuted,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                }
+            }
+
+            regularPlaylists.forEach { pl ->
                 val isSelected = selectedPlaylistId == pl.id
                 Row(
                     modifier = Modifier
@@ -548,6 +690,17 @@ fun IptvPlaylistSwitcherSheet(
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = { onToggleFavorite(pl) },
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FavoriteBorder,
+                            contentDescription = "Mark ${pl.name} as favourite",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     IconButton(
@@ -810,6 +963,76 @@ private fun CategorySheetRow(
         }
     }
 }
+
+/**
+ * Bottom sheet matrix for sorting and filtering IPTV channels by their detected language
+ * (e.g. Hindi, English, Odia, Tamil, Telugu, Malayalam, Bengali, etc.).
+ */
+@Composable
+fun IptvLanguageDrawerSheet(
+    languages: List<Map.Entry<String, Int>>,
+    totalChannelCount: Int,
+    selectedLanguage: String?,
+    onSelectLanguage: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    var filterQuery by remember { mutableStateOf("") }
+
+    val visibleLanguages = remember(languages, filterQuery) {
+        val q = filterQuery.trim().lowercase(Locale.US)
+        if (q.isEmpty()) languages else languages.filter { it.key.lowercase(Locale.US).contains(q) }
+    }
+    val maxLangCount = remember(languages) {
+        languages.maxOfOrNull { it.value }?.coerceAtLeast(1) ?: 1
+    }
+
+    PrismBottomSheet(
+        title = "Channel Language Filter",
+        subtitle = "${languages.size} detected languages • $totalChannelCount total channels",
+        onDismiss = onDismiss,
+        scrollable = true
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (languages.size > 4) {
+                PrismSearchField(
+                    value = filterQuery,
+                    onValueChange = { filterQuery = it },
+                    placeholder = "Search languages (Hindi, Odia, Tamil...)",
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            CategorySheetRow(
+                label = "All Languages",
+                count = totalChannelCount,
+                fraction = 1f,
+                selected = selectedLanguage == null,
+                onClick = {
+                    onSelectLanguage(null)
+                    onDismiss()
+                }
+            )
+
+            HorizontalDivider(color = colors.borderSubtle)
+
+            visibleLanguages.forEach { (language, count) ->
+                val share = (count.toFloat() / maxLangCount.toFloat()).coerceIn(0.06f, 1f)
+                CategorySheetRow(
+                    label = language,
+                    count = count,
+                    fraction = share,
+                    selected = selectedLanguage == language,
+                    onClick = {
+                        onSelectLanguage(language)
+                        onDismiss()
+                    }
+                )
+            }
+        }
+    }
+}
+
 
 @Composable
 fun DeleteIptvPlaylistDialog(

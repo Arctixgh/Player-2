@@ -223,9 +223,14 @@ class IptvRepository(
     private val inFlightRefreshes = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
     val playlists: Flow<List<IptvPlaylistEntity>> = iptvDao.getAllPlaylists()
+    val favoritePlaylists: Flow<List<IptvPlaylistEntity>> = iptvDao.getFavoritePlaylists()
     val allChannels: Flow<List<IptvChannelEntity>> = iptvDao.getAllChannels()
     val favorites: Flow<List<IptvFavoriteEntity>> = iptvDao.getAllFavorites()
     val recentChannels: Flow<List<IptvRecentChannelEntity>> = iptvDao.getRecentChannels()
+
+    suspend fun setPlaylistFavorite(playlistId: Long, isFavorite: Boolean) {
+        iptvDao.setPlaylistFavorite(playlistId, isFavorite)
+    }
 
     fun getChannelsForPlaylist(playlistId: Long): Flow<List<IptvChannelEntity>> =
         iptvDao.getChannelsForPlaylist(playlistId)

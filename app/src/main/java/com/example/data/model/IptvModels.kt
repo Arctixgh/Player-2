@@ -26,6 +26,7 @@ data class IptvPlaylistEntity(
     val customHeadersRaw: String? = null,
     val epgUrl: String? = null,
     val channelCount: Int = 0,
+    val isFavorite: Boolean = false,
     val lastRefreshedAt: Long = 0L,
     val lastError: String? = null,
     val epgLastRefreshedAt: Long = 0L,
@@ -161,7 +162,8 @@ enum class IptvChannelSort(val label: String) {
     DEFAULT("Default"),
     NAME_ASC("Name A–Z"),
     NAME_DESC("Name Z–A"),
-    CATEGORY("Category")
+    CATEGORY("Category"),
+    LANGUAGE("Language")
 }
 
 enum class IptvViewMode(val label: String) {
@@ -176,3 +178,35 @@ enum class IptvSectionTab(val label: String) {
     RECENT("Recent"),
     GUIDE("TV Guide")
 }
+
+/**
+ * Resolves the channel's display language from metadata or automatic detection.
+ */
+fun IptvChannelEntity.detectedLanguage(): String {
+    return com.example.iptv.IptvLanguageDetector.detectLanguage(
+        explicitLanguage = this.language,
+        groupTitle = this.groupTitle,
+        name = this.name,
+        tvgName = this.tvgName,
+        tvgId = this.tvgId
+    )
+}
+
+fun IptvFavoriteEntity.detectedLanguage(): String {
+    return com.example.iptv.IptvLanguageDetector.detectLanguage(
+        explicitLanguage = this.language,
+        groupTitle = this.groupTitle,
+        name = this.name,
+        tvgId = this.tvgId
+    )
+}
+
+fun IptvRecentChannelEntity.detectedLanguage(): String {
+    return com.example.iptv.IptvLanguageDetector.detectLanguage(
+        explicitLanguage = this.language,
+        groupTitle = this.groupTitle,
+        name = this.name,
+        tvgId = this.tvgId
+    )
+}
+

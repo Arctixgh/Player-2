@@ -4,10 +4,13 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.ApexPlayerDatabase
+import com.example.data.model.IptvChannelSort
 import com.example.data.model.IptvSourceType
+import com.example.data.model.detectedLanguage
 import com.example.diagnostics.AppLogger
 import com.example.iptv.IptvFetchResult
 import com.example.iptv.IptvHttpFetcher
+import com.example.iptv.IptvLanguageDetector
 import com.example.iptv.IptvM3uParseResult
 import com.example.iptv.IptvM3uParser
 import com.example.iptv.IptvOperationResult
@@ -436,4 +439,126 @@ class IptvFeatureTest {
             val badSchemeRes = repository.addRemotePlaylist("Bad Scheme", "ftp://example.com/list.m3u")
             assertTrue(badSchemeRes is IptvOperationResult.Failure)
         }
+
+    @Test
+    fun `test language detection from metadata, group, name and tvgId`() {
+        // Explicit metadata
+        assertEquals(IptvLanguageDetector.HINDI, IptvLanguageDetector.detectLanguage(explicitLanguage = "hin"))
+        assertEquals(IptvLanguageDetector.ENGLISH, IptvLanguageDetector.detectLanguage(explicitLanguage = "en"))
+        assertEquals(IptvLanguageDetector.ODIA, IptvLanguageDetector.detectLanguage(explicitLanguage = "ori"))
+        assertEquals(IptvLanguageDetector.TAMIL, IptvLanguageDetector.detectLanguage(explicitLanguage = "tam"))
+        assertEquals(IptvLanguageDetector.TELUGU, IptvLanguageDetector.detectLanguage(explicitLanguage = "tel"))
+        assertEquals(IptvLanguageDetector.MALAYALAM, IptvLanguageDetector.detectLanguage(explicitLanguage = "mal"))
+        assertEquals(IptvLanguageDetector.BENGALI, IptvLanguageDetector.detectLanguage(explicitLanguage = "ben"))
+        assertEquals(IptvLanguageDetector.KANNADA, IptvLanguageDetector.detectLanguage(explicitLanguage = "kan"))
+        assertEquals(IptvLanguageDetector.MARATHI, IptvLanguageDetector.detectLanguage(explicitLanguage = "mar"))
+
+        // Detection from group title
+        assertEquals(IptvLanguageDetector.ODIA, IptvLanguageDetector.detectLanguage(groupTitle = "Odia News"))
+        assertEquals(IptvLanguageDetector.HINDI, IptvLanguageDetector.detectLanguage(groupTitle = "Hindi Entertainment"))
+        assertEquals(IptvLanguageDetector.BENGALI, IptvLanguageDetector.detectLanguage(groupTitle = "Bangla Movies"))
+        assertEquals(IptvLanguageDetector.ENGLISH, IptvLanguageDetector.detectLanguage(groupTitle = "English HD"))
+
+        // Detection from channel name
+        assertEquals(IptvLanguageDetector.ODIA, IptvLanguageDetector.detectLanguage(name = "Tarang TV HD"))
+        assertEquals(IptvLanguageDetector.TAMIL, IptvLanguageDetector.detectLanguage(name = "Sun TV Tamil"))
+        assertEquals(IptvLanguageDetector.TELUGU, IptvLanguageDetector.detectLanguage(name = "Zee Telugu"))
+        assertEquals(IptvLanguageDetector.MALAYALAM, IptvLanguageDetector.detectLanguage(name = "Asianet News"))
+        assertEquals(IptvLanguageDetector.HINDI, IptvLanguageDetector.detectLanguage(name = "Zee Cinema (Hindi)"))
+
+        // Detection from tvgId
+        assertEquals(IptvLanguageDetector.HINDI, IptvLanguageDetector.detectLanguage(tvgId = "ZeeNews.hi"))
+        assertEquals(IptvLanguageDetector.ODIA, IptvLanguageDetector.detectLanguage(tvgId = "Tarang.or"))
+        assertEquals(IptvLanguageDetector.TAMIL, IptvLanguageDetector.detectLanguage(tvgId = "Vijay.ta"))
+
+        // Fallback
+        assertEquals(IptvLanguageDetector.OTHER, IptvLanguageDetector.detectLanguage())
+    }
+
+    @Test
+    fun `test M3U parsing automatically resolves channel language and supports language sorting`() = runBlocking {
+        val m3uContent = """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="tarang.or" group-title="Odia",Tarang TV
+            https://stream.example.com/tarang.m3u8
+            #EXTINF:-1 tvg-language="hin" group-title="Entertainment",Zee Cinema
+            https://stream.example.com/zeecinema.m3u8
+            #EXTINF:-1 group-title="Tamil News",Sun News Tamil
+            https://stream.example.com/sunnews.m3u8
+            #EXTINF:-1 group-title="Global News",BBC World News
+            https://stream.example.com/bbc.m3u8
+        """.trimIndent()
+
+        val parsed = IptvM3uParser.parse(m3uContent, playlistId = 1L)
+        assertTrue(parsed is IptvM3uParseResult.Success)
+        val channels = (parsed as IptvM3uParseResult.Success).channels
+        assertEquals(4, channels.size)
+
+        val tarang = channels.first { it.name == "Tarang TV" }
+        assertEquals(IptvLanguageDetector.ODIA, tarang.detectedLanguage())
+
+        val zeeCinema = channels.first { it.name == "Zee Cinema" }
+        assertEquals(IptvLanguageDetector.HINDI, zeeCinema.detectedLanguage())
+
+        val sunNews = channels.first { it.name == "Sun News Tamil" }
+        assertEquals(IptvLanguageDetector.TAMIL, sunNews.detectedLanguage())
+
+        val bbc = channels.first { it.name == "BBC World News" }
+        assertEquals(IptvLanguageDetector.ENGLISH, bbc.detectedLanguage())
+
+        // Test sorting by language
+        val sortedByLang = channels.sortedWith(
+            compareBy<com.example.data.model.IptvChannelEntity> {
+                val l = it.detectedLanguage()
+                if (l == IptvLanguageDetector.OTHER) "zzz_other" else l.lowercase(Locale.US)
+            }.thenBy { it.name.lowercase(Locale.US) }
+        )
+        val langOrder = sortedByLang.map { it.detectedLanguage() }
+        assertEquals(listOf(IptvLanguageDetector.ENGLISH, IptvLanguageDetector.HINDI, IptvLanguageDetector.ODIA, IptvLanguageDetector.TAMIL), langOrder)
+    }
+
+    @Test
+    fun `test marking playlist as favourite and accessing favourite playlists section`() = runBlocking {
+        val pl1 = com.example.data.model.IptvPlaylistEntity(
+            id = 1L,
+            name = "Indian Live TV",
+            sourceType = IptvSourceType.REMOTE_URL,
+            sourceUri = "https://iptv.example.com/india.m3u8",
+            channelCount = 100,
+            isFavorite = false
+        )
+        val pl2 = com.example.data.model.IptvPlaylistEntity(
+            id = 2L,
+            name = "Sports Streams",
+            sourceType = IptvSourceType.REMOTE_URL,
+            sourceUri = "https://iptv.example.com/sports.m3u8",
+            channelCount = 20,
+            isFavorite = false
+        )
+
+        database.iptvDao().insertPlaylist(pl1)
+        database.iptvDao().insertPlaylist(pl2)
+
+        // Initially no favorites
+        val initialFavs = repository.favoritePlaylists.first()
+        assertTrue(initialFavs.isEmpty())
+
+        // Mark Indian Live TV as favourite
+        repository.setPlaylistFavorite(pl1.id, true)
+        val updatedFavs = repository.favoritePlaylists.first()
+        assertEquals(1, updatedFavs.size)
+        assertEquals("Indian Live TV", updatedFavs[0].name)
+        assertTrue(updatedFavs[0].isFavorite)
+
+        // Mark Sports as favourite too
+        repository.setPlaylistFavorite(pl2.id, true)
+        val twoFavs = repository.favoritePlaylists.first()
+        assertEquals(2, twoFavs.size)
+
+        // Unfavourite Indian Live TV
+        repository.setPlaylistFavorite(pl1.id, false)
+        val oneFav = repository.favoritePlaylists.first()
+        assertEquals(1, oneFav.size)
+        assertEquals("Sports Streams", oneFav[0].name)
+    }
 }

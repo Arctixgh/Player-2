@@ -30,7 +30,7 @@ import com.example.data.model.WatchHistoryEntity
         IptvRecentChannelEntity::class,
         IptvEpgProgramEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class ApexPlayerDatabase : RoomDatabase() {
@@ -157,6 +157,12 @@ abstract class ApexPlayerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `iptv_playlists` ADD COLUMN `isFavorite` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var INSTANCE: ApexPlayerDatabase? = null
 
@@ -167,7 +173,7 @@ abstract class ApexPlayerDatabase : RoomDatabase() {
                     ApexPlayerDatabase::class.java,
                     "apex_player_database"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance

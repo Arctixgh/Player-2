@@ -32,6 +32,12 @@ interface IptvDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPlaylist(playlist: IptvPlaylistEntity): Long
 
+    @Query("SELECT * FROM iptv_playlists WHERE isFavorite = 1 ORDER BY createdAt DESC")
+    fun getFavoritePlaylists(): Flow<List<IptvPlaylistEntity>>
+
+    @Query("UPDATE iptv_playlists SET isFavorite = :isFavorite WHERE id = :playlistId")
+    suspend fun setPlaylistFavorite(playlistId: Long, isFavorite: Boolean)
+
     @Query("UPDATE iptv_playlists SET name = :newName WHERE id = :playlistId")
     suspend fun renamePlaylist(playlistId: Long, newName: String)
 

@@ -260,6 +260,14 @@ object IptvM3uParser {
                             rawLicenseKey = pendingDrmLicenseKey
                         )
 
+                        val resolvedLanguage = IptvLanguageDetector.detectLanguage(
+                            explicitLanguage = pendingLanguage,
+                            groupTitle = resolvedGroup,
+                            name = resolvedName,
+                            tvgName = pendingTvgName,
+                            tvgId = pendingTvgId
+                        ).takeIf { it != IptvLanguageDetector.OTHER } ?: pendingLanguage
+
                         val keySeed = pendingTvgId?.lowercase(Locale.US)?.takeIf { it.isNotBlank() }
                             ?: cleanUrl.lowercase(Locale.US)
 
@@ -273,7 +281,7 @@ object IptvM3uParser {
                                 tvgId = prev.tvgId ?: pendingTvgId,
                                 tvgName = prev.tvgName ?: pendingTvgName,
                                 country = prev.country ?: pendingCountry,
-                                language = prev.language ?: pendingLanguage,
+                                language = prev.language ?: resolvedLanguage,
                                 vlcUserAgent = prev.vlcUserAgent ?: resolvedUa,
                                 vlcReferer = prev.vlcReferer ?: resolvedReferer,
                                 vlcOrigin = prev.vlcOrigin ?: resolvedOrigin,
@@ -293,7 +301,7 @@ object IptvM3uParser {
                                     tvgId = pendingTvgId,
                                     tvgName = pendingTvgName,
                                     country = pendingCountry,
-                                    language = pendingLanguage,
+                                    language = resolvedLanguage,
                                     vlcUserAgent = resolvedUa,
                                     vlcReferer = resolvedReferer,
                                     vlcOrigin = resolvedOrigin,

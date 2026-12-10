@@ -857,6 +857,7 @@ internal fun IptvPlaylistCompactCard(
     isActive: Boolean,
     isBusy: Boolean,
     onSelectAndBrowse: () -> Unit,
+    onToggleFavorite: () -> Unit = {},
     onRefresh: () -> Unit,
     onUpdateLink: () -> Unit = {},
     onRename: () -> Unit,
@@ -958,6 +959,13 @@ internal fun IptvPlaylistCompactCard(
                             color = colors.accent,
                             containerColor = colors.accentSoft.copy(alpha = 0.7f)
                         )
+                        if (playlist.isFavorite) {
+                            PrismBadge(
+                                text = "FAVOURITE",
+                                color = colors.danger,
+                                containerColor = colors.danger.copy(alpha = 0.16f)
+                            )
+                        }
                         if (hasEpg) {
                             PrismBadge(
                                 text = "XMLTV EPG",
@@ -973,6 +981,20 @@ internal fun IptvPlaylistCompactCard(
                             )
                         }
                     }
+                }
+
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("iptv_playlist_fav_${playlist.id}")
+                ) {
+                    Icon(
+                        imageVector = if (playlist.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = if (playlist.isFavorite) "Remove ${playlist.name} from favourites" else "Mark ${playlist.name} as favourite",
+                        tint = if (playlist.isFavorite) colors.danger else colors.textSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
 
                 IconButton(
@@ -1009,6 +1031,25 @@ internal fun IptvPlaylistCompactCard(
                         onDismissRequest = { menuExpanded = false },
                         containerColor = colors.surfaceElevated
                     ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (playlist.isFavorite) "Remove from Favourites" else "Mark as Favourite",
+                                    color = colors.textPrimary
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    if (playlist.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                    null,
+                                    tint = if (playlist.isFavorite) colors.danger else colors.textSecondary
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onToggleFavorite()
+                            }
+                        )
                         DropdownMenuItem(
                             text = { Text("Tune Source Channels", color = colors.textPrimary) },
                             leadingIcon = { Icon(Icons.Default.LiveTv, null, tint = colors.accent) },

@@ -95,7 +95,9 @@ import com.example.data.model.IptvEpgProgramEntity
 import com.example.data.model.IptvPlaylistEntity
 import com.example.data.model.IptvSourceType
 import com.example.data.model.IptvViewMode
+import com.example.data.model.detectedLanguage
 import com.example.iptv.IptvController
+import com.example.iptv.IptvLanguageDetector
 import com.example.iptv.IptvXmltvParser
 import com.example.ui.components.PrismBadge
 import com.example.ui.components.PrismButton
@@ -142,6 +144,7 @@ fun IptvScreen(
     var activeView by rememberSaveable { mutableStateOf(IptvPrimaryView.CHANNELS) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedLanguage by rememberSaveable { mutableStateOf<String?>(null) }
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     var sortMode by rememberSaveable { mutableStateOf(IptvChannelSort.DEFAULT) }
     var viewMode by rememberSaveable { mutableStateOf(IptvViewMode.COMPACT) }
@@ -149,6 +152,7 @@ fun IptvScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var showPlaylistSwitcher by remember { mutableStateOf(false) }
     var showCategorySheet by remember { mutableStateOf(false) }
+    var showLanguageSheet by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     var detailPlaylist by remember { mutableStateOf<IptvPlaylistEntity?>(null) }
     var renamePlaylist by remember { mutableStateOf<IptvPlaylistEntity?>(null) }
@@ -180,6 +184,8 @@ fun IptvScreen(
     val hasRemoteM3uLinks = remember(playlists) {
         playlists.any { it.sourceType == IptvSourceType.REMOTE_URL }
     }
+    val favoritePlaylists = remember(playlists) { playlists.filter { it.isFavorite } }
+    val regularPlaylists = remember(playlists) { playlists.filter { !it.isFavorite } }
 
     val favoriteUrls = remember(favorites) { favorites.map { it.streamUrl }.toSet() }
     val activePlaylist = remember(playlists, selectedPlaylistId) {
@@ -200,12 +206,24 @@ fun IptvScreen(
             .sortedBy { it.key.lowercase(Locale.US) }
     }
 
+    val languages = remember(scopedChannels) {
+        scopedChannels.map { it.detectedLanguage() }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedWith(
+                compareByDescending<Map.Entry<String, Int>> { it.value }
+                    .thenBy { it.key.lowercase(Locale.US) }
+            )
+    }
+
     val filteredChannels = remember(
         scopedChannels,
         favorites,
         favoriteUrls,
         favoritesOnly,
         selectedCategory,
+        selectedLanguage,
         searchQuery,
         sortMode,
         selectedPlaylistId
@@ -241,13 +259,15 @@ fun IptvScreen(
         val q = searchQuery.trim().lowercase(Locale.US)
         val filtered = baseList.filter { ch ->
             val catOk = selectedCategory == null || ch.groupTitle == selectedCategory
+            val langOk = selectedLanguage == null || ch.detectedLanguage() == selectedLanguage
             val qOk = q.isEmpty() ||
                 ch.name.lowercase(Locale.US).contains(q) ||
                 ch.groupTitle.lowercase(Locale.US).contains(q) ||
                 (ch.country?.lowercase(Locale.US)?.contains(q) == true) ||
                 (ch.language?.lowercase(Locale.US)?.contains(q) == true) ||
-                (ch.tvgId?.lowercase(Locale.US)?.contains(q) == true)
-            catOk && qOk
+                (ch.tvgId?.lowercase(Locale.US)?.contains(q) == true) ||
+                ch.detectedLanguage().lowercase(Locale.US).contains(q)
+            catOk && langOk && qOk
         }
 
         when (sortMode) {
@@ -258,14 +278,20 @@ fun IptvScreen(
                 compareBy<IptvChannelEntity> { it.groupTitle.lowercase(Locale.US) }
                     .thenBy { it.name.lowercase(Locale.US) }
             )
+            IptvChannelSort.LANGUAGE -> filtered.sortedWith(
+                compareBy<IptvChannelEntity> {
+                    val lang = it.detectedLanguage()
+                    if (lang == IptvLanguageDetector.OTHER) "zzz_other" else lang.lowercase(Locale.US)
+                }.thenBy { it.name.lowercase(Locale.US) }
+            )
         }
     }
 
     val groupedChannels = remember(filteredChannels, sortMode) {
-        if (sortMode == IptvChannelSort.CATEGORY) {
-            filteredChannels.groupBy { it.groupTitle }.entries.toList()
-        } else {
-            emptyList()
+        when (sortMode) {
+            IptvChannelSort.CATEGORY -> filteredChannels.groupBy { it.groupTitle }.entries.toList()
+            IptvChannelSort.LANGUAGE -> filteredChannels.groupBy { it.detectedLanguage() }.entries.toList()
+            else -> emptyList()
         }
     }
 
@@ -459,7 +485,7 @@ fun IptvScreen(
                             }
                         }
 
-                        // Integrated Filter, Search, Category Matrix, Sort & View Mode Console
+                        // Integrated Filter, Search, Category Matrix, Language Filter, Sort & View Mode Console
                         item(key = "iptv_browser_toolbar") {
                             IptvFilterAndSearchConsole(
                                 searchQuery = searchQuery,
@@ -472,6 +498,10 @@ fun IptvScreen(
                                 selectedCategory = selectedCategory,
                                 onSelectCategory = { selectedCategory = it },
                                 onOpenCategorySheet = { showCategorySheet = true },
+                                languages = languages,
+                                selectedLanguage = selectedLanguage,
+                                onSelectLanguage = { selectedLanguage = it },
+                                onOpenLanguageSheet = { showLanguageSheet = true },
                                 sortMode = sortMode,
                                 showSortMenu = showSortMenu,
                                 onToggleSortMenu = { showSortMenu = it },
@@ -502,27 +532,29 @@ fun IptvScreen(
                                     favoritesOnly && favorites.isEmpty() ->
                                         "Tap the heart icon on any live channel card to pin it to your Favorites deck. Favorites persist even when playlists refresh."
                                     else ->
-                                        "No channels matched your active search or category filter. Try another query or reset filters."
+                                        "No channels matched your active search, category, or language filter. Try another query or reset filters."
                                 }
                                 PrismEmptyState(
                                     icon = if (favoritesOnly) Icons.Default.FavoriteBorder else Icons.Default.LiveTv,
                                     title = emptyTitle,
                                     description = emptyDesc,
-                                    actionLabel = if (searchQuery.isNotBlank() || selectedCategory != null || favoritesOnly) {
+                                    actionLabel = if (searchQuery.isNotBlank() || selectedCategory != null || selectedLanguage != null || favoritesOnly) {
                                         "Reset Filters"
                                     } else null,
                                     onActionClick = {
                                         searchQuery = ""
                                         selectedCategory = null
+                                        selectedLanguage = null
                                         favoritesOnly = false
                                     }
                                 )
                             }
-                        } else if (sortMode == IptvChannelSort.CATEGORY && selectedCategory == null) {
+                        } else if ((sortMode == IptvChannelSort.CATEGORY && selectedCategory == null) ||
+                            (sortMode == IptvChannelSort.LANGUAGE && selectedLanguage == null)) {
                             groupedChannels.forEach { (groupTitle, groupItems) ->
-                                item(key = "cat_header_$groupTitle") {
+                                item(key = "${sortMode.name}_header_$groupTitle") {
                                     IptvCategoryHeading(
-                                        title = groupTitle,
+                                        title = if (sortMode == IptvChannelSort.LANGUAGE) "Language: $groupTitle" else groupTitle,
                                         count = groupItems.size
                                     )
                                 }
@@ -543,8 +575,11 @@ fun IptvScreen(
                             item(key = "active_channels_heading") {
                                 val headingTitle = when {
                                     favoritesOnly && selectedCategory != null -> "Favorites • $selectedCategory"
+                                    favoritesOnly && selectedLanguage != null -> "Favorites • $selectedLanguage"
                                     favoritesOnly -> "Pinned Favorite Channels"
+                                    selectedCategory != null && selectedLanguage != null -> "$selectedCategory • $selectedLanguage"
                                     selectedCategory != null -> selectedCategory!!
+                                    selectedLanguage != null -> "Language: $selectedLanguage"
                                     activePlaylist != null -> "${activePlaylist.name} • Channels"
                                     else -> "All Live Channels"
                                 }
@@ -741,7 +776,49 @@ fun IptvScreen(
                             }
                         }
 
-                        items(playlists, key = { "pl_${it.id}" }) { playlist ->
+                        if (favoritePlaylists.isNotEmpty()) {
+                            item(key = "fav_playlists_section_header") {
+                                IptvCategoryHeading(
+                                    title = "⭐ Favourite Playlists",
+                                    count = favoritePlaylists.size,
+                                    subtitle = "Quick access to your starred IPTV sources"
+                                )
+                            }
+                            items(favoritePlaylists, key = { "fav_pl_${it.id}" }) { playlist ->
+                                IptvPlaylistCompactCard(
+                                    playlist = playlist,
+                                    isActive = selectedPlaylistId == playlist.id,
+                                    isBusy = isBusy,
+                                    onSelectAndBrowse = {
+                                        controller.selectPlaylist(playlist.id)
+                                        selectedCategory = null
+                                        selectedLanguage = null
+                                        favoritesOnly = false
+                                        activeView = IptvPrimaryView.CHANNELS
+                                    },
+                                    onToggleFavorite = { controller.togglePlaylistFavorite(playlist) },
+                                    onRefresh = { controller.refreshPlaylist(playlist.id) },
+                                    onUpdateLink = {
+                                        controller.clearFeedback()
+                                        updateLinkPlaylist = playlist
+                                    },
+                                    onRename = { renamePlaylist = playlist },
+                                    onConfigureEpg = { epgConfigPlaylist = playlist },
+                                    onOpenDetails = { detailPlaylist = playlist },
+                                    onDeleteRequest = { deletePlaylistTarget = playlist }
+                                )
+                            }
+
+                            item(key = "other_playlists_section_header") {
+                                IptvCategoryHeading(
+                                    title = "All Other Sources",
+                                    count = regularPlaylists.size,
+                                    subtitle = "All connected IPTV subscriptions"
+                                )
+                            }
+                        }
+
+                        items(regularPlaylists, key = { "pl_${it.id}" }) { playlist ->
                             IptvPlaylistCompactCard(
                                 playlist = playlist,
                                 isActive = selectedPlaylistId == playlist.id,
@@ -749,9 +826,11 @@ fun IptvScreen(
                                 onSelectAndBrowse = {
                                     controller.selectPlaylist(playlist.id)
                                     selectedCategory = null
+                                    selectedLanguage = null
                                     favoritesOnly = false
                                     activeView = IptvPrimaryView.CHANNELS
                                 },
+                                onToggleFavorite = { controller.togglePlaylistFavorite(playlist) },
                                 onRefresh = { controller.refreshPlaylist(playlist.id) },
                                 onUpdateLink = {
                                     controller.clearFeedback()
@@ -788,6 +867,7 @@ fun IptvScreen(
                         if (ok) {
                             showAddDialog = false
                             selectedCategory = null
+                            selectedLanguage = null
                             favoritesOnly = false
                             activeView = IptvPrimaryView.CHANNELS
                         }
@@ -807,6 +887,7 @@ fun IptvScreen(
                         if (ok) {
                             showAddDialog = false
                             selectedCategory = null
+                            selectedLanguage = null
                             favoritesOnly = false
                             activeView = IptvPrimaryView.CHANNELS
                         }
@@ -826,8 +907,10 @@ fun IptvScreen(
             onSelectPlaylist = { id ->
                 controller.selectPlaylist(id)
                 selectedCategory = null
+                selectedLanguage = null
             },
             onRefreshPlaylist = { id -> controller.refreshPlaylist(id) },
+            onToggleFavorite = { pl -> controller.togglePlaylistFavorite(pl) },
             onOpenPlaylistDetails = { pl -> detailPlaylist = pl },
             onAddPlaylist = {
                 controller.clearFeedback()
@@ -845,6 +928,16 @@ fun IptvScreen(
             selectedCategory = selectedCategory,
             onSelectCategory = { selectedCategory = it },
             onDismiss = { showCategorySheet = false }
+        )
+    }
+
+    if (showLanguageSheet) {
+        IptvLanguageDrawerSheet(
+            languages = languages,
+            totalChannelCount = scopedChannels.size,
+            selectedLanguage = selectedLanguage,
+            onSelectLanguage = { selectedLanguage = it },
+            onDismiss = { showLanguageSheet = false }
         )
     }
 
@@ -1273,6 +1366,10 @@ private fun IptvFilterAndSearchConsole(
     selectedCategory: String?,
     onSelectCategory: (String?) -> Unit,
     onOpenCategorySheet: () -> Unit,
+    languages: List<Map.Entry<String, Int>> = emptyList(),
+    selectedLanguage: String? = null,
+    onSelectLanguage: (String?) -> Unit = {},
+    onOpenLanguageSheet: () -> Unit = {},
     sortMode: IptvChannelSort,
     showSortMenu: Boolean,
     onToggleSortMenu: (Boolean) -> Unit,
@@ -1370,6 +1467,60 @@ private fun IptvFilterAndSearchConsole(
                                 modifier = Modifier
                                     .size(15.dp)
                                     .clickable { onSelectCategory(null) }
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = colors.textMuted,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Language Matrix Drawer Button
+            if (languages.isNotEmpty()) {
+                Surface(
+                    onClick = onOpenLanguageSheet,
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selectedLanguage != null) colors.accentSoft else colors.surface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (selectedLanguage != null) colors.accent else colors.borderSubtle
+                    ),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .testTag("iptv_languages_drawer_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LiveTv,
+                            contentDescription = null,
+                            tint = if (selectedLanguage != null) colors.accent else colors.textSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = selectedLanguage ?: "Languages (${languages.size})",
+                            color = if (selectedLanguage != null) colors.accent else colors.textPrimary,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selectedLanguage != null) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (selectedLanguage != null) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear language filter",
+                                tint = colors.accent,
+                                modifier = Modifier
+                                    .size(15.dp)
+                                    .clickable { onSelectLanguage(null) }
                             )
                         } else {
                             Icon(
@@ -1485,6 +1636,41 @@ private fun IptvFilterAndSearchConsole(
                         selected = selectedCategory != null &&
                             inlineCategories.none { it.key == selectedCategory },
                         onClick = onOpenCategorySheet
+                    )
+                }
+            }
+        }
+
+        // Language Quick Ribbon Chips
+        if (languages.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("iptv_language_chips"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                PrismChip(
+                    label = "All Languages",
+                    selected = selectedLanguage == null,
+                    onClick = { onSelectLanguage(null) }
+                )
+                val inlineLanguages = languages.take(MAX_INLINE_CATEGORY_CHIPS)
+                inlineLanguages.forEach { (lang, count) ->
+                    PrismChip(
+                        label = "$lang ($count)",
+                        selected = selectedLanguage == lang,
+                        onClick = {
+                            onSelectLanguage(if (selectedLanguage == lang) null else lang)
+                        }
+                    )
+                }
+                if (languages.size > MAX_INLINE_CATEGORY_CHIPS) {
+                    PrismChip(
+                        label = "+${languages.size - MAX_INLINE_CATEGORY_CHIPS} More",
+                        selected = selectedLanguage != null &&
+                            inlineLanguages.none { it.key == selectedLanguage },
+                        onClick = onOpenLanguageSheet
                     )
                 }
             }

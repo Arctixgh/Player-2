@@ -41,6 +41,9 @@ class IptvController(
     val playlists: StateFlow<List<IptvPlaylistEntity>> = repository.playlists
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val favoritePlaylists: StateFlow<List<IptvPlaylistEntity>> = repository.favoritePlaylists
+        .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val allChannels: StateFlow<List<IptvChannelEntity>> = repository.allChannels
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -210,6 +213,18 @@ class IptvController(
             }
             _isBusy.value = false
             _busyLabel.value = null
+        }
+    }
+
+    fun togglePlaylistFavorite(playlist: IptvPlaylistEntity) {
+        scope.launch {
+            val newFav = !playlist.isFavorite
+            repository.setPlaylistFavorite(playlist.id, newFav)
+            _statusMessage.value = if (newFav) {
+                "Added \"${playlist.name}\" to favorite playlists"
+            } else {
+                "Removed \"${playlist.name}\" from favorite playlists"
+            }
         }
     }
 
