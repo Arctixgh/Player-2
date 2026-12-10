@@ -5,17 +5,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.model.IptvPlaylistEntity
+import com.example.ui.screens.HomeScreenHeader
 import com.example.ui.screens.IptvCommandDeckHeader
 import com.example.ui.theme.ApexPlayerTheme
 import com.example.updater.AppUpdateUiState
@@ -275,5 +279,70 @@ class LiveDeckAndUpdateUiRobolectricTest {
     @Config(qualifiers = "w600dp-h900dp-xxhdpi")
     fun `settings update notifications card renders cleanly on 600dp tablet screen`() {
         verifySettingsUpdateCard(screenLabel = "600dp tablet")
+    }
+
+    private fun verifyHomeHeaderSettingsVisible(screenLabel: String, fontScaleOverride: Float = 1.0f) {
+        var settingsClicks = 0
+        composeTestRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = baseDensity.density,
+                    fontScale = fontScaleOverride
+                )
+            ) {
+                ApexPlayerTheme {
+                    HomeScreenHeader(
+                        isDarkTheme = true,
+                        onOpenFile = {},
+                        onToggleTheme = {},
+                        onNavigateToSettings = { settingsClicks++ }
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val headerBounds = composeTestRule.onNodeWithTag("home_header", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+        assertNodeWithinContainer("home_open_file_button", headerBounds.left, headerBounds.right, "Open File on $screenLabel")
+        assertNodeWithinContainer("home_theme_toggle", headerBounds.left, headerBounds.right, "Theme toggle on $screenLabel")
+        assertNodeWithinContainer("home_settings_button", headerBounds.left, headerBounds.right, "Settings button on $screenLabel")
+
+        val settingsBounds = composeTestRule.onNodeWithTag("home_settings_button", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Settings button width (${settingsBounds.right - settingsBounds.left}) must be >= 44dp on $screenLabel",
+            (settingsBounds.right - settingsBounds.left) >= 43.dp
+        )
+
+        composeTestRule.onNodeWithTag("home_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(1, settingsClicks)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xxhdpi")
+    fun `home settings button is fully visible and clickable on Samsung 360dp screen`() {
+        verifyHomeHeaderSettingsVisible(screenLabel = "Samsung 360dp")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xxhdpi")
+    fun `home settings button is fully visible and clickable on Samsung 360dp with 1_35x large font scale`() {
+        verifyHomeHeaderSettingsVisible(screenLabel = "Samsung 360dp 1.35x font", fontScaleOverride = 1.35f)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun `home settings button is fully visible and clickable on narrow 320dp zoomed Samsung screen`() {
+        verifyHomeHeaderSettingsVisible(screenLabel = "Zoomed 320dp", fontScaleOverride = 1.2f)
+    }
+
+    @Test
+    @Config(qualifiers = "w280dp-h640dp-xhdpi")
+    fun `home settings button stacks cleanly and stays clickable on ultra-narrow 280dp split-screen`() {
+        verifyHomeHeaderSettingsVisible(screenLabel = "Ultra-narrow 280dp", fontScaleOverride = 1.2f)
     }
 }

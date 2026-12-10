@@ -9,7 +9,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
@@ -30,7 +32,9 @@ interface AppUpdateNotifier {
     fun cancelUpdateNotification()
 
     companion object {
-        const val CHANNEL_ID = "prismplay_app_updates"
+        // v2 channel upgrades importance to HIGH so Android 13-15 and Samsung One UI display heads-up alerts
+        const val CHANNEL_ID = "prismplay_app_updates_v2"
+        const val LEGACY_CHANNEL_ID = "prismplay_app_updates"
         const val CHANNEL_NAME = "App Updates"
         const val NOTIFICATION_ID = 4201
 
@@ -48,15 +52,48 @@ class AndroidAppUpdateNotifier(
     private val context: Context
 ) : AppUpdateNotifier {
 
-    override fun notifyUpdateAvailable(release: GitHubReleaseInfo, hasCompatibleApk: Boolean): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                return false
+    companion object {
+        fun hasRuntimeNotificationPermission(context: Context): Boolean {
+            return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+        }
+
+        fun areNotificationsAllowed(context: Context): Boolean {
+            if (!hasRuntimeNotificationPermission(context)) return false
+            return try {
+                NotificationManagerCompat.from(context).areNotificationsEnabled()
+            } catch (_: Throwable) {
+                true
             }
+        }
+
+        fun openAppNotificationSettings(context: Context): Boolean {
+            return try {
+                val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                } else {
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                }
+                context.startActivity(intent)
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+    }
+
+    override fun notifyUpdateAvailable(release: GitHubReleaseInfo, hasCompatibleApk: Boolean): Boolean {
+        if (!areNotificationsAllowed(context)) {
+            return false
         }
 
         val notificationManager =
@@ -125,10 +162,12 @@ class AndroidAppUpdateNotifier(
             .setContentTitle("PrismPlay v${release.versionName} Available")
             .setContentText(shortSummary)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expandedBody))
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
+            .setOnlyAlertOnce(false)
             .setContentIntent(openDialogPendingIntent)
             .addAction(
                 R.drawable.ic_stat_prism_play,
@@ -161,14 +200,22 @@ class AndroidAppUpdateNotifier(
 
     private fun ensureChannel(notificationManager: NotificationManager) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                if (notificationManager.getNotificationChannel(AppUpdateNotifier.LEGACY_CHANNEL_ID) != null) {
+                    notificationManager.deleteNotificationChannel(AppUpdateNotifier.LEGACY_CHANNEL_ID)
+                }
+            } catch (_: Throwable) {
+            }
             val existing = notificationManager.getNotificationChannel(AppUpdateNotifier.CHANNEL_ID)
             if (existing == null) {
                 val channel = NotificationChannel(
                     AppUpdateNotifier.CHANNEL_ID,
                     AppUpdateNotifier.CHANNEL_NAME,
-                    NotificationManager.IMPORTANCE_DEFAULT
+                    NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "Notifies you when a new version of PrismPlay is released."
+                    description = "Notifies you automatically when a new version of PrismPlay is released."
+                    enableVibration(true)
+                    setShowBadge(true)
                 }
                 notificationManager.createNotificationChannel(channel)
             }

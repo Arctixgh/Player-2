@@ -8,9 +8,11 @@ import com.example.updater.ApkAssetSelector
 import com.example.updater.ApkStreamResponse
 import com.example.updater.ApkVerificationResult
 import com.example.updater.ApkVerifier
+import com.example.updater.AppUpdateBackgroundEvaluator
 import com.example.updater.AppUpdateConfig
 import com.example.updater.AppUpdateManager
 import com.example.updater.AppUpdateNotifier
+import com.example.updater.BackgroundUpdateCheckOutcome
 import com.example.updater.GitHubReleaseInfo
 import com.example.updater.GitHubReleaseParser
 import com.example.updater.GitHubUpdateTransport
@@ -716,6 +718,101 @@ class AppUpdateRobolectricTest {
         assertTrue(launchedIntents.any { it.action == Intent.ACTION_VIEW })
 
         manager.shutdown()
+    }
+
+    @Test
+    fun `test background update evaluator pushes notifications when new release arrives and permission grant delivers pending alert`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bgPrefs = context.getSharedPreferences("test_bg_updater_eval", Context.MODE_PRIVATE).apply {
+            edit().clear().commit()
+        }
+        val transport = FakeUpdateTransport(
+            releaseResponse = UpdateHttpResponse.Success(
+                body = sampleReleaseJson(tagName = "v4.5.0"),
+                etag = "\"etag-450\""
+            )
+        )
+        val notifier = FakeUpdateNotifier()
+
+        // 1. Background check finds v4.5.0 while app is closed -> posts notification once
+        val firstOutcome = AppUpdateBackgroundEvaluator.checkAndNotify(
+            prefs = bgPrefs,
+            transport = transport,
+            notifier = notifier,
+            installedVersionName = "3.16.2"
+        )
+        assertEquals(BackgroundUpdateCheckOutcome.Notified("4.5.0"), firstOutcome)
+        assertEquals(listOf("4.5.0"), notifier.postedVersions)
+
+        // 2. Subsequent background check returns 304 Not Modified -> sends ETag and avoids duplicate alert
+        transport.releaseResponse = UpdateHttpResponse.NotModified
+        val secondOutcome = AppUpdateBackgroundEvaluator.checkAndNotify(
+            prefs = bgPrefs,
+            transport = transport,
+            notifier = notifier,
+            installedVersionName = "3.16.2"
+        )
+        assertEquals("\"etag-450\"", transport.lastRequestedEtag)
+        assertEquals(BackgroundUpdateCheckOutcome.AlreadyNotified("4.5.0"), secondOutcome)
+        assertEquals(listOf("4.5.0"), notifier.postedVersions)
+
+        // 3. New release v4.6.0 arrives -> immediately sends a new notification
+        transport.releaseResponse = UpdateHttpResponse.Success(
+            body = sampleReleaseJson(tagName = "v4.6.0"),
+            etag = "\"etag-460\""
+        )
+        val thirdOutcome = AppUpdateBackgroundEvaluator.checkAndNotify(
+            prefs = bgPrefs,
+            transport = transport,
+            notifier = notifier,
+            installedVersionName = "3.16.2"
+        )
+        assertEquals(BackgroundUpdateCheckOutcome.Notified("4.6.0"), thirdOutcome)
+        assertEquals(listOf("4.5.0", "4.6.0"), notifier.postedVersions)
+
+        // 4. When notifications toggle is disabled -> background check skips cleanly
+        bgPrefs.edit().putBoolean(AppUpdateManager.KEY_UPDATE_NOTIFICATIONS_ENABLED, false).commit()
+        transport.releaseResponse = UpdateHttpResponse.Success(sampleReleaseJson(tagName = "v4.7.0"))
+        val disabledOutcome = AppUpdateBackgroundEvaluator.checkAndNotify(
+            prefs = bgPrefs,
+            transport = transport,
+            notifier = notifier,
+            installedVersionName = "3.16.2"
+        )
+        assertEquals(BackgroundUpdateCheckOutcome.NotificationsDisabled, disabledOutcome)
+        assertEquals(listOf("4.5.0", "4.6.0"), notifier.postedVersions)
+
+        // 5. Permission grant race condition: if POST_NOTIFICATIONS is initially denied at launch,
+        // granting permission immediately posts the pending update notification
+        val racePrefs = context.getSharedPreferences("test_perm_grant_race", Context.MODE_PRIVATE).apply {
+            edit().clear().commit()
+        }
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val raceNotifier = FakeUpdateNotifier(allowPost = false)
+        val raceTransport = FakeUpdateTransport(
+            releaseResponse = UpdateHttpResponse.Success(sampleReleaseJson(tagName = "v4.8.0"))
+        )
+        val raceManager = AppUpdateManager(
+            context = context,
+            scope = kotlinx.coroutines.CoroutineScope(dispatcher),
+            transport = raceTransport,
+            notifier = raceNotifier,
+            prefs = racePrefs,
+            installedVersionName = "3.16.2",
+            installedVersionCode = 41,
+            ioDispatcher = dispatcher
+        )
+
+        raceManager.onApplicationLaunch(isFreshLaunch = true)
+        assertTrue(raceNotifier.postedVersions.isEmpty())
+        assertNull(raceManager.uiState.value.lastNotifiedVersion)
+
+        // User taps Allow on Android 13+ notification dialog -> immediately delivers v4.8.0 alert
+        raceNotifier.allowPost = true
+        raceManager.onNotificationPermissionGranted()
+        assertEquals(listOf("4.8.0"), raceNotifier.postedVersions)
+        assertEquals("4.8.0", raceManager.uiState.value.lastNotifiedVersion)
+        raceManager.shutdown()
     }
 }
 

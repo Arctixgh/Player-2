@@ -332,6 +332,10 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(false)
             }
 
+            var hasNotificationPermission by remember {
+                mutableStateOf(com.example.updater.AndroidAppUpdateNotifier.areNotificationsAllowed(context))
+            }
+
             val permissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestMultiplePermissions()
             ) {
@@ -341,6 +345,14 @@ class MainActivity : ComponentActivity() {
                 if (grantedNow) {
                     VideoThumbnailLoader.clearFailures()
                     viewModel.loadLocalVideos()
+                }
+
+                val notifGrantedNow = com.example.updater.AndroidAppUpdateNotifier.areNotificationsAllowed(context)
+                if (notifGrantedNow && !hasNotificationPermission) {
+                    hasNotificationPermission = true
+                    viewModel.updateManager.onNotificationPermissionGranted()
+                } else {
+                    hasNotificationPermission = notifGrantedNow
                 }
             }
 
@@ -361,6 +373,14 @@ class MainActivity : ComponentActivity() {
                                 VideoThumbnailLoader.clearFailures()
                                 viewModel.loadLocalVideos()
                             }
+                        }
+
+                        val notifAllowedNow = com.example.updater.AndroidAppUpdateNotifier.areNotificationsAllowed(context)
+                        if (notifAllowedNow && !hasNotificationPermission) {
+                            hasNotificationPermission = true
+                            viewModel.updateManager.onNotificationPermissionGranted()
+                        } else {
+                            hasNotificationPermission = notifAllowedNow
                         }
                     }
                 }

@@ -317,12 +317,12 @@ class AppUpdateManager(
 
     companion object {
         const val PREFS_NAME = "prismplay_github_updater_prefs"
-        private const val KEY_LAST_CHECKED_MS = "last_checked_epoch_ms"
-        private const val KEY_CACHED_RELEASE_JSON = "cached_release_json"
-        private const val KEY_CACHED_ETAG = "cached_release_etag"
-        private const val KEY_RATE_LIMIT_RESET_MS = "rate_limit_reset_epoch_ms"
-        private const val KEY_UPDATE_NOTIFICATIONS_ENABLED = "update_notifications_enabled"
-        private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_version"
+        internal const val KEY_LAST_CHECKED_MS = "last_checked_epoch_ms"
+        internal const val KEY_CACHED_RELEASE_JSON = "cached_release_json"
+        internal const val KEY_CACHED_ETAG = "cached_release_etag"
+        internal const val KEY_RATE_LIMIT_RESET_MS = "rate_limit_reset_epoch_ms"
+        internal const val KEY_UPDATE_NOTIFICATIONS_ENABLED = "update_notifications_enabled"
+        internal const val KEY_LAST_NOTIFIED_VERSION = "last_notified_version"
     }
 
     private val _uiState = MutableStateFlow(
@@ -388,6 +388,8 @@ class AppUpdateManager(
      * changes that retain the same [AppUpdateManager] instance do not re-trigger the launch check.
      */
     fun onApplicationLaunch(isFreshLaunch: Boolean = true) {
+        val notificationsEnabled = prefs.getBoolean(KEY_UPDATE_NOTIFICATIONS_ENABLED, true)
+        AppUpdateBackgroundScheduler.syncSchedule(context, notificationsEnabled)
         if (!hasPerformedLaunchCheck) {
             hasPerformedLaunchCheck = true
             checkForUpdates(isManual = false, bypassThrottle = true)
@@ -645,11 +647,12 @@ class AppUpdateManager(
      */
     fun setUpdateNotificationsEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_UPDATE_NOTIFICATIONS_ENABLED, enabled).apply()
+        AppUpdateBackgroundScheduler.syncSchedule(context, enabled)
         _uiState.update {
             it.copy(
                 updateNotificationsEnabled = enabled,
                 notificationFeedbackMessage = if (enabled) {
-                    "Update notifications enabled for new releases."
+                    "Automatic background update notifications enabled."
                 } else {
                     "Update notifications paused."
                 }
@@ -667,6 +670,25 @@ class AppUpdateManager(
                     force = false
                 )
             }
+        }
+    }
+
+    /**
+     * Called when the user grants Android notification permission (on launch or returning from Settings).
+     * Immediately posts any pending un-notified update alert and ensures background checks are scheduled.
+     */
+    fun onNotificationPermissionGranted() {
+        val enabled = prefs.getBoolean(KEY_UPDATE_NOTIFICATIONS_ENABLED, true)
+        AppUpdateBackgroundScheduler.syncSchedule(context, enabled)
+        if (!enabled) return
+        val state = _uiState.value
+        val release = state.latestRelease
+        if (release != null && SemanticVersion.isNewerVersion(installedVersionName, release.versionName)) {
+            maybePostUpdateNotification(
+                release = release,
+                hasCompatibleApk = state.selectedApkAsset != null,
+                force = false
+            )
         }
     }
 

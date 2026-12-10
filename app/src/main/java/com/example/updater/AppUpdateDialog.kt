@@ -41,6 +41,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,7 +55,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.ui.components.PrismBadge
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
@@ -605,27 +612,42 @@ fun SettingsUpdateSectionCard(
     val isChecking = status is UpdateCheckStatus.Checking
     val isDownloading = status is UpdateCheckStatus.Downloading
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var notificationsAllowed by remember {
+        mutableStateOf(AndroidAppUpdateNotifier.areNotificationsAllowed(context))
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsAllowed = AndroidAppUpdateNotifier.areNotificationsAllowed(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) {
+        notificationsAllowed = AndroidAppUpdateNotifier.areNotificationsAllowed(context)
+        if (granted && notificationsAllowed) {
             onToggleUpdateNotifications(true)
+        } else if (!notificationsAllowed) {
+            AndroidAppUpdateNotifier.openAppNotificationSettings(context)
         }
     }
 
     val notifyNowPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) {
+        notificationsAllowed = AndroidAppUpdateNotifier.areNotificationsAllowed(context)
+        if (granted && notificationsAllowed) {
             onNotifyLatestVersion()
+        } else if (!notificationsAllowed) {
+            AndroidAppUpdateNotifier.openAppNotificationSettings(context)
         }
     }
-
-    val hasNotificationPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.POST_NOTIFICATIONS
-        ) == PackageManager.PERMISSION_GRANTED
 
     PrismCard(
         modifier = Modifier
@@ -876,7 +898,7 @@ fun SettingsUpdateSectionCard(
                     )
                     Text(
                         text = buildString {
-                            append("Automatically notify when a new release is available")
+                            append("Automatically check in the background & notify when a new release arrives")
                             updateState.lastNotifiedVersion?.takeIf { it.isNotBlank() }?.let {
                                 append(" • Last alerted: v$it")
                             }
@@ -890,8 +912,14 @@ fun SettingsUpdateSectionCard(
                     checked = updateState.updateNotificationsEnabled,
                     onCheckedChange = { enabled ->
                         onToggleUpdateNotifications(enabled)
-                        if (enabled && !hasNotificationPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        if (enabled && !notificationsAllowed) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !AndroidAppUpdateNotifier.hasRuntimeNotificationPermission(context)
+                            ) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                AndroidAppUpdateNotifier.openAppNotificationSettings(context)
+                            }
                         }
                     },
                     colors = SwitchDefaults.colors(
@@ -902,6 +930,47 @@ fun SettingsUpdateSectionCard(
                     ),
                     modifier = Modifier.testTag("settings_update_notifications_switch")
                 )
+            }
+
+            if (updateState.updateNotificationsEnabled && !notificationsAllowed) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.warningSoft)
+                        .border(1.dp, colors.warning.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Notifications are blocked by Android",
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Allow notifications so PrismPlay can alert you whenever a new update is published.",
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    PrismButton(
+                        text = "Allow",
+                        style = PrismButtonStyle.PRIMARY,
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !AndroidAppUpdateNotifier.hasRuntimeNotificationPermission(context)
+                            ) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                AndroidAppUpdateNotifier.openAppNotificationSettings(context)
+                            }
+                        },
+                        modifier = Modifier.testTag("settings_allow_notifications_button")
+                    )
+                }
             }
 
             if (!updateState.notificationFeedbackMessage.isNullOrBlank()) {
@@ -975,8 +1044,14 @@ fun SettingsUpdateSectionCard(
                     style = PrismButtonStyle.OUTLINED,
                     enabled = !isChecking,
                     onClick = {
-                        if (!hasNotificationPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            notifyNowPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        if (!notificationsAllowed) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !AndroidAppUpdateNotifier.hasRuntimeNotificationPermission(context)
+                            ) {
+                                notifyNowPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                AndroidAppUpdateNotifier.openAppNotificationSettings(context)
+                            }
                         } else {
                             onNotifyLatestVersion()
                         }

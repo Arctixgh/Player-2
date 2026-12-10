@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -118,65 +120,14 @@ fun HomeScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        // 1. Clean Editorial Header (Logo + Brand + Theme + Quick File Open)
+        // 1. Responsive Editorial Header (Logo + Brand + Quick File Open + Theme + Settings)
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_app_logo),
-                        contentDescription = "PrismPlay Logo",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                    )
-                    Column {
-                        Text(
-                            text = "PrismPlay",
-                            color = colors.textPrimary,
-                            style = MaterialTheme.typography.headlineMedium
-                        )
-                        Text(
-                            text = "Local media & network streams",
-                            color = colors.textSecondary,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PrismIconButton(
-                        icon = Icons.Default.FolderOpen,
-                        contentDescription = "Open local file",
-                        onClick = { openDocumentLauncher.launch(arrayOf("video/*", "audio/*")) },
-                        containerColor = colors.accentSoft,
-                        contentColor = colors.accent,
-                        borderColor = colors.accent.copy(alpha = 0.3f),
-                        modifier = Modifier.testTag("home_open_file_button")
-                    )
-                    PrismIconButton(
-                        icon = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                        contentDescription = "Switch theme",
-                        onClick = onToggleTheme,
-                        modifier = Modifier.testTag("home_theme_toggle")
-                    )
-                    PrismIconButton(
-                        icon = Icons.Default.Settings,
-                        contentDescription = "Open Settings",
-                        onClick = onNavigateToSettings,
-                        modifier = Modifier.testTag("home_settings_button")
-                    )
-                }
-            }
+            HomeScreenHeader(
+                isDarkTheme = isDarkTheme,
+                onOpenFile = { openDocumentLauncher.launch(arrayOf("video/*", "audio/*")) },
+                onToggleTheme = onToggleTheme,
+                onNavigateToSettings = onNavigateToSettings
+            )
         }
 
         // 2. Concise Overview Strip (Library, Live TV, Vault, Stream)
@@ -557,3 +508,165 @@ private fun OverviewMetricCard(
         }
     }
 }
+
+@Composable
+internal fun HomeScreenHeader(
+    isDarkTheme: Boolean,
+    onOpenFile: () -> Unit,
+    onToggleTheme: () -> Unit,
+    onNavigateToSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = PrismTheme.colors
+    val fontScale = LocalDensity.current.fontScale
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .testTag("home_header")
+    ) {
+        val isCompactWidth = maxWidth < 360.dp || fontScale >= 1.2f
+        val stackActionsBelow = maxWidth < 290.dp
+        val logoSize = if (isCompactWidth) 36.dp else 40.dp
+        val actionSpacing = if (isCompactWidth) 6.dp else 8.dp
+        val brandSpacing = if (isCompactWidth) 10.dp else 12.dp
+
+        if (stackActionsBelow) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(brandSpacing)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_app_logo),
+                        contentDescription = "PrismPlay Logo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(logoSize)
+                            .clip(RoundedCornerShape(10.dp))
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "PrismPlay",
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Local media & network streams",
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(actionSpacing, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PrismIconButton(
+                        icon = Icons.Default.FolderOpen,
+                        contentDescription = "Open local file",
+                        onClick = onOpenFile,
+                        containerColor = colors.accentSoft,
+                        contentColor = colors.accent,
+                        borderColor = colors.accent.copy(alpha = 0.3f),
+                        modifier = Modifier.testTag("home_open_file_button")
+                    )
+                    PrismIconButton(
+                        icon = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                        contentDescription = "Switch theme",
+                        onClick = onToggleTheme,
+                        modifier = Modifier.testTag("home_theme_toggle")
+                    )
+                    PrismIconButton(
+                        icon = Icons.Default.Settings,
+                        contentDescription = "Open Settings",
+                        onClick = onNavigateToSettings,
+                        modifier = Modifier.testTag("home_settings_button")
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Weighted brand block guarantees action buttons (including Settings) are ALWAYS measured first and never pushed off-screen
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(brandSpacing)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_app_logo),
+                        contentDescription = "PrismPlay Logo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(logoSize)
+                            .clip(RoundedCornerShape(11.dp))
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "PrismPlay",
+                            color = colors.textPrimary,
+                            style = if (isCompactWidth) {
+                                MaterialTheme.typography.titleLarge
+                            } else {
+                                MaterialTheme.typography.headlineMedium
+                            },
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Local media & network streams",
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(actionSpacing),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PrismIconButton(
+                        icon = Icons.Default.FolderOpen,
+                        contentDescription = "Open local file",
+                        onClick = onOpenFile,
+                        containerColor = colors.accentSoft,
+                        contentColor = colors.accent,
+                        borderColor = colors.accent.copy(alpha = 0.3f),
+                        modifier = Modifier.testTag("home_open_file_button")
+                    )
+                    PrismIconButton(
+                        icon = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                        contentDescription = "Switch theme",
+                        onClick = onToggleTheme,
+                        modifier = Modifier.testTag("home_theme_toggle")
+                    )
+                    PrismIconButton(
+                        icon = Icons.Default.Settings,
+                        contentDescription = "Open Settings",
+                        onClick = onNavigateToSettings,
+                        modifier = Modifier.testTag("home_settings_button")
+                    )
+                }
+            }
+        }
+    }
+}
+
