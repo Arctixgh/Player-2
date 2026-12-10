@@ -63,6 +63,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -71,9 +72,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -121,6 +125,210 @@ private enum class IptvPrimaryView(val label: String) {
 }
 
 private const val MAX_INLINE_CATEGORY_CHIPS = 14
+private const val ASYNC_CHANNEL_THRESHOLD = 400
+
+private data class IndexedIptvChannel(
+    val channel: IptvChannelEntity,
+    val detectedLanguage: String,
+    val lowerName: String,
+    val lowerGroup: String,
+    val lowerLanguage: String
+)
+
+private data class ScopedChannelIndex(
+    val scopedChannels: List<IptvChannelEntity> = emptyList(),
+    val indexedChannels: List<IndexedIptvChannel> = emptyList(),
+    val categories: List<Map.Entry<String, Int>> = emptyList(),
+    val languages: List<Map.Entry<String, Int>> = emptyList(),
+    val isIndexing: Boolean = false
+)
+
+private data class ChannelDisplayState(
+    val filteredChannels: List<IptvChannelEntity> = emptyList(),
+    val groupedChannels: List<Map.Entry<String, List<IptvChannelEntity>>> = emptyList(),
+    val isProcessing: Boolean = false
+)
+
+private fun buildScopedChannelIndex(
+    allChannels: List<IptvChannelEntity>,
+    selectedPlaylistId: Long?
+): ScopedChannelIndex {
+    val scoped = if (selectedPlaylistId == null) {
+        allChannels
+    } else {
+        allChannels.filter { it.playlistId == selectedPlaylistId }
+    }
+    if (scoped.isEmpty()) {
+        return ScopedChannelIndex()
+    }
+
+    val indexed = ArrayList<IndexedIptvChannel>(scoped.size)
+    val categoryCounts = HashMap<String, Int>(64)
+    val languageCounts = HashMap<String, Int>(32)
+
+    for (ch in scoped) {
+        val lang = ch.detectedLanguage()
+        indexed.add(
+            IndexedIptvChannel(
+                channel = ch,
+                detectedLanguage = lang,
+                lowerName = ch.name.lowercase(Locale.US),
+                lowerGroup = ch.groupTitle.lowercase(Locale.US),
+                lowerLanguage = lang.lowercase(Locale.US)
+            )
+        )
+        categoryCounts[ch.groupTitle] = (categoryCounts[ch.groupTitle] ?: 0) + 1
+        languageCounts[lang] = (languageCounts[lang] ?: 0) + 1
+    }
+
+    val sortedCategories = categoryCounts.entries
+        .sortedBy { it.key.lowercase(Locale.US) }
+    val sortedLanguages = languageCounts.entries
+        .sortedWith(
+            compareByDescending<Map.Entry<String, Int>> { it.value }
+                .thenBy { it.key.lowercase(Locale.US) }
+        )
+
+    return ScopedChannelIndex(
+        scopedChannels = scoped,
+        indexedChannels = indexed,
+        categories = sortedCategories,
+        languages = sortedLanguages,
+        isIndexing = false
+    )
+}
+
+private fun computeChannelDisplayState(
+    indexedChannels: List<IndexedIptvChannel>,
+    favorites: List<com.example.data.model.IptvFavoriteEntity>,
+    favoriteUrls: Set<String>,
+    favoritesOnly: Boolean,
+    selectedCategory: String?,
+    selectedLanguage: String?,
+    searchQuery: String,
+    sortMode: IptvChannelSort,
+    selectedPlaylistId: Long?
+): ChannelDisplayState {
+    val baseList: List<IndexedIptvChannel> = if (favoritesOnly) {
+        val matchedFromScope = indexedChannels.filter { it.channel.streamUrl in favoriteUrls }
+        if (selectedPlaylistId == null && favorites.isNotEmpty()) {
+            val presentUrls = HashSet<String>(matchedFromScope.size * 2)
+            for (item in matchedFromScope) {
+                presentUrls.add(item.channel.streamUrl)
+            }
+            val combined = ArrayList<IndexedIptvChannel>(matchedFromScope.size + favorites.size)
+            combined.addAll(matchedFromScope)
+            for (fav in favorites) {
+                if (fav.streamUrl !in presentUrls) {
+                    val entity = IptvChannelEntity(
+                        id = -fav.id,
+                        playlistId = fav.playlistId,
+                        channelKey = fav.channelKey,
+                        name = fav.name,
+                        streamUrl = fav.streamUrl,
+                        logoUrl = fav.logoUrl,
+                        groupTitle = fav.groupTitle,
+                        tvgId = fav.tvgId,
+                        country = fav.country,
+                        language = fav.language
+                    )
+                    val lang = entity.detectedLanguage()
+                    combined.add(
+                        IndexedIptvChannel(
+                            channel = entity,
+                            detectedLanguage = lang,
+                            lowerName = entity.name.lowercase(Locale.US),
+                            lowerGroup = entity.groupTitle.lowercase(Locale.US),
+                            lowerLanguage = lang.lowercase(Locale.US)
+                        )
+                    )
+                }
+            }
+            combined
+        } else {
+            matchedFromScope
+        }
+    } else {
+        indexedChannels
+    }
+
+    val q = searchQuery.trim().lowercase(Locale.US)
+    val hasQuery = q.isNotEmpty()
+    val filtered = ArrayList<IndexedIptvChannel>(baseList.size)
+    for (item in baseList) {
+        val ch = item.channel
+        if (selectedCategory != null && ch.groupTitle != selectedCategory) continue
+        if (selectedLanguage != null && item.detectedLanguage != selectedLanguage) continue
+        if (hasQuery) {
+            val matches = item.lowerName.contains(q) ||
+                item.lowerGroup.contains(q) ||
+                item.lowerLanguage.contains(q) ||
+                (ch.country?.lowercase(Locale.US)?.contains(q) == true) ||
+                (ch.language?.lowercase(Locale.US)?.contains(q) == true) ||
+                (ch.tvgId?.lowercase(Locale.US)?.contains(q) == true)
+            if (!matches) continue
+        }
+        filtered.add(item)
+    }
+
+    when (sortMode) {
+        IptvChannelSort.DEFAULT -> {
+            return ChannelDisplayState(
+                filteredChannels = filtered.map { it.channel },
+                groupedChannels = emptyList(),
+                isProcessing = false
+            )
+        }
+        IptvChannelSort.NAME_ASC -> {
+            filtered.sortWith(compareBy { it.lowerName })
+            return ChannelDisplayState(
+                filteredChannels = filtered.map { it.channel },
+                groupedChannels = emptyList(),
+                isProcessing = false
+            )
+        }
+        IptvChannelSort.NAME_DESC -> {
+            filtered.sortWith(compareByDescending { it.lowerName })
+            return ChannelDisplayState(
+                filteredChannels = filtered.map { it.channel },
+                groupedChannels = emptyList(),
+                isProcessing = false
+            )
+        }
+        IptvChannelSort.CATEGORY -> {
+            filtered.sortWith(compareBy<IndexedIptvChannel> { it.lowerGroup }.thenBy { it.lowerName })
+            val flat = ArrayList<IptvChannelEntity>(filtered.size)
+            val groups = LinkedHashMap<String, ArrayList<IptvChannelEntity>>()
+            for (item in filtered) {
+                flat.add(item.channel)
+                groups.getOrPut(item.channel.groupTitle) { ArrayList() }.add(item.channel)
+            }
+            return ChannelDisplayState(
+                filteredChannels = flat,
+                groupedChannels = groups.entries.toList(),
+                isProcessing = false
+            )
+        }
+        IptvChannelSort.LANGUAGE -> {
+            filtered.sortWith(
+                compareBy<IndexedIptvChannel> {
+                    if (it.detectedLanguage == IptvLanguageDetector.OTHER) "zzz_other" else it.lowerLanguage
+                }.thenBy { it.lowerName }
+            )
+            val flat = ArrayList<IptvChannelEntity>(filtered.size)
+            val groups = LinkedHashMap<String, ArrayList<IptvChannelEntity>>()
+            for (item in filtered) {
+                flat.add(item.channel)
+                groups.getOrPut(item.detectedLanguage) { ArrayList() }.add(item.channel)
+            }
+            return ChannelDisplayState(
+                filteredChannels = flat,
+                groupedChannels = groups.entries.toList(),
+                isProcessing = false
+            )
+        }
+    }
+}
 
 @Composable
 fun IptvScreen(
@@ -186,114 +394,96 @@ fun IptvScreen(
     }
     val favoritePlaylists = remember(playlists) { playlists.filter { it.isFavorite } }
     val regularPlaylists = remember(playlists) { playlists.filter { !it.isFavorite } }
+    val playlistsById = remember(playlists) { playlists.associateBy { it.id } }
 
     val favoriteUrls = remember(favorites) { favorites.map { it.streamUrl }.toSet() }
+    val favoritePlaylistIdByUrl = remember(favorites) {
+        favorites.associate { it.streamUrl to it.playlistId }
+    }
     val activePlaylist = remember(playlists, selectedPlaylistId) {
         playlists.firstOrNull { it.id == selectedPlaylistId }
     }
 
-    val scopedChannels = remember(allChannels, selectedPlaylistId) {
-        if (selectedPlaylistId == null) {
-            allChannels
+    val channelIndex by produceState(
+        initialValue = if (allChannels.size <= ASYNC_CHANNEL_THRESHOLD) {
+            buildScopedChannelIndex(allChannels, selectedPlaylistId)
         } else {
-            allChannels.filter { it.playlistId == selectedPlaylistId }
-        }
-    }
-
-    val categories = remember(scopedChannels) {
-        scopedChannels.groupingBy { it.groupTitle }.eachCount()
-            .entries
-            .sortedBy { it.key.lowercase(Locale.US) }
-    }
-
-    val languages = remember(scopedChannels) {
-        scopedChannels.map { it.detectedLanguage() }
-            .groupingBy { it }
-            .eachCount()
-            .entries
-            .sortedWith(
-                compareByDescending<Map.Entry<String, Int>> { it.value }
-                    .thenBy { it.key.lowercase(Locale.US) }
-            )
-    }
-
-    val filteredChannels = remember(
-        scopedChannels,
-        favorites,
-        favoriteUrls,
-        favoritesOnly,
-        selectedCategory,
-        selectedLanguage,
-        searchQuery,
-        sortMode,
-        selectedPlaylistId
+            ScopedChannelIndex(isIndexing = true)
+        },
+        key1 = allChannels,
+        key2 = selectedPlaylistId
     ) {
-        val baseList = if (favoritesOnly) {
-            val matchedFromScope = scopedChannels.filter { it.streamUrl in favoriteUrls }
-            val presentUrls = matchedFromScope.map { it.streamUrl }.toSet()
-            val orphanFavorites = if (selectedPlaylistId == null) {
-                favorites
-                    .filter { it.streamUrl !in presentUrls }
-                    .map { fav ->
-                        IptvChannelEntity(
-                            id = -fav.id,
-                            playlistId = fav.playlistId,
-                            channelKey = fav.channelKey,
-                            name = fav.name,
-                            streamUrl = fav.streamUrl,
-                            logoUrl = fav.logoUrl,
-                            groupTitle = fav.groupTitle,
-                            tvgId = fav.tvgId,
-                            country = fav.country,
-                            language = fav.language
-                        )
-                    }
-            } else {
-                emptyList()
-            }
-            matchedFromScope + orphanFavorites
+        if (allChannels.size <= ASYNC_CHANNEL_THRESHOLD) {
+            value = buildScopedChannelIndex(allChannels, selectedPlaylistId)
         } else {
-            scopedChannels
-        }
-
-        val q = searchQuery.trim().lowercase(Locale.US)
-        val filtered = baseList.filter { ch ->
-            val catOk = selectedCategory == null || ch.groupTitle == selectedCategory
-            val langOk = selectedLanguage == null || ch.detectedLanguage() == selectedLanguage
-            val qOk = q.isEmpty() ||
-                ch.name.lowercase(Locale.US).contains(q) ||
-                ch.groupTitle.lowercase(Locale.US).contains(q) ||
-                (ch.country?.lowercase(Locale.US)?.contains(q) == true) ||
-                (ch.language?.lowercase(Locale.US)?.contains(q) == true) ||
-                (ch.tvgId?.lowercase(Locale.US)?.contains(q) == true) ||
-                ch.detectedLanguage().lowercase(Locale.US).contains(q)
-            catOk && langOk && qOk
-        }
-
-        when (sortMode) {
-            IptvChannelSort.DEFAULT -> filtered
-            IptvChannelSort.NAME_ASC -> filtered.sortedBy { it.name.lowercase(Locale.US) }
-            IptvChannelSort.NAME_DESC -> filtered.sortedByDescending { it.name.lowercase(Locale.US) }
-            IptvChannelSort.CATEGORY -> filtered.sortedWith(
-                compareBy<IptvChannelEntity> { it.groupTitle.lowercase(Locale.US) }
-                    .thenBy { it.name.lowercase(Locale.US) }
-            )
-            IptvChannelSort.LANGUAGE -> filtered.sortedWith(
-                compareBy<IptvChannelEntity> {
-                    val lang = it.detectedLanguage()
-                    if (lang == IptvLanguageDetector.OTHER) "zzz_other" else lang.lowercase(Locale.US)
-                }.thenBy { it.name.lowercase(Locale.US) }
-            )
+            value = value.copy(isIndexing = true)
+            value = withContext(Dispatchers.Default) {
+                buildScopedChannelIndex(allChannels, selectedPlaylistId)
+            }
         }
     }
 
-    val groupedChannels = remember(filteredChannels, sortMode) {
-        when (sortMode) {
-            IptvChannelSort.CATEGORY -> filteredChannels.groupBy { it.groupTitle }.entries.toList()
-            IptvChannelSort.LANGUAGE -> filteredChannels.groupBy { it.detectedLanguage() }.entries.toList()
-            else -> emptyList()
+    val scopedChannels = channelIndex.scopedChannels
+    val categories = channelIndex.categories
+    val languages = channelIndex.languages
+
+    val displayState by produceState(
+        initialValue = if (channelIndex.indexedChannels.size <= ASYNC_CHANNEL_THRESHOLD) {
+            computeChannelDisplayState(
+                indexedChannels = channelIndex.indexedChannels,
+                favorites = favorites,
+                favoriteUrls = favoriteUrls,
+                favoritesOnly = favoritesOnly,
+                selectedCategory = selectedCategory,
+                selectedLanguage = selectedLanguage,
+                searchQuery = searchQuery,
+                sortMode = sortMode,
+                selectedPlaylistId = selectedPlaylistId
+            )
+        } else {
+            ChannelDisplayState(isProcessing = true)
+        },
+        key1 = channelIndex,
+        key2 = Triple(favorites, favoritesOnly, selectedPlaylistId),
+        key3 = Triple(selectedCategory, selectedLanguage, searchQuery to sortMode)
+    ) {
+        if (channelIndex.isIndexing) {
+            value = value.copy(isProcessing = true)
+            return@produceState
+        }
+        if (channelIndex.indexedChannels.size <= ASYNC_CHANNEL_THRESHOLD) {
+            value = computeChannelDisplayState(
+                indexedChannels = channelIndex.indexedChannels,
+                favorites = favorites,
+                favoriteUrls = favoriteUrls,
+                favoritesOnly = favoritesOnly,
+                selectedCategory = selectedCategory,
+                selectedLanguage = selectedLanguage,
+                searchQuery = searchQuery,
+                sortMode = sortMode,
+                selectedPlaylistId = selectedPlaylistId
+            )
+        } else {
+            value = value.copy(isProcessing = true)
+            value = withContext(Dispatchers.Default) {
+                computeChannelDisplayState(
+                    indexedChannels = channelIndex.indexedChannels,
+                    favorites = favorites,
+                    favoriteUrls = favoriteUrls,
+                    favoritesOnly = favoritesOnly,
+                    selectedCategory = selectedCategory,
+                    selectedLanguage = selectedLanguage,
+                    searchQuery = searchQuery,
+                    sortMode = sortMode,
+                    selectedPlaylistId = selectedPlaylistId
+                )
+            }
         }
     }
+
+    val filteredChannels = displayState.filteredChannels
+    val groupedChannels = displayState.groupedChannels
+    val isSortingChannels = channelIndex.isIndexing || displayState.isProcessing
 
     val epgByTvgId by controller.epgByTvgId.collectAsState()
     val nowMs = remember(epgPrograms, activeView) { System.currentTimeMillis() }
@@ -520,8 +710,22 @@ fun IptvScreen(
                             )
                         }
 
+                        // Background sort / language indexing progress indicator for large playlists
+                        if (isSortingChannels) {
+                            item(key = "iptv_sorting_indicator") {
+                                LinearProgressIndicator(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(2.dp)),
+                                    color = colors.accent,
+                                    trackColor = colors.surfaceContainer
+                                )
+                            }
+                        }
+
                         // Channel Results or Empty State
-                        if (filteredChannels.isEmpty()) {
+                        if (filteredChannels.isEmpty() && !isSortingChannels) {
                             item(key = "iptv_channels_empty_match") {
                                 val emptyTitle = when {
                                     favoritesOnly && favorites.isEmpty() -> "No Favorite Channels Saved"
@@ -551,8 +755,8 @@ fun IptvScreen(
                             }
                         } else if ((sortMode == IptvChannelSort.CATEGORY && selectedCategory == null) ||
                             (sortMode == IptvChannelSort.LANGUAGE && selectedLanguage == null)) {
-                            groupedChannels.forEach { (groupTitle, groupItems) ->
-                                item(key = "${sortMode.name}_header_$groupTitle") {
+                            groupedChannels.forEachIndexed { groupIndex, (groupTitle, groupItems) ->
+                                item(key = "${sortMode.name}_header_${groupIndex}_${groupTitle.hashCode()}") {
                                     IptvCategoryHeading(
                                         title = if (sortMode == IptvChannelSort.LANGUAGE) "Language: $groupTitle" else groupTitle,
                                         count = groupItems.size
@@ -563,15 +767,17 @@ fun IptvScreen(
                                     viewMode = viewMode,
                                     gridColumns = gridColumns,
                                     favoriteUrls = favoriteUrls,
+                                    favoritePlaylistIdByUrl = favoritePlaylistIdByUrl,
+                                    playlistsById = playlistsById,
                                     epgByTvgId = epgByTvgId,
                                     nowMs = nowMs,
-                                    keyPrefix = "grp_${groupTitle.hashCode()}",
+                                    keyPrefix = "grp_${groupIndex}_${groupTitle.hashCode()}",
                                     onPlay = { ch -> controller.playChannel(ch, filteredChannels) },
                                     onToggleFavorite = { ch -> controller.toggleFavorite(ch) },
                                     onShowDetails = { ch -> detailChannel = ch }
                                 )
                             }
-                        } else {
+                        } else if (filteredChannels.isNotEmpty()) {
                             item(key = "active_channels_heading") {
                                 val headingTitle = when {
                                     favoritesOnly && selectedCategory != null -> "Favorites • $selectedCategory"
@@ -599,6 +805,8 @@ fun IptvScreen(
                                 viewMode = viewMode,
                                 gridColumns = gridColumns,
                                 favoriteUrls = favoriteUrls,
+                                favoritePlaylistIdByUrl = favoritePlaylistIdByUrl,
+                                playlistsById = playlistsById,
                                 epgByTvgId = epgByTvgId,
                                 nowMs = nowMs,
                                 keyPrefix = "ch",
@@ -1012,9 +1220,16 @@ fun IptvScreen(
         val channelProgs = remember(ch.tvgId, epgByTvgId) {
             ch.tvgId?.trim()?.lowercase(Locale.US)?.let { epgByTvgId[it] }.orEmpty()
         }
+        val isFav = ch.streamUrl in favoriteUrls
+        val sourcePlaylistId = if (isFav) {
+            favoritePlaylistIdByUrl[ch.streamUrl] ?: ch.playlistId
+        } else {
+            ch.playlistId
+        }
         IptvChannelDetailSheet(
             channel = ch,
-            isFavorite = ch.streamUrl in favoriteUrls,
+            isFavorite = isFav,
+            sourcePlaylistName = playlistsById[sourcePlaylistId]?.name,
             epgPrograms = channelProgs,
             onPlay = { controller.playChannel(ch, filteredChannels) },
             onToggleFavorite = { controller.toggleFavorite(ch) },
@@ -1394,51 +1609,23 @@ private fun IptvFilterAndSearchConsole(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Favorites Toggle Pill
-            Surface(
-                onClick = onToggleFavoritesOnly,
-                shape = RoundedCornerShape(12.dp),
-                color = if (favoritesOnly) colors.accentSoft else colors.surface,
-                border = BorderStroke(
-                    1.dp,
-                    if (favoritesOnly) colors.accent else colors.borderSubtle
-                ),
-                modifier = Modifier.testTag("iptv_favorites_filter")
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = if (favoritesOnly) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = null,
-                        tint = if (favoritesOnly) colors.danger else colors.textSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = if (favoriteCount > 0) "Favorites ($favoriteCount)" else "Favorites",
-                        color = if (favoritesOnly) colors.accent else colors.textPrimary,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (favoritesOnly) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1
-                    )
-                }
-            }
-
-            // Category Matrix Drawer Button
-            if (categories.isNotEmpty()) {
+                // Favorites Toggle Pill
                 Surface(
-                    onClick = onOpenCategorySheet,
+                    onClick = onToggleFavoritesOnly,
                     shape = RoundedCornerShape(12.dp),
-                    color = if (selectedCategory != null) colors.accentSoft else colors.surface,
+                    color = if (favoritesOnly) colors.accentSoft else colors.surface,
                     border = BorderStroke(
                         1.dp,
-                        if (selectedCategory != null) colors.accent else colors.borderSubtle
+                        if (favoritesOnly) colors.accent else colors.borderSubtle
                     ),
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .testTag("iptv_categories_drawer_btn")
+                    modifier = Modifier.testTag("iptv_favorites_filter")
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
@@ -1446,95 +1633,125 @@ private fun IptvFilterAndSearchConsole(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Category,
+                            imageVector = if (favoritesOnly) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                             contentDescription = null,
-                            tint = if (selectedCategory != null) colors.accent else colors.textSecondary,
+                            tint = if (favoritesOnly) colors.danger else colors.textSecondary,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = selectedCategory ?: "All Groups (${categories.size})",
-                            color = if (selectedCategory != null) colors.accent else colors.textPrimary,
+                            text = if (favoriteCount > 0) "Favorites ($favoriteCount)" else "Favorites",
+                            color = if (favoritesOnly) colors.accent else colors.textPrimary,
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selectedCategory != null) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            fontWeight = if (favoritesOnly) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
                         )
-                        if (selectedCategory != null) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Clear category filter",
-                                tint = colors.accent,
-                                modifier = Modifier
-                                    .size(15.dp)
-                                    .clickable { onSelectCategory(null) }
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = colors.textMuted,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
                     }
                 }
-            }
 
-            // Language Matrix Drawer Button
-            if (languages.isNotEmpty()) {
-                Surface(
-                    onClick = onOpenLanguageSheet,
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (selectedLanguage != null) colors.accentSoft else colors.surface,
-                    border = BorderStroke(
-                        1.dp,
-                        if (selectedLanguage != null) colors.accent else colors.borderSubtle
-                    ),
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .testTag("iptv_languages_drawer_btn")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                // Category Matrix Drawer Button
+                if (categories.isNotEmpty()) {
+                    Surface(
+                        onClick = onOpenCategorySheet,
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selectedCategory != null) colors.accentSoft else colors.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (selectedCategory != null) colors.accent else colors.borderSubtle
+                        ),
+                        modifier = Modifier.testTag("iptv_categories_drawer_btn")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.LiveTv,
-                            contentDescription = null,
-                            tint = if (selectedLanguage != null) colors.accent else colors.textSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = selectedLanguage ?: "Languages (${languages.size})",
-                            color = if (selectedLanguage != null) colors.accent else colors.textPrimary,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selectedLanguage != null) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (selectedLanguage != null) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Clear language filter",
-                                tint = colors.accent,
-                                modifier = Modifier
-                                    .size(15.dp)
-                                    .clickable { onSelectLanguage(null) }
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.KeyboardArrowDown,
+                                imageVector = Icons.Default.Category,
                                 contentDescription = null,
-                                tint = colors.textMuted,
+                                tint = if (selectedCategory != null) colors.accent else colors.textSecondary,
                                 modifier = Modifier.size(16.dp)
                             )
+                            Text(
+                                text = selectedCategory ?: "All Groups (${categories.size})",
+                                color = if (selectedCategory != null) colors.accent else colors.textPrimary,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selectedCategory != null) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (selectedCategory != null) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear category filter",
+                                    tint = colors.accent,
+                                    modifier = Modifier
+                                        .size(15.dp)
+                                        .clickable { onSelectCategory(null) }
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = colors.textMuted,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Language Matrix Drawer Button
+                if (languages.isNotEmpty()) {
+                    Surface(
+                        onClick = onOpenLanguageSheet,
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selectedLanguage != null) colors.accentSoft else colors.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (selectedLanguage != null) colors.accent else colors.borderSubtle
+                        ),
+                        modifier = Modifier.testTag("iptv_languages_drawer_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.LiveTv,
+                                contentDescription = null,
+                                tint = if (selectedLanguage != null) colors.accent else colors.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = selectedLanguage ?: "Languages (${languages.size})",
+                                color = if (selectedLanguage != null) colors.accent else colors.textPrimary,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selectedLanguage != null) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (selectedLanguage != null) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear language filter",
+                                    tint = colors.accent,
+                                    modifier = Modifier
+                                        .size(15.dp)
+                                        .clickable { onSelectLanguage(null) }
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = colors.textMuted,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.weight(1f))
 
             // Sort selector
             Box {
@@ -1972,6 +2189,8 @@ private fun LazyListScope.renderChannelCollection(
     viewMode: IptvViewMode,
     gridColumns: Int,
     favoriteUrls: Set<String>,
+    favoritePlaylistIdByUrl: Map<String, Long>,
+    playlistsById: Map<Long, IptvPlaylistEntity>,
     epgByTvgId: Map<String, List<IptvEpgProgramEntity>>,
     nowMs: Long,
     keyPrefix: String,
@@ -1982,7 +2201,7 @@ private fun LazyListScope.renderChannelCollection(
     if (viewMode == IptvViewMode.COMPACT) {
         itemsIndexed(
             items = channels,
-            key = { _, ch -> "${keyPrefix}_row_${ch.id}_${ch.streamUrl.hashCode()}" },
+            key = { index, ch -> "${keyPrefix}_row_${index}_${ch.id}" },
             contentType = { _, _ -> "iptv_channel_compact" }
         ) { index, channel ->
             val epgNowNext = remember(channel.tvgId, epgByTvgId, nowMs) {
@@ -1990,10 +2209,17 @@ private fun LazyListScope.renderChannelCollection(
                 val list = if (key != null) epgByTvgId[key] else null
                 if (list != null) IptvXmltvParser.resolveNowAndNext(list, nowMs) else null
             }
+            val isFav = channel.streamUrl in favoriteUrls
+            val sourcePlaylistId = if (isFav) {
+                favoritePlaylistIdByUrl[channel.streamUrl] ?: channel.playlistId
+            } else {
+                channel.playlistId
+            }
             IptvChannelListItem(
                 channel = channel,
                 channelNumber = index + 1,
-                isFavorite = channel.streamUrl in favoriteUrls,
+                isFavorite = isFav,
+                sourcePlaylistName = playlistsById[sourcePlaylistId]?.name,
                 nowNext = epgNowNext,
                 nowMs = nowMs,
                 showDivider = index < channels.lastIndex,
@@ -2020,10 +2246,17 @@ private fun LazyListScope.renderChannelCollection(
                         val list = if (key != null) epgByTvgId[key] else null
                         if (list != null) IptvXmltvParser.resolveNowAndNext(list, nowMs) else null
                     }
+                    val isFav = channel.streamUrl in favoriteUrls
+                    val sourcePlaylistId = if (isFav) {
+                        favoritePlaylistIdByUrl[channel.streamUrl] ?: channel.playlistId
+                    } else {
+                        channel.playlistId
+                    }
                     IptvChannelGridCard(
                         channel = channel,
                         channelNumber = channelNum,
-                        isFavorite = channel.streamUrl in favoriteUrls,
+                        isFavorite = isFav,
+                        sourcePlaylistName = playlistsById[sourcePlaylistId]?.name,
                         nowNext = epgNowNext,
                         nowMs = nowMs,
                         onPlay = { onPlay(channel) },

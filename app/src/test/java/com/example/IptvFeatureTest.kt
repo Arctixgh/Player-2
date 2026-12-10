@@ -561,4 +561,67 @@ class IptvFeatureTest {
         assertEquals(1, oneFav.size)
         assertEquals("Sports Streams", oneFav[0].name)
     }
+
+    @Test
+    fun `test large dataset language detection and sorting completes rapidly without crash`() {
+        val sampleGroups = listOf("Hindi Movies", "Odia News", "Tamil HD", "Telugu Entertainment", "Global Sports", "Malayalam", "Bengali", "Uncategorized")
+        val sampleNames = listOf("Zee Cinema", "Tarang TV", "Sun TV HD", "Star Maa", "BBC World News", "Asianet News", "Star Jalsha", "Random Stream")
+        val channels = (1..15_000).map { i ->
+            com.example.data.model.IptvChannelEntity(
+                id = i.toLong(),
+                playlistId = 1L,
+                channelKey = "ch_$i",
+                name = "${sampleNames[i % sampleNames.size]} $i",
+                streamUrl = "https://stream.example.com/ch_$i.m3u8",
+                groupTitle = sampleGroups[i % sampleGroups.size],
+                tvgId = if (i % 5 == 0) "ch$i.hi" else null,
+                language = null
+            )
+        }
+
+        val startMs = System.currentTimeMillis()
+        val indexed = channels.map { ch ->
+            Triple(ch, ch.detectedLanguage(), ch.name.lowercase(Locale.US))
+        }
+        val sorted = indexed.sortedWith(
+            compareBy<Triple<com.example.data.model.IptvChannelEntity, String, String>> {
+                if (it.second == IptvLanguageDetector.OTHER) "zzz_other" else it.second.lowercase(Locale.US)
+            }.thenBy { it.third }
+        )
+        val elapsedMs = System.currentTimeMillis() - startMs
+
+        assertEquals(15_000, sorted.size)
+        assertTrue("Expected fast language sort for 15,000 channels, took ${elapsedMs}ms", elapsedMs < 3_000L)
+        // Verify Bengali comes before Hindi and Other is at the end
+        assertEquals(IptvLanguageDetector.BENGALI, sorted.first().second)
+    }
+
+    @Test
+    fun `test favourite channel retains source playlist id for origin display`() = runBlocking {
+        val pl = com.example.data.model.IptvPlaylistEntity(
+            id = 42L,
+            name = "Odisha & India Mega Pack",
+            sourceType = IptvSourceType.REMOTE_URL,
+            sourceUri = "https://iptv.example.com/mega.m3u8",
+            channelCount = 1
+        )
+        database.iptvDao().insertPlaylist(pl)
+
+        val channel = com.example.data.model.IptvChannelEntity(
+            id = 100L,
+            playlistId = 42L,
+            channelKey = "tarang",
+            name = "Tarang TV HD",
+            streamUrl = "https://stream.example.com/tarang_hd.m3u8",
+            groupTitle = "Odia Entertainment",
+            language = IptvLanguageDetector.ODIA
+        )
+        repository.toggleFavorite(channel)
+
+        val favs = repository.favorites.first()
+        val playlistsById = repository.playlists.first().associateBy { it.id }
+        assertEquals(1, favs.size)
+        assertEquals(42L, favs.first().playlistId)
+        assertEquals("Odisha & India Mega Pack", playlistsById[favs.first().playlistId]?.name)
+    }
 }

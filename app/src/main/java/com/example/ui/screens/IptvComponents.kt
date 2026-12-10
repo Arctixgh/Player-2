@@ -231,6 +231,7 @@ internal fun IptvChannelListItem(
     channel: IptvChannelEntity,
     channelNumber: Int = 0,
     isFavorite: Boolean,
+    sourcePlaylistName: String? = null,
     nowNext: IptvEpgNowNext?,
     nowMs: Long = System.currentTimeMillis(),
     showDivider: Boolean = false,
@@ -351,6 +352,33 @@ internal fun IptvChannelListItem(
                         overflow = TextOverflow.Ellipsis
                     )
 
+                    if (isFavorite && !sourcePlaylistName.isNullOrBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(colors.danger.copy(alpha = 0.12f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Folder,
+                                contentDescription = null,
+                                tint = colors.danger,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Text(
+                                text = "From: $sourcePlaylistName",
+                                color = colors.danger,
+                                fontSize = 10.5.sp,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
                     if (liveProgram != null) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -464,6 +492,7 @@ internal fun IptvChannelGridCard(
     channel: IptvChannelEntity,
     channelNumber: Int = 0,
     isFavorite: Boolean,
+    sourcePlaylistName: String? = null,
     nowNext: IptvEpgNowNext?,
     nowMs: Long = System.currentTimeMillis(),
     onPlay: () -> Unit,
@@ -485,7 +514,7 @@ internal fun IptvChannelGridCard(
     Surface(
         onClick = onPlay,
         modifier = modifier
-            .height(228.dp)
+            .height(236.dp)
             .testTag("iptv_channel_grid_${channel.id}"),
         shape = shape,
         color = styledSurfaceColor(colors.surface, visualStyle, colors.isDark),
@@ -612,6 +641,33 @@ internal fun IptvChannelGridCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+
+                if (isFavorite && !sourcePlaylistName.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(colors.danger.copy(alpha = 0.12f))
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Folder,
+                            contentDescription = null,
+                            tint = colors.danger,
+                            modifier = Modifier.size(9.dp)
+                        )
+                        Text(
+                            text = "From: $sourcePlaylistName",
+                            color = colors.danger,
+                            fontSize = 9.sp,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
 
                 if (liveProgram != null) {
                     Row(

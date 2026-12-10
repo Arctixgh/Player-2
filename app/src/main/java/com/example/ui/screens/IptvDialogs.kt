@@ -871,7 +871,8 @@ fun IptvCategoryDrawerSheet(
 
             HorizontalDivider(color = colors.borderSubtle)
 
-            visibleCategories.forEach { (group, count) ->
+            val displayedCategories = remember(visibleCategories) { visibleCategories.take(120) }
+            displayedCategories.forEach { (group, count) ->
                 val share = (count.toFloat() / maxCatCount.toFloat()).coerceIn(0.06f, 1f)
                 CategorySheetRow(
                     label = group,
@@ -882,6 +883,14 @@ fun IptvCategoryDrawerSheet(
                         onSelectCategory(group)
                         onDismiss()
                     }
+                )
+            }
+            if (visibleCategories.size > 120) {
+                Text(
+                    text = "Showing 120 of ${visibleCategories.size} groups — search above to narrow results",
+                    color = colors.textMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(vertical = 4.dp)
                 )
             }
         }
@@ -1016,7 +1025,8 @@ fun IptvLanguageDrawerSheet(
 
             HorizontalDivider(color = colors.borderSubtle)
 
-            visibleLanguages.forEach { (language, count) ->
+            val displayedLanguages = remember(visibleLanguages) { visibleLanguages.take(120) }
+            displayedLanguages.forEach { (language, count) ->
                 val share = (count.toFloat() / maxLangCount.toFloat()).coerceIn(0.06f, 1f)
                 CategorySheetRow(
                     label = language,
@@ -1027,6 +1037,14 @@ fun IptvLanguageDrawerSheet(
                         onSelectLanguage(language)
                         onDismiss()
                     }
+                )
+            }
+            if (visibleLanguages.size > 120) {
+                Text(
+                    text = "Showing 120 of ${visibleLanguages.size} languages — search above to narrow results",
+                    color = colors.textMuted,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(vertical = 4.dp)
                 )
             }
         }
@@ -1572,6 +1590,7 @@ fun IptvPlaylistDetailSheet(
 fun IptvChannelDetailSheet(
     channel: IptvChannelEntity,
     isFavorite: Boolean,
+    sourcePlaylistName: String? = null,
     epgPrograms: List<IptvEpgProgramEntity>,
     onPlay: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -1613,6 +1632,13 @@ fun IptvChannelDetailSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         PrismBadge(text = channel.groupTitle)
+                        if (isFavorite && !sourcePlaylistName.isNullOrBlank()) {
+                            PrismBadge(
+                                text = "From: $sourcePlaylistName",
+                                color = colors.danger,
+                                containerColor = colors.danger.copy(alpha = 0.16f)
+                            )
+                        }
                         if (qualityBadge != null) {
                             PrismBadge(
                                 text = qualityBadge,
@@ -1670,6 +1696,12 @@ fun IptvChannelDetailSheet(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     DetailInfoLine("Stream URL", UriSanitizer.sanitizeUrl(channel.streamUrl))
+                    if (!sourcePlaylistName.isNullOrBlank()) {
+                        DetailInfoLine(
+                            if (isFavorite) "Favourite Source Playlist" else "Source Playlist",
+                            sourcePlaylistName
+                        )
+                    }
                     if (hasDrm) {
                         DetailInfoLine("Encryption", "W3C ClearKey (${channel.drmLicenseType})")
                     }

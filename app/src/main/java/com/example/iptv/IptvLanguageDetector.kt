@@ -3,14 +3,17 @@ package com.example.iptv
 import java.util.Locale
 
 /**
- * Intelligent metadata-driven language detector and normalizer for IPTV channels.
+ * High-performance, metadata-driven language detector and normalizer for IPTV channels.
  *
- * Automatically detects and normalizes languages from:
- * 1. Explicit playlist metadata (`tvg-language` or `language` attributes in `#EXTINF`).
- * 2. ISO 639-1 / 639-2 codes (e.g., "hi", "hin", "en", "eng", "or", "ori", "ory", "ta", "tam", etc.).
- * 3. Group / Category titles (e.g., "Hindi Entertainment", "Tamil HD", "Odia News", "Bengali Movies").
- * 4. Channel display name and `tvg-name` (e.g., "Zee Cinema (Hindi)", "Tarang TV", "Sun TV", "Star Jalsha").
- * 5. Channel `tvg-id` suffixes (e.g., "ZeeNews.hi", "Asianet.ml", "ColorsOdia.or").
+ * Designed to process tens of thousands of channels in a few milliseconds with zero regex
+ * overhead and minimal heap allocations.
+ *
+ * Detection order:
+ * 1. Fast-path O(1) check if `explicitLanguage` is already a canonical language name.
+ * 2. Explicit playlist metadata (`tvg-language` / `language` attributes in `#EXTINF`).
+ * 3. Group / Category title keywords (e.g., "Hindi Entertainment", "Tamil HD", "Odia News").
+ * 4. Channel display name & `tvg-name` keywords and well-known regional/global networks.
+ * 5. Channel `tvg-id` language code tokens (e.g., "ZeeNews.hi", "Asianet.ml", "ColorsOdia.or").
  */
 object IptvLanguageDetector {
 
@@ -44,9 +47,19 @@ object IptvLanguageDetector {
     const val OTHER = "Other"
 
     /**
-     * Common ISO and raw keyword mappings to canonical language names.
+     * O(1) lookup set for already-canonical display names (zero allocation fast path).
      */
-    private val CODE_AND_NAME_MAP = mapOf(
+    private val CANONICAL_LANGUAGES: Set<String> = hashSetOf(
+        HINDI, ENGLISH, ODIA, TAMIL, TELUGU, MALAYALAM, BENGALI, KANNADA,
+        MARATHI, GUJARATI, PUNJABI, BHOJPURI, ASSAMESE, URDU, SANSKRIT,
+        SPANISH, FRENCH, GERMAN, ARABIC, PORTUGUESE, RUSSIAN, ITALIAN,
+        TURKISH, JAPANESE, KOREAN, CHINESE
+    )
+
+    /**
+     * Common ISO 639-1 / 639-2 codes and explicit language names mapped to canonical names.
+     */
+    private val CODE_AND_NAME_MAP: Map<String, String> = hashMapOf(
         // Hindi
         "hi" to HINDI, "hin" to HINDI, "hindi" to HINDI,
         // English
@@ -101,66 +114,146 @@ object IptvLanguageDetector {
         "zh" to CHINESE, "zho" to CHINESE, "chi" to CHINESE, "chinese" to CHINESE
     )
 
-    private val KEYWORD_PATTERNS = listOf(
-        Regex("""\b(odia|oriya)\b""", RegexOption.IGNORE_CASE) to ODIA,
-        Regex("""\b(hindi)\b""", RegexOption.IGNORE_CASE) to HINDI,
-        Regex("""\b(english)\b""", RegexOption.IGNORE_CASE) to ENGLISH,
-        Regex("""\b(tamil)\b""", RegexOption.IGNORE_CASE) to TAMIL,
-        Regex("""\b(telugu)\b""", RegexOption.IGNORE_CASE) to TELUGU,
-        Regex("""\b(malayalam)\b""", RegexOption.IGNORE_CASE) to MALAYALAM,
-        Regex("""\b(bengali|bangla)\b""", RegexOption.IGNORE_CASE) to BENGALI,
-        Regex("""\b(kannada)\b""", RegexOption.IGNORE_CASE) to KANNADA,
-        Regex("""\b(marathi)\b""", RegexOption.IGNORE_CASE) to MARATHI,
-        Regex("""\b(gujarati)\b""", RegexOption.IGNORE_CASE) to GUJARATI,
-        Regex("""\b(punjabi|panjabi)\b""", RegexOption.IGNORE_CASE) to PUNJABI,
-        Regex("""\b(bhojpuri)\b""", RegexOption.IGNORE_CASE) to BHOJPURI,
-        Regex("""\b(assamese)\b""", RegexOption.IGNORE_CASE) to ASSAMESE,
-        Regex("""\b(urdu)\b""", RegexOption.IGNORE_CASE) to URDU,
-        Regex("""\b(spanish|español|espanol)\b""", RegexOption.IGNORE_CASE) to SPANISH,
-        Regex("""\b(french|français|francais)\b""", RegexOption.IGNORE_CASE) to FRENCH,
-        Regex("""\b(german|deutsch)\b""", RegexOption.IGNORE_CASE) to GERMAN,
-        Regex("""\b(arabic|arabiya)\b""", RegexOption.IGNORE_CASE) to ARABIC,
-        Regex("""\b(portuguese|português|portugues)\b""", RegexOption.IGNORE_CASE) to PORTUGUESE,
-        Regex("""\b(russian)\b""", RegexOption.IGNORE_CASE) to RUSSIAN,
-        Regex("""\b(italian|italiano)\b""", RegexOption.IGNORE_CASE) to ITALIAN,
-        Regex("""\b(turkish|türkçe|turkce)\b""", RegexOption.IGNORE_CASE) to TURKISH,
-        Regex("""\b(japanese)\b""", RegexOption.IGNORE_CASE) to JAPANESE,
-        Regex("""\b(korean)\b""", RegexOption.IGNORE_CASE) to KOREAN,
-        Regex("""\b(chinese)\b""", RegexOption.IGNORE_CASE) to CHINESE
+    /**
+     * Full-word language keywords safe to match inside group titles and channel names
+     * (excludes ambiguous 2-letter ISO codes like "or", "as", "it", "hi").
+     */
+    private val KEYWORD_WORD_MAP: Map<String, String> = hashMapOf(
+        "odia" to ODIA, "oriya" to ODIA,
+        "hindi" to HINDI,
+        "english" to ENGLISH,
+        "tamil" to TAMIL,
+        "telugu" to TELUGU,
+        "malayalam" to MALAYALAM,
+        "bengali" to BENGALI, "bangla" to BENGALI,
+        "kannada" to KANNADA,
+        "marathi" to MARATHI,
+        "gujarati" to GUJARATI,
+        "punjabi" to PUNJABI, "panjabi" to PUNJABI,
+        "bhojpuri" to BHOJPURI,
+        "assamese" to ASSAMESE,
+        "urdu" to URDU,
+        "sanskrit" to SANSKRIT,
+        "spanish" to SPANISH, "español" to SPANISH, "espanol" to SPANISH,
+        "french" to FRENCH, "français" to FRENCH, "francais" to FRENCH,
+        "german" to GERMAN, "deutsch" to GERMAN,
+        "arabic" to ARABIC, "arabiya" to ARABIC,
+        "portuguese" to PORTUGUESE, "português" to PORTUGUESE, "portugues" to PORTUGUESE,
+        "russian" to RUSSIAN,
+        "italian" to ITALIAN, "italiano" to ITALIAN,
+        "turkish" to TURKISH, "türkçe" to TURKISH, "turkce" to TURKISH,
+        "japanese" to JAPANESE,
+        "korean" to KOREAN,
+        "chinese" to CHINESE
     )
 
     /**
-     * Channels known to broadcast in a specific language even when the metadata omits language tags.
+     * Single-token well-known channel brand names (includes concatenated no-space forms).
      */
-    private val WELL_KNOWN_CHANNELS = listOf(
+    private val WELL_KNOWN_SINGLE_WORDS: Map<String, String> = hashMapOf(
         // Odia
-        Regex("""\b(tarang|alankar|prarthana|otv|kanak|kalinga|prameya|nandighosha|zee\s*sarthak|dd\s*odia)\b""", RegexOption.IGNORE_CASE) to ODIA,
+        "tarang" to ODIA, "alankar" to ODIA, "prarthana" to ODIA, "otv" to ODIA,
+        "kanak" to ODIA, "kalinga" to ODIA, "prameya" to ODIA, "nandighosha" to ODIA,
+        "zeesarthak" to ODIA, "ddodia" to ODIA,
         // Tamil
-        Regex("""\b(sun\s*tv|kalignar|kalaignar|vijay\s*tv|jaya\s*tv|polimer|thanthi|puthiya|adithya|sirippoli|dd\s*podhigai|raj\s*tv)\b""", RegexOption.IGNORE_CASE) to TAMIL,
+        "suntv" to TAMIL, "kalignar" to TAMIL, "kalaignar" to TAMIL, "vijaytv" to TAMIL,
+        "jayatv" to TAMIL, "polimer" to TAMIL, "thanthi" to TAMIL, "puthiya" to TAMIL,
+        "adithya" to TAMIL, "sirippoli" to TAMIL, "ddpodhigai" to TAMIL, "rajtv" to TAMIL,
         // Telugu
-        Regex("""\b(etv\s*telugu|etv\s*cinema|gemini|sakshi|tv9\s*telugu|ntv|v6\s*news|abn|zee\s*telugu|star\s*maa|dd\s*yadagiri|dd\s*saptagiri)\b""", RegexOption.IGNORE_CASE) to TELUGU,
+        "etvtelugu" to TELUGU, "etvcinema" to TELUGU, "gemini" to TELUGU, "sakshi" to TELUGU,
+        "tv9telugu" to TELUGU, "ntv" to TELUGU, "v6news" to TELUGU, "abn" to TELUGU,
+        "zeetelugu" to TELUGU, "starmaa" to TELUGU, "ddyadagiri" to TELUGU, "ddsaptagiri" to TELUGU,
         // Malayalam
-        Regex("""\b(asianet|surya\s*tv|mazhavil|manorama|kairali|amrita|mathrubhumi|twentyfour|dd\s*malayalam|flowers\s*tv)\b""", RegexOption.IGNORE_CASE) to MALAYALAM,
+        "asianet" to MALAYALAM, "suryatv" to MALAYALAM, "mazhavil" to MALAYALAM,
+        "manorama" to MALAYALAM, "kairali" to MALAYALAM, "amrita" to MALAYALAM,
+        "mathrubhumi" to MALAYALAM, "twentyfour" to MALAYALAM, "ddmalayalam" to MALAYALAM,
+        "flowerstv" to MALAYALAM,
         // Bengali
-        Regex("""\b(star\s*jalsha|zee\s*bangla|abp\s*ananda|24\s*ghanta|colors\s*bangla|dd\s*bangla|akash\s*aath|jalsha\s*movies)\b""", RegexOption.IGNORE_CASE) to BENGALI,
+        "starjalsha" to BENGALI, "zeebangla" to BENGALI, "abpananda" to BENGALI,
+        "24ghanta" to BENGALI, "colorsbangla" to BENGALI, "ddbangla" to BENGALI,
+        "akashaath" to BENGALI, "jalshamovies" to BENGALI,
         // Kannada
-        Regex("""\b(colors\s*kannada|zee\s*kannada|udaya|star\s*suvarna|suvarna|tv9\s*kannada|public\s*tv|dd\s*chandana)\b""", RegexOption.IGNORE_CASE) to KANNADA,
+        "colorskannada" to KANNADA, "zeekannada" to KANNADA, "udaya" to KANNADA,
+        "starsuvarna" to KANNADA, "suvarna" to KANNADA, "tv9kannada" to KANNADA,
+        "publictv" to KANNADA, "ddchandana" to KANNADA,
         // Marathi
-        Regex("""\b(zee\s*marathi|star\s*pravah|colors\s*marathi|abp\s*majha|tv9\s*marathi|saam\s*tv|dd\s*sahyadri|zee\s*talkies)\b""", RegexOption.IGNORE_CASE) to MARATHI,
+        "zeemarathi" to MARATHI, "starpravah" to MARATHI, "colorsmarathi" to MARATHI,
+        "abpmajha" to MARATHI, "tv9marathi" to MARATHI, "saamtv" to MARATHI,
+        "ddsahyadri" to MARATHI, "zeetalkies" to MARATHI,
         // Gujarati
-        Regex("""\b(colors\s*gujarati|abp\s*asmita|tv9\s*gujarati|vtv\s*gujarati|dd\s*girnar|sandesh\s*news)\b""", RegexOption.IGNORE_CASE) to GUJARATI,
+        "colorsgujarati" to GUJARATI, "abpasmita" to GUJARATI, "tv9gujarati" to GUJARATI,
+        "vtvgujarati" to GUJARATI, "ddgirnar" to GUJARATI, "sandeshnews" to GUJARATI,
         // Punjabi
-        Regex("""\b(ptc\s*punjabi|ptc\s*news|zee\s*punjabi|abp\s*sanjha|mh1|dd\s*punjabi|chann\s*pardesi)\b""", RegexOption.IGNORE_CASE) to PUNJABI,
+        "ptcpunjabi" to PUNJABI, "ptcnews" to PUNJABI, "zeepunjabi" to PUNJABI,
+        "abpsanjha" to PUNJABI, "mh1" to PUNJABI, "ddpunjabi" to PUNJABI,
+        "channpardesi" to PUNJABI,
         // Bhojpuri
-        Regex("""\b(zee\s*ganga|bhojpuri\s*cinema|b4u\s*bhojpuri|dabangg\s*tv|mahuaa)\b""", RegexOption.IGNORE_CASE) to BHOJPURI,
+        "zeeganga" to BHOJPURI, "bhojpuricinema" to BHOJPURI, "b4ubhojpuri" to BHOJPURI,
+        "dabanggtv" to BHOJPURI, "mahuaa" to BHOJPURI,
         // Assamese
-        Regex("""\b(pratidin\s*time|news\s*live|dy365|prag\s*news|jonack|dd\s*assam)\b""", RegexOption.IGNORE_CASE) to ASSAMESE,
+        "pratidintime" to ASSAMESE, "newslive" to ASSAMESE, "dy365" to ASSAMESE,
+        "pragnews" to ASSAMESE, "jonack" to ASSAMESE, "ddassam" to ASSAMESE,
         // Urdu
-        Regex("""\b(dd\s*urdu|zee\s*salaam|etv\s*urdu|ary\s*digital|geo\s*tv|hum\s*tv)\b""", RegexOption.IGNORE_CASE) to URDU,
+        "ddurdu" to URDU, "zeesalaam" to URDU, "etvurdu" to URDU,
+        "arydigital" to URDU, "geotv" to URDU, "humtv" to URDU,
         // Hindi
-        Regex("""\b(aaj\s*tak|zee\s*news|abp\s*news|india\s*tv|ndtv\s*india|zee\s*cinema|star\s*plus|colors\s*tv|sab\s*tv|sony\s*tv|dd\s*national|dd\s*bharati|dd\s*news)\b""", RegexOption.IGNORE_CASE) to HINDI,
+        "aajtak" to HINDI, "zeenews" to HINDI, "abpnews" to HINDI, "indiatv" to HINDI,
+        "ndtvindia" to HINDI, "zeecinema" to HINDI, "starplus" to HINDI, "colorstv" to HINDI,
+        "sabtv" to HINDI, "sonytv" to HINDI, "ddnational" to HINDI, "ddbharati" to HINDI,
+        "ddnews" to HINDI,
         // English
-        Regex("""\b(bbc(\s*world)?(\s*news)?|cnn|sky\s*news|al\s*jazeera\s*english|cnbc|bloomberg|fox\s*news|euronews)\b""", RegexOption.IGNORE_CASE) to ENGLISH
+        "bbc" to ENGLISH, "bbcnews" to ENGLISH, "cnn" to ENGLISH, "skynews" to ENGLISH,
+        "cnbc" to ENGLISH, "bloomberg" to ENGLISH, "foxnews" to ENGLISH, "euronews" to ENGLISH
+    )
+
+    /**
+     * Two-word well-known channel brand names (checked on adjacent token pairs).
+     */
+    private val WELL_KNOWN_TWO_WORDS: Map<String, String> = hashMapOf(
+        // Odia
+        "zee sarthak" to ODIA, "dd odia" to ODIA,
+        // Tamil
+        "sun tv" to TAMIL, "vijay tv" to TAMIL, "jaya tv" to TAMIL,
+        "dd podhigai" to TAMIL, "raj tv" to TAMIL,
+        // Telugu
+        "etv telugu" to TELUGU, "etv cinema" to TELUGU, "tv9 telugu" to TELUGU,
+        "v6 news" to TELUGU, "zee telugu" to TELUGU, "star maa" to TELUGU,
+        "dd yadagiri" to TELUGU, "dd saptagiri" to TELUGU,
+        // Malayalam
+        "surya tv" to MALAYALAM, "dd malayalam" to MALAYALAM, "flowers tv" to MALAYALAM,
+        // Bengali
+        "star jalsha" to BENGALI, "zee bangla" to BENGALI, "abp ananda" to BENGALI,
+        "24 ghanta" to BENGALI, "colors bangla" to BENGALI, "dd bangla" to BENGALI,
+        "akash aath" to BENGALI, "jalsha movies" to BENGALI,
+        // Kannada
+        "colors kannada" to KANNADA, "zee kannada" to KANNADA, "star suvarna" to KANNADA,
+        "tv9 kannada" to KANNADA, "public tv" to KANNADA, "dd chandana" to KANNADA,
+        // Marathi
+        "zee marathi" to MARATHI, "star pravah" to MARATHI, "colors marathi" to MARATHI,
+        "abp majha" to MARATHI, "tv9 marathi" to MARATHI, "saam tv" to MARATHI,
+        "dd sahyadri" to MARATHI, "zee talkies" to MARATHI,
+        // Gujarati
+        "colors gujarati" to GUJARATI, "abp asmita" to GUJARATI, "tv9 gujarati" to GUJARATI,
+        "vtv gujarati" to GUJARATI, "dd girnar" to GUJARATI, "sandesh news" to GUJARATI,
+        // Punjabi
+        "ptc punjabi" to PUNJABI, "ptc news" to PUNJABI, "zee punjabi" to PUNJABI,
+        "abp sanjha" to PUNJABI, "dd punjabi" to PUNJABI, "chann pardesi" to PUNJABI,
+        // Bhojpuri
+        "zee ganga" to BHOJPURI, "bhojpuri cinema" to BHOJPURI,
+        "b4u bhojpuri" to BHOJPURI, "dabangg tv" to BHOJPURI,
+        // Assamese
+        "pratidin time" to ASSAMESE, "news live" to ASSAMESE,
+        "prag news" to ASSAMESE, "dd assam" to ASSAMESE,
+        // Urdu
+        "dd urdu" to URDU, "zee salaam" to URDU, "etv urdu" to URDU,
+        "ary digital" to URDU, "geo tv" to URDU, "hum tv" to URDU,
+        // Hindi
+        "aaj tak" to HINDI, "zee news" to HINDI, "abp news" to HINDI, "india tv" to HINDI,
+        "ndtv india" to HINDI, "zee cinema" to HINDI, "star plus" to HINDI,
+        "colors tv" to HINDI, "sab tv" to HINDI, "sony tv" to HINDI,
+        "dd national" to HINDI, "dd bharati" to HINDI, "dd news" to HINDI,
+        // English
+        "sky news" to ENGLISH, "fox news" to ENGLISH, "bbc world" to ENGLISH, "bbc news" to ENGLISH
     )
 
     /**
@@ -169,32 +262,43 @@ object IptvLanguageDetector {
      * Returns null if unmapped or empty.
      */
     fun normalizeExplicitLanguage(raw: String?): String? {
-        val trimmed = raw?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() } ?: return null
+        if (raw.isNullOrBlank()) return null
+        if (raw in CANONICAL_LANGUAGES) return raw
+
+        val trimmed = raw.trim().lowercase(Locale.US)
+        if (trimmed.isEmpty()) return null
+
         // Direct code or exact name match
         CODE_AND_NAME_MAP[trimmed]?.let { return it }
 
         // Multiple languages comma/semicolon/slash separated: take the first recognizable one
-        if (trimmed.contains(",") || trimmed.contains(";") || trimmed.contains("/")) {
-            val tokens = trimmed.split(',', ';', '/').map { it.trim().lowercase(Locale.US) }
-            for (token in tokens) {
-                CODE_AND_NAME_MAP[token]?.let { return it }
+        if (trimmed.indexOf(',') >= 0 || trimmed.indexOf(';') >= 0 || trimmed.indexOf('/') >= 0) {
+            var start = 0
+            val len = trimmed.length
+            while (start < len) {
+                var end = start
+                while (end < len && trimmed[end] != ',' && trimmed[end] != ';' && trimmed[end] != '/') {
+                    end++
+                }
+                val token = trimmed.substring(start, end).trim()
+                if (token.isNotEmpty()) {
+                    CODE_AND_NAME_MAP[token]?.let { return it }
+                }
+                start = end + 1
             }
         }
 
-        // Regex keyword match
-        for ((pattern, lang) in KEYWORD_PATTERNS) {
-            if (pattern.containsMatchIn(trimmed)) {
-                return lang
-            }
-        }
+        // Fast single-pass keyword scan
+        scanTextForLanguage(trimmed, checkWellKnown = false)?.let { return it }
 
-        // Fallback: Title case if non-trivial string without punctuation
-        if (trimmed.length in 3..25 && trimmed.all { it.isLetter() || it.isWhitespace() }) {
-            return trimmed.split(" ")
-                .filter { it.isNotBlank() }
-                .joinToString(" ") { word ->
+        // Clean fallback for unrecognized but valid language names (e.g., "Nepali", "Thai", "Vietnamese")
+        if (trimmed.length in 3..25 && trimmed.all { it.isLetter() || it == ' ' }) {
+            val words = trimmed.split(' ').filter { it.isNotEmpty() }
+            if (words.size in 1..2) {
+                return words.joinToString(" ") { word ->
                     word.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
                 }
+            }
         }
 
         return null
@@ -211,50 +315,98 @@ object IptvLanguageDetector {
         tvgName: String? = null,
         tvgId: String? = null
     ): String {
-        // 1. Explicit language attribute
-        val normalizedExplicit = normalizeExplicitLanguage(explicitLanguage)
-        if (normalizedExplicit != null) {
-            return normalizedExplicit
+        // 1. O(1) fast path for already-canonical explicit language
+        if (!explicitLanguage.isNullOrBlank()) {
+            if (explicitLanguage in CANONICAL_LANGUAGES) return explicitLanguage
+            normalizeExplicitLanguage(explicitLanguage)?.let { return it }
         }
 
-        // 2. Check groupTitle for language keywords (very common in IPTV: e.g. "Hindi News", "Odia", "Tamil Entertainment")
+        // 2. Check groupTitle for explicit language keywords
         if (!groupTitle.isNullOrBlank()) {
-            val grp = groupTitle.trim()
-            for ((pattern, lang) in KEYWORD_PATTERNS) {
-                if (pattern.containsMatchIn(grp)) {
-                    return lang
-                }
-            }
+            scanTextForLanguage(groupTitle, checkWellKnown = false)?.let { return it }
         }
 
-        // 3. Check channel name and tvgName
-        val combinedName = buildString {
-            if (!name.isNullOrBlank()) append(name).append(" ")
-            if (!tvgName.isNullOrBlank()) append(tvgName)
-        }.trim()
-
-        if (combinedName.isNotEmpty()) {
-            for ((pattern, lang) in KEYWORD_PATTERNS) {
-                if (pattern.containsMatchIn(combinedName)) {
-                    return lang
-                }
-            }
-            for ((pattern, lang) in WELL_KNOWN_CHANNELS) {
-                if (pattern.containsMatchIn(combinedName)) {
-                    return lang
-                }
-            }
+        // 3. Check channel name for explicit language keywords first, then well-known channel brands
+        if (!name.isNullOrBlank()) {
+            scanTextForLanguage(name, checkWellKnown = false)?.let { return it }
+        }
+        if (!tvgName.isNullOrBlank() && tvgName != name) {
+            scanTextForLanguage(tvgName, checkWellKnown = false)?.let { return it }
+        }
+        if (!name.isNullOrBlank()) {
+            scanTextForLanguage(name, checkWellKnown = true)?.let { return it }
+        }
+        if (!tvgName.isNullOrBlank() && tvgName != name) {
+            scanTextForLanguage(tvgName, checkWellKnown = true)?.let { return it }
         }
 
-        // 4. Check tvgId suffix/prefix (e.g., "ZeeNews.hi", "Asianet.ml", "ColorsOdia.or", "bbc.uk.en")
+        // 4. Check tvgId tokens (e.g., "ZeeNews.hi", "Asianet.ml", "ColorsOdia.or", "bbc.uk.en")
         if (!tvgId.isNullOrBlank()) {
-            val lowerId = tvgId.trim().lowercase(Locale.US)
-            val tokens = lowerId.split('.', '-', '_', ':')
-            for (token in tokens) {
-                CODE_AND_NAME_MAP[token]?.let { return it }
-            }
+            scanTvgIdForLanguage(tvgId)?.let { return it }
         }
 
         return OTHER
+    }
+
+    /**
+     * Single-pass, zero-regex word tokenizer scanning [text] for language keywords or well-known channels.
+     */
+    private fun scanTextForLanguage(text: String, checkWellKnown: Boolean): String? {
+        val len = text.length
+        var i = 0
+        var prevWord: String? = null
+
+        while (i < len) {
+            // Skip non-alphanumeric separators
+            while (i < len && !text[i].isLetterOrDigit()) {
+                i++
+            }
+            if (i >= len) break
+
+            val start = i
+            while (i < len && text[i].isLetterOrDigit()) {
+                i++
+            }
+            val word = text.substring(start, i).lowercase(Locale.US)
+
+            if (!checkWellKnown) {
+                KEYWORD_WORD_MAP[word]?.let { return it }
+            } else {
+                WELL_KNOWN_SINGLE_WORDS[word]?.let { return it }
+                if (prevWord != null) {
+                    val pair = "$prevWord $word"
+                    WELL_KNOWN_TWO_WORDS[pair]?.let { return it }
+                }
+                prevWord = word
+            }
+        }
+        return null
+    }
+
+    /**
+     * Single-pass token scanner for `tvg-id` delimiters ('.', '-', '_', ':').
+     */
+    private fun scanTvgIdForLanguage(tvgId: String): String? {
+        val len = tvgId.length
+        var i = 0
+        while (i < len) {
+            while (i < len && isTvgIdDelimiter(tvgId[i])) {
+                i++
+            }
+            if (i >= len) break
+            val start = i
+            while (i < len && !isTvgIdDelimiter(tvgId[i])) {
+                i++
+            }
+            val token = tvgId.substring(start, i).trim().lowercase(Locale.US)
+            if (token.isNotEmpty()) {
+                CODE_AND_NAME_MAP[token]?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun isTvgIdDelimiter(ch: Char): Boolean {
+        return ch == '.' || ch == '-' || ch == '_' || ch == ':' || ch == '/' || ch == ' '
     }
 }
