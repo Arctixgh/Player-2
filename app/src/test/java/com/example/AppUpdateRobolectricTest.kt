@@ -10,6 +10,8 @@ import com.example.updater.ApkVerificationResult
 import com.example.updater.ApkVerifier
 import com.example.updater.AppUpdateConfig
 import com.example.updater.AppUpdateManager
+import com.example.updater.AppUpdateNotifier
+import com.example.updater.GitHubReleaseInfo
 import com.example.updater.GitHubReleaseParser
 import com.example.updater.GitHubUpdateTransport
 import com.example.updater.PackageInstallPermissionChecker
@@ -602,6 +604,120 @@ class AppUpdateRobolectricTest {
         assertFalse(launch4Manager.uiState.value.showUpdatePromptDialog)
         launch4Manager.shutdown()
     }
+
+    private class FakeUpdateNotifier(
+        var allowPost: Boolean = true
+    ) : AppUpdateNotifier {
+        val postedVersions = mutableListOf<String>()
+        val postedHasCompatibleApk = mutableListOf<Boolean>()
+        var cancelCount = 0
+
+        override fun notifyUpdateAvailable(release: GitHubReleaseInfo, hasCompatibleApk: Boolean): Boolean {
+            if (!allowPost) return false
+            postedVersions.add(release.versionName)
+            postedHasCompatibleApk.add(hasCompatibleApk)
+            return true
+        }
+
+        override fun cancelUpdateNotification() {
+            cancelCount++
+        }
+    }
+
+    @Test
+    fun `test update notifications fire once per new version, avoid duplicates, respect toggle, and support direct notify and update actions`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("test_updater_notifications_flow", Context.MODE_PRIVATE).apply {
+            edit().clear().commit()
+        }
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        var fakeNow = 1_760_000_000_000L
+        val payload = validZipPayload(512)
+        val transport = FakeUpdateTransport(
+            releaseResponse = UpdateHttpResponse.Success(sampleReleaseJson(tagName = "v4.2.0")),
+            apkResponse = ApkStreamResponse.Success(
+                inputStream = ByteArrayInputStream(payload),
+                contentLength = payload.size.toLong(),
+                closeable = AutoCloseable {}
+            )
+        )
+        val notifier = FakeUpdateNotifier()
+        val launchedIntents = mutableListOf<Intent>()
+
+        val manager = AppUpdateManager(
+            context = context,
+            scope = kotlinx.coroutines.CoroutineScope(dispatcher),
+            transport = transport,
+            apkVerifier = FakeApkVerifier(),
+            permissionChecker = FakePermissionChecker(granted = true),
+            notifier = notifier,
+            prefs = prefs,
+            installedVersionName = "3.15.1",
+            installedVersionCode = 38,
+            ioDispatcher = dispatcher,
+            clockMs = { fakeNow },
+            installerLauncher = { intent ->
+                launchedIntents.add(intent)
+                true
+            }
+        )
+
+        // Default toggle state is enabled
+        assertTrue(manager.uiState.value.updateNotificationsEnabled)
+        assertNull(manager.uiState.value.lastNotifiedVersion)
+
+        // 1. First check discovers v4.2.0 -> sends notification automatically
+        manager.onApplicationLaunch(isFreshLaunch = true)
+        assertEquals(listOf("4.2.0"), notifier.postedVersions)
+        assertEquals(listOf(true), notifier.postedHasCompatibleApk)
+        assertEquals("4.2.0", manager.uiState.value.lastNotifiedVersion)
+
+        // 2. Subsequent check / restart for the SAME version v4.2.0 -> must NOT duplicate notification
+        fakeNow += 30 * 60_000L
+        manager.checkForUpdates(isManual = true)
+        assertEquals(listOf("4.2.0"), notifier.postedVersions)
+
+        // 3. A newer version v4.3.0 is released -> triggers a new notification automatically
+        transport.releaseResponse = UpdateHttpResponse.Success(sampleReleaseJson(tagName = "v4.3.0"))
+        fakeNow += 30 * 60_000L
+        manager.checkForUpdates(isManual = true)
+        assertEquals(listOf("4.2.0", "4.3.0"), notifier.postedVersions)
+        assertEquals("4.3.0", manager.uiState.value.lastNotifiedVersion)
+
+        // 4. Disabling toggle cancels active notifications and prevents automatic alerts for even newer v4.4.0
+        manager.setUpdateNotificationsEnabled(false)
+        assertFalse(manager.uiState.value.updateNotificationsEnabled)
+        assertTrue(notifier.cancelCount >= 1)
+
+        transport.releaseResponse = UpdateHttpResponse.Success(sampleReleaseJson(tagName = "v4.4.0"))
+        manager.checkForUpdates(isManual = true)
+        assertEquals(listOf("4.2.0", "4.3.0"), notifier.postedVersions)
+
+        // 5. Re-enabling toggle notifies for the un-notified latest release v4.4.0
+        manager.setUpdateNotificationsEnabled(true)
+        assertTrue(manager.uiState.value.updateNotificationsEnabled)
+        assertEquals(listOf("4.2.0", "4.3.0", "4.4.0"), notifier.postedVersions)
+
+        // 6. Explicit "Notify About Latest Version" option notifies immediately even if already alerted once
+        assertTrue(manager.notifyAboutLatestVersion())
+        assertEquals(listOf("4.2.0", "4.3.0", "4.4.0", "4.4.0"), notifier.postedVersions)
+        assertTrue(manager.uiState.value.notificationFeedbackMessage?.contains("4.4.0") == true)
+
+        // 7. Tapping notification "Details" opens the update dialog
+        manager.dismissUpdateDialogForSession()
+        assertFalse(manager.uiState.value.showUpdatePromptDialog)
+        manager.handleNotificationAction(AppUpdateNotifier.UPDATE_ACTION_OPEN_DIALOG)
+        assertTrue(manager.uiState.value.showUpdatePromptDialog)
+
+        // 8. Tapping notification "Update Now" opens the dialog and triggers direct APK download/install
+        manager.handleNotificationAction(AppUpdateNotifier.UPDATE_ACTION_DOWNLOAD_NOW)
+        assertTrue(manager.uiState.value.showUpdatePromptDialog)
+        assertTrue(manager.uiState.value.status is UpdateCheckStatus.ReadyToInstall)
+        assertTrue(launchedIntents.any { it.action == Intent.ACTION_VIEW })
+
+        manager.shutdown()
+    }
 }
+
 
 

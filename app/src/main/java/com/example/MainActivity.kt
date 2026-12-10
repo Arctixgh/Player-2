@@ -520,6 +520,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
+        if (intent?.action == com.example.updater.AppUpdateNotifier.ACTION_OPEN_APP_UPDATE) {
+            val updateAction = intent.getStringExtra(com.example.updater.AppUpdateNotifier.EXTRA_UPDATE_ACTION)
+            viewModel.updateManager.handleNotificationAction(updateAction)
+            return
+        }
         viewModel.handleExternalIntent(intent)
     }
 
@@ -1296,6 +1301,12 @@ fun MainContent(
                             },
                             onOpenGitHubReleasePage = {
                                 viewModel.updateManager.openGitHubReleaseInBrowser()
+                            },
+                            onToggleUpdateNotifications = { enabled ->
+                                viewModel.updateManager.setUpdateNotificationsEnabled(enabled)
+                            },
+                            onNotifyLatestVersion = {
+                                viewModel.updateManager.notifyAboutLatestVersion()
                             },
                             remoteM3uPlaylistCount = remoteM3uPlaylistCount,
                             onExportSettings = { uri, callback ->

@@ -1,0 +1,279 @@
+package com.example
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.example.data.model.IptvPlaylistEntity
+import com.example.ui.screens.IptvCommandDeckHeader
+import com.example.ui.theme.ApexPlayerTheme
+import com.example.updater.AppUpdateUiState
+import com.example.updater.GitHubReleaseAsset
+import com.example.updater.GitHubReleaseInfo
+import com.example.updater.SettingsUpdateSectionCard
+import com.example.updater.UpdateCheckStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class LiveDeckAndUpdateUiRobolectricTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private fun samplePlaylists(): List<IptvPlaylistEntity> = listOf(
+        IptvPlaylistEntity(
+            id = 1L,
+            name = "Global Sports & Movies Ultra HD 4K Master Playlist",
+            sourceType = "REMOTE_URL",
+            sourceUri = "https://example.com/playlist.m3u8",
+            channelCount = 1284,
+            lastRefreshedAt = 1_760_000_000_000L
+        ),
+        IptvPlaylistEntity(
+            id = 2L,
+            name = "Regional News Pack",
+            sourceType = "REMOTE_URL",
+            sourceUri = "https://example.com/news.m3u8",
+            channelCount = 240,
+            lastRefreshedAt = 1_760_000_000_000L
+        )
+    )
+
+    private fun assertNodeWithinContainer(tag: String, containerLeft: Dp, containerRight: Dp, label: String) {
+        val node = composeTestRule.onNodeWithTag(tag, useUnmergedTree = true)
+        node.assertIsDisplayed()
+        val bounds = node.getUnclippedBoundsInRoot()
+        assertTrue(
+            "$label ($tag) left edge (${bounds.left}) overflows container left ($containerLeft)",
+            bounds.left >= containerLeft - 1.dp
+        )
+        assertTrue(
+            "$label ($tag) right edge (${bounds.right}) overflows container right ($containerRight)",
+            bounds.right <= containerRight + 1.dp
+        )
+        assertTrue(
+            "$label ($tag) must have positive width, got ${bounds.right - bounds.left}",
+            (bounds.right - bounds.left) > 12.dp
+        )
+    }
+
+    private fun verifyLiveDeckAtScreenWidth(screenLabel: String, horizontalInset: Dp, expectCompactMetricsGrid: Boolean) {
+        val playlists = samplePlaylists()
+
+        composeTestRule.setContent {
+            ApexPlayerTheme {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalInset)
+                ) {
+                    IptvCommandDeckHeader(
+                        playlists = playlists,
+                        activePlaylist = playlists.first(),
+                        totalChannelCount = 1284,
+                        categoryCount = 42,
+                        favoriteCount = 18,
+                        epgProgramCount = 960,
+                        favoritesOnly = false,
+                        isBusy = false,
+                        onOpenPlaylistSwitcher = {},
+                        onRefresh = {},
+                        onManagePlaylists = {},
+                        onToggleFavoritesFilter = {},
+                        onOpenCategoriesSheet = {},
+                        onOpenGuideView = {},
+                        onAddPlaylist = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val headerNode = composeTestRule.onNodeWithTag("iptv_live_deck_header", useUnmergedTree = true)
+        headerNode.assertIsDisplayed()
+        val headerBounds = headerNode.getUnclippedBoundsInRoot()
+
+        // Verify LIVE DECK badge stays single-line and strictly inside container bounds
+        val badgeNode = composeTestRule.onNodeWithTag("iptv_live_deck_badge", useUnmergedTree = true)
+        badgeNode.assertIsDisplayed()
+        val badgeBounds = badgeNode.getUnclippedBoundsInRoot()
+        val badgeHeight = badgeBounds.bottom - badgeBounds.top
+        assertTrue(
+            "LIVE DECK badge wrapped vertically on $screenLabel (height=$badgeHeight)",
+            badgeHeight <= 36.dp
+        )
+        assertTrue(
+            "LIVE DECK badge overflows right bound on $screenLabel (${badgeBounds.right} > ${headerBounds.right})",
+            badgeBounds.right <= headerBounds.right + 1.dp
+        )
+        assertTrue(
+            "LIVE DECK badge overflows left bound on $screenLabel (${badgeBounds.left} < ${headerBounds.left})",
+            badgeBounds.left >= headerBounds.left - 1.dp
+        )
+
+        // Verify action buttons and playlist selector fit cleanly inside header bounds without horizontal overflow
+        assertNodeWithinContainer("iptv_header_refresh_btn", headerBounds.left, headerBounds.right, "Refresh on $screenLabel")
+        assertNodeWithinContainer("iptv_manage_playlists_btn", headerBounds.left, headerBounds.right, "Sources on $screenLabel")
+        assertNodeWithinContainer("iptv_add_playlist_button", headerBounds.left, headerBounds.right, "Add on $screenLabel")
+        assertNodeWithinContainer("iptv_playlist_selector_pill", headerBounds.left, headerBounds.right, "Playlist selector on $screenLabel")
+
+        // Verify touch targets meet 48dp minimum height
+        val addBounds = composeTestRule.onNodeWithTag("iptv_add_playlist_button", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Add button touch height (${addBounds.bottom - addBounds.top}) must be >= 48dp on $screenLabel",
+            (addBounds.bottom - addBounds.top) >= 47.dp
+        )
+
+        // Verify adaptive metrics container switches cleanly between 2x2 grid on phones and 4-column row on wide screens
+        if (expectCompactMetricsGrid) {
+            assertNodeWithinContainer("iptv_metrics_grid", headerBounds.left, headerBounds.right, "Metrics 2x2 grid on $screenLabel")
+        } else {
+            assertNodeWithinContainer("iptv_metrics_row", headerBounds.left, headerBounds.right, "Metrics 4-col row on $screenLabel")
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun `live deck header aligns cleanly on narrow 320dp phone screen`() {
+        verifyLiveDeckAtScreenWidth(screenLabel = "320dp narrow phone", horizontalInset = 16.dp, expectCompactMetricsGrid = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xxhdpi")
+    fun `live deck header aligns cleanly on standard 360dp phone screen`() {
+        verifyLiveDeckAtScreenWidth(screenLabel = "360dp phone", horizontalInset = 16.dp, expectCompactMetricsGrid = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun `live deck header aligns cleanly on large 412dp phone screen`() {
+        verifyLiveDeckAtScreenWidth(screenLabel = "412dp large phone", horizontalInset = 16.dp, expectCompactMetricsGrid = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-xxhdpi")
+    fun `live deck header aligns cleanly on 600dp foldable screen`() {
+        verifyLiveDeckAtScreenWidth(screenLabel = "600dp foldable", horizontalInset = 20.dp, expectCompactMetricsGrid = false)
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-xxhdpi")
+    fun `live deck header aligns cleanly on 840dp tablet screen`() {
+        verifyLiveDeckAtScreenWidth(screenLabel = "840dp tablet", horizontalInset = 20.dp, expectCompactMetricsGrid = false)
+    }
+
+    private fun verifySettingsUpdateCard(screenLabel: String) {
+        val sampleAsset = GitHubReleaseAsset(
+            name = "PrismPlay-v3.17.0-universal.apk",
+            downloadUrl = "https://github.com/Arctixgh/Player-2/releases/download/v3.17.0/PrismPlay-v3.17.0-universal.apk",
+            contentType = "application/vnd.android.package-archive",
+            sizeBytes = 28_500_000L
+        )
+        val sampleRelease = GitHubReleaseInfo(
+            tagName = "v3.17.0",
+            versionName = "3.17.0",
+            title = "PrismPlay v3.17.0",
+            changelog = "- Automatic update notifications\n- Responsive Live Deck header",
+            publishedAtIso = "2026-12-10T12:00:00Z",
+            formattedReleaseDate = "Dec 10, 2026",
+            htmlUrl = "https://github.com/Arctixgh/Player-2/releases/tag/v3.17.0",
+            isDraft = false,
+            isPrerelease = false,
+            assets = listOf(sampleAsset)
+        )
+
+        val notificationsEnabledState = mutableStateOf(true)
+        var toggleEvents = 0
+        var updateNowEvents = 0
+
+        composeTestRule.setContent {
+            ApexPlayerTheme {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp)
+                ) {
+                    SettingsUpdateSectionCard(
+                        updateState = AppUpdateUiState(
+                            installedVersionName = "3.16.0",
+                            installedVersionCode = 39,
+                            latestAvailableVersion = "3.17.0",
+                            latestRelease = sampleRelease,
+                            selectedApkAsset = sampleAsset,
+                            status = UpdateCheckStatus.UpdateAvailable(sampleRelease, sampleAsset),
+                            updateNotificationsEnabled = notificationsEnabledState.value,
+                            lastNotifiedVersion = "3.17.0",
+                            notificationFeedbackMessage = "Update notification sent for v3.17.0."
+                        ),
+                        onCheckForUpdates = {},
+                        onUpdateNow = { updateNowEvents++ },
+                        onOpenReleaseDialog = {},
+                        onOpenGitHubReleasePage = {},
+                        onToggleUpdateNotifications = { enabled ->
+                            toggleEvents++
+                            notificationsEnabledState.value = enabled
+                        },
+                        onNotifyLatestVersion = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val cardBounds = composeTestRule.onNodeWithTag("settings_updates_card", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+        assertNodeWithinContainer("settings_update_notifications_switch", cardBounds.left, cardBounds.right, "Notifications toggle on $screenLabel")
+        assertNodeWithinContainer("settings_update_notification_feedback", cardBounds.left, cardBounds.right, "Notification feedback on $screenLabel")
+
+        composeTestRule.onNodeWithTag("settings_notify_latest_button", useUnmergedTree = true).performScrollTo()
+        composeTestRule.waitForIdle()
+
+        assertNodeWithinContainer("settings_check_updates_button", cardBounds.left, cardBounds.right, "Check updates button on $screenLabel")
+        assertNodeWithinContainer("settings_update_now_button", cardBounds.left, cardBounds.right, "Update now button on $screenLabel")
+        assertNodeWithinContainer("settings_notify_latest_button", cardBounds.left, cardBounds.right, "Notify latest button on $screenLabel")
+
+        // Toggle switch disables update notifications
+        composeTestRule.onNodeWithTag("settings_update_notifications_switch").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(1, toggleEvents)
+        assertEquals(false, notificationsEnabledState.value)
+
+        // Tap Update Now triggers direct update callback
+        composeTestRule.onNodeWithTag("settings_update_now_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(1, updateNowEvents)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun `settings update notifications card renders cleanly on compact 320dp phone screen`() {
+        verifySettingsUpdateCard(screenLabel = "320dp compact phone")
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-xxhdpi")
+    fun `settings update notifications card renders cleanly on 600dp tablet screen`() {
+        verifySettingsUpdateCard(screenLabel = "600dp tablet")
+    }
+}

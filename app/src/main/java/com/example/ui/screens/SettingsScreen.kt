@@ -144,6 +144,8 @@ fun SettingsScreen(
     onStartUpdateDownload: () -> Unit = {},
     onOpenUpdateDialog: () -> Unit = {},
     onOpenGitHubReleasePage: () -> Unit = {},
+    onToggleUpdateNotifications: (Boolean) -> Unit = {},
+    onNotifyLatestVersion: () -> Unit = {},
     remoteM3uPlaylistCount: Int = 0,
     onExportSettings: (Uri, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
     onImportSettings: (Uri, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
@@ -939,7 +941,9 @@ fun SettingsScreen(
                     onCheckForUpdates = onCheckForUpdates,
                     onUpdateNow = onStartUpdateDownload,
                     onOpenReleaseDialog = onOpenUpdateDialog,
-                    onOpenGitHubReleasePage = onOpenGitHubReleasePage
+                    onOpenGitHubReleasePage = onOpenGitHubReleasePage,
+                    onToggleUpdateNotifications = onToggleUpdateNotifications,
+                    onNotifyLatestVersion = onNotifyLatestVersion
                 )
             }
         }

@@ -245,7 +245,10 @@ data class AppUpdateUiState(
     val status: UpdateCheckStatus = UpdateCheckStatus.Idle,
     val lastCheckedEpochMs: Long = 0L,
     val showUpdatePromptDialog: Boolean = false,
-    val dismissedVersionInSession: String? = null
+    val dismissedVersionInSession: String? = null,
+    val updateNotificationsEnabled: Boolean = true,
+    val lastNotifiedVersion: String? = null,
+    val notificationFeedbackMessage: String? = null
 ) {
     val isUpdateAvailable: Boolean
         get() = when (status) {
@@ -308,7 +311,8 @@ class AppUpdateManager(
     private val supportedAbis: List<String> = Build.SUPPORTED_ABIS?.toList() ?: listOf("arm64-v8a", "armeabi-v7a"),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
-    private val installerLauncher: ((Intent) -> Boolean)? = null
+    private val installerLauncher: ((Intent) -> Boolean)? = null,
+    private val notifier: AppUpdateNotifier = AndroidAppUpdateNotifier(context)
 ) {
 
     companion object {
@@ -317,13 +321,17 @@ class AppUpdateManager(
         private const val KEY_CACHED_RELEASE_JSON = "cached_release_json"
         private const val KEY_CACHED_ETAG = "cached_release_etag"
         private const val KEY_RATE_LIMIT_RESET_MS = "rate_limit_reset_epoch_ms"
+        private const val KEY_UPDATE_NOTIFICATIONS_ENABLED = "update_notifications_enabled"
+        private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_version"
     }
 
     private val _uiState = MutableStateFlow(
         AppUpdateUiState(
             installedVersionName = installedVersionName,
             installedVersionCode = installedVersionCode,
-            lastCheckedEpochMs = prefs.getLong(KEY_LAST_CHECKED_MS, 0L)
+            lastCheckedEpochMs = prefs.getLong(KEY_LAST_CHECKED_MS, 0L),
+            updateNotificationsEnabled = prefs.getBoolean(KEY_UPDATE_NOTIFICATIONS_ENABLED, true),
+            lastNotifiedVersion = prefs.getString(KEY_LAST_NOTIFIED_VERSION, null)
         )
     )
     val uiState: StateFlow<AppUpdateUiState> = _uiState.asStateFlow()
@@ -576,6 +584,7 @@ class AppUpdateManager(
         )
 
         if (!isNewer) {
+            notifier.cancelUpdateNotification()
             _uiState.update {
                 it.copy(
                     latestAvailableVersion = release.versionName,
@@ -611,6 +620,7 @@ class AppUpdateManager(
                     showUpdatePromptDialog = shouldShowPrompt
                 )
             }
+            maybePostUpdateNotification(release = release, hasCompatibleApk = false, force = false)
             return
         }
 
@@ -627,6 +637,128 @@ class AppUpdateManager(
                 showUpdatePromptDialog = shouldShowPrompt
             )
         }
+        maybePostUpdateNotification(release = release, hasCompatibleApk = true, force = false)
+    }
+
+    /**
+     * Enables or disables automatic system notifications when new GitHub releases are found.
+     */
+    fun setUpdateNotificationsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_UPDATE_NOTIFICATIONS_ENABLED, enabled).apply()
+        _uiState.update {
+            it.copy(
+                updateNotificationsEnabled = enabled,
+                notificationFeedbackMessage = if (enabled) {
+                    "Update notifications enabled for new releases."
+                } else {
+                    "Update notifications paused."
+                }
+            )
+        }
+        if (!enabled) {
+            notifier.cancelUpdateNotification()
+        } else {
+            val state = _uiState.value
+            val release = state.latestRelease
+            if (release != null && SemanticVersion.isNewerVersion(installedVersionName, release.versionName)) {
+                maybePostUpdateNotification(
+                    release = release,
+                    hasCompatibleApk = state.selectedApkAsset != null,
+                    force = false
+                )
+            }
+        }
+    }
+
+    /**
+     * Explicitly notifies the user about the latest available version (providing a direct update
+     * notification on demand, or checking GitHub Releases if not yet fetched).
+     */
+    fun notifyAboutLatestVersion(): Boolean {
+        val state = _uiState.value
+        val release = state.latestRelease
+        if (release != null && SemanticVersion.isNewerVersion(installedVersionName, release.versionName)) {
+            val posted = maybePostUpdateNotification(
+                release = release,
+                hasCompatibleApk = state.selectedApkAsset != null,
+                force = true
+            )
+            _uiState.update {
+                it.copy(
+                    notificationFeedbackMessage = if (posted) {
+                        "Update notification sent for v${release.versionName}."
+                    } else {
+                        "Allow notification permission in Android Settings to show update alerts."
+                    }
+                )
+            }
+            return posted
+        }
+
+        if (state.status is UpdateCheckStatus.UpToDate) {
+            _uiState.update {
+                it.copy(
+                    notificationFeedbackMessage = "You're already on the latest version (v$installedVersionName)."
+                )
+            }
+            return false
+        }
+
+        checkForUpdates(isManual = true)
+        return false
+    }
+
+    /**
+     * Handles notification tap actions ("Update Now" or "Details") routed from [MainActivity].
+     */
+    fun handleNotificationAction(actionType: String?) {
+        notifier.cancelUpdateNotification()
+        val state = _uiState.value
+        val hasRelease = state.latestRelease != null && state.isUpdateAvailable
+        when (actionType) {
+            AppUpdateNotifier.UPDATE_ACTION_DOWNLOAD_NOW -> {
+                if (hasRelease) {
+                    _uiState.update { it.copy(showUpdatePromptDialog = true) }
+                    if (state.status is UpdateCheckStatus.NoCompatibleApk) {
+                        openGitHubReleaseInBrowser()
+                    } else {
+                        startUpdateDownloadAndInstall()
+                    }
+                } else {
+                    checkForUpdates(isManual = true)
+                }
+            }
+            else -> {
+                if (hasRelease) {
+                    openUpdateDialog()
+                } else {
+                    checkForUpdates(isManual = true)
+                }
+            }
+        }
+    }
+
+    private fun maybePostUpdateNotification(
+        release: GitHubReleaseInfo,
+        hasCompatibleApk: Boolean,
+        force: Boolean
+    ): Boolean {
+        val enabled = prefs.getBoolean(KEY_UPDATE_NOTIFICATIONS_ENABLED, true)
+        if (!force && !enabled) return false
+
+        val lastNotified = prefs.getString(KEY_LAST_NOTIFIED_VERSION, null)
+        val alreadyNotifiedSameOrNewer = !lastNotified.isNullOrBlank() &&
+            !SemanticVersion.isNewerVersion(lastNotified, release.versionName)
+        if (!force && alreadyNotifiedSameOrNewer) {
+            return false
+        }
+
+        val posted = notifier.notifyUpdateAvailable(release, hasCompatibleApk)
+        if (posted) {
+            prefs.edit().putString(KEY_LAST_NOTIFIED_VERSION, release.versionName).apply()
+            _uiState.update { it.copy(lastNotifiedVersion = release.versionName) }
+        }
+        return posted
     }
 
     /**

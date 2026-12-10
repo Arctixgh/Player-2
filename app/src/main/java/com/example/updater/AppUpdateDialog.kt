@@ -1,5 +1,10 @@
 package com.example.updater
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +28,8 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -30,16 +37,20 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.example.ui.components.PrismBadge
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
@@ -584,12 +595,37 @@ fun SettingsUpdateSectionCard(
     onCheckForUpdates: () -> Unit,
     onUpdateNow: () -> Unit,
     onOpenReleaseDialog: () -> Unit,
-    onOpenGitHubReleasePage: () -> Unit
+    onOpenGitHubReleasePage: () -> Unit,
+    onToggleUpdateNotifications: (Boolean) -> Unit = {},
+    onNotifyLatestVersion: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     val colors = PrismTheme.colors
     val status = updateState.status
     val isChecking = status is UpdateCheckStatus.Checking
     val isDownloading = status is UpdateCheckStatus.Downloading
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onToggleUpdateNotifications(true)
+        }
+    }
+
+    val notifyNowPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onNotifyLatestVersion()
+        }
+    }
+
+    val hasNotificationPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
 
     PrismCard(
         modifier = Modifier
@@ -797,13 +833,97 @@ fun SettingsUpdateSectionCard(
 
             PrismDivider()
 
+            // Update Notifications Toggle Row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.surfaceSubtle)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(
+                            if (updateState.updateNotificationsEnabled) colors.accentSoft else colors.surfaceContainer
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (updateState.updateNotificationsEnabled) {
+                            Icons.Default.NotificationsActive
+                        } else {
+                            Icons.Default.NotificationsOff
+                        },
+                        contentDescription = null,
+                        tint = if (updateState.updateNotificationsEnabled) colors.accent else colors.textMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "Update Notifications",
+                        color = colors.textPrimary,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = buildString {
+                            append("Automatically notify when a new release is available")
+                            updateState.lastNotifiedVersion?.takeIf { it.isNotBlank() }?.let {
+                                append(" • Last alerted: v$it")
+                            }
+                        },
+                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
+                Switch(
+                    checked = updateState.updateNotificationsEnabled,
+                    onCheckedChange = { enabled ->
+                        onToggleUpdateNotifications(enabled)
+                        if (enabled && !hasNotificationPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = colors.onAccent,
+                        checkedTrackColor = colors.accent,
+                        uncheckedThumbColor = colors.textMuted,
+                        uncheckedTrackColor = colors.surfaceContainer
+                    ),
+                    modifier = Modifier.testTag("settings_update_notifications_switch")
+                )
+            }
+
+            if (!updateState.notificationFeedbackMessage.isNullOrBlank()) {
+                Text(
+                    text = updateState.notificationFeedbackMessage,
+                    color = colors.textSecondary,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier
+                        .padding(horizontal = 2.dp)
+                        .testTag("settings_update_notification_feedback")
+                )
+            }
+
+            PrismDivider()
+
             // Action Buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 PrismButton(
-                    text = if (isChecking) "Checking..." else "Check for Updates",
+                    text = if (isChecking) "Checking..." else "Check Updates",
                     icon = Icons.Default.Refresh,
                     style = if (updateState.isUpdateAvailable) PrismButtonStyle.TONAL else PrismButtonStyle.PRIMARY,
                     enabled = !isChecking && !isDownloading,
@@ -845,6 +965,26 @@ fun SettingsUpdateSectionCard(
                         )
                     }
                 }
+            }
+
+            // Direct option to notify about the latest available version
+            if (updateState.isUpdateAvailable) {
+                PrismButton(
+                    text = "Notify About Latest Version",
+                    icon = Icons.Default.NotificationsActive,
+                    style = PrismButtonStyle.OUTLINED,
+                    enabled = !isChecking,
+                    onClick = {
+                        if (!hasNotificationPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notifyNowPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            onNotifyLatestVersion()
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_notify_latest_button")
+                )
             }
         }
     }
