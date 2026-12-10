@@ -230,10 +230,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         PrismMediaSessionBridge.registerQueueNavigator(queueNavigator)
     }
 
-    fun loadLocalVideos() {
-        viewModelScope.launch(Dispatchers.IO) {
-            _localVideos.value = repository.scanLocalVideos()
-            _localAudio.value = repository.scanLocalAudio()
+    private var scanJob: Job? = null
+    private var lastScanTimestampMs = 0L
+
+    fun loadLocalVideos(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && (now - lastScanTimestampMs < 3000L) && scanJob?.isActive == true) {
+            return
+        }
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch(Dispatchers.IO) {
+            val videos = repository.scanLocalVideos()
+            val audio = repository.scanLocalAudio()
+            _localVideos.value = videos
+            _localAudio.value = audio
+            lastScanTimestampMs = System.currentTimeMillis()
         }
     }
 

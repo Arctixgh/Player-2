@@ -15,9 +15,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 /**
  * Coordinates IPTV playlist subscriptions, channel browsing, favorites, watch history,
@@ -51,6 +53,15 @@ class IptvController(
     val epgPrograms: StateFlow<List<IptvEpgProgramEntity>> = repository
         .getUpcomingEpgPrograms(System.currentTimeMillis() - 3L * 60L * 60L * 1000L)
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val epgByTvgId: StateFlow<Map<String, List<IptvEpgProgramEntity>>> = repository
+        .getUpcomingEpgPrograms(System.currentTimeMillis() - 3L * 60L * 60L * 1000L)
+        .map { list ->
+            withContext(Dispatchers.Default) {
+                list.groupBy { it.channelTvgId.trim().lowercase(Locale.US) }
+            }
+        }
+        .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     private val _selectedPlaylistId = MutableStateFlow<Long?>(null)
     val selectedPlaylistId: StateFlow<Long?> = _selectedPlaylistId.asStateFlow()

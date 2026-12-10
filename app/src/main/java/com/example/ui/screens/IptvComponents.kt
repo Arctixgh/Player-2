@@ -67,7 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.SubcomposeAsyncImage
+import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.IptvChannelEntity
 import com.example.data.model.IptvPlaylistEntity
@@ -161,28 +161,25 @@ internal fun IptvChannelArtwork(
         contentAlignment = Alignment.Center
     ) {
         if (!logoUrl.isNullOrBlank()) {
-            SubcomposeAsyncImage(
+            var imageLoaded by remember(logoUrl) { mutableStateOf(false) }
+            if (!imageLoaded) {
+                ChannelArtworkFallback(
+                    initials = initials,
+                    fontSizeSp = monogramSizeSp
+                )
+            }
+            AsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(logoUrl)
                     .crossfade(true)
                     .build(),
                 contentDescription = "$channelName logo",
                 contentScale = ContentScale.Fit,
+                onSuccess = { imageLoaded = true },
+                onError = { imageLoaded = false },
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
-                error = {
-                    ChannelArtworkFallback(
-                        initials = initials,
-                        fontSizeSp = monogramSizeSp
-                    )
-                },
-                loading = {
-                    ChannelArtworkFallback(
-                        initials = initials,
-                        fontSizeSp = monogramSizeSp
-                    )
-                }
+                    .padding(innerPadding)
             )
         } else {
             ChannelArtworkFallback(

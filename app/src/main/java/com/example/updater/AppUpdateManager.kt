@@ -10,6 +10,7 @@ import androidx.core.content.FileProvider
 import com.example.BuildConfig
 import com.example.diagnostics.AppLogger
 import com.example.diagnostics.LogCategory
+import com.example.streaming.StreamingHttpClientFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -67,7 +68,7 @@ interface GitHubUpdateTransport {
 }
 
 class OkHttpGitHubUpdateTransport(
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    private val client: OkHttpClient = StreamingHttpClientFactory.baseClient.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)

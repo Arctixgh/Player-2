@@ -269,9 +269,7 @@ fun IptvScreen(
         }
     }
 
-    val epgByTvgId = remember(epgPrograms) {
-        epgPrograms.groupBy { it.channelTvgId.trim().lowercase(Locale.US) }
-    }
+    val epgByTvgId by controller.epgByTvgId.collectAsState()
     val nowMs = remember(epgPrograms, activeView) { System.currentTimeMillis() }
 
     val refreshTargetPlaylist = activePlaylist ?: playlists.firstOrNull()
@@ -642,7 +640,8 @@ fun IptvScreen(
                             }
                             itemsIndexed(
                                 items = guideChannels,
-                                key = { _, (ch, _) -> "guide_${ch.id}" }
+                                key = { _, (ch, _) -> "guide_${ch.id}" },
+                                contentType = { _, _ -> "iptv_guide_row" }
                             ) { index, (channel, nowNext) ->
                                 IptvGuideChannelRow(
                                     channel = channel,
@@ -1797,7 +1796,8 @@ private fun LazyListScope.renderChannelCollection(
     if (viewMode == IptvViewMode.COMPACT) {
         itemsIndexed(
             items = channels,
-            key = { _, ch -> "${keyPrefix}_row_${ch.id}_${ch.streamUrl.hashCode()}" }
+            key = { _, ch -> "${keyPrefix}_row_${ch.id}_${ch.streamUrl.hashCode()}" },
+            contentType = { _, _ -> "iptv_channel_compact" }
         ) { index, channel ->
             val epgNowNext = remember(channel.tvgId, epgByTvgId, nowMs) {
                 val key = channel.tvgId?.trim()?.lowercase(Locale.US)
@@ -1820,7 +1820,8 @@ private fun LazyListScope.renderChannelCollection(
         val rows = channels.chunked(gridColumns)
         itemsIndexed(
             items = rows,
-            key = { rowIndex, row -> "${keyPrefix}_grid_${rowIndex}_${row.first().id}" }
+            key = { rowIndex, row -> "${keyPrefix}_grid_${rowIndex}_${row.first().id}" },
+            contentType = { _, _ -> "iptv_channel_grid" }
         ) { rowIndex, row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),

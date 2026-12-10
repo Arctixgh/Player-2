@@ -327,7 +327,11 @@ fun VideoLibraryScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                itemsIndexed(filteredItems, key = { _, item -> item.uri }) { index, item ->
+                itemsIndexed(
+                    items = filteredItems,
+                    key = { _, item -> item.uri },
+                    contentType = { _, item -> if (item.isAudio) "audio_row" else "video_row" }
+                ) { index, item ->
                     val isFav = item.uri in favoriteUris
                     var menuOpen by remember(item.uri) { mutableStateOf(false) }
 

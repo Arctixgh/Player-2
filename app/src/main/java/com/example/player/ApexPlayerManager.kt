@@ -2478,17 +2478,22 @@ class ApexPlayerManager(private val context: Context) {
         progressJob?.cancel()
         progressJob = scope.launch {
             while (isActive && !isReleased) {
+                val isPlayingNow = try { player.isPlaying } catch (_: Throwable) { false }
+                val playbackStateNow = try { player.playbackState } catch (_: Throwable) { Player.STATE_IDLE }
+                val isBufferingNow = playbackStateNow == Player.STATE_BUFFERING
+
+                if (!isPlayingNow && !isBufferingNow) {
+                    delay(500L)
+                    continue
+                }
+
                 val rawPos = try {
                     player.currentPosition.coerceAtLeast(0L)
                 } catch (_: Throwable) {
                     0L
                 }
                 val recentlySeeked = (System.currentTimeMillis() - lastSeekTimestampMs) < 1200L
-                val isSeekingBuffering = recentlySeeked && try {
-                    player.playbackState == Player.STATE_BUFFERING
-                } catch (_: Throwable) {
-                    false
-                }
+                val isSeekingBuffering = recentlySeeked && isBufferingNow
                 val current = if (isSeekingBuffering && rawPos == 0L && _uiState.value.currentPositionMs > 0L) {
                     _uiState.value.currentPositionMs
                 } else {
@@ -2534,7 +2539,6 @@ class ApexPlayerManager(private val context: Context) {
                         )
                     )
                 }
-                syncDiagnosticSnapshot()
                 delay(250L)
             }
         }

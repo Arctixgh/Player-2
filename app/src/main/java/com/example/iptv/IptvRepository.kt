@@ -17,6 +17,7 @@ import com.example.data.model.IptvSourceType
 import com.example.diagnostics.AppLogger
 import com.example.diagnostics.LogCategory
 import com.example.diagnostics.UriSanitizer
+import com.example.streaming.StreamingHttpClientFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -46,7 +47,7 @@ interface IptvHttpFetcher {
 }
 
 class OkHttpIptvFetcher(
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    private val client: OkHttpClient = StreamingHttpClientFactory.baseClient.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)

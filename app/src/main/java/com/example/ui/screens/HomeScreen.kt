@@ -248,7 +248,11 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(continueWatching.take(10), key = { it.uri }) { entry ->
+                        items(
+                            items = continueWatching.take(10),
+                            key = { it.uri },
+                            contentType = { "home_resume_card" }
+                        ) { entry ->
                             val progress = if (entry.durationMs > 0L) {
                                 (entry.lastPositionMs.toFloat() / entry.durationMs.toFloat()).coerceIn(0f, 1f)
                             } else 0f
@@ -317,7 +321,11 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(localVideos.take(12), key = { it.uri }) { video ->
+                        items(
+                            items = localVideos.take(12),
+                            key = { it.uri },
+                            contentType = { "home_video_card" }
+                        ) { video ->
                             val subtitle = listOfNotNull(
                                 video.folderName?.takeIf { it.isNotBlank() },
                                 video.resolution?.takeIf { it.isNotBlank() && it != "HD" }
@@ -367,7 +375,11 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(localAudio.take(10), key = { it.uri }) { audio ->
+                        items(
+                            items = localAudio.take(10),
+                            key = { it.uri },
+                            contentType = { "home_audio_card" }
+                        ) { audio ->
                             PrismMediaCard(
                                 title = audio.title,
                                 subtitle = audio.folderName?.takeIf { it.isNotBlank() } ?: audio.format,
@@ -409,7 +421,11 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(favorites.take(10), key = { it.uri }) { fav ->
+                        items(
+                            items = favorites.take(10),
+                            key = { it.uri },
+                            contentType = { "home_fav_card" }
+                        ) { fav ->
                             PrismMediaCard(
                                 title = fav.title,
                                 subtitle = if (fav.isStream) "Network Stream" else fav.resolution?.takeIf { it.isNotBlank() } ?: "Saved",
@@ -450,7 +466,11 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(curatedStreams, key = { it.uri }) { stream ->
+                        items(
+                            items = curatedStreams,
+                            key = { it.uri },
+                            contentType = { "home_stream_card" }
+                        ) { stream ->
                             PrismMediaCard(
                                 title = stream.title,
                                 subtitle = "${stream.format} • ${stream.resolution ?: "Adaptive"}",

@@ -49,7 +49,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [34])
 class StreamingCompatibilityRobolectricTest {
 
     private class FakeStreamHttpProbe(

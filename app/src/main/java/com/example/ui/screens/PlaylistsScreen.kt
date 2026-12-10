@@ -235,7 +235,11 @@ fun PlaylistsScreen(
                             )
                         }
                     } else {
-                        items(playlists, key = { it.id }) { playlist ->
+                        items(
+                            items = playlists,
+                            key = { it.id },
+                            contentType = { "vault_playlist_card" }
+                        ) { playlist ->
                             PrismCard(
                                 shape = RoundedCornerShape(14.dp),
                                 onClick = { selectedPlaylist = playlist }
@@ -320,7 +324,11 @@ fun PlaylistsScreen(
                                 isStream = it.isStream
                             )
                         }
-                        itemsIndexed(favorites, key = { _, it -> it.uri }) { idx, fav ->
+                        itemsIndexed(
+                            items = favorites,
+                            key = { _, it -> it.uri },
+                            contentType = { _, _ -> "vault_fav_row" }
+                        ) { idx, fav ->
                             PrismMediaListRow(
                                 title = fav.title,
                                 subtitle = if (fav.isStream) "Network Stream" else fav.resolution?.takeIf { it.isNotBlank() } ?: "Local Media",
@@ -349,7 +357,11 @@ fun PlaylistsScreen(
                             )
                         }
                     } else {
-                        items(history, key = { it.uri }) { item ->
+                        items(
+                            items = history,
+                            key = { it.uri },
+                            contentType = { "vault_history_row" }
+                        ) { item ->
                             val progress = if (item.durationMs > 0L) {
                                 (item.lastPositionMs.toFloat() / item.durationMs.toFloat()).coerceIn(0f, 1f)
                             } else 0f
@@ -552,7 +564,11 @@ private fun PlaylistDetailView(
                     )
                 }
             } else {
-                itemsIndexed(playlistItems, key = { _, item -> item.id }) { index, item ->
+                itemsIndexed(
+                    items = playlistItems,
+                    key = { _, item -> item.id },
+                    contentType = { _, _ -> "vault_playlist_item_row" }
+                ) { index, item ->
                     PrismCard(
                         shape = RoundedCornerShape(14.dp),
                         onClick = { onPlayQueue(playlistItems, index) }

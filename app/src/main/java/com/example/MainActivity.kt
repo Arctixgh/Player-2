@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -85,6 +86,7 @@ import coil.Coil
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.example.data.preferences.NavigationPosition
+import com.example.data.preferences.PlayerSettings
 import com.example.diagnostics.AppLogger
 import com.example.diagnostics.LogCategory
 import com.example.diagnostics.LogViewerFilter
@@ -830,7 +832,6 @@ fun MainContent(
     onVideoBoundsChanged: (Rect) -> Unit = {}
 ) {
     val currentDestination by viewModel.currentDestination.collectAsState()
-    val playerState by viewModel.playerState.collectAsState()
     val continueWatching by viewModel.continueWatching.collectAsState()
     val history by viewModel.history.collectAsState()
     val bookmarks by viewModel.bookmarks.collectAsState()
@@ -1376,41 +1377,10 @@ fun MainContent(
                     }
 
                     AppDestination.PLAYER -> {
-                        ApexVideoPlayerView(
-                            playerManager = viewModel.playerManager,
-                            state = playerState,
+                        PlayerScreenDestination(
+                            viewModel = viewModel,
                             settings = settings,
                             isInPiP = isInPiP,
-                            onUpdateTempSpeed = {
-                                viewModel.updateTempSpeed(it)
-                            },
-                            onUpdateSubtitleFontSize = {
-                                viewModel.updateSubtitleFontSize(it)
-                            },
-                            onUpdateSubtitleTextColor = {
-                                viewModel.updateSubtitleTextColor(it)
-                            },
-                            onUpdateSubtitleBackgroundColor = {
-                                viewModel.updateSubtitleBackgroundColor(it)
-                            },
-                            onUpdateSubtitlePosition = {
-                                viewModel.updateSubtitlePosition(it)
-                            },
-                            onUpdateSubtitleEdgeType = {
-                                viewModel.updateSubtitleEdgeType(it)
-                            },
-                            onUpdateSubtitleFont = {
-                                viewModel.updateSubtitleFont(it)
-                            },
-                            onUpdateVideoUnderNotch = {
-                                viewModel.updateVideoUnderNotch(it)
-                            },
-                            onUpdateStreamBufferMode = {
-                                viewModel.updateStreamBufferMode(it)
-                            },
-                            onBack = {
-                                viewModel.navigateBack()
-                            },
                             onEnterPiP = onEnterPiP,
                             onVideoBoundsChanged = onVideoBoundsChanged
                         )
@@ -1439,13 +1409,10 @@ fun MainContent(
             )
         }
 
-        if (isInAppPip && currentDestination != AppDestination.PLAYER && playerState.uri.isNotBlank()) {
-            InAppFloatingPipWindow(
-                playerManager = viewModel.playerManager,
-                state = playerState,
+        if (isInAppPip && currentDestination != AppDestination.PLAYER) {
+            InAppFloatingPipHost(
+                viewModel = viewModel,
                 bottomClearance = bottomNavClearance,
-                onExpand = { viewModel.expandFromInAppPip() },
-                onClose = { viewModel.closeInAppPip() },
                 onVideoBoundsChanged = onVideoBoundsChanged
             )
         }
@@ -1566,5 +1533,53 @@ internal fun navigationTransitionOrder(
         AppDestination.DIAGNOSTICS -> 23
         AppDestination.ABOUT -> 24
         AppDestination.PLAYER -> 30
+    }
+}
+
+@Composable
+private fun PlayerScreenDestination(
+    viewModel: PlayerViewModel,
+    settings: PlayerSettings,
+    isInPiP: Boolean,
+    onEnterPiP: () -> Unit,
+    onVideoBoundsChanged: (Rect) -> Unit
+) {
+    val playerState by viewModel.playerState.collectAsState()
+    ApexVideoPlayerView(
+        playerManager = viewModel.playerManager,
+        state = playerState,
+        settings = settings,
+        isInPiP = isInPiP,
+        onUpdateTempSpeed = { viewModel.updateTempSpeed(it) },
+        onUpdateSubtitleFontSize = { viewModel.updateSubtitleFontSize(it) },
+        onUpdateSubtitleTextColor = { viewModel.updateSubtitleTextColor(it) },
+        onUpdateSubtitleBackgroundColor = { viewModel.updateSubtitleBackgroundColor(it) },
+        onUpdateSubtitlePosition = { viewModel.updateSubtitlePosition(it) },
+        onUpdateSubtitleEdgeType = { viewModel.updateSubtitleEdgeType(it) },
+        onUpdateSubtitleFont = { viewModel.updateSubtitleFont(it) },
+        onUpdateVideoUnderNotch = { viewModel.updateVideoUnderNotch(it) },
+        onUpdateStreamBufferMode = { viewModel.updateStreamBufferMode(it) },
+        onBack = { viewModel.navigateBack() },
+        onEnterPiP = onEnterPiP,
+        onVideoBoundsChanged = onVideoBoundsChanged
+    )
+}
+
+@Composable
+private fun InAppFloatingPipHost(
+    viewModel: PlayerViewModel,
+    bottomClearance: Dp,
+    onVideoBoundsChanged: (Rect) -> Unit
+) {
+    val playerState by viewModel.playerState.collectAsState()
+    if (playerState.uri.isNotBlank()) {
+        InAppFloatingPipWindow(
+            playerManager = viewModel.playerManager,
+            state = playerState,
+            bottomClearance = bottomClearance,
+            onExpand = { viewModel.expandFromInAppPip() },
+            onClose = { viewModel.closeInAppPip() },
+            onVideoBoundsChanged = onVideoBoundsChanged
+        )
     }
 }

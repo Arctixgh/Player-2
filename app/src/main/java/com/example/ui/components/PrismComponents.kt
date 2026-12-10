@@ -1574,15 +1574,19 @@ fun VideoThumbnailPreview(
     contentDescription: String? = null
 ) {
     val context = LocalContext.current
-    var bitmap by remember(uriString) { mutableStateOf<Bitmap?>(null) }
+    var bitmap by remember(uriString, isAudio) {
+        mutableStateOf(VideoThumbnailLoader.getCached(uriString, isAudio))
+    }
 
     LaunchedEffect(uriString, isStream, isAudio) {
-        bitmap = VideoThumbnailLoader.loadThumbnail(
-            context = context,
-            uriString = uriString,
-            isStream = isStream,
-            isAudio = isAudio
-        )
+        if (bitmap == null) {
+            bitmap = VideoThumbnailLoader.loadThumbnail(
+                context = context,
+                uriString = uriString,
+                isStream = isStream,
+                isAudio = isAudio
+            )
+        }
     }
 
     Box(

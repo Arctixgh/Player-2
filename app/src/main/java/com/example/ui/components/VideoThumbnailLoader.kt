@@ -11,6 +11,7 @@ import android.provider.MediaStore
 import android.util.LruCache
 import android.util.Size
 import com.example.BuildConfig
+import com.example.streaming.StreamingHttpClientFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
@@ -22,7 +23,12 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 object VideoThumbnailLoader {
-    private val cache = LruCache<String, Bitmap>(80)
+    private val maxMemoryBytes = (Runtime.getRuntime().maxMemory() * 0.12).toInt().coerceIn(8 * 1024 * 1024, 32 * 1024 * 1024)
+    private val cache = object : LruCache<String, Bitmap>(maxMemoryBytes) {
+        override fun sizeOf(key: String, value: Bitmap): Int {
+            return value.byteCount
+        }
+    }
     private val failedTimestamps = ConcurrentHashMap<String, Long>()
     private const val FAILURE_RETRY_COOLDOWN_MS = 12_000L
 
@@ -30,7 +36,7 @@ object VideoThumbnailLoader {
     private val thumbDispatcher = Dispatchers.IO.limitedParallelism(3)
 
     private val httpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        StreamingHttpClientFactory.baseClient.newBuilder()
             .connectTimeout(4, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.SECONDS)
             .followRedirects(true)
@@ -52,7 +58,7 @@ object VideoThumbnailLoader {
             cache.evictAll()
             failedTimestamps.clear()
         } else {
-            cache.trimToSize(24)
+            cache.trimToSize(maxMemoryBytes / 2)
         }
     }
 
