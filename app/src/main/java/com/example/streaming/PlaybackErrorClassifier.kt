@@ -207,8 +207,8 @@ object PlaybackErrorClassifier {
                 error.errorCode == PlaybackException.ERROR_CODE_DRM_PROVISIONING_FAILED ->
                     "Device DRM provisioning failed. Ensure the device is online and try again."
                 error.errorCode == PlaybackException.ERROR_CODE_DRM_DISALLOWED_OPERATION ||
-                    error.errorCode == PlaybackException.ERROR_CODE_DRM_LICENSE_EXPIRED ->
-                    "The DRM license for this stream has expired or disallows playback."
+                    chain.any { it is android.media.MediaCodec.CryptoException && it.message?.contains("ERROR_DRM_NO_LICENSE", ignoreCase = true) == true } ->
+                    "DRM Key Mismatch: The ClearKey pair provided for this channel does not match the stream's current encryption key (ERROR_DRM_NO_LICENSE). The channel's key may have been rotated or expired."
                 else ->
                     "DRM-protected stream failed to initialize or decrypt on this device."
             }
