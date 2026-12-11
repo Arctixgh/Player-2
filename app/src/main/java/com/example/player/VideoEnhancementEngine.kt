@@ -97,6 +97,45 @@ enum class VideoEnhancementPreset(
 }
 
 /**
+ * Quick presets for the independent Night Mode (Low Brightness) video filter.
+ * Values represent luminance reduction intensity from 0% (none) to 100% (maximum dimming).
+ */
+enum class NightModePreset(
+    val id: String,
+    val label: String,
+    val intensityPercent: Int,
+    val description: String
+) {
+    DIM(
+        id = "dim",
+        label = "Dim",
+        intensityPercent = 30,
+        description = "Slightly reduce video brightness"
+    ),
+    NIGHT(
+        id = "night",
+        label = "Night",
+        intensityPercent = 60,
+        description = "Comfortable brightness for nighttime viewing"
+    ),
+    DEEP_NIGHT(
+        id = "deep_night",
+        label = "Deep Night",
+        intensityPercent = 88,
+        description = "Ultra-low brightness for a completely dark room"
+    );
+
+    val intensity: Float get() = intensityPercent / 100f
+
+    companion object {
+        fun matchingPreset(intensity: Float): NightModePreset? {
+            val pct = (intensity.coerceIn(0f, 1f) * 100f).toInt()
+            return entries.firstOrNull { abs(it.intensityPercent - pct) <= 1 }
+        }
+    }
+}
+
+/**
  * Full real-time video enhancement parameter snapshot.
  * Ranges:
  * - brightness: -0.50f .. +0.50f (0f = neutral)
@@ -105,6 +144,8 @@ enum class VideoEnhancementPreset(
  * - gamma: 0.50f .. 2.00f (1f = neutral)
  * - temperature: -1.0f (cool) .. +1.0f (warm) (0f = neutral)
  * - sharpening: 0.0f .. 1.0f (0f = off; GPU AGSL shader on Android 13+)
+ * - nightModeEnabled: Independent Low Brightness (Night Mode) video filter toggle
+ * - nightModeIntensity: 0.0f .. 1.0f (0% .. 100% brightness reduction independent of Warm Filter & system brightness)
  */
 data class VideoEnhancementConfig(
     val preset: VideoEnhancementPreset = VideoEnhancementPreset.NORMAL,
@@ -113,18 +154,27 @@ data class VideoEnhancementConfig(
     val saturation: Float = 1f,
     val gamma: Float = 1f,
     val temperature: Float = 0f,
-    val sharpening: Float = 0f
+    val sharpening: Float = 0f,
+    val nightModeEnabled: Boolean = false,
+    val nightModeIntensity: Float = NightModePreset.NIGHT.intensity
 ) {
+    val isNightModeActive: Boolean
+        get() = nightModeEnabled && nightModeIntensity.coerceIn(0f, 1f) > 0.005f
+
+    val nightModeIntensityPercent: Int
+        get() = (nightModeIntensity.coerceIn(0f, 1f) * 100f).toInt()
+
     fun clamped(): VideoEnhancementConfig = copy(
         brightness = brightness.coerceIn(-0.50f, 0.50f),
         contrast = contrast.coerceIn(0.50f, 1.75f),
         saturation = saturation.coerceIn(0f, 2.0f),
         gamma = gamma.coerceIn(0.50f, 2.00f),
         temperature = temperature.coerceIn(-1.0f, 1.0f),
-        sharpening = sharpening.coerceIn(0f, 1.0f)
+        sharpening = sharpening.coerceIn(0f, 1.0f),
+        nightModeIntensity = nightModeIntensity.coerceIn(0f, 1.0f)
     )
 
-    fun isNeutral(includeSharpening: Boolean = true): Boolean {
+    fun isColorNeutral(includeSharpening: Boolean = true): Boolean {
         val colorNeutral = abs(brightness) < 0.005f &&
             abs(contrast - 1f) < 0.005f &&
             abs(saturation - 1f) < 0.005f &&
@@ -133,9 +183,45 @@ data class VideoEnhancementConfig(
         return if (includeSharpening) colorNeutral && sharpening < 0.005f else colorNeutral
     }
 
+    fun isNeutral(includeSharpening: Boolean = true): Boolean {
+        return isColorNeutral(includeSharpening = includeSharpening) && !isNightModeActive
+    }
+
+    /**
+     * Applies a color preset while preserving independent Night Mode (Low Brightness) settings.
+     */
+    fun withColorPreset(preset: VideoEnhancementPreset): VideoEnhancementConfig {
+        if (preset == VideoEnhancementPreset.CUSTOM) {
+            return copy(preset = VideoEnhancementPreset.CUSTOM).clamped()
+        }
+        return fromPreset(preset).copy(
+            nightModeEnabled = nightModeEnabled,
+            nightModeIntensity = nightModeIntensity
+        ).clamped()
+    }
+
+    /**
+     * Updates independent Night Mode (Low Brightness) settings without disturbing color presets or Warm Filter.
+     */
+    fun withNightMode(
+        enabled: Boolean = this.nightModeEnabled,
+        intensity: Float = this.nightModeIntensity
+    ): VideoEnhancementConfig = copy(
+        nightModeEnabled = enabled,
+        nightModeIntensity = intensity.coerceIn(0f, 1f)
+    ).clamped()
+
+    /**
+     * Applies a Night Mode quick preset (automatically enabling Night Mode and updating the slider).
+     */
+    fun withNightModePreset(preset: NightModePreset): VideoEnhancementConfig = copy(
+        nightModeEnabled = true,
+        nightModeIntensity = preset.intensity
+    ).clamped()
+
     /**
      * Updates any manual parameter and automatically switches preset to [VideoEnhancementPreset.CUSTOM]
-     * unless all resulting values match [VideoEnhancementPreset.NORMAL].
+     * unless all resulting color values match [VideoEnhancementPreset.NORMAL]. Preserves independent Night Mode.
      */
     fun withManualAdjustment(
         brightness: Float = this.brightness,
@@ -152,9 +238,15 @@ data class VideoEnhancementConfig(
             saturation = saturation,
             gamma = gamma,
             temperature = temperature,
-            sharpening = sharpening
+            sharpening = sharpening,
+            nightModeEnabled = nightModeEnabled,
+            nightModeIntensity = nightModeIntensity
         ).clamped()
-        return if (next.isNeutral()) fromPreset(VideoEnhancementPreset.NORMAL) else next
+        return if (next.isColorNeutral()) {
+            next.copy(preset = VideoEnhancementPreset.NORMAL)
+        } else {
+            next
+        }
     }
 
     companion object {
@@ -187,7 +279,8 @@ data class VideoEnhancementCapability(
     val isTrueGammaShaderSupported: Boolean,
     val pipelineLabel: String,
     val unavailableReason: String? = null,
-    val sharpeningUnavailableReason: String? = null
+    val sharpeningUnavailableReason: String? = null,
+    val isNightModeSupported: Boolean = isPipelineSupported
 )
 
 /**
@@ -195,12 +288,22 @@ data class VideoEnhancementCapability(
  *
  * - Android 13+ (API 33+): Single-pass AGSL [RuntimeShader] via [RenderEffect.createRuntimeShaderEffect]
  *   performing exact brightness, contrast, saturation, power-law gamma, RGB white-balance temperature,
- *   and 3×3 unsharp-mask sharpening directly on GPU video frames.
+ *   3×3 unsharp-mask sharpening, and independent Night Mode low-brightness multiplicative dimming
+ *   directly on GPU video frames.
  * - Android 12 (API 31-32): GPU [RenderEffect.createColorFilterEffect] with [ColorMatrixColorFilter].
  * - Android 7–11 (API 24-30): Hardware-accelerated [View.LAYER_TYPE_HARDWARE] [Paint] color filter.
  * - When config is neutral, clears all effects for zero rendering overhead.
  */
 object VideoEnhancementEngine {
+
+    /**
+     * Maximum luminance reduction at 100% Night Mode intensity (94% attenuation -> 6% luminance gain),
+     * allowing video brightness to go significantly darker than normal video brightness for pitch-black rooms
+     * while preserving subtle shadow detail without color shift.
+     */
+    const val MAX_NIGHT_MODE_REDUCTION = 0.94f
+
+    private val cachedShaders = java.util.WeakHashMap<View, Any>()
 
     private const val AGSL_ENHANCEMENT_SHADER = """
         uniform shader content;
@@ -210,6 +313,7 @@ object VideoEnhancementEngine {
         uniform float uGamma;
         uniform float uTemperature;
         uniform float uSharpening;
+        uniform float uNightDimFactor;
 
         half4 main(float2 coord) {
             half4 baseSample = content.eval(coord);
@@ -249,9 +353,31 @@ object VideoEnhancementEngine {
             rgb = mix(half3(luma), rgb, half(uSaturation));
             rgb = clamp(rgb, half3(0.0), half3(1.0));
 
+            // Independent Night Mode (Low Brightness Filter): pure luminance scaling with zero color cast
+            rgb *= half(uNightDimFactor);
+
             return half4(rgb, baseSample.a);
         }
     """
+
+    /**
+     * Computes multiplicative luminance gain in [0.06f, 1.0f] for the independent Night Mode filter.
+     * 1.0f = no dimming; 0.06f = maximum 94% reduction at 100% intensity.
+     */
+    fun computeNightModeGain(enabled: Boolean, intensity: Float): Float {
+        if (!enabled) return 1.0f
+        val clamped = intensity.coerceIn(0f, 1f)
+        if (clamped <= 0.001f) return 1.0f
+        return (1.0f - clamped * MAX_NIGHT_MODE_REDUCTION).coerceIn(1.0f - MAX_NIGHT_MODE_REDUCTION, 1.0f)
+    }
+
+    /**
+     * Equivalent alpha in [0.0f, 0.94f] for hardware-composited black dimming (DRM SurfaceView & PiP windows),
+     * mathematically identical to multiplicative luminance scaling: out = video * (1 - alpha) = video * gain.
+     */
+    fun computeNightModeDimAlpha(enabled: Boolean, intensity: Float): Float {
+        return (1.0f - computeNightModeGain(enabled, intensity)).coerceIn(0f, MAX_NIGHT_MODE_REDUCTION)
+    }
 
     fun detectCapability(
         isDrmProtected: Boolean,
@@ -264,7 +390,8 @@ object VideoEnhancementEngine {
                 isSharpeningSupported = false,
                 isTrueGammaShaderSupported = false,
                 pipelineLabel = "Audio-Only",
-                unavailableReason = "Video enhancement is inactive during Audio-Only playback."
+                unavailableReason = "Video enhancement is inactive during Audio-Only playback.",
+                isNightModeSupported = false
             )
         }
         if (isDrmProtected) {
@@ -273,7 +400,8 @@ object VideoEnhancementEngine {
                 isSharpeningSupported = false,
                 isTrueGammaShaderSupported = false,
                 pipelineLabel = "DRM Secure Surface",
-                unavailableReason = "DRM-protected streams require a secure hardware surface that blocks post-processing filters."
+                unavailableReason = "DRM-protected streams require a secure hardware surface that blocks pixel shaders. Night Mode low-brightness dimming remains active.",
+                isNightModeSupported = true
             )
         }
         val agslSupported = sdkInt >= Build.VERSION_CODES.TIRAMISU
@@ -291,15 +419,19 @@ object VideoEnhancementEngine {
                 null
             } else {
                 "Sharpening requires Android 13+ GPU RuntimeShader support"
-            }
+            },
+            isNightModeSupported = true
         )
     }
 
     /**
      * Builds a real 4×5 RGBA [ColorMatrix] combining saturation, contrast, gamma tone-curve lift,
-     * RGB color temperature shift, and brightness offset.
+     * RGB color temperature shift, brightness offset, and independent Night Mode luminance scaling.
      */
-    fun buildColorMatrix(config: VideoEnhancementConfig): ColorMatrix {
+    fun buildColorMatrix(
+        config: VideoEnhancementConfig,
+        nightDimGainOverride: Float? = null
+    ): ColorMatrix {
         val safe = config.clamped()
         val combined = ColorMatrix()
 
@@ -333,6 +465,22 @@ object VideoEnhancementEngine {
             )
         )
         combined.postConcat(toneMatrix)
+
+        // 5. Independent Night Mode low-brightness multiplicative scaling (pure neutral luminance reduction)
+        val nightGain = (nightDimGainOverride
+            ?: computeNightModeGain(safe.nightModeEnabled, safe.nightModeIntensity))
+            .coerceIn(1.0f - MAX_NIGHT_MODE_REDUCTION, 1.0f)
+        if (nightGain < 0.999f) {
+            val nightMatrix = ColorMatrix(
+                floatArrayOf(
+                    nightGain, 0f, 0f, 0f, 0f,
+                    0f, nightGain, 0f, 0f, 0f,
+                    0f, 0f, nightGain, 0f, 0f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+            combined.postConcat(nightMatrix)
+        }
         return combined
     }
 
@@ -341,14 +489,20 @@ object VideoEnhancementEngine {
         playerView: PlayerView,
         config: VideoEnhancementConfig,
         isDrmProtected: Boolean,
-        isAudioOnly: Boolean
+        isAudioOnly: Boolean,
+        nightDimGainOverride: Float? = null
     ): Boolean {
         val surfaceView = playerView.videoSurfaceView ?: return false
         val safe = config.clamped()
         val capability = detectCapability(isDrmProtected = isDrmProtected, isAudioOnly = isAudioOnly)
+        val effectiveNightGain = (nightDimGainOverride
+            ?: computeNightModeGain(safe.nightModeEnabled, safe.nightModeIntensity))
+            .coerceIn(1.0f - MAX_NIGHT_MODE_REDUCTION, 1.0f)
+        val isEffectivelyNeutral = safe.isColorNeutral(includeSharpening = capability.isSharpeningSupported) &&
+            effectiveNightGain >= 0.999f
 
         // Only TextureView participates in View RenderEffect / hardware-layer ColorMatrix filters.
-        if (surfaceView !is TextureView || !capability.isPipelineSupported || safe.isNeutral(includeSharpening = capability.isSharpeningSupported)) {
+        if (surfaceView !is TextureView || !capability.isPipelineSupported || isEffectivelyNeutral) {
             clearSurfaceEffects(surfaceView)
             return false
         }
@@ -356,16 +510,16 @@ object VideoEnhancementEngine {
         return try {
             when {
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
-                    applyAgslRenderEffect(surfaceView, safe)
+                    applyAgslRenderEffect(surfaceView, safe, effectiveNightGain)
                     true
                 }
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-                    applyColorMatrixRenderEffect(surfaceView, safe)
+                    applyColorMatrixRenderEffect(surfaceView, safe, effectiveNightGain)
                     true
                 }
                 else -> {
                     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                        colorFilter = ColorMatrixColorFilter(buildColorMatrix(safe))
+                        colorFilter = ColorMatrixColorFilter(buildColorMatrix(safe, effectiveNightGain))
                     }
                     surfaceView.setLayerType(View.LAYER_TYPE_HARDWARE, paint)
                     true
@@ -375,7 +529,7 @@ object VideoEnhancementEngine {
             // Safe fallback to ColorMatrix if a device GPU rejects AGSL shader compilation
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    applyColorMatrixRenderEffect(surfaceView, safe)
+                    applyColorMatrixRenderEffect(surfaceView, safe, effectiveNightGain)
                     true
                 } else {
                     clearSurfaceEffects(surfaceView)
@@ -398,21 +552,30 @@ object VideoEnhancementEngine {
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun applyAgslRenderEffect(target: View, config: VideoEnhancementConfig) {
-        val shader = RuntimeShader(AGSL_ENHANCEMENT_SHADER).apply {
-            setFloatUniform("uBrightness", config.brightness)
-            setFloatUniform("uContrast", config.contrast)
-            setFloatUniform("uSaturation", config.saturation)
-            setFloatUniform("uGamma", config.gamma)
-            setFloatUniform("uTemperature", config.temperature)
-            setFloatUniform("uSharpening", config.sharpening)
-        }
+    private fun applyAgslRenderEffect(
+        target: View,
+        config: VideoEnhancementConfig,
+        nightDimGain: Float
+    ) {
+        val shader = (cachedShaders[target] as? RuntimeShader)
+            ?: RuntimeShader(AGSL_ENHANCEMENT_SHADER).also { cachedShaders[target] = it }
+        shader.setFloatUniform("uBrightness", config.brightness)
+        shader.setFloatUniform("uContrast", config.contrast)
+        shader.setFloatUniform("uSaturation", config.saturation)
+        shader.setFloatUniform("uGamma", config.gamma)
+        shader.setFloatUniform("uTemperature", config.temperature)
+        shader.setFloatUniform("uSharpening", config.sharpening)
+        shader.setFloatUniform("uNightDimFactor", nightDimGain)
         target.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"))
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
-    private fun applyColorMatrixRenderEffect(target: View, config: VideoEnhancementConfig) {
-        val filter = ColorMatrixColorFilter(buildColorMatrix(config))
+    private fun applyColorMatrixRenderEffect(
+        target: View,
+        config: VideoEnhancementConfig,
+        nightDimGain: Float
+    ) {
+        val filter = ColorMatrixColorFilter(buildColorMatrix(config, nightDimGain))
         target.setRenderEffect(RenderEffect.createColorFilterEffect(filter))
     }
 }

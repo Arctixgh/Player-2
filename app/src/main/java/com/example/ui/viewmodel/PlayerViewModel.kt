@@ -249,6 +249,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _playbackQueue = MutableStateFlow<List<MediaItemModel>>(emptyList())
     val playbackQueue: StateFlow<List<MediaItemModel>> = _playbackQueue.asStateFlow()
 
+    // Session-scoped Video Enhancement state used when rememberVideoAdjustments is OFF,
+    // surviving orientation changes, HUD visibility toggles, and PiP window transitions cleanly.
+    private val _sessionVideoEnhancement = MutableStateFlow(VideoEnhancementConfig.NORMAL)
+    val sessionVideoEnhancement: StateFlow<VideoEnhancementConfig> = _sessionVideoEnhancement.asStateFlow()
+
     data class WalkthroughLaunchRequest(
         val startFeatureId: String? = null,
         val token: Long = System.nanoTime()
@@ -1546,15 +1551,29 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         repository.setStatsVisibleFields(current)
     }
 
+    fun updateSessionVideoEnhancement(config: VideoEnhancementConfig) {
+        _sessionVideoEnhancement.value = config.clamped()
+    }
+
     fun updateVideoEnhancement(config: VideoEnhancementConfig) = viewModelScope.launch {
-        repository.setVideoEnhancement(config.clamped())
+        val clamped = config.clamped()
+        _sessionVideoEnhancement.value = clamped
+        repository.setVideoEnhancement(clamped)
     }
 
     fun selectVideoEnhancementPreset(preset: VideoEnhancementPreset) = viewModelScope.launch {
-        repository.setVideoEnhancement(VideoEnhancementConfig.fromPreset(preset))
+        val current = if (settings.value.rememberVideoAdjustments) {
+            settings.value.toVideoEnhancementConfig()
+        } else {
+            _sessionVideoEnhancement.value
+        }
+        val next = current.withColorPreset(preset)
+        _sessionVideoEnhancement.value = next
+        repository.setVideoEnhancement(next)
     }
 
     fun resetVideoEnhancement() = viewModelScope.launch {
+        _sessionVideoEnhancement.value = VideoEnhancementConfig.NORMAL
         repository.setVideoEnhancement(VideoEnhancementConfig.NORMAL)
     }
 

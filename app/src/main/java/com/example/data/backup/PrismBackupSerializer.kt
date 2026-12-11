@@ -124,6 +124,8 @@ object PrismBackupSerializer {
             put("videoGamma", settings.videoGamma.toDouble())
             put("videoTemperature", settings.videoTemperature.toDouble())
             put("videoSharpening", settings.videoSharpening.toDouble())
+            put("videoNightModeEnabled", settings.videoNightModeEnabled)
+            put("videoNightModeIntensity", settings.videoNightModeIntensity.toDouble())
             put("rememberVideoAdjustments", settings.rememberVideoAdjustments)
             put("lockUnlockMode", LockUnlockMode.fromId(settings.lockUnlockMode).id)
             put("lockRequireConfirmation", settings.lockRequireConfirmation)
@@ -333,6 +335,8 @@ object PrismBackupSerializer {
                 videoGamma = s.optDouble("videoGamma", fallback.videoGamma.toDouble()).toFloat().coerceIn(0.5f, 2f),
                 videoTemperature = s.optDouble("videoTemperature", fallback.videoTemperature.toDouble()).toFloat().coerceIn(-1f, 1f),
                 videoSharpening = s.optDouble("videoSharpening", fallback.videoSharpening.toDouble()).toFloat().coerceIn(0f, 1f),
+                videoNightModeEnabled = s.optBoolean("videoNightModeEnabled", fallback.videoNightModeEnabled),
+                videoNightModeIntensity = s.optDouble("videoNightModeIntensity", fallback.videoNightModeIntensity.toDouble()).toFloat().coerceIn(0f, 1f),
                 rememberVideoAdjustments = s.optBoolean("rememberVideoAdjustments", fallback.rememberVideoAdjustments),
                 lockUnlockMode = s.optString("lockUnlockMode", "").takeIf { it.isNotBlank() }
                     ?.let { LockUnlockMode.fromId(it).id } ?: fallback.lockUnlockMode,

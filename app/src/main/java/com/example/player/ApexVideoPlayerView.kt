@@ -168,6 +168,8 @@ fun ApexVideoPlayerView(
     onWalkthroughExitToCaller: () -> Unit = {},
     customizationCallbacks: PlayerCustomizationCallbacks = PlayerCustomizationCallbacks(),
     onUpdateLastZoomScale: (Float) -> Unit = {},
+    sessionEnhancementConfig: VideoEnhancementConfig? = null,
+    onUpdateSessionEnhancementConfig: ((VideoEnhancementConfig) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -196,12 +198,18 @@ fun ApexVideoPlayerView(
     val isDrmProtected = state.stats.drmStatus != "None" &&
         state.stats.drmStatus.isNotBlank() &&
         state.stats.drmStatus != "N/A"
-    var sessionEnhancementConfig by remember(state.uri) { mutableStateOf(VideoEnhancementConfig.NORMAL) }
-    var liveDragEnhancementConfig by remember(state.uri) { mutableStateOf<VideoEnhancementConfig?>(null) }
+    var localSessionEnhancement by remember { mutableStateOf(VideoEnhancementConfig.NORMAL) }
+    val effectiveSessionEnhancement = sessionEnhancementConfig ?: localSessionEnhancement
+    fun updateSessionEnhancement(next: VideoEnhancementConfig) {
+        val clamped = next.clamped()
+        localSessionEnhancement = clamped
+        onUpdateSessionEnhancementConfig?.invoke(clamped)
+    }
+    var liveDragEnhancementConfig by remember { mutableStateOf<VideoEnhancementConfig?>(null) }
     val activeEnhancementConfig = liveDragEnhancementConfig ?: if (settings.rememberVideoAdjustments) {
         settings.toVideoEnhancementConfig()
     } else {
-        sessionEnhancementConfig
+        effectiveSessionEnhancement
     }
     val enhancementCapability = remember(isDrmProtected, state.isAudioOnlyMode) {
         VideoEnhancementEngine.detectCapability(
@@ -209,6 +217,24 @@ fun ApexVideoPlayerView(
             isAudioOnly = state.isAudioOnlyMode
         )
     }
+
+    // Independent Night Mode (Low Brightness Filter): smooth transitions for toggle/presets,
+    // zero-latency instantaneous updates while dragging the horizontal intensity slider.
+    val targetNightDimGain = if (!state.isAudioOnlyMode) {
+        VideoEnhancementEngine.computeNightModeGain(
+            enabled = activeEnhancementConfig.nightModeEnabled,
+            intensity = activeEnhancementConfig.nightModeIntensity
+        )
+    } else {
+        1.0f
+    }
+    val animatedNightDimGain by animateFloatAsState(
+        targetValue = targetNightDimGain,
+        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        label = "videoEnhancementNightDimGain"
+    )
+    val effectiveNightDimGain = if (isVideoEnhancementImmersive) targetNightDimGain else animatedNightDimGain
+    val effectiveNightDimAlpha = (1f - effectiveNightDimGain).coerceIn(0f, VideoEnhancementEngine.MAX_NIGHT_MODE_REDUCTION)
 
     val anySheetOpen = showAudioSheet ||
         showEqualizerSheet ||
@@ -464,14 +490,15 @@ fun ApexVideoPlayerView(
         }
     }
 
-    // Apply GPU video enhancement whenever view, config, DRM status, or audio-only changes
-    LaunchedEffect(playerViewRef, activeEnhancementConfig, isDrmProtected, state.isAudioOnlyMode) {
+    // Apply GPU video enhancement & independent Night Mode whenever view, config, animated gain, DRM, or audio-only changes
+    LaunchedEffect(playerViewRef, activeEnhancementConfig, effectiveNightDimGain, isDrmProtected, state.isAudioOnlyMode) {
         playerViewRef?.let { pv ->
             VideoEnhancementEngine.applyToPlayerView(
                 playerView = pv,
                 config = activeEnhancementConfig,
                 isDrmProtected = isDrmProtected,
-                isAudioOnly = state.isAudioOnlyMode
+                isAudioOnly = state.isAudioOnlyMode,
+                nightDimGainOverride = effectiveNightDimGain
             )
         }
     }
@@ -807,7 +834,8 @@ fun ApexVideoPlayerView(
                                 playerView = this,
                                 config = activeEnhancementConfig,
                                 isDrmProtected = isDrmProtected,
-                                isAudioOnly = state.isAudioOnlyMode
+                                isAudioOnly = state.isAudioOnlyMode,
+                                nightDimGainOverride = effectiveNightDimGain
                             )
                             playerViewRef = this
                         }
@@ -837,7 +865,8 @@ fun ApexVideoPlayerView(
                             playerView = playerView,
                             config = activeEnhancementConfig,
                             isDrmProtected = isDrmProtected,
-                            isAudioOnly = state.isAudioOnlyMode
+                            isAudioOnly = state.isAudioOnlyMode,
+                            nightDimGainOverride = effectiveNightDimGain
                         )
                     },
                     modifier = videoSurfaceModifier.onGloballyPositioned { coords ->
@@ -855,6 +884,16 @@ fun ApexVideoPlayerView(
                             }
                         }
                     }
+                )
+            }
+
+            // DRM secure SurfaceView fallback for independent Night Mode low-brightness filter
+            // (Non-DRM TextureView playback applies this directly in the GPU AGSL/ColorMatrix pipeline.)
+            if (isDrmProtected && !state.isAudioOnlyMode && effectiveNightDimAlpha > 0.001f) {
+                Box(
+                    modifier = videoSurfaceModifier
+                        .background(Color.Black.copy(alpha = effectiveNightDimAlpha))
+                        .testTag("video_night_mode_drm_dim_overlay")
                 )
             }
 
@@ -1584,11 +1623,11 @@ fun ApexVideoPlayerView(
                         rememberAdjustments = settings.rememberVideoAdjustments,
                         onSelectPreset = { preset ->
                             liveDragEnhancementConfig = null
-                            val next = VideoEnhancementConfig.fromPreset(preset)
+                            val next = activeEnhancementConfig.withColorPreset(preset)
                             if (settings.rememberVideoAdjustments) {
                                 customizationCallbacks.onSelectVideoEnhancementPreset(preset)
                             } else {
-                                sessionEnhancementConfig = next
+                                updateSessionEnhancement(next)
                             }
                             userInteractedTime = System.currentTimeMillis()
                         },
@@ -1598,21 +1637,21 @@ fun ApexVideoPlayerView(
                                 // Immediate 60fps local GPU preview without DataStore write lag during drag
                                 liveDragEnhancementConfig = clamped
                                 if (!settings.rememberVideoAdjustments) {
-                                    sessionEnhancementConfig = clamped
+                                    updateSessionEnhancement(clamped)
                                 }
                             } else {
                                 liveDragEnhancementConfig = null
                                 if (settings.rememberVideoAdjustments) {
                                     customizationCallbacks.onUpdateVideoEnhancementConfig(clamped)
                                 } else {
-                                    sessionEnhancementConfig = clamped
+                                    updateSessionEnhancement(clamped)
                                 }
                             }
                             userInteractedTime = System.currentTimeMillis()
                         },
                         onReset = {
                             liveDragEnhancementConfig = null
-                            sessionEnhancementConfig = VideoEnhancementConfig.NORMAL
+                            updateSessionEnhancement(VideoEnhancementConfig.NORMAL)
                             customizationCallbacks.onResetVideoEnhancement()
                             userInteractedTime = System.currentTimeMillis()
                         },
@@ -1622,7 +1661,7 @@ fun ApexVideoPlayerView(
                             if (rememberAdj && !settings.rememberVideoAdjustments) {
                                 customizationCallbacks.onUpdateVideoEnhancementConfig(effective)
                             } else if (!rememberAdj && settings.rememberVideoAdjustments) {
-                                sessionEnhancementConfig = effective
+                                updateSessionEnhancement(effective)
                             }
                             customizationCallbacks.onToggleRememberVideoAdjustments(rememberAdj)
                             userInteractedTime = System.currentTimeMillis()
@@ -1636,7 +1675,7 @@ fun ApexVideoPlayerView(
                                     if (settings.rememberVideoAdjustments) {
                                         customizationCallbacks.onUpdateVideoEnhancementConfig(committed)
                                     } else {
-                                        sessionEnhancementConfig = committed
+                                        updateSessionEnhancement(committed)
                                     }
                                 }
                             } else {
@@ -1650,7 +1689,7 @@ fun ApexVideoPlayerView(
                                 if (settings.rememberVideoAdjustments) {
                                     customizationCallbacks.onUpdateVideoEnhancementConfig(committed)
                                 } else {
-                                    sessionEnhancementConfig = committed
+                                    updateSessionEnhancement(committed)
                                 }
                             }
                             isVideoEnhancementImmersive = false

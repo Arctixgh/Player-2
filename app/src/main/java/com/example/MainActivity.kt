@@ -904,6 +904,16 @@ fun MainContent(
     val settingsPlayerState by viewModel.playerState.collectAsState()
     val hasCompletedWalkthrough by viewModel.hasCompletedWalkthrough.collectAsState()
     val iptvPlaylists by viewModel.iptv.playlists.collectAsState()
+    val sessionVideoEnhancement by viewModel.sessionVideoEnhancement.collectAsState()
+    val effectiveEnhancementConfig = if (settings.rememberVideoAdjustments) {
+        settings.toVideoEnhancementConfig()
+    } else {
+        sessionVideoEnhancement
+    }
+    val pipNightModeDimAlpha = com.example.player.VideoEnhancementEngine.computeNightModeDimAlpha(
+        enabled = effectiveEnhancementConfig.nightModeEnabled,
+        intensity = effectiveEnhancementConfig.nightModeIntensity
+    )
     val remoteM3uPlaylistCount = remember(iptvPlaylists) {
         iptvPlaylists.count { it.sourceType == com.example.data.model.IptvSourceType.REMOTE_URL }
     }
@@ -923,6 +933,7 @@ fun MainContent(
         NativePipVideoView(
             playerManager = viewModel.playerManager,
             pipSubtitleStyle = settings.toPipSubtitleStyle(),
+            nightModeDimAlpha = pipNightModeDimAlpha,
             modifier = Modifier.fillMaxSize()
         )
         return
@@ -1539,6 +1550,7 @@ fun MainContent(
             InAppFloatingPipHost(
                 viewModel = viewModel,
                 pipSubtitleStyle = settings.toPipSubtitleStyle(),
+                nightModeDimAlpha = pipNightModeDimAlpha,
                 bottomClearance = bottomNavClearance,
                 onVideoBoundsChanged = onVideoBoundsChanged
             )
@@ -1610,9 +1622,15 @@ fun MainContent(
 fun NativePipVideoView(
     playerManager: ApexPlayerManager,
     modifier: Modifier = Modifier,
-    pipSubtitleStyle: com.example.data.preferences.PipSubtitleStyle = com.example.data.preferences.PipSubtitleStyle.DEFAULT
+    pipSubtitleStyle: com.example.data.preferences.PipSubtitleStyle = com.example.data.preferences.PipSubtitleStyle.DEFAULT,
+    nightModeDimAlpha: Float = 0f
 ) {
     val playerState by playerManager.uiState.collectAsState()
+    val targetDimAlpha = if (!playerState.isAudioOnlyMode) {
+        nightModeDimAlpha.coerceIn(0f, com.example.player.VideoEnhancementEngine.MAX_NIGHT_MODE_REDUCTION)
+    } else {
+        0f
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -1657,6 +1675,16 @@ fun NativePipVideoView(
             },
             modifier = Modifier.fillMaxSize()
         )
+
+        // Hardware-composited Night Mode low-brightness filter in native System PiP (strictly beneath subtitles & progress bar)
+        if (targetDimAlpha > 0.001f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = targetDimAlpha))
+                    .testTag("native_pip_night_mode_dim")
+            )
+        }
 
         if (playerState.currentSubtitleText.isNotBlank()) {
             com.example.player.PipSubtitleOverlayHost(
@@ -1769,6 +1797,7 @@ private fun PlayerScreenDestination(
     onVideoBoundsChanged: (Rect) -> Unit
 ) {
     val playerState by viewModel.playerState.collectAsState()
+    val sessionEnhancement by viewModel.sessionVideoEnhancement.collectAsState()
     val walkthroughLaunchRequest by viewModel.walkthroughLaunchRequest.collectAsState()
     val hasCompletedWalkthrough by viewModel.hasCompletedWalkthrough.collectAsState()
     val context = LocalContext.current
@@ -1799,7 +1828,9 @@ private fun PlayerScreenDestination(
         onWalkthroughCompleted = { viewModel.markWalkthroughCompleted() },
         onWalkthroughExitToCaller = { viewModel.exitWalkthroughSession() },
         customizationCallbacks = customizationCallbacks,
-        onUpdateLastZoomScale = { viewModel.updateLastVideoZoomScale(it) }
+        onUpdateLastZoomScale = { viewModel.updateLastVideoZoomScale(it) },
+        sessionEnhancementConfig = sessionEnhancement,
+        onUpdateSessionEnhancementConfig = { viewModel.updateSessionVideoEnhancement(it) }
     )
 }
 
@@ -1807,6 +1838,7 @@ private fun PlayerScreenDestination(
 private fun InAppFloatingPipHost(
     viewModel: PlayerViewModel,
     pipSubtitleStyle: com.example.data.preferences.PipSubtitleStyle,
+    nightModeDimAlpha: Float,
     bottomClearance: Dp,
     onVideoBoundsChanged: (Rect) -> Unit
 ) {
@@ -1819,6 +1851,7 @@ private fun InAppFloatingPipHost(
             onExpand = { viewModel.expandFromInAppPip() },
             onClose = { viewModel.closeInAppPip() },
             pipSubtitleStyle = pipSubtitleStyle,
+            nightModeDimAlpha = nightModeDimAlpha,
             onVideoBoundsChanged = onVideoBoundsChanged
         )
     }

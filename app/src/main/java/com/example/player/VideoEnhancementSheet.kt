@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.Deblur
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tonality
@@ -223,10 +224,16 @@ enum class VideoEnhancementParameter(
     fun neutralFraction(): Float = normalizedFraction(neutralValue)
 }
 
+private sealed interface ActiveImmersiveControl {
+    data class ColorParam(val parameter: VideoEnhancementParameter) : ActiveImmersiveControl
+    data object NightModeIntensity : ActiveImmersiveControl
+}
+
 /**
  * Interactive real-time Video Enhancement controller with Immersive Floating Horizontal Slider Mode.
  *
- * - Displays the full controller (presets, horizontal sliders, reset, remember toggle) when opened.
+ * - Displays the full controller (presets, horizontal sliders, independent Night Mode low-brightness
+ *   filter with quick presets, reset, remember toggle) when opened.
  * - Immediately hides the entire controller and backdrop scrim the moment the user begins
  *   interacting with any slider, displaying ONLY a sleek floating horizontal slider over the
  *   unobstructed live video so changes can be judged in real time.
@@ -245,21 +252,23 @@ fun VideoEnhancementSheet(
     onImmersiveSliderActiveChange: (Boolean) -> Unit = {}
 ) {
     val safeConfig = config.clamped()
-    var activeImmersiveParam by remember { mutableStateOf<VideoEnhancementParameter?>(null) }
-    var lastImmersiveParam by remember { mutableStateOf(VideoEnhancementParameter.BRIGHTNESS) }
+    var activeImmersiveControl by remember { mutableStateOf<ActiveImmersiveControl?>(null) }
+    var lastImmersiveControl by remember {
+        mutableStateOf<ActiveImmersiveControl>(ActiveImmersiveControl.ColorParam(VideoEnhancementParameter.BRIGHTNESS))
+    }
 
-    val isImmersive = activeImmersiveParam != null
-    LaunchedEffect(activeImmersiveParam) {
-        activeImmersiveParam?.let { lastImmersiveParam = it }
-        onImmersiveSliderActiveChange(activeImmersiveParam != null)
+    val isImmersive = activeImmersiveControl != null
+    LaunchedEffect(activeImmersiveControl) {
+        activeImmersiveControl?.let { lastImmersiveControl = it }
+        onImmersiveSliderActiveChange(activeImmersiveControl != null)
     }
     DisposableEffect(Unit) {
         onDispose { onImmersiveSliderActiveChange(false) }
     }
 
     BackHandler {
-        if (activeImmersiveParam != null) {
-            activeImmersiveParam = null
+        if (activeImmersiveControl != null) {
+            activeImmersiveControl = null
         } else {
             onDismiss()
         }
@@ -567,7 +576,7 @@ fun VideoEnhancementSheet(
                                 }
                             }
 
-                            // Independent enhancement controls — dragging any control activates Immersive Vertical Slider Mode
+                            // Independent enhancement controls — dragging any control activates Immersive Horizontal Slider Mode
                             VideoEnhancementParameter.entries.forEach { param ->
                                 val isParamSupported = if (param == VideoEnhancementParameter.SHARPENING) {
                                     capability.isPipelineSupported && capability.isSharpeningSupported
@@ -586,15 +595,33 @@ fun VideoEnhancementSheet(
                                     valueLabel = param.formatValue(currentValue, isSupported = isParamSupported),
                                     enabled = isParamSupported,
                                     helperText = helperText,
-                                    onDragStarted = { activeImmersiveParam = param },
+                                    onDragStarted = {
+                                        activeImmersiveControl = ActiveImmersiveControl.ColorParam(param)
+                                    },
                                     onUpdateConfig = onUpdateConfig,
                                     onDragEnded = {
-                                        if (activeImmersiveParam == param) {
-                                            activeImmersiveParam = null
+                                        if (activeImmersiveControl == ActiveImmersiveControl.ColorParam(param)) {
+                                            activeImmersiveControl = null
                                         }
                                     }
                                 )
                             }
+
+                            // Independent Night Mode (Low Brightness Video Filter)
+                            NightModeEnhancementCard(
+                                config = safeConfig,
+                                enabled = capability.isNightModeSupported,
+                                interactionBlocked = isImmersive,
+                                onUpdateConfig = onUpdateConfig,
+                                onDragStarted = {
+                                    activeImmersiveControl = ActiveImmersiveControl.NightModeIntensity
+                                },
+                                onDragEnded = {
+                                    if (activeImmersiveControl == ActiveImmersiveControl.NightModeIntensity) {
+                                        activeImmersiveControl = null
+                                    }
+                                }
+                            )
 
                             // Remember adjustments toggle
                             Row(
@@ -667,14 +694,12 @@ fun VideoEnhancementSheet(
                 .safeDrawingPadding()
                 .padding(horizontal = 20.dp, vertical = 18.dp)
         ) {
-            val activeParam = activeImmersiveParam ?: lastImmersiveParam
-            val currentVal = activeParam.valueOf(safeConfig)
+            val activeControl = activeImmersiveControl ?: lastImmersiveControl
             FloatingHorizontalEnhancementSlider(
-                parameter = activeParam,
+                control = activeControl,
                 config = safeConfig,
-                value = currentVal,
                 onUpdateConfig = onUpdateConfig,
-                onRelease = { activeImmersiveParam = null }
+                onRelease = { activeImmersiveControl = null }
             )
         }
     }
@@ -829,14 +854,305 @@ private fun ImmersiveEnhancementSliderRow(
 }
 
 /**
+ * Dedicated independent Night Mode (Low Brightness Video Filter) section inside Video Enhancement.
+ * Features an ON/OFF toggle, 3 quick presets (Dim, Night, Deep Night), and a 0%-100% horizontal
+ * intensity slider wired to the same Immersive Floating Horizontal Slider Mode.
+ */
+@Composable
+private fun NightModeEnhancementCard(
+    config: VideoEnhancementConfig,
+    enabled: Boolean,
+    interactionBlocked: Boolean,
+    onUpdateConfig: (VideoEnhancementConfig) -> Unit,
+    onDragStarted: () -> Unit,
+    onDragEnded: () -> Unit
+) {
+    val latestConfig by rememberUpdatedState(config)
+    val latestOnUpdate by rememberUpdatedState(onUpdateConfig)
+    val latestOnDragStarted by rememberUpdatedState(onDragStarted)
+    val latestOnDragEnded by rememberUpdatedState(onDragEnded)
+
+    val intensity = config.nightModeIntensity.coerceIn(0f, 1f)
+    val intensityPercent = (intensity * 100f).roundToInt()
+    val matchingPreset = NightModePreset.matchingPreset(intensity)
+    val isActive = enabled && config.nightModeEnabled
+
+    val statusText = when {
+        !enabled -> "Inactive in Audio-Only playback"
+        !config.nightModeEnabled -> "Independent low-brightness video filter"
+        matchingPreset != null -> "${matchingPreset.label} • $intensityPercent% video dimming"
+        else -> "Custom • $intensityPercent% video dimming"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(PlayerPalette.surfaceElevated)
+            .border(
+                width = 1.dp,
+                color = if (isActive) PlayerPalette.accent.copy(alpha = 0.55f) else PlayerPalette.border,
+                shape = RoundedCornerShape(16.dp)
+            )
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .testTag("video_night_mode_section"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Header row with dedicated ON/OFF Switch
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = enabled && !interactionBlocked) {
+                    onUpdateConfig(config.withNightMode(enabled = !config.nightModeEnabled))
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isActive) PlayerPalette.accent.copy(alpha = 0.20f)
+                            else PlayerPalette.surface
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.NightsStay,
+                        contentDescription = null,
+                        tint = if (isActive) PlayerPalette.accent else PlayerPalette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Night Mode",
+                        color = if (enabled) PlayerPalette.textPrimary else PlayerPalette.textMuted,
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = statusText,
+                        color = if (isActive) PlayerPalette.accent else PlayerPalette.textSecondary,
+                        fontFamily = PlusJakartaFontFamily,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Switch(
+                checked = isActive,
+                enabled = enabled,
+                onCheckedChange = { checked ->
+                    if (!interactionBlocked) {
+                        onUpdateConfig(config.withNightMode(enabled = checked))
+                    }
+                },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = PlayerPalette.onAccent,
+                    checkedTrackColor = PlayerPalette.accent
+                ),
+                modifier = Modifier.testTag("video_night_mode_toggle")
+            )
+        }
+
+        // Quick Presets Row (Dim, Night, Deep Night)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            NightModePreset.entries.forEach { preset ->
+                val selected = isActive && matchingPreset == preset
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (selected) PlayerPalette.accent else PlayerPalette.surface
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = if (selected) PlayerPalette.accent else PlayerPalette.border,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable(enabled = enabled && !interactionBlocked) {
+                            onUpdateConfig(config.withNightModePreset(preset))
+                        }
+                        .padding(horizontal = 8.dp, vertical = 7.dp)
+                        .testTag("video_night_preset_${preset.id}"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = preset.label,
+                        color = when {
+                            !enabled -> PlayerPalette.textMuted
+                            selected -> PlayerPalette.onAccent
+                            else -> PlayerPalette.textPrimary
+                        },
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${preset.intensityPercent}%",
+                        color = when {
+                            !enabled -> PlayerPalette.textMuted
+                            selected -> PlayerPalette.onAccent.copy(alpha = 0.85f)
+                            else -> PlayerPalette.textSecondary
+                        },
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 10.sp,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        // Horizontal Intensity Slider (0% - 100%) with Immersive Floating Horizontal Slider Mode
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Dim Intensity",
+                    color = if (enabled) PlayerPalette.textPrimary else PlayerPalette.textMuted,
+                    fontFamily = OutfitFontFamily,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp
+                )
+                Text(
+                    text = if (isActive) "$intensityPercent%" else "Off ($intensityPercent%)",
+                    color = if (isActive) PlayerPalette.accent else PlayerPalette.textSecondary,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    modifier = Modifier.testTag("video_night_mode_value")
+                )
+            }
+
+            var sliderCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .onGloballyPositioned { sliderCoords = it }
+                    .semantics(mergeDescendants = true) {
+                        progressBarRangeInfo = ProgressBarRangeInfo(
+                            current = intensity,
+                            range = 0f..1f
+                        )
+                        if (enabled) {
+                            setProgress { target ->
+                                val clamped = target.coerceIn(0f, 1f)
+                                latestOnUpdate(
+                                    latestConfig.withNightMode(
+                                        enabled = true,
+                                        intensity = clamped
+                                    )
+                                )
+                                true
+                            }
+                        }
+                    }
+                    .pointerInput(enabled) {
+                        if (!enabled) return@pointerInput
+                        fun toRootSpace(localOffset: Offset): Offset {
+                            val coords = sliderCoords
+                            return if (coords != null && coords.isAttached) {
+                                coords.localToRoot(localOffset)
+                            } else {
+                                localOffset
+                            }
+                        }
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            down.consume()
+                            var liveValue = latestConfig.nightModeIntensity.coerceIn(0f, 1f)
+                            var lastRootPos = toRootSpace(down.position)
+                            // Automatically enable Night Mode as soon as the user adjusts the intensity slider
+                            if (!latestConfig.nightModeEnabled) {
+                                latestOnUpdate(latestConfig.withNightMode(enabled = true, intensity = liveValue))
+                            }
+                            latestOnDragStarted()
+
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                        ?: event.changes.firstOrNull()
+                                        ?: break
+                                    if (!change.pressed) {
+                                        change.consume()
+                                        break
+                                    }
+                                    val currentRootPos = toRootSpace(change.position)
+                                    val dx = currentRootPos.x - lastRootPos.x
+                                    lastRootPos = currentRootPos
+                                    change.consume()
+                                    if (abs(dx) > 0.25f) {
+                                        val horizontalWidth = size.width.toFloat().coerceAtLeast(160f)
+                                        val normalizedDelta = dx / horizontalWidth
+                                        liveValue = (liveValue + normalizedDelta).coerceIn(0f, 1f)
+                                        latestOnUpdate(
+                                            latestConfig.withNightMode(
+                                                enabled = true,
+                                                intensity = liveValue
+                                            )
+                                        )
+                                    }
+                                }
+                            } finally {
+                                latestOnDragEnded()
+                            }
+                        }
+                    }
+                    .testTag("video_slider_night_mode"),
+                contentAlignment = Alignment.Center
+            ) {
+                HorizontalEnhancementTrackCanvas(
+                    fraction = intensity,
+                    neutralFraction = 0f,
+                    isBipolar = false,
+                    enabled = enabled && config.nightModeEnabled,
+                    accentColor = PlayerPalette.accent,
+                    inactiveTrackColor = PlayerPalette.border,
+                    disabledColor = PlayerPalette.textMuted,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(20.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
  * Minimal floating horizontal slider pill displayed over the clear video during live adjustments,
  * preserving the exact horizontal slider orientation and visual design from the main controller.
  */
 @Composable
 private fun FloatingHorizontalEnhancementSlider(
-    parameter: VideoEnhancementParameter,
+    control: ActiveImmersiveControl,
     config: VideoEnhancementConfig,
-    value: Float,
     onUpdateConfig: (VideoEnhancementConfig) -> Unit,
     onRelease: () -> Unit
 ) {
@@ -844,8 +1160,39 @@ private fun FloatingHorizontalEnhancementSlider(
     val latestOnUpdate by rememberUpdatedState(onUpdateConfig)
     val latestOnRelease by rememberUpdatedState(onRelease)
 
-    val fraction = parameter.normalizedFraction(value)
-    val neutralFraction = parameter.neutralFraction()
+    val label: String
+    val icon: ImageVector
+    val range: ClosedFloatingPointRange<Float>
+    val value: Float
+    val valueText: String
+    val fraction: Float
+    val neutralFraction: Float
+    val isBipolar: Boolean
+
+    when (control) {
+        is ActiveImmersiveControl.ColorParam -> {
+            val param = control.parameter
+            label = param.label
+            icon = param.icon
+            range = param.range
+            value = param.valueOf(config)
+            valueText = param.formatValue(value)
+            fraction = param.normalizedFraction(value)
+            neutralFraction = param.neutralFraction()
+            isBipolar = param.isBipolar
+        }
+        ActiveImmersiveControl.NightModeIntensity -> {
+            label = "Night Mode"
+            icon = Icons.Filled.NightsStay
+            range = 0f..1f
+            value = config.nightModeIntensity.coerceIn(0f, 1f)
+            valueText = "${(value * 100f).roundToInt()}%"
+            fraction = value
+            neutralFraction = 0f
+            isBipolar = false
+        }
+    }
+
     val accentColor = PlayerPalette.accent
 
     Surface(
@@ -874,13 +1221,13 @@ private fun FloatingHorizontalEnhancementSlider(
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Icon(
-                        imageVector = parameter.icon,
-                        contentDescription = parameter.label,
+                        imageVector = icon,
+                        contentDescription = label,
                         tint = accentColor,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = parameter.label,
+                        text = label,
                         color = Color.White.copy(alpha = 0.94f),
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.SemiBold,
@@ -891,7 +1238,7 @@ private fun FloatingHorizontalEnhancementSlider(
                 }
 
                 Text(
-                    text = parameter.formatValue(value),
+                    text = valueText,
                     color = accentColor,
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,
@@ -908,18 +1255,31 @@ private fun FloatingHorizontalEnhancementSlider(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(36.dp)
-                    .pointerInput(parameter) {
-                        val rangeSpan = (parameter.range.endInclusive - parameter.range.start).coerceAtLeast(0.001f)
+                    .pointerInput(control) {
+                        val rangeSpan = (range.endInclusive - range.start).coerceAtLeast(0.001f)
+                        fun applyTarget(target: Float) {
+                            when (control) {
+                                is ActiveImmersiveControl.ColorParam ->
+                                    latestOnUpdate(control.parameter.applyTo(latestConfig, target))
+                                ActiveImmersiveControl.NightModeIntensity ->
+                                    latestOnUpdate(
+                                        latestConfig.withNightMode(
+                                            enabled = true,
+                                            intensity = target.coerceIn(0f, 1f)
+                                        )
+                                    )
+                            }
+                        }
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             down.consume()
                             val trackWidth = size.width.toFloat().coerceAtLeast(1f)
                             fun valueFromX(x: Float): Float {
                                 val norm = (x / trackWidth).coerceIn(0f, 1f)
-                                return (parameter.range.start + norm * rangeSpan)
-                                    .coerceIn(parameter.range.start, parameter.range.endInclusive)
+                                return (range.start + norm * rangeSpan)
+                                    .coerceIn(range.start, range.endInclusive)
                             }
-                            latestOnUpdate(parameter.applyTo(latestConfig, valueFromX(down.position.x)))
+                            applyTarget(valueFromX(down.position.x))
                             try {
                                 while (true) {
                                     val event = awaitPointerEvent()
@@ -930,7 +1290,7 @@ private fun FloatingHorizontalEnhancementSlider(
                                         change.consume()
                                         break
                                     }
-                                    latestOnUpdate(parameter.applyTo(latestConfig, valueFromX(change.position.x)))
+                                    applyTarget(valueFromX(change.position.x))
                                     change.consume()
                                 }
                             } finally {
@@ -944,7 +1304,7 @@ private fun FloatingHorizontalEnhancementSlider(
                 HorizontalEnhancementTrackCanvas(
                     fraction = fraction,
                     neutralFraction = neutralFraction,
-                    isBipolar = parameter.isBipolar,
+                    isBipolar = isBipolar,
                     enabled = true,
                     accentColor = accentColor,
                     inactiveTrackColor = Color.White.copy(alpha = 0.24f),

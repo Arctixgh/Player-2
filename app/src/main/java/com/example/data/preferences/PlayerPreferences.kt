@@ -207,6 +207,8 @@ data class PlayerSettings(
     val videoGamma: Float = 1.0f,
     val videoTemperature: Float = 0f,
     val videoSharpening: Float = 0f,
+    val videoNightModeEnabled: Boolean = false,
+    val videoNightModeIntensity: Float = com.example.player.NightModePreset.NIGHT.intensity,
     val rememberVideoAdjustments: Boolean = true,
     // Screen & Control Lock Preferences
     val lockUnlockMode: String = LockUnlockMode.TAP_BUTTON.id,
@@ -274,7 +276,9 @@ data class PlayerSettings(
         saturation = videoSaturation,
         gamma = videoGamma,
         temperature = videoTemperature,
-        sharpening = videoSharpening
+        sharpening = videoSharpening,
+        nightModeEnabled = videoNightModeEnabled,
+        nightModeIntensity = videoNightModeIntensity
     ).clamped()
 
     fun resolvedLockUnlockMode(): LockUnlockMode = LockUnlockMode.fromId(lockUnlockMode)
@@ -439,6 +443,8 @@ class PlayerPreferences(private val context: Context) {
         private val KEY_VIDEO_GAMMA = floatPreferencesKey("video_gamma")
         private val KEY_VIDEO_TEMPERATURE = floatPreferencesKey("video_temperature")
         private val KEY_VIDEO_SHARPENING = floatPreferencesKey("video_sharpening")
+        private val KEY_VIDEO_NIGHT_MODE_ENABLED = booleanPreferencesKey("video_night_mode_enabled")
+        private val KEY_VIDEO_NIGHT_MODE_INTENSITY = floatPreferencesKey("video_night_mode_intensity")
         private val KEY_REMEMBER_VIDEO_ADJ = booleanPreferencesKey("remember_video_adjustments")
         private val KEY_LOCK_UNLOCK_MODE = stringPreferencesKey("lock_unlock_mode")
         private val KEY_LOCK_CONFIRM = booleanPreferencesKey("lock_require_confirmation")
@@ -520,6 +526,8 @@ class PlayerPreferences(private val context: Context) {
         private const val SNAP_VIDEO_GAMMA = "video_gamma"
         private const val SNAP_VIDEO_TEMPERATURE = "video_temperature"
         private const val SNAP_VIDEO_SHARPENING = "video_sharpening"
+        private const val SNAP_VIDEO_NIGHT_MODE_ENABLED = "video_night_mode_enabled"
+        private const val SNAP_VIDEO_NIGHT_MODE_INTENSITY = "video_night_mode_intensity"
         private const val SNAP_REMEMBER_VIDEO_ADJ = "remember_video_adjustments"
         private const val SNAP_LOCK_UNLOCK_MODE = "lock_unlock_mode"
         private const val SNAP_LOCK_CONFIRM = "lock_require_confirmation"
@@ -639,6 +647,8 @@ class PlayerPreferences(private val context: Context) {
             .putFloat(SNAP_VIDEO_GAMMA, settings.videoGamma)
             .putFloat(SNAP_VIDEO_TEMPERATURE, settings.videoTemperature)
             .putFloat(SNAP_VIDEO_SHARPENING, settings.videoSharpening)
+            .putBoolean(SNAP_VIDEO_NIGHT_MODE_ENABLED, settings.videoNightModeEnabled)
+            .putFloat(SNAP_VIDEO_NIGHT_MODE_INTENSITY, settings.videoNightModeIntensity.coerceIn(0f, 1f))
             .putBoolean(SNAP_REMEMBER_VIDEO_ADJ, settings.rememberVideoAdjustments)
             .putString(SNAP_LOCK_UNLOCK_MODE, LockUnlockMode.fromId(settings.lockUnlockMode).id)
             .putBoolean(SNAP_LOCK_CONFIRM, settings.lockRequireConfirmation)
@@ -814,6 +824,8 @@ class PlayerPreferences(private val context: Context) {
             videoGamma = startupSnapshotPrefs.getFloat(SNAP_VIDEO_GAMMA, 1f).coerceIn(0.5f, 2f),
             videoTemperature = startupSnapshotPrefs.getFloat(SNAP_VIDEO_TEMPERATURE, 0f).coerceIn(-1f, 1f),
             videoSharpening = startupSnapshotPrefs.getFloat(SNAP_VIDEO_SHARPENING, 0f).coerceIn(0f, 1f),
+            videoNightModeEnabled = startupSnapshotPrefs.getBoolean(SNAP_VIDEO_NIGHT_MODE_ENABLED, false),
+            videoNightModeIntensity = startupSnapshotPrefs.getFloat(SNAP_VIDEO_NIGHT_MODE_INTENSITY, com.example.player.NightModePreset.NIGHT.intensity).coerceIn(0f, 1f),
             rememberVideoAdjustments = startupSnapshotPrefs.getBoolean(SNAP_REMEMBER_VIDEO_ADJ, true),
             lockUnlockMode = LockUnlockMode.fromId(startupSnapshotPrefs.getString(SNAP_LOCK_UNLOCK_MODE, null)).id,
             lockRequireConfirmation = startupSnapshotPrefs.getBoolean(SNAP_LOCK_CONFIRM, false),
@@ -944,6 +956,8 @@ class PlayerPreferences(private val context: Context) {
             videoGamma = (prefs[KEY_VIDEO_GAMMA] ?: 1f).coerceIn(0.5f, 2f),
             videoTemperature = (prefs[KEY_VIDEO_TEMPERATURE] ?: 0f).coerceIn(-1f, 1f),
             videoSharpening = (prefs[KEY_VIDEO_SHARPENING] ?: 0f).coerceIn(0f, 1f),
+            videoNightModeEnabled = prefs[KEY_VIDEO_NIGHT_MODE_ENABLED] ?: false,
+            videoNightModeIntensity = (prefs[KEY_VIDEO_NIGHT_MODE_INTENSITY] ?: com.example.player.NightModePreset.NIGHT.intensity).coerceIn(0f, 1f),
             rememberVideoAdjustments = prefs[KEY_REMEMBER_VIDEO_ADJ] ?: true,
             lockUnlockMode = LockUnlockMode.fromId(prefs[KEY_LOCK_UNLOCK_MODE]).id,
             lockRequireConfirmation = prefs[KEY_LOCK_CONFIRM] ?: false,
@@ -1434,6 +1448,8 @@ class PlayerPreferences(private val context: Context) {
             prefs[KEY_VIDEO_GAMMA] = imported.videoGamma.coerceIn(0.5f, 2f)
             prefs[KEY_VIDEO_TEMPERATURE] = imported.videoTemperature.coerceIn(-1f, 1f)
             prefs[KEY_VIDEO_SHARPENING] = imported.videoSharpening.coerceIn(0f, 1f)
+            prefs[KEY_VIDEO_NIGHT_MODE_ENABLED] = imported.videoNightModeEnabled
+            prefs[KEY_VIDEO_NIGHT_MODE_INTENSITY] = imported.videoNightModeIntensity.coerceIn(0f, 1f)
             prefs[KEY_REMEMBER_VIDEO_ADJ] = imported.rememberVideoAdjustments
             prefs[KEY_LOCK_UNLOCK_MODE] = LockUnlockMode.fromId(imported.lockUnlockMode).id
             prefs[KEY_LOCK_CONFIRM] = imported.lockRequireConfirmation
@@ -1494,6 +1510,8 @@ class PlayerPreferences(private val context: Context) {
             .putFloat(SNAP_VIDEO_GAMMA, safe.gamma)
             .putFloat(SNAP_VIDEO_TEMPERATURE, safe.temperature)
             .putFloat(SNAP_VIDEO_SHARPENING, safe.sharpening)
+            .putBoolean(SNAP_VIDEO_NIGHT_MODE_ENABLED, safe.nightModeEnabled)
+            .putFloat(SNAP_VIDEO_NIGHT_MODE_INTENSITY, safe.nightModeIntensity)
             .apply()
         appContext.dataStore.edit { prefs ->
             prefs[KEY_VIDEO_ENH_PRESET] = safe.preset.id
@@ -1503,6 +1521,8 @@ class PlayerPreferences(private val context: Context) {
             prefs[KEY_VIDEO_GAMMA] = safe.gamma
             prefs[KEY_VIDEO_TEMPERATURE] = safe.temperature
             prefs[KEY_VIDEO_SHARPENING] = safe.sharpening
+            prefs[KEY_VIDEO_NIGHT_MODE_ENABLED] = safe.nightModeEnabled
+            prefs[KEY_VIDEO_NIGHT_MODE_INTENSITY] = safe.nightModeIntensity
         }
     }
 
@@ -1690,6 +1710,8 @@ class PlayerPreferences(private val context: Context) {
                 videoGamma = defaults.videoGamma,
                 videoTemperature = defaults.videoTemperature,
                 videoSharpening = defaults.videoSharpening,
+                videoNightModeEnabled = defaults.videoNightModeEnabled,
+                videoNightModeIntensity = defaults.videoNightModeIntensity,
                 defaultOrientationMode = defaults.defaultOrientationMode,
                 rememberVideoAdjustments = defaults.rememberVideoAdjustments,
                 videoUnderNotch = defaults.videoUnderNotch

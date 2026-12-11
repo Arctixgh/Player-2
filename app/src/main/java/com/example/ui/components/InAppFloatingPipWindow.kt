@@ -92,6 +92,7 @@ fun InAppFloatingPipWindow(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     pipSubtitleStyle: PipSubtitleStyle = PipSubtitleStyle.DEFAULT,
+    nightModeDimAlpha: Float = 0f,
     onVideoBoundsChanged: ((Rect) -> Unit)? = null
 ) {
     var showControls by remember { mutableStateOf(true) }
@@ -219,6 +220,21 @@ fun InAppFloatingPipWindow(
                 },
                 modifier = Modifier.fillMaxSize()
             )
+
+            // Independent Night Mode low-brightness dimming in floating PiP (beneath subtitles & controls)
+            val effectiveDimAlpha = if (!state.isAudioOnlyMode) {
+                nightModeDimAlpha.coerceIn(0f, com.example.player.VideoEnhancementEngine.MAX_NIGHT_MODE_REDUCTION)
+            } else {
+                0f
+            }
+            if (effectiveDimAlpha > 0.001f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = effectiveDimAlpha))
+                        .testTag("in_app_pip_night_mode_dim")
+                )
+            }
 
             // Independent PiP Subtitles (active even when floating window controls auto-hide)
             if (state.currentSubtitleText.isNotBlank()) {

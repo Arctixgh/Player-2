@@ -39,6 +39,7 @@ import com.example.player.PlayerUiState
 import com.example.player.PreferredZoomMode
 import com.example.player.QuickMenuControlId
 import com.example.player.StatsOverlayField
+import com.example.player.NightModePreset
 import com.example.player.VideoEnhancementConfig
 import com.example.player.VideoEnhancementEngine
 import com.example.player.VideoEnhancementPreset
@@ -367,6 +368,137 @@ class AdvancedPlayerFeaturesRobolectricTest {
         assertEquals(adjustedSaturation, config.saturation, 0.001f)
     }
 
+    @Test
+    fun `night mode low brightness filter math, presets, warm filter independence, and DRM support work accurately`() {
+        // 1. Default state is OFF and luminance gain is 1.0 (no dim)
+        val base = VideoEnhancementConfig.NORMAL
+        assertFalse(base.nightModeEnabled)
+        assertFalse(base.isNightModeActive)
+        assertEquals(1.0f, VideoEnhancementEngine.computeNightModeGain(base.nightModeEnabled, base.nightModeIntensity), 0.0001f)
+        assertEquals(0.0f, VideoEnhancementEngine.computeNightModeDimAlpha(base.nightModeEnabled, base.nightModeIntensity), 0.0001f)
+
+        // 2. Presets produce progressively deeper brightness reduction, down to ultra-low brightness at 100%
+        val dimCfg = base.withNightModePreset(NightModePreset.DIM)
+        val nightCfg = base.withNightModePreset(NightModePreset.NIGHT)
+        val deepCfg = base.withNightModePreset(NightModePreset.DEEP_NIGHT)
+        val maxCfg = base.withNightMode(enabled = true, intensity = 1.0f)
+
+        val dimGain = VideoEnhancementEngine.computeNightModeGain(dimCfg.nightModeEnabled, dimCfg.nightModeIntensity)
+        val nightGain = VideoEnhancementEngine.computeNightModeGain(nightCfg.nightModeEnabled, nightCfg.nightModeIntensity)
+        val deepGain = VideoEnhancementEngine.computeNightModeGain(deepCfg.nightModeEnabled, deepCfg.nightModeIntensity)
+        val maxGain = VideoEnhancementEngine.computeNightModeGain(maxCfg.nightModeEnabled, maxCfg.nightModeIntensity)
+
+        assertTrue("Dim should be darker than normal", dimGain < 0.85f)
+        assertTrue("Night should be darker than Dim", nightGain < dimGain)
+        assertTrue("Deep Night should be darker than Night", deepGain < nightGain)
+        assertTrue("100% intensity should reach ultra-low brightness (<10% luminance)", maxGain <= 0.10f)
+        assertEquals(1f - deepGain, VideoEnhancementEngine.computeNightModeDimAlpha(deepCfg.nightModeEnabled, deepCfg.nightModeIntensity), 0.0001f)
+
+        // 3. ColorMatrix applies pure neutral multiplicative luminance scaling (R == G == B scale, zero warm color cast)
+        val deepMatrix = VideoEnhancementEngine.buildColorMatrix(deepCfg).array
+        assertEquals(deepGain, deepMatrix[0], 0.001f)
+        assertEquals(deepGain, deepMatrix[6], 0.001f)
+        assertEquals(deepGain, deepMatrix[12], 0.001f)
+        assertEquals(0f, deepMatrix[4], 0.001f)
+
+        // 4. Complete independence from Warm Filter / Warm preset and Color Temperature
+        val warmAndNight = VideoEnhancementConfig.fromPreset(VideoEnhancementPreset.WARM)
+            .withNightModePreset(NightModePreset.DEEP_NIGHT)
+        assertEquals(VideoEnhancementPreset.WARM, warmAndNight.preset)
+        assertTrue(warmAndNight.temperature > 0.3f)
+        assertTrue(warmAndNight.nightModeEnabled)
+        assertEquals(NightModePreset.DEEP_NIGHT.intensity, warmAndNight.nightModeIntensity, 0.001f)
+
+        // Switching color preset preserves Night Mode; toggling Night Mode off preserves Warm preset
+        val cinemaWithNight = warmAndNight.withColorPreset(VideoEnhancementPreset.CINEMA)
+        assertEquals(VideoEnhancementPreset.CINEMA, cinemaWithNight.preset)
+        assertTrue(cinemaWithNight.nightModeEnabled)
+        assertEquals(NightModePreset.DEEP_NIGHT.intensity, cinemaWithNight.nightModeIntensity, 0.001f)
+
+        val warmWithoutNight = warmAndNight.withNightMode(enabled = false)
+        assertEquals(VideoEnhancementPreset.WARM, warmWithoutNight.preset)
+        assertTrue(warmWithoutNight.temperature > 0.3f)
+        assertFalse(warmWithoutNight.nightModeEnabled)
+        assertEquals(NightModePreset.DEEP_NIGHT.intensity, warmWithoutNight.nightModeIntensity, 0.001f)
+
+        // 5. DRM capability still allows Night Mode dimming while audio-only disables it
+        val drmCap = VideoEnhancementEngine.detectCapability(isDrmProtected = true, isAudioOnly = false, sdkInt = 33)
+        assertTrue(drmCap.isNightModeSupported)
+        val audioCap = VideoEnhancementEngine.detectCapability(isDrmProtected = false, isAudioOnly = true, sdkInt = 33)
+        assertFalse(audioCap.isNightModeSupported)
+    }
+
+    @Test
+    fun `video enhancement sheet night mode toggle, quick presets, and immersive horizontal slider work live`() {
+        var config by mutableStateOf(VideoEnhancementConfig.NORMAL)
+        var immersiveActive by mutableStateOf(false)
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                VideoEnhancementSheet(
+                    config = config,
+                    capability = VideoEnhancementEngine.detectCapability(
+                        isDrmProtected = false,
+                        isAudioOnly = false,
+                        sdkInt = Build.VERSION_CODES.TIRAMISU
+                    ),
+                    rememberAdjustments = true,
+                    onSelectPreset = { config = config.withColorPreset(it) },
+                    onUpdateConfig = { config = it },
+                    onReset = { config = VideoEnhancementConfig.NORMAL },
+                    onToggleRememberAdjustments = {},
+                    onImmersiveSliderActiveChange = { immersiveActive = it },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        // Scroll to dedicated Night Mode card
+        composeRule.onNodeWithTag("video_night_mode_section").performScrollTo().assertIsDisplayed()
+
+        // Tap Dim, Night, and Deep Night quick presets -> enables Night Mode & updates slider intensity
+        composeRule.onNodeWithTag("video_night_preset_dim").performScrollTo().performClick()
+        assertTrue(config.nightModeEnabled)
+        assertEquals(NightModePreset.DIM.intensity, config.nightModeIntensity, 0.001f)
+
+        composeRule.onNodeWithTag("video_night_preset_deep_night").performScrollTo().performClick()
+        assertTrue(config.nightModeEnabled)
+        assertEquals(NightModePreset.DEEP_NIGHT.intensity, config.nightModeIntensity, 0.001f)
+
+        composeRule.onNodeWithTag("video_night_preset_night").performScrollTo().performClick()
+        assertTrue(config.nightModeEnabled)
+        assertEquals(NightModePreset.NIGHT.intensity, config.nightModeIntensity, 0.001f)
+
+        // Drag horizontal Night Mode intensity slider -> enters immersive floating horizontal slider mode & updates live
+        composeRule.onNodeWithTag("video_slider_night_mode").performScrollTo().performTouchInput {
+            down(center)
+            moveBy(Offset(80f, 0f))
+        }
+        composeRule.waitForIdle()
+        assertTrue("Immersive mode should activate while dragging Night Mode slider", immersiveActive)
+        composeRule.onNodeWithTag("video_enhancement_immersive_slider").assertIsDisplayed()
+        composeRule.onNodeWithTag("video_enhancement_horizontal_track").assertIsDisplayed()
+        val draggedHigher = config.nightModeIntensity
+        assertTrue("Dragging left-to-right should increase Night Mode intensity", draggedHigher > NightModePreset.NIGHT.intensity)
+
+        composeRule.onNodeWithTag("video_slider_night_mode").performTouchInput {
+            moveBy(Offset(-120f, 0f))
+        }
+        composeRule.waitForIdle()
+        assertTrue("Dragging right-to-left should decrease Night Mode intensity", config.nightModeIntensity < draggedHigher)
+        val finalIntensity = config.nightModeIntensity
+
+        composeRule.onNodeWithTag("video_slider_night_mode").performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertFalse("Immersive mode should restore controller on release", immersiveActive)
+        assertEquals(finalIntensity, config.nightModeIntensity, 0.001f)
+
+        // Toggle Night Mode OFF via Switch -> disables filter while remembering last intensity
+        composeRule.onNodeWithTag("video_night_mode_toggle").performScrollTo().performClick()
+        assertFalse(config.nightModeEnabled)
+        assertEquals(finalIntensity, config.nightModeIntensity, 0.001f)
+    }
+
     // =========================================================
     // 3. Screen & Control Lock Modes & Allowed Locked Controls
     // =========================================================
@@ -525,6 +657,7 @@ class AdvancedPlayerFeaturesRobolectricTest {
         // Mutate preferences across all 4 features
         val customEnhancement = VideoEnhancementConfig.fromPreset(VideoEnhancementPreset.VIVID)
             .withManualAdjustment(gamma = 1.25f, temperature = -0.3f)
+            .withNightModePreset(NightModePreset.DEEP_NIGHT)
         prefs.updateStatsVisibleFields(setOf(StatsOverlayField.VIDEO_RESOLUTION.id, StatsOverlayField.VIDEO_CODEC.id))
         prefs.updateVideoEnhancement(customEnhancement)
         prefs.updateRememberVideoAdjustments(false)
@@ -553,6 +686,8 @@ class AdvancedPlayerFeaturesRobolectricTest {
         assertEquals(setOf(StatsOverlayField.VIDEO_RESOLUTION.id, StatsOverlayField.VIDEO_CODEC.id), loaded.statsVisibleFields)
         assertEquals(VideoEnhancementPreset.CUSTOM, loaded.toVideoEnhancementConfig().preset)
         assertEquals(1.25f, loaded.videoGamma, 0.001f)
+        assertTrue(loaded.videoNightModeEnabled)
+        assertEquals(NightModePreset.DEEP_NIGHT.intensity, loaded.videoNightModeIntensity, 0.001f)
         assertFalse(loaded.rememberVideoAdjustments)
         assertEquals(LockUnlockMode.LONG_PRESS, loaded.resolvedLockUnlockMode())
         assertTrue(loaded.lockRequireConfirmation)
@@ -579,6 +714,8 @@ class AdvancedPlayerFeaturesRobolectricTest {
         assertEquals(loaded.statsVisibleFields, decoded.statsVisibleFields)
         assertEquals(loaded.videoEnhancementPreset, decoded.videoEnhancementPreset)
         assertEquals(loaded.videoGamma, decoded.videoGamma, 0.001f)
+        assertEquals(loaded.videoNightModeEnabled, decoded.videoNightModeEnabled)
+        assertEquals(loaded.videoNightModeIntensity, decoded.videoNightModeIntensity, 0.001f)
         assertEquals(loaded.lockUnlockMode, decoded.lockUnlockMode)
         assertEquals(loaded.lockRequireConfirmation, decoded.lockRequireConfirmation)
         assertEquals(loaded.lockAllowedControls, decoded.lockAllowedControls)
@@ -602,6 +739,7 @@ class AdvancedPlayerFeaturesRobolectricTest {
         val afterFullReset = prefs.settings.first()
         assertEquals(DecoderPreference.AUTO, afterFullReset.resolvedDecoderPreference())
         assertEquals(VideoEnhancementPreset.NORMAL, afterFullReset.toVideoEnhancementConfig().preset)
+        assertFalse(afterFullReset.videoNightModeEnabled)
         assertTrue(afterFullReset.hudHiddenControls.isEmpty())
     }
 

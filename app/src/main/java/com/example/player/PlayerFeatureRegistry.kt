@@ -634,29 +634,38 @@ object PlayerFeatureRegistry {
                 isDrmProtected = isDrm && !ctx.isInteractiveWalkthroughPreview,
                 isAudioOnly = state.isAudioOnlyMode && !ctx.isInteractiveWalkthroughPreview
             )
-            val activePreset = ctx.settings.toVideoEnhancementConfig().preset
+            val enhConfig = ctx.settings.toVideoEnhancementConfig()
+            val activePreset = enhConfig.preset
+            val nightSummary = if (enhConfig.nightModeEnabled) {
+                " • Night Mode ${enhConfig.nightModeIntensityPercent}%"
+            } else {
+                " • Night Mode ready"
+            }
             val availability = when {
-                !capability.isPipelineSupported -> PlayerFeatureAvailability.UNAVAILABLE
+                !capability.isPipelineSupported && !capability.isNightModeSupported -> PlayerFeatureAvailability.UNAVAILABLE
+                !capability.isPipelineSupported && capability.isNightModeSupported -> PlayerFeatureAvailability.PARTIAL
                 !capability.isSharpeningSupported -> PlayerFeatureAvailability.PARTIAL
                 else -> PlayerFeatureAvailability.AVAILABLE
             }
             val reason = when {
+                !capability.isPipelineSupported && capability.isNightModeSupported ->
+                    "DRM secure surface: Night Mode Low Brightness Filter active; color shaders blocked"
                 !capability.isPipelineSupported -> capability.unavailableReason ?: "Unavailable for current media"
-                !capability.isSharpeningSupported -> "Live GPU color presets (${activePreset.label}) + Immersive Slider ready; Sharpening requires Android 13+"
-                else -> "Live GPU presets (${activePreset.label}), 6 sliders & Immersive Floating Horizontal Slider ready"
+                !capability.isSharpeningSupported -> "Live GPU color presets (${activePreset.label})$nightSummary; Sharpening requires Android 13+"
+                else -> "Live GPU presets (${activePreset.label}), 6 sliders & Night Mode Low Brightness$nightSummary"
             }
             RegisteredPlayerFeature(
                 id = "video_enhancement",
-                displayName = "Video Enhancement & Live Slider",
-                summary = "GPU picture presets plus Immersive Floating Horizontal Slider over unobstructed video.",
+                displayName = "Video Enhancement & Night Mode",
+                summary = "GPU picture presets, Immersive Horizontal Slider & independent Night Mode low-brightness filter.",
                 availability = availability,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.DISPLAY,
                 targetId = WalkthroughTargetId.TOOLS_DOCK_BUTTON,
                 associatedControlName = "Tools / More Options -> Video Enhancement",
-                whatItDoes = "Applies real-time GPU Brightness, Contrast, Saturation, Gamma, Color Temperature, Sharpening, and presets (Cinema, Vivid, Warm, Cool). Dragging any slider hides the panel into a single floating horizontal slider over unobstructed live video.",
+                whatItDoes = "Applies real-time GPU Brightness, Contrast, Saturation, Gamma, Color Temperature, Sharpening, presets (Cinema, Vivid, Warm, Cool), and an independent Night Mode Low Brightness Filter (0%–100% with Dim, Night & Deep Night presets) across fullscreen and PiP. Dragging any horizontal slider hides the panel into a floating horizontal slider over unobstructed live video.",
                 whereToFind = "Open 'Tools' in the bottom dock or 'More Options' (⋮) and select Video Enhancement.",
-                howToUse = "Choose a preset or slide any enhancement bar left or right—the controller automatically hides so you see the exact live video change, then reappears when you release.",
+                howToUse = "Choose a preset, toggle Night Mode or tap Dim / Night / Deep Night, or slide any horizontal bar left or right—the controller hides automatically for unobstructed live preview, then reappears on release.",
                 demoType = FeatureDemoType.OPEN_VIDEO_ENHANCEMENT,
                 interactiveActionLabel = "Open Video Enhancement"
             )
