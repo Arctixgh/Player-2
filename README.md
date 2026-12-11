@@ -24,8 +24,8 @@ android {
         applicationId = "com.aistudio.apexplayer.vqxlyt"
         minSdk = 24
         targetSdk = 36
-        versionCode = 45        // MUST increment (+1) on every change
-        versionName = "3.17.2"  // MUST bump MAJOR.MINOR.PATCH per change type
+        versionCode = 46        // MUST increment (+1) on every change
+        versionName = "3.18.0"  // MUST bump MAJOR.MINOR.PATCH per change type
     }
 }
 ```
@@ -51,7 +51,7 @@ android {
   - `DrmSupportManager` supports device-capable Widevine (multi-session key rotation + license headers), W3C ClearKey (local JWK / hex `kid:key` & remote servers), and PlayReady where supported, with honest diagnostics for FairPlay/unsupported DRM.
 - **Media3 Playback Engine (`com.example.player`)**:
   - `ApexPlayerManager` & `PrismPlaybackService` wrap AndroidX Media3 ExoPlayer (`HLS`, `DASH`, `SmoothStreaming`, `RTSP`, progressive HTTP/HTTPS) with bundled FFmpeg audio decoding (`E-AC-3`, `AC-3`, `DTS`, `FLAC`), live-edge catch-up & auto-reconnect, non-fatal subtitle error isolation, 200% LoudnessEnhancer booster, custom hours/minutes Sleep Timer, A-B repeat, frame stepping, and Picture-in-Picture.
-  - `PlayerGestureOverlay` handles double-tap seek, vertical brightness/volume + 200% boost swipes, horizontal timeline scrubbing, and hold + downward swipe for 2x playback speed (with upward swipe or release restoring the exact prior playback speed).
+  - `PlayerGestureOverlay` handles double-tap seek, incremental vertical brightness/volume + 200% boost slides with interactive on-overlay edge sliders, horizontal timeline scrubbing, pinch-to-zoom/pan, and hold + downward swipe for 2x playback speed (with upward swipe or release restoring the exact prior playback speed).
 - **IPTV M3U/M3U8, XMLTV EPG & ClearKey DRM (`com.example.iptv`)**:
   - `IptvM3uParser` & `IptvRepository` parse remote and local `.m3u` / `.m3u8` playlists, deduplicate channels while merging metadata, automatically refresh remote playlists on app startup while preserving cached channels offline, and configure W3C ClearKey DRM (`#KODIPROP`) for MPEG-DASH streams.
 - **Universal Deep Links & Android Intent Integration (`com.example.deeplink`)**:

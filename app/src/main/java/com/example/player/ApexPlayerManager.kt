@@ -227,6 +227,7 @@ class ApexPlayerManager(private val context: Context) {
     private var savedSpeed: Float = 1.0f
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var attachedAudioSessionId: Int = C.AUDIO_SESSION_ID_UNSET
+    private var hasExplicitBrightnessOverride: Boolean = false
 
     var onMediaCompleted: (() -> Unit)? = null
     var onExternalPlaybackClosed: (() -> Unit)? = null
@@ -1956,9 +1957,42 @@ class ApexPlayerManager(private val context: Context) {
             val clampedNight = percent.coerceIn(0.05f, 0.95f)
             _uiState.update { it.copy(nightModeBrightness = clampedNight) }
         } else {
+            hasExplicitBrightnessOverride = true
             val clamped = percent.coerceIn(0.01f, 1f)
             _uiState.update { it.copy(brightnessPercent = clamped) }
         }
+    }
+
+    fun syncInitialSystemBrightnessIfUnset(systemFraction: Float) {
+        if (hasExplicitBrightnessOverride) return
+        val clamped = systemFraction.coerceIn(0.01f, 1f)
+        _uiState.update { it.copy(brightnessPercent = clamped) }
+    }
+
+    fun syncSystemVolumeFromHardware() {
+        if (isReleased) return
+        val sysVol = readSystemVolumePercent()
+        val shouldMute = sysVol <= 0f
+        _uiState.update { cur ->
+            val nextBoost = if (sysVol < 0.99f) 100 else cur.audioBoostPercent
+            if (cur.volumePercent == sysVol &&
+                cur.isMuted == shouldMute &&
+                cur.audioBoostPercent == nextBoost
+            ) {
+                cur
+            } else {
+                cur.copy(
+                    volumePercent = sysVol,
+                    isMuted = shouldMute,
+                    audioBoostPercent = nextBoost
+                )
+            }
+        }
+        val targetPlayerVol = if (shouldMute) 0f else 1f
+        if (player.volume != targetPlayerVol) {
+            player.volume = targetPlayerVol
+        }
+        applyBoosterGain()
     }
 
     // A-B Repeat Controls

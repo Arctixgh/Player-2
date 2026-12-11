@@ -2,9 +2,12 @@ package com.example.player
 
 import android.view.MotionEvent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -15,8 +18,11 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,7 +42,11 @@ import androidx.compose.material.icons.automirrored.filled.NavigateBefore
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeMute
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.BrightnessHigh
+import androidx.compose.material.icons.filled.BrightnessLow
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.FastForward
@@ -69,9 +79,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -156,6 +174,59 @@ internal fun shouldRelease2xSpeedOnUpwardSwipe(
     return upwardDelta >= abs(dx) * 0.9f
 }
 
+internal fun computeBrightnessGestureTravelPx(
+    layoutHeightPx: Float,
+    density: Float
+): Float {
+    val safeHeight = layoutHeightPx.coerceAtLeast(1f)
+    val safeDensity = density.coerceAtLeast(1f)
+    return (safeHeight * 0.52f).coerceIn(160f * safeDensity, 300f * safeDensity)
+}
+
+internal fun computeVolumeGestureTravelPx(
+    layoutHeightPx: Float,
+    density: Float
+): Float {
+    val safeHeight = layoutHeightPx.coerceAtLeast(1f)
+    val safeDensity = density.coerceAtLeast(1f)
+    // Travel distance per 1.0f unit (so full 0%..200% boost spans 2x this distance)
+    return (safeHeight * 0.36f).coerceIn(115f * safeDensity, 200f * safeDensity)
+}
+
+internal fun applyIncrementalBrightnessDelta(
+    current: Float,
+    deltaY: Float,
+    layoutHeightPx: Float,
+    density: Float,
+    isNightMode: Boolean
+): Float {
+    val minBrightness = if (isNightMode) 0.05f else 0.01f
+    val maxBrightness = if (isNightMode) 0.95f else 1.0f
+    val travelPx = computeBrightnessGestureTravelPx(layoutHeightPx, density).coerceAtLeast(1f)
+    return (current + (-deltaY / travelPx)).coerceIn(minBrightness, maxBrightness)
+}
+
+internal fun applyIncrementalVolumeDelta(
+    current: Float,
+    deltaY: Float,
+    layoutHeightPx: Float,
+    density: Float
+): Float {
+    val travelPerUnitPx = computeVolumeGestureTravelPx(layoutHeightPx, density).coerceAtLeast(1f)
+    return (current + (-deltaY / travelPerUnitPx)).coerceIn(0f, 2f)
+}
+
+internal fun resolveEdgeSliderValueFromY(
+    localY: Float,
+    trackHeightPx: Float,
+    minValue: Float,
+    maxValue: Float
+): Float {
+    val safeHeight = trackHeightPx.coerceAtLeast(1f)
+    val ratio = (1f - (localY / safeHeight)).coerceIn(0f, 1f)
+    return (minValue + ratio * (maxValue - minValue)).coerceIn(minValue, maxValue)
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun PlayerGestureOverlay(
@@ -176,6 +247,8 @@ fun PlayerGestureOverlay(
     zoomScale: Float = VideoZoomState.MIN_ZOOM_SCALE,
     controlsVisible: Boolean = false,
     controlsTimeoutSec: Int = 4,
+    isNightMode: Boolean = false,
+    isAudioOnlyMode: Boolean = false,
     onToggleControls: () -> Unit,
     onDoubleTapSeek: (Long) -> Unit,
     onDoubleTapPlayPause: () -> Unit,
@@ -189,26 +262,32 @@ fun PlayerGestureOverlay(
     onPanZoom: (panDx: Float, panDy: Float) -> Unit = { _, _ -> },
     onDoubleTapZoomToggle: (tapX: Float, tapY: Float) -> Unit = { _, _ -> },
     onResetZoom: () -> Unit = {},
+    onGestureInteraction: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current.density
+    val haptic = LocalHapticFeedback.current
 
     var activeHud by remember { mutableStateOf(GestureHudType.NONE) }
     var hudText by remember { mutableStateOf("") }
     var hudSubText by remember { mutableStateOf("") }
     var hudProgress by remember { mutableFloatStateOf(0f) }
+    var hudDismissToken by remember { mutableIntStateOf(0) }
 
     var startX by remember { mutableFloatStateOf(0f) }
     var startY by remember { mutableFloatStateOf(0f) }
     var currentTouchY by remember { mutableFloatStateOf(0f) }
+    var lastVerticalDragY by remember { mutableFloatStateOf(0f) }
     var holdOriginY by remember { mutableFloatStateOf(0f) }
     var touchDownTimeMs by remember { mutableLongStateOf(0L) }
     var isDragging by remember { mutableStateOf(false) }
     var dragDirection by remember { mutableIntStateOf(0) }
+    var isEdgeRailDragging by remember { mutableStateOf(false) }
     var seekDeltaMs by remember { mutableLongStateOf(0L) }
     var initialPositionOnDrag by remember { mutableLongStateOf(0L) }
-    var initialBrightnessOnDrag by remember { mutableFloatStateOf(brightnessPercent) }
-    var initialVolumeOnDrag by remember { mutableFloatStateOf(volumePercent) }
+    var liveDragBrightness by remember { mutableFloatStateOf(brightnessPercent) }
+    var liveDragVolume by remember { mutableFloatStateOf(volumePercent) }
 
     var lastTapTime by remember { mutableLongStateOf(0L) }
     var lastTapX by remember { mutableFloatStateOf(0f) }
@@ -247,9 +326,17 @@ fun PlayerGestureOverlay(
         }
     }
 
-    LaunchedEffect(activeHud, hudText) {
-        if (activeHud != GestureHudType.NONE && activeHud != GestureHudType.SEEK) {
-            delay(800L)
+    val isActivelySlidingVertical =
+        (isDragging && (dragDirection == 2 || dragDirection == 3)) || isEdgeRailDragging
+
+    LaunchedEffect(activeHud, hudDismissToken, isActivelySlidingVertical) {
+        if (activeHud != GestureHudType.NONE && activeHud != GestureHudType.SEEK && !isActivelySlidingVertical) {
+            val lingerMs = if (activeHud == GestureHudType.BRIGHTNESS || activeHud == GestureHudType.VOLUME) {
+                650L
+            } else {
+                800L
+            }
+            delay(lingerMs)
             activeHud = GestureHudType.NONE
             accumulatedSeekSec = 0
             lastDoubleTapSide = 0
@@ -283,6 +370,7 @@ fun PlayerGestureOverlay(
     val latestEnableSeek by rememberUpdatedState(enableSeekGesture)
     val latestEnableZoom by rememberUpdatedState(enableZoomGesture)
     val latestZoomScale by rememberUpdatedState(zoomScale)
+    val latestIsNightMode by rememberUpdatedState(isNightMode)
     val latestOnToggleControls by rememberUpdatedState(onToggleControls)
     val latestOnDoubleTapSeek by rememberUpdatedState(onDoubleTapSeek)
     val latestOnDoubleTapPlayPause by rememberUpdatedState(onDoubleTapPlayPause)
@@ -296,6 +384,7 @@ fun PlayerGestureOverlay(
     val latestOnPanZoom by rememberUpdatedState(onPanZoom)
     val latestOnDoubleTapZoomToggle by rememberUpdatedState(onDoubleTapZoomToggle)
     val latestOnResetZoom by rememberUpdatedState(onResetZoom)
+    val latestOnGestureInteraction by rememberUpdatedState(onGestureInteraction)
 
     var layoutWidth by remember { mutableFloatStateOf(1000f) }
     var layoutHeight by remember { mutableFloatStateOf(1000f) }
@@ -327,7 +416,7 @@ fun PlayerGestureOverlay(
     val downwardLockSlopPx = 18f
     var hasBriefStationaryHold by remember { mutableStateOf(false) }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .onSizeChanged { size ->
@@ -335,6 +424,9 @@ fun PlayerGestureOverlay(
                 layoutHeight = size.height.toFloat().coerceAtLeast(1f)
             }
     ) {
+        val showEdgeSliders = controlsVisible && !isLocked && maxHeight >= 280.dp
+        val isCompactEdgeSlider = maxHeight < 440.dp
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -510,6 +602,7 @@ fun PlayerGestureOverlay(
                         pinchOccurredInGesture = false
                         isPanningZoomed = false
                         currentTouchY = motionEvent.y
+                        lastVerticalDragY = motionEvent.y
                         holdOriginY = motionEvent.y
                         touchDownTimeMs = System.currentTimeMillis()
                         hasBriefStationaryHold = false
@@ -524,8 +617,8 @@ fun PlayerGestureOverlay(
                         maxDownYDuringHold = motionEvent.y
                         minUpYDuringHold = motionEvent.y
                         initialPositionOnDrag = latestCurrentPositionMs
-                        initialBrightnessOnDrag = latestBrightnessPercent
-                        initialVolumeOnDrag = latestVolumePercent
+                        liveDragBrightness = latestBrightnessPercent
+                        liveDragVolume = latestVolumePercent
 
                         val isCurrentlyZoomed = latestEnableZoom &&
                             latestZoomScale > VideoZoomState.ZOOM_ACTIVE_THRESHOLD
@@ -864,19 +957,53 @@ fun PlayerGestureOverlay(
                                 }
 
                                 2 -> {
-                                    val deltaRatio = -dy / (height * 0.6f)
-                                    val newBrightness = (initialBrightnessOnDrag + deltaRatio).coerceIn(0.01f, 1f)
+                                    val deltaY = motionEvent.y - lastVerticalDragY
+                                    lastVerticalDragY = motionEvent.y
+                                    val prevBrightness = liveDragBrightness
+                                    val newBrightness = applyIncrementalBrightnessDelta(
+                                        current = prevBrightness,
+                                        deltaY = deltaY,
+                                        layoutHeightPx = height,
+                                        density = density,
+                                        isNightMode = latestIsNightMode
+                                    )
+                                    liveDragBrightness = newBrightness
                                     latestOnAdjustBrightness(newBrightness)
+                                    latestOnGestureInteraction()
+                                    val minB = if (latestIsNightMode) 0.05f else 0.01f
+                                    val maxB = if (latestIsNightMode) 0.95f else 1.0f
+                                    if ((prevBrightness > minB && newBrightness <= minB) ||
+                                        (prevBrightness < maxB && newBrightness >= maxB)
+                                    ) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
                                     activeHud = GestureHudType.BRIGHTNESS
-                                    val pct = (newBrightness * 100).toInt()
+                                    val pct = (newBrightness * 100f).roundToInt().coerceIn(1, 100)
                                     hudText = "$pct%"
+                                    hudSubText = if (latestIsNightMode) "NIGHT" else ""
                                     hudProgress = newBrightness
                                 }
 
                                 3 -> {
-                                    val deltaRatio = -dy / (height * 0.5f)
-                                    val newVol = (initialVolumeOnDrag + deltaRatio).coerceIn(0f, 2f)
+                                    val deltaY = motionEvent.y - lastVerticalDragY
+                                    lastVerticalDragY = motionEvent.y
+                                    val prevVol = liveDragVolume
+                                    val newVol = applyIncrementalVolumeDelta(
+                                        current = prevVol,
+                                        deltaY = deltaY,
+                                        layoutHeightPx = height,
+                                        density = density
+                                    )
+                                    liveDragVolume = newVol
                                     latestOnAdjustVolume(newVol)
+                                    latestOnGestureInteraction()
+                                    val crossedBoostBoundary =
+                                        (prevVol < 1.0f && newVol >= 1.0f) || (prevVol > 1.0f && newVol <= 1.0f)
+                                    val hitEndBoundary =
+                                        (prevVol > 0f && newVol <= 0f) || (prevVol < 2.0f && newVol >= 2.0f)
+                                    if (crossedBoostBoundary || hitEndBoundary) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
                                     activeHud = GestureHudType.VOLUME
                                     val pct = (newVol * 100f).roundToInt().coerceIn(0, 200)
                                     hudText = "$pct%"
@@ -924,7 +1051,8 @@ fun PlayerGestureOverlay(
                         }
 
                         if (isDragging) {
-                            if (dragDirection == 1) {
+                            val finishedDirection = dragDirection
+                            if (finishedDirection == 1) {
                                 val dur = latestDurationMs
                                 val target = if (dur > 0L) {
                                     (initialPositionOnDrag + seekDeltaMs).coerceIn(0L, dur)
@@ -932,10 +1060,15 @@ fun PlayerGestureOverlay(
                                     (initialPositionOnDrag + seekDeltaMs).coerceAtLeast(0L)
                                 }
                                 latestOnSeekConfirm(target)
+                                activeHud = GestureHudType.NONE
+                            } else if (finishedDirection == 2 || finishedDirection == 3) {
+                                // Linger briefly on release so user can read final Brightness / Volume level
+                                hudDismissToken++
+                            } else {
+                                activeHud = GestureHudType.NONE
                             }
                             isDragging = false
                             dragDirection = 0
-                            activeHud = GestureHudType.NONE
                         } else if (motionEvent.actionMasked == MotionEvent.ACTION_UP) {
                             val now = System.currentTimeMillis()
                             val tapX = motionEvent.x
@@ -957,10 +1090,12 @@ fun PlayerGestureOverlay(
                                         latestOnDoubleTapSeek(-seekMs)
                                         activeHud = GestureHudType.DOUBLE_TAP_REWIND
                                         hudText = "$accumulatedSeekSec seconds"
+                                        hudDismissToken++
                                     } else {
                                         latestOnDoubleTapSeek(seekMs)
                                         activeHud = GestureHudType.DOUBLE_TAP_FORWARD
                                         hudText = "$accumulatedSeekSec seconds"
+                                        hudDismissToken++
                                     }
                                     return@pointerInteropFilter true
                                 }
@@ -977,6 +1112,7 @@ fun PlayerGestureOverlay(
                                     latestOnDoubleTapSeek(-seekMs)
                                     activeHud = GestureHudType.DOUBLE_TAP_REWIND
                                     hudText = "$accumulatedSeekSec seconds"
+                                    hudDismissToken++
                                 } else if (tapX > width * 0.65f) {
                                     accumulatedSeekSec = stepSec
                                     lastDoubleTapSide = 2
@@ -984,6 +1120,7 @@ fun PlayerGestureOverlay(
                                     latestOnDoubleTapSeek(seekMs)
                                     activeHud = GestureHudType.DOUBLE_TAP_FORWARD
                                     hudText = "$accumulatedSeekSec seconds"
+                                    hudDismissToken++
                                 } else {
                                     lastDoubleTapSide = 0
                                     accumulatedSeekSec = 0
@@ -1002,6 +1139,7 @@ fun PlayerGestureOverlay(
                                         latestOnDoubleTapPlayPause()
                                         activeHud = GestureHudType.DOUBLE_TAP_PLAY_PAUSE
                                         hudText = if (latestIsPlaying) "Paused" else "Playing"
+                                        hudDismissToken++
                                     }
                                 }
                                 lastTapTime = 0L
@@ -1073,24 +1211,33 @@ fun PlayerGestureOverlay(
             }
         }
 
-        // 2. Left Brightness Vertical Meter
+        // 2. Left Brightness Vertical Meter (Gesture Slide HUD)
         AnimatedVisibility(
             visible = activeHud == GestureHudType.BRIGHTNESS,
-            enter = fadeIn() + scaleIn(initialScale = 0.94f),
-            exit = fadeOut() + scaleOut(targetScale = 0.94f),
+            enter = fadeIn(tween(110)) + scaleIn(initialScale = 0.92f),
+            exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.94f),
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .safeDrawingPadding()
                 .padding(start = 24.dp)
+                .testTag("gesture_brightness_hud")
         ) {
+            val brightnessIcon = when {
+                isNightMode -> Icons.Default.Bedtime
+                hudProgress < 0.34f -> Icons.Default.BrightnessLow
+                hudProgress < 0.72f -> Icons.Default.BrightnessMedium
+                else -> Icons.Default.BrightnessHigh
+            }
             PrismVerticalMeter(
                 valueText = hudText,
+                subBadge = if (isNightMode) "NIGHT" else null,
                 progress = hudProgress,
+                maxRange = 1f,
                 accentColor = PlayerPalette.warning,
                 icon = {
                     Icon(
-                        imageVector = Icons.Default.BrightnessMedium,
-                        contentDescription = "Brightness",
+                        imageVector = brightnessIcon,
+                        contentDescription = "Brightness $hudText",
                         tint = PlayerPalette.warning,
                         modifier = Modifier.size(18.dp)
                     )
@@ -1098,20 +1245,22 @@ fun PlayerGestureOverlay(
             )
         }
 
-        // 3. Right Volume / 200% Audio Booster Vertical Meter
+        // 3. Right Volume / 200% Audio Booster Vertical Meter (Gesture Slide HUD)
         AnimatedVisibility(
             visible = activeHud == GestureHudType.VOLUME,
-            enter = fadeIn() + scaleIn(initialScale = 0.94f),
-            exit = fadeOut() + scaleOut(targetScale = 0.94f),
+            enter = fadeIn(tween(110)) + scaleIn(initialScale = 0.92f),
+            exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.94f),
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .safeDrawingPadding()
                 .padding(end = 24.dp)
+                .testTag("gesture_volume_hud")
         ) {
             val isBoosted = hudProgress > 1.005f
             val volIcon = when {
-                hudProgress <= 0.01f -> Icons.AutoMirrored.Filled.VolumeMute
-                hudProgress < 0.5f -> Icons.AutoMirrored.Filled.VolumeDown
+                hudProgress <= 0.005f -> Icons.AutoMirrored.Filled.VolumeOff
+                hudProgress < 0.35f -> Icons.AutoMirrored.Filled.VolumeMute
+                hudProgress < 0.75f -> Icons.AutoMirrored.Filled.VolumeDown
                 else -> Icons.AutoMirrored.Filled.VolumeUp
             }
             val volColor = if (isBoosted) PlayerPalette.warning else PlayerPalette.accent
@@ -1119,15 +1268,99 @@ fun PlayerGestureOverlay(
                 valueText = hudText,
                 subBadge = if (isBoosted) "BOOST" else null,
                 progress = hudProgress,
+                maxRange = 2f,
+                showBoostThresholdTick = true,
                 accentColor = PlayerPalette.accent,
                 boostColor = PlayerPalette.warning,
                 icon = {
                     Icon(
                         imageVector = volIcon,
-                        contentDescription = "Volume",
+                        contentDescription = "Volume $hudText",
                         tint = volColor,
                         modifier = Modifier.size(18.dp)
                     )
+                }
+            )
+        }
+
+        // 2b. Interactive On-Overlay Edge Vertical Sliders when player controls are visible
+        AnimatedVisibility(
+            visible = showEdgeSliders && enableBrightnessGesture && !isAudioOnlyMode && activeHud != GestureHudType.BRIGHTNESS,
+            enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.94f),
+            exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .safeDrawingPadding()
+                .padding(start = 8.dp)
+        ) {
+            val minBrightness = if (isNightMode) 0.05f else 0.01f
+            val maxBrightness = if (isNightMode) 0.95f else 1.0f
+            val brightPct = (brightnessPercent * 100f).roundToInt().coerceIn(1, 100)
+            val brightIcon = when {
+                isNightMode -> Icons.Default.Bedtime
+                brightnessPercent < 0.34f -> Icons.Default.BrightnessLow
+                brightnessPercent < 0.72f -> Icons.Default.BrightnessMedium
+                else -> Icons.Default.BrightnessHigh
+            }
+            EdgeVerticalSliderRail(
+                isLeftSide = true,
+                value = brightnessPercent,
+                minValue = minBrightness,
+                maxValue = maxBrightness,
+                valueLabel = "$brightPct%",
+                subBadge = if (isNightMode) "NIGHT" else null,
+                accentColor = PlayerPalette.warning,
+                boostColor = PlayerPalette.warning,
+                showBoostThresholdTick = false,
+                compactHeight = isCompactEdgeSlider,
+                contentDescription = "Brightness slider",
+                testTagName = "brightness_edge_slider",
+                badgeTagName = "brightness_edge_value_badge",
+                icon = brightIcon,
+                onDragActiveChange = { dragging -> isEdgeRailDragging = dragging },
+                onValueChange = { nextBrightness ->
+                    onAdjustBrightness(nextBrightness)
+                    onGestureInteraction()
+                }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showEdgeSliders && enableVolumeGesture && activeHud != GestureHudType.VOLUME,
+            enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.94f),
+            exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .safeDrawingPadding()
+                .padding(end = 8.dp)
+        ) {
+            val isBoosted = volumePercent > 1.005f
+            val volPct = (volumePercent * 100f).roundToInt().coerceIn(0, 200)
+            val volIcon = when {
+                volumePercent <= 0.005f -> Icons.AutoMirrored.Filled.VolumeOff
+                volumePercent < 0.35f -> Icons.AutoMirrored.Filled.VolumeMute
+                volumePercent < 0.75f -> Icons.AutoMirrored.Filled.VolumeDown
+                else -> Icons.AutoMirrored.Filled.VolumeUp
+            }
+            EdgeVerticalSliderRail(
+                isLeftSide = false,
+                value = volumePercent,
+                minValue = 0f,
+                maxValue = 2f,
+                valueLabel = "$volPct%",
+                subBadge = if (isBoosted) "BOOST" else null,
+                accentColor = PlayerPalette.accent,
+                boostColor = PlayerPalette.warning,
+                showBoostThresholdTick = true,
+                compactHeight = isCompactEdgeSlider,
+                contentDescription = "Volume slider",
+                testTagName = "volume_edge_slider",
+                badgeTagName = "volume_edge_value_badge",
+                icon = volIcon,
+                onDragActiveChange = { dragging -> isEdgeRailDragging = dragging },
+                onValueChange = { nextVol ->
+                    onAdjustVolume(nextVol)
+                    onGestureInteraction()
                 }
             )
         }
@@ -1326,67 +1559,446 @@ private fun PrismVerticalMeter(
     valueText: String,
     progress: Float,
     accentColor: Color,
+    maxRange: Float = 1f,
+    showBoostThresholdTick: Boolean = false,
     subBadge: String? = null,
     boostColor: Color = PlayerPalette.warning,
     icon: @Composable () -> Unit
 ) {
+    val isBoosted = maxRange > 1f && progress > 1.005f
+    val activeColor by animateColorAsState(
+        targetValue = if (isBoosted || subBadge == "NIGHT") boostColor else accentColor,
+        animationSpec = tween(140),
+        label = "verticalMeterColor"
+    )
+    val animatedFillRatio by animateFloatAsState(
+        targetValue = (progress / maxRange.coerceAtLeast(0.01f)).coerceIn(0f, 1f),
+        animationSpec = tween(45),
+        label = "verticalMeterFill"
+    )
+
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         color = PlayerPalette.overlayPill,
-        border = BorderStroke(1.dp, PlayerPalette.border)
+        border = BorderStroke(1.dp, activeColor.copy(alpha = 0.45f)),
+        shadowElevation = 8.dp
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+            modifier = Modifier
+                .width(54.dp)
+                .padding(horizontal = 10.dp, vertical = 14.dp)
         ) {
             icon()
+
             val meterTrackInactive = PlayerPalette.trackInactive
+            val thumbRingColor = Color.White
             Canvas(
                 modifier = Modifier
-                    .width(5.dp)
-                    .height(108.dp)
+                    .width(12.dp)
+                    .height(126.dp)
             ) {
-                val r = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                val trackWidth = 6.dp.toPx()
+                val trackLeft = (size.width - trackWidth) * 0.5f
+                val corner = CornerRadius(trackWidth * 0.5f, trackWidth * 0.5f)
                 drawRoundRect(
                     color = meterTrackInactive,
-                    size = size,
-                    cornerRadius = r
+                    topLeft = Offset(trackLeft, 0f),
+                    size = Size(trackWidth, size.height),
+                    cornerRadius = corner
                 )
-                val baseFillHeight = size.height * progress.coerceIn(0f, 1f)
-                if (baseFillHeight > 0f) {
-                    drawRoundRect(
-                        color = accentColor,
-                        topLeft = Offset(0f, size.height - baseFillHeight),
-                        size = Size(size.width, baseFillHeight),
-                        cornerRadius = r
+
+                if (showBoostThresholdTick && maxRange > 1f) {
+                    val midY = size.height * 0.5f
+                    drawLine(
+                        color = thumbRingColor.copy(alpha = 0.5f),
+                        start = Offset(0f, midY),
+                        end = Offset(size.width, midY),
+                        strokeWidth = 1.5.dp.toPx()
                     )
                 }
-                val boostRatio = (progress - 1f).coerceIn(0f, 1f)
-                if (boostRatio > 0f) {
-                    val boostFillHeight = size.height * boostRatio
-                    drawRoundRect(
-                        color = boostColor,
-                        topLeft = Offset(0f, size.height - boostFillHeight),
-                        size = Size(size.width, boostFillHeight),
-                        cornerRadius = r
-                    )
+
+                if (maxRange > 1f) {
+                    val baseRatio = (progress.coerceIn(0f, 1f)) / maxRange
+                    val baseFillHeight = size.height * baseRatio
+                    if (baseFillHeight > 0f) {
+                        drawRoundRect(
+                            color = accentColor,
+                            topLeft = Offset(trackLeft, size.height - baseFillHeight),
+                            size = Size(trackWidth, baseFillHeight),
+                            cornerRadius = corner
+                        )
+                    }
+                    val boostRatio = ((progress - 1f).coerceIn(0f, 1f)) / maxRange
+                    if (boostRatio > 0f) {
+                        val totalFillHeight = size.height * ((1f / maxRange) + boostRatio)
+                        val boostFillHeight = size.height * boostRatio
+                        drawRoundRect(
+                            color = boostColor,
+                            topLeft = Offset(trackLeft, size.height - totalFillHeight),
+                            size = Size(trackWidth, boostFillHeight),
+                            cornerRadius = corner
+                        )
+                    }
+                } else {
+                    val fillHeight = size.height * animatedFillRatio
+                    if (fillHeight > 0f) {
+                        drawRoundRect(
+                            color = accentColor,
+                            topLeft = Offset(trackLeft, size.height - fillHeight),
+                            size = Size(trackWidth, fillHeight),
+                            cornerRadius = corner
+                        )
+                    }
                 }
+
+                // Glowing thumb knob aligned cleanly within track bounds
+                val thumbRadius = 5.5.dp.toPx()
+                val rawThumbY = size.height * (1f - animatedFillRatio)
+                val thumbY = rawThumbY.coerceIn(thumbRadius, size.height - thumbRadius)
+                val center = Offset(size.width * 0.5f, thumbY)
+                drawCircle(
+                    color = activeColor.copy(alpha = 0.34f),
+                    radius = thumbRadius + 3.dp.toPx(),
+                    center = center
+                )
+                drawCircle(
+                    color = thumbRingColor,
+                    radius = thumbRadius,
+                    center = center
+                )
+                drawCircle(
+                    color = activeColor,
+                    radius = thumbRadius * 0.45f,
+                    center = center
+                )
             }
+
             Text(
                 text = valueText,
-                color = if (progress > 1.005f) boostColor else PlayerPalette.textPrimary,
-                fontSize = 10.sp,
+                color = if (isBoosted || subBadge == "NIGHT") boostColor else PlayerPalette.textPrimary,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = JetBrainsMonoFontFamily
+                fontFamily = JetBrainsMonoFontFamily,
+                maxLines = 1
             )
             if (subBadge != null) {
                 Text(
                     text = subBadge,
                     color = boostColor,
                     fontSize = 8.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = JetBrainsMonoFontFamily
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EdgeVerticalSliderRail(
+    isLeftSide: Boolean,
+    value: Float,
+    minValue: Float,
+    maxValue: Float,
+    valueLabel: String,
+    subBadge: String?,
+    accentColor: Color,
+    boostColor: Color,
+    showBoostThresholdTick: Boolean,
+    compactHeight: Boolean,
+    contentDescription: String,
+    testTagName: String,
+    badgeTagName: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onDragActiveChange: (Boolean) -> Unit,
+    onValueChange: (Float) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    var isRailPressed by remember { mutableStateOf(false) }
+    var boxTopInWindow by remember { mutableFloatStateOf(0f) }
+    var trackTopInWindow by remember { mutableFloatStateOf(0f) }
+    var trackHeightPx by remember { mutableFloatStateOf(1f) }
+    val latestValue by rememberUpdatedState(value)
+    val latestMin by rememberUpdatedState(minValue)
+    val latestMax by rememberUpdatedState(maxValue)
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val latestOnDragActiveChange by rememberUpdatedState(onDragActiveChange)
+
+    val isBoosted = maxValue > 1f && value > 1.005f
+    val activeColor by animateColorAsState(
+        targetValue = if (isBoosted || subBadge == "NIGHT") boostColor else accentColor,
+        animationSpec = tween(140),
+        label = "edgeSliderActiveColor"
+    )
+    val pillWidth by animateDpAsState(
+        targetValue = if (isRailPressed) 42.dp else 34.dp,
+        animationSpec = tween(140),
+        label = "edgeSliderWidth"
+    )
+    val trackHeight = if (compactHeight) 96.dp else 118.dp
+    val normProgress = ((value - minValue) / (maxValue - minValue).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (!isLeftSide) {
+            AnimatedVisibility(
+                visible = isRailPressed,
+                enter = fadeIn(tween(110)) + scaleIn(initialScale = 0.9f),
+                exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.9f)
+            ) {
+                EdgeSliderFloatingReadout(
+                    valueLabel = valueLabel,
+                    subBadge = subBadge,
+                    tint = activeColor,
+                    modifier = Modifier.testTag(badgeTagName)
+                )
+            }
+        }
+
+        // 48.dp minimum accessible touch target width for comfortable edge scrubbing
+        Box(
+            modifier = Modifier
+                .width(48.dp)
+                .semantics { this.contentDescription = contentDescription }
+                .testTag(testTagName)
+                .onGloballyPositioned { coords ->
+                    boxTopInWindow = coords.positionInWindow().y
+                }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        isRailPressed = true
+                        latestOnDragActiveChange(true)
+
+                        val trackOffsetInBox = (trackTopInWindow - boxTopInWindow).coerceAtLeast(0f)
+                        var currentTrackValue = resolveEdgeSliderValueFromY(
+                            localY = down.position.y - trackOffsetInBox,
+                            trackHeightPx = trackHeightPx,
+                            minValue = latestMin,
+                            maxValue = latestMax
+                        )
+                        latestOnValueChange(currentTrackValue)
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                                ?: event.changes.firstOrNull()
+                            if (change == null || !change.pressed) {
+                                change?.consume()
+                                break
+                            }
+                            change.consume()
+                            val nextVal = resolveEdgeSliderValueFromY(
+                                localY = change.position.y - trackOffsetInBox,
+                                trackHeightPx = trackHeightPx,
+                                minValue = latestMin,
+                                maxValue = latestMax
+                            )
+                            if (latestMax > 1f) {
+                                val crossedBoost =
+                                    (currentTrackValue < 1.0f && nextVal >= 1.0f) ||
+                                        (currentTrackValue > 1.0f && nextVal <= 1.0f)
+                                val hitBound =
+                                    (currentTrackValue > latestMin && nextVal <= latestMin) ||
+                                        (currentTrackValue < latestMax && nextVal >= latestMax)
+                                if (crossedBoost || hitBound) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            } else {
+                                val hitBound =
+                                    (currentTrackValue > latestMin && nextVal <= latestMin) ||
+                                        (currentTrackValue < latestMax && nextVal >= latestMax)
+                                if (hitBound) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            }
+                            currentTrackValue = nextVal
+                            latestOnValueChange(nextVal)
+                        }
+
+                        isRailPressed = false
+                        latestOnDragActiveChange(false)
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                modifier = Modifier.width(pillWidth),
+                shape = RoundedCornerShape(22.dp),
+                color = if (isRailPressed) {
+                    PlayerPalette.overlayPill
+                } else {
+                    PlayerPalette.overlayPill.copy(alpha = 0.72f)
+                },
+                border = BorderStroke(
+                    width = if (isRailPressed) 1.3.dp else 1.dp,
+                    color = if (isRailPressed) activeColor.copy(alpha = 0.72f) else PlayerPalette.border
+                ),
+                shadowElevation = if (isRailPressed) 8.dp else 3.dp
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = activeColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+
+                    val trackInactive = PlayerPalette.trackInactive
+                    val thumbWhite = Color.White
+                    Canvas(
+                        modifier = Modifier
+                            .width(12.dp)
+                            .height(trackHeight)
+                            .onGloballyPositioned { coords ->
+                                trackTopInWindow = coords.positionInWindow().y
+                                trackHeightPx = coords.size.height.toFloat().coerceAtLeast(1f)
+                            }
+                    ) {
+                        val barW = 5.dp.toPx()
+                        val barLeft = (size.width - barW) * 0.5f
+                        val r = CornerRadius(barW * 0.5f, barW * 0.5f)
+                        drawRoundRect(
+                            color = trackInactive,
+                            topLeft = Offset(barLeft, 0f),
+                            size = Size(barW, size.height),
+                            cornerRadius = r
+                        )
+
+                        if (showBoostThresholdTick && maxValue > 1f) {
+                            val midY = size.height * 0.5f
+                            drawLine(
+                                color = thumbWhite.copy(alpha = 0.55f),
+                                start = Offset(1.dp.toPx(), midY),
+                                end = Offset(size.width - 1.dp.toPx(), midY),
+                                strokeWidth = 1.4.dp.toPx()
+                            )
+                        }
+
+                        if (maxValue > 1f) {
+                            val baseFrac = value.coerceIn(0f, 1f) / maxValue
+                            val baseH = size.height * baseFrac
+                            if (baseH > 0f) {
+                                drawRoundRect(
+                                    color = accentColor,
+                                    topLeft = Offset(barLeft, size.height - baseH),
+                                    size = Size(barW, baseH),
+                                    cornerRadius = r
+                                )
+                            }
+                            val boostFrac = (value - 1f).coerceIn(0f, 1f) / maxValue
+                            if (boostFrac > 0f) {
+                                val totalH = size.height * ((1f / maxValue) + boostFrac)
+                                val boostH = size.height * boostFrac
+                                drawRoundRect(
+                                    color = boostColor,
+                                    topLeft = Offset(barLeft, size.height - totalH),
+                                    size = Size(barW, boostH),
+                                    cornerRadius = r
+                                )
+                            }
+                        } else {
+                            val fillH = size.height * normProgress
+                            if (fillH > 0f) {
+                                drawRoundRect(
+                                    color = activeColor,
+                                    topLeft = Offset(barLeft, size.height - fillH),
+                                    size = Size(barW, fillH),
+                                    cornerRadius = r
+                                )
+                            }
+                        }
+
+                        val thumbR = if (isRailPressed) 5.5.dp.toPx() else 4.5.dp.toPx()
+                        val thumbY = (size.height * (1f - normProgress)).coerceIn(thumbR, size.height - thumbR)
+                        val thumbCenter = Offset(size.width * 0.5f, thumbY)
+                        if (isRailPressed) {
+                            drawCircle(
+                                color = activeColor.copy(alpha = 0.35f),
+                                radius = thumbR + 2.5.dp.toPx(),
+                                center = thumbCenter
+                            )
+                        }
+                        drawCircle(
+                            color = thumbWhite,
+                            radius = thumbR,
+                            center = thumbCenter
+                        )
+                    }
+
+                    Text(
+                        text = valueLabel,
+                        color = if (isBoosted || subBadge == "NIGHT") boostColor else PlayerPalette.textPrimary,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        if (isLeftSide) {
+            AnimatedVisibility(
+                visible = isRailPressed,
+                enter = fadeIn(tween(110)) + scaleIn(initialScale = 0.9f),
+                exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.9f)
+            ) {
+                EdgeSliderFloatingReadout(
+                    valueLabel = valueLabel,
+                    subBadge = subBadge,
+                    tint = activeColor,
+                    modifier = Modifier.testTag(badgeTagName)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EdgeSliderFloatingReadout(
+    valueLabel: String,
+    subBadge: String?,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = PlayerPalette.overlayPill,
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.55f)),
+        shadowElevation = 6.dp
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = valueLabel,
+                color = tint,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = JetBrainsMonoFontFamily,
+                maxLines = 1
+            )
+            if (subBadge != null) {
+                Text(
+                    text = subBadge,
+                    color = tint,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    maxLines = 1
                 )
             }
         }

@@ -7,6 +7,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.media.MediaMetadataRetriever
@@ -16,6 +17,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.TypedValue
 import android.view.PixelCopy
 import android.view.SurfaceView
@@ -409,10 +411,41 @@ fun ApexVideoPlayerView(
         }
     }
 
-    var lastSystemBrightness by remember { mutableFloatStateOf(state.brightnessPercent) }
+    LaunchedEffect(Unit) {
+        try {
+            val sysRaw = Settings.System.getInt(
+                context.contentResolver,
+                Settings.System.SCREEN_BRIGHTNESS,
+                128
+            )
+            playerManager.syncInitialSystemBrightnessIfUnset((sysRaw / 255f).coerceIn(0.01f, 1f))
+        } catch (_: Throwable) {
+        }
+        playerManager.syncSystemVolumeFromHardware()
+    }
 
-    DisposableEffect(Unit) {
+    var lastSystemBrightness by remember { mutableFloatStateOf(-1f) }
+    var initializedBrightnessAnchor by remember { mutableStateOf(false) }
+
+    DisposableEffect(context) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                playerManager.syncSystemVolumeFromHardware()
+            }
+        }
+        try {
+            context.contentResolver.registerContentObserver(
+                Settings.System.CONTENT_URI,
+                true,
+                observer
+            )
+        } catch (_: Throwable) {
+        }
         onDispose {
+            try {
+                context.contentResolver.unregisterContentObserver(observer)
+            } catch (_: Throwable) {
+            }
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             activity?.window?.attributes = activity?.window?.attributes?.apply {
                 screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -421,7 +454,10 @@ fun ApexVideoPlayerView(
     }
 
     LaunchedEffect(state.brightnessPercent, state.isNightMode) {
-        if (!state.isNightMode && state.brightnessPercent != lastSystemBrightness) {
+        if (!initializedBrightnessAnchor) {
+            initializedBrightnessAnchor = true
+            lastSystemBrightness = state.brightnessPercent
+        } else if (!state.isNightMode && state.brightnessPercent != lastSystemBrightness) {
             lastSystemBrightness = state.brightnessPercent
             activity?.window?.attributes = activity?.window?.attributes?.apply {
                 screenBrightness = state.brightnessPercent.coerceIn(0.01f, 1f)
@@ -728,6 +764,8 @@ fun ApexVideoPlayerView(
                 zoomScale = zoomScaleAnim.value,
                 controlsVisible = controlsVisible,
                 controlsTimeoutSec = settings.controlsTimeoutSec,
+                isNightMode = state.isNightMode,
+                isAudioOnlyMode = state.isAudioOnlyMode,
                 onToggleControls = {
                     controlsVisible = !controlsVisible
                     userInteractedTime = System.currentTimeMillis()
@@ -815,6 +853,9 @@ fun ApexVideoPlayerView(
                 },
                 onResetZoom = {
                     animateZoomTo(VideoZoomState.DEFAULT)
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onGestureInteraction = {
                     userInteractedTime = System.currentTimeMillis()
                 }
             )

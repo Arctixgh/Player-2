@@ -1637,13 +1637,13 @@ fun PlayerGuideSheet(
                         PlayerSheetCard {
                             GuideItemRow(
                                 icon = Icons.Default.BrightnessMedium,
-                                title = "Left Side Swipe: Brightness & Night Dim",
-                                description = "Slide your finger vertically along the left 40% of the video canvas to adjust screen brightness from 1% to 100%. If Night Mode is enabled, it smoothly applies software extra-dimming."
+                                title = "Left Side Slide & Edge Slider: Brightness & Night Dim",
+                                description = "Slide vertically anywhere on the left 40% of the video canvas—or drag/tap the interactive left edge slider when controls are visible—to adjust screen brightness from 1% to 100%. In Night Mode, it smoothly adjusts extra-dimming (5%–95%)."
                             )
                             GuideItemRow(
                                 icon = Icons.AutoMirrored.Filled.VolumeUp,
-                                title = "Right Side Swipe: Volume & 200% Booster",
-                                description = "Slide your finger vertically along the right 40% of the video canvas to adjust volume from 0% to 100%, and continue sliding upward to activate the hardware Loudness Enhancer up to 200%."
+                                title = "Right Side Slide & Edge Slider: Volume & 200% Booster",
+                                description = "Slide vertically anywhere on the right 40% of the video canvas—or drag/tap the interactive right edge slider when controls are visible—to adjust volume from 0% to 100%, and slide past the 100% marker to activate hardware Loudness Booster up to 200%."
                             )
                             GuideItemRow(
                                 icon = Icons.Default.Speed,
