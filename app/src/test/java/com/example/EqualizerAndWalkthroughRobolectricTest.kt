@@ -36,8 +36,11 @@ import com.example.player.PlayerFeatureRegistry
 import com.example.player.PlayerGuideSheet
 import com.example.player.PlayerOptionsSheet
 import com.example.player.PlayerUiState
+import com.example.player.SubtitleTrackItem
 import com.example.player.WalkthroughSessionController
 import com.example.player.WalkthroughTargetId
+import com.example.player.resolveDisplayFileName
+import com.example.player.resolveDisplayTitle
 import com.example.ui.components.LocalUseInWindowSheetOverlay
 import com.example.ui.theme.ApexPlayerTheme
 import kotlinx.coroutines.flow.first
@@ -483,5 +486,122 @@ class EqualizerAndWalkthroughRobolectricTest {
             .assertIsDisplayed()
             .performClick()
         assertTrue(eqOpened)
+    }
+
+    @Test
+    fun `portrait top bar keeps filename, media title, metadata, and status indicators visible and properly padded`() {
+        val sampleState = PlayerUiState(
+            uri = "https://cdn.example.com/shows/20%20S04%20Phineas%20And%20Ferb.mkv?token=abc",
+            title = "20 S04 Phineas And Ferb 720p WEBRiP Hindi + English + Tamil + Telugu",
+            isPlaying = true,
+            isStream = true,
+            hasVideoTrack = true,
+            playbackSpeed = 1.25f,
+            isNightMode = true,
+            equalizer = EqualizerState(enabled = true, preset = EqualizerPreset.ROCK, bassBoostPercent = 30),
+            subtitleTracks = listOf(
+                SubtitleTrackItem(id = "sub_en", name = "English", language = "en", isSelected = true)
+            ),
+            stats = PlaybackStats(
+                detectedFormat = "MKV",
+                resolution = "1280x720",
+                audioFormat = "AAC"
+            )
+        )
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                Box(modifier = Modifier.size(width = 390.dp, height = 800.dp).testTag("portrait_header_test_root")) {
+                    PlayerControlsOverlay(
+                        visible = true,
+                        state = sampleState,
+                        isLandscape = false,
+                        seekStepSec = 10,
+                        onBack = {},
+                        onPlayPause = {},
+                        onSeekTo = {},
+                        onSeekBy = {},
+                        onToggleLock = {},
+                        onToggleLockedFastSpeed = {},
+                        onToggleOrientation = {},
+                        onToggleRotationLock = {},
+                        onToggleNightMode = {},
+                        onOpenAudioSheet = {},
+                        onOpenEqualizerSheet = {},
+                        onOpenSubtitleSheet = {},
+                        onOpenQualitySheet = {},
+                        onOpenSpeedSheet = {},
+                        onOpenDisplaySheet = {},
+                        onOpenToolsSheet = {},
+                        onOpenOptionsSheet = {},
+                        onOpenGuideSheet = {},
+                        onEnterPiP = {},
+                        onUserInteraction = {},
+                        onSeekToLiveEdge = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_portrait_mode_badge", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("player_portrait_header_card", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("player_title_text", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("player_filename_text", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("player_meta_text", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("player_status_indicators_row", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("player_status_playback_pill", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("player_status_eq_pill", useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule.onNodeWithText("20 S04 Phineas And Ferb.mkv", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("● Playing", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("EQ • Rock • Bass 30%", useUnmergedTree = true).assertIsDisplayed()
+
+        val rootBounds = composeRule.onNodeWithTag("portrait_header_test_root", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val cardBounds = composeRule.onNodeWithTag("player_portrait_header_card", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val titleBounds = composeRule.onNodeWithTag("player_title_text", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val fileBounds = composeRule.onNodeWithTag("player_filename_text", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val metaBounds = composeRule.onNodeWithTag("player_meta_text", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val statusRowBounds = composeRule.onNodeWithTag("player_status_indicators_row", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val backBounds = composeRule.onNodeWithTag("player_back_button", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+
+        assertTrue("Header card must sit cleanly below top bar buttons", cardBounds.top > backBounds.bottom)
+        assertTrue("Header card must have non-zero outer horizontal padding", cardBounds.left > rootBounds.left + 8f && cardBounds.right < rootBounds.right - 8f)
+        assertTrue("Title must have non-zero internal card padding", titleBounds.left > cardBounds.left + 8f && titleBounds.right < cardBounds.right - 8f)
+        assertTrue("File name must sit below title inside padded card", fileBounds.top >= titleBounds.bottom)
+        assertTrue("Metadata must sit below file name", metaBounds.top >= fileBounds.bottom)
+        assertTrue("Status indicator row must sit below metadata", statusRowBounds.top >= metaBounds.bottom)
+        assertTrue("Status indicator row must remain inside card bounds", statusRowBounds.bottom <= cardBounds.bottom - 6f)
+    }
+
+    @Test
+    fun `display title and filename helpers resolve HTTP, SAF, MediaStore, and blank inputs cleanly`() {
+        assertEquals(
+            "Episode 20.mkv",
+            resolveDisplayFileName("https://cdn.example.com/media/Episode%2020.mkv?sig=1", "Show Title")
+        )
+        assertEquals(
+            "FinalVideo.mp4",
+            resolveDisplayFileName("content://com.android.externalstorage.documents/document/primary%3AFinalVideo.mp4", "Ignored")
+        )
+        assertEquals(
+            "Clip From Gallery.mp4",
+            resolveDisplayFileName("content://media/external/video/media/1042", "Clip From Gallery.mp4")
+        )
+        assertEquals(
+            "master.m3u8",
+            resolveDisplayTitle("", "https://live.example.com/hls/master.m3u8")
+        )
+        assertEquals(
+            "Now Playing",
+            resolveDisplayTitle("", "")
+        )
     }
 }
