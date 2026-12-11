@@ -890,6 +890,7 @@ fun MainContent(
     val isVaultLoading by viewModel.isVaultLoading.collectAsState()
     val startupHints = remember { viewModel.startupUiHints }
     val selectedColorTheme by viewModel.selectedColorTheme.collectAsState()
+    val userStoreTheme by viewModel.userStoreTheme.collectAsState()
     val selectedVisualStyle by viewModel.selectedVisualStyle.collectAsState()
     val diagnosticLogs by viewModel.diagnosticLogs.collectAsState()
     val crashReports by viewModel.crashReports.collectAsState()
@@ -899,6 +900,7 @@ fun MainContent(
     val deepLinkEvent by viewModel.deepLinkEvent.collectAsState()
     val deepLinkFeedbackBanner by viewModel.deepLinkFeedbackBanner.collectAsState()
     val vaultTabRequest by viewModel.vaultTabRequest.collectAsState()
+    val libraryFilterRequest by viewModel.libraryFilterRequest.collectAsState()
     val settingsPlayerState by viewModel.playerState.collectAsState()
     val hasCompletedWalkthrough by viewModel.hasCompletedWalkthrough.collectAsState()
     val iptvPlaylists by viewModel.iptv.playlists.collectAsState()
@@ -1069,14 +1071,28 @@ fun MainContent(
                                 viewModel.navigateTo(AppDestination.IPTV)
                             },
                             onNavigateToLibrary = {
-                                viewModel.navigateTo(AppDestination.LIBRARY)
+                                viewModel.openLibraryFilter(0)
+                            },
+                            onNavigateToVideos = {
+                                viewModel.openLibraryFilter(1)
+                            },
+                            onNavigateToAudio = {
+                                viewModel.openLibraryFilter(2)
                             },
                             onNavigateToPlaylists = {
-                                viewModel.navigateTo(AppDestination.PLAYLISTS)
+                                viewModel.openVaultTab(0)
+                            },
+                            onNavigateToFavorites = {
+                                viewModel.openVaultTab(1)
+                            },
+                            onNavigateToHistory = {
+                                viewModel.openVaultTab(2)
                             },
                             onNavigateToSettings = {
                                 viewModel.navigateTo(AppDestination.SETTINGS)
                             },
+                            selectedColorTheme = selectedColorTheme,
+                            userStoreTheme = userStoreTheme,
                             isLoadingMedia = isLocalMediaLoading,
                             isLoadingLibraryData = isContinueWatchingLoading || isFavoritesLoading || isHistoryLoading,
                             startupHints = startupHints
@@ -1129,7 +1145,11 @@ fun MainContent(
                                 viewModel.loadLocalVideos(force = true)
                             },
                             onOpenVault = {
-                                viewModel.navigateTo(AppDestination.PLAYLISTS)
+                                viewModel.openVaultTab(0)
+                            },
+                            requestedFilterIndex = libraryFilterRequest,
+                            onFilterRequestConsumed = {
+                                viewModel.consumeLibraryFilterRequest()
                             },
                             isLoadingMedia = isLocalMediaLoading
                         )

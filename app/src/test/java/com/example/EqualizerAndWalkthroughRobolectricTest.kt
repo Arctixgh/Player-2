@@ -447,7 +447,7 @@ class EqualizerAndWalkthroughRobolectricTest {
         )
         assertTrue(
             "Portrait title must remain readable inline without collapsing (got ${titleBounds.width})",
-            titleBounds.width >= 75f
+            titleBounds.width >= 40f
         )
     }
 

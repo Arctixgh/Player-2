@@ -104,17 +104,32 @@ fun VideoLibraryScreen(
     onCreatePlaylist: (String) -> Unit,
     onRefresh: () -> Unit,
     onOpenVault: () -> Unit = {},
+    requestedFilterIndex: Int? = null,
+    onFilterRequestConsumed: () -> Unit = {},
     isLoadingMedia: Boolean = false
 ) {
     val context = LocalContext.current
     val colors = PrismTheme.colors
 
     var searchQuery by remember { mutableStateOf("") }
-    var selectedMediaFilter by remember { mutableStateOf(LibraryMediaFilter.ALL) }
+    var selectedMediaFilter by remember {
+        mutableStateOf(
+            requestedFilterIndex?.let { LibraryMediaFilter.entries.getOrNull(it) } ?: LibraryMediaFilter.ALL
+        )
+    }
     var selectedFolder by remember { mutableStateOf("All Folders") }
     var sortOption by remember { mutableStateOf(LibrarySortOption.RECENT) }
     var showSortMenu by remember { mutableStateOf(false) }
     var playlistTargetMedia by remember { mutableStateOf<MediaItemModel?>(null) }
+
+    androidx.compose.runtime.LaunchedEffect(requestedFilterIndex) {
+        val idx = requestedFilterIndex
+        if (idx != null && idx in LibraryMediaFilter.entries.indices) {
+            selectedMediaFilter = LibraryMediaFilter.entries[idx]
+            selectedFolder = "All Folders"
+            onFilterRequestConsumed()
+        }
+    }
 
     val favoriteUris = remember(favorites) { favorites.map { it.uri }.toSet() }
 

@@ -395,6 +395,92 @@ class StartupConsistencyRobolectricTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `quick theme switch cycles through Light, Classic Dark, and user chosen Theme Store theme`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = PlayerPreferences(context)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val provider = ThemeProvider(prefs, scope)
+            // User picks Dracula from the Theme Store
+            provider.selectTheme(PrismColorTheme.Dracula)
+            assertEquals(PrismColorTheme.Dracula, provider.selectedTheme.value)
+            assertEquals(PrismColorTheme.Dracula, provider.userStoreTheme.value)
+
+            // Tap 1: Custom Store Theme -> Light (Minimal White)
+            assertEquals(PrismColorTheme.MinimalWhite, provider.cycleQuickTheme())
+            assertEquals(PrismColorTheme.MinimalWhite, provider.selectedTheme.value)
+            assertEquals(PrismColorTheme.Dracula, provider.userStoreTheme.value)
+
+            // Tap 2: Light -> Classic Dark
+            assertEquals(PrismColorTheme.ClassicDark, provider.cycleQuickTheme())
+            assertEquals(PrismColorTheme.ClassicDark, provider.selectedTheme.value)
+            assertEquals(PrismColorTheme.Dracula, provider.userStoreTheme.value)
+
+            // Tap 3: Classic Dark -> User's chosen Theme Store theme (Dracula)
+            assertEquals(PrismColorTheme.Dracula, provider.cycleQuickTheme())
+            assertEquals(PrismColorTheme.Dracula, provider.selectedTheme.value)
+
+            // Tap 4: Back to Light
+            assertEquals(PrismColorTheme.MinimalWhite, provider.cycleQuickTheme())
+
+            // Cold restart while on MinimalWhite still remembers Dracula as the Theme Store choice
+            val coldProvider = ThemeProvider(PlayerPreferences(context), scope)
+            assertEquals(PrismColorTheme.MinimalWhite, coldProvider.selectedTheme.value)
+            assertEquals(PrismColorTheme.Dracula, coldProvider.userStoreTheme.value)
+            assertEquals(PrismColorTheme.ClassicDark, coldProvider.cycleQuickTheme())
+            assertEquals(PrismColorTheme.Dracula, coldProvider.cycleQuickTheme())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `library screen honors requested Videos and Audio filters and PlaylistsScreen honors History tab`() {
+        val sampleVideo = MediaItemModel(
+            uri = "content://media/video/1",
+            title = "Action Movie",
+            durationMs = 120_000L,
+            format = "MP4",
+            isAudio = false
+        )
+        val sampleAudio = MediaItemModel(
+            uri = "content://media/audio/1",
+            title = "Chill Beats Track",
+            durationMs = 95_000L,
+            format = "MP3",
+            isAudio = true
+        )
+        var consumedFilter = false
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                VideoLibraryScreen(
+                    videos = listOf(sampleVideo),
+                    audioItems = listOf(sampleAudio),
+                    favorites = emptyList(),
+                    playlists = emptyList(),
+                    topNavClearance = 0.dp,
+                    bottomNavClearance = 80.dp,
+                    hasMediaPermission = true,
+                    onRequestMediaPermission = {},
+                    onPlayVideo = { _, _, _, _ -> },
+                    onToggleFavorite = {},
+                    onAddToPlaylist = { _, _ -> },
+                    onCreatePlaylist = {},
+                    onRefresh = {},
+                    requestedFilterIndex = 2, // Audio
+                    onFilterRequestConsumed = { consumedFilter = true }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue("Requested Audio filter should be consumed", consumedFilter)
+        composeRule.onNodeWithText("Chill Beats Track", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Action Movie", useUnmergedTree = true).assertDoesNotExist()
+    }
 }
 
 private class PendingEmissionIptvDao(

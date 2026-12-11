@@ -104,7 +104,11 @@ fun PlaylistsScreen(
     isLoadingData: Boolean = false
 ) {
     val colors = PrismTheme.colors
-    var activeTab by remember { mutableStateOf(VaultTab.PLAYLISTS) }
+    var activeTab by remember {
+        mutableStateOf(
+            requestedTabIndex?.let { VaultTab.entries.getOrNull(it) } ?: VaultTab.PLAYLISTS
+        )
+    }
     var selectedPlaylist by remember { mutableStateOf<PlaylistEntity?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }

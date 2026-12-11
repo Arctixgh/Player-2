@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -68,7 +69,10 @@ import com.example.ui.components.PrismSectionHeader
 import com.example.ui.components.PrismShimmerBar
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.PrismColorTheme
 import com.example.ui.theme.PrismTheme
+import com.example.ui.theme.QuickThemeSlot
+import com.example.ui.theme.ThemeProvider
 
 @Composable
 fun HomeScreen(
@@ -91,6 +95,12 @@ fun HomeScreen(
     onNavigateToLibrary: () -> Unit,
     onNavigateToPlaylists: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onNavigateToHistory: () -> Unit = onNavigateToPlaylists,
+    onNavigateToFavorites: () -> Unit = onNavigateToPlaylists,
+    onNavigateToVideos: () -> Unit = onNavigateToLibrary,
+    onNavigateToAudio: () -> Unit = onNavigateToLibrary,
+    selectedColorTheme: PrismColorTheme = if (isDarkTheme) PrismColorTheme.ClassicDark else PrismColorTheme.MinimalWhite,
+    userStoreTheme: PrismColorTheme = PrismColorTheme.default,
     isLoadingMedia: Boolean = false,
     isLoadingLibraryData: Boolean = false,
     startupHints: StartupUiHints = StartupUiHints()
@@ -130,6 +140,8 @@ fun HomeScreen(
         item {
             HomeScreenHeader(
                 isDarkTheme = isDarkTheme,
+                selectedColorTheme = selectedColorTheme,
+                userStoreTheme = userStoreTheme,
                 onOpenFile = { openDocumentLauncher.launch(arrayOf("video/*", "audio/*")) },
                 onToggleTheme = onToggleTheme,
                 onNavigateToSettings = onNavigateToSettings
@@ -210,7 +222,7 @@ fun HomeScreen(
                     PrismSectionHeader(
                         title = "Continue Watching",
                         actionLabel = if (continueWatching.isNotEmpty()) "History" else null,
-                        onActionClick = if (continueWatching.isNotEmpty()) onNavigateToPlaylists else null,
+                        onActionClick = if (continueWatching.isNotEmpty()) onNavigateToHistory else null,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                     if (showContinueWatchingShimmer) {
@@ -270,7 +282,7 @@ fun HomeScreen(
                     title = "On Your Device",
                     subtitle = if (localVideos.isNotEmpty()) "${localVideos.size} videos available" else null,
                     actionLabel = if (localVideos.isNotEmpty()) "See All" else null,
-                    onActionClick = if (localVideos.isNotEmpty()) onNavigateToLibrary else null,
+                    onActionClick = if (localVideos.isNotEmpty()) onNavigateToVideos else null,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
 
@@ -357,7 +369,7 @@ fun HomeScreen(
                         title = "Audio Library",
                         subtitle = if (localAudio.isNotEmpty()) "${localAudio.size} tracks" else null,
                         actionLabel = if (localAudio.isNotEmpty()) "See All" else null,
-                        onActionClick = if (localAudio.isNotEmpty()) onNavigateToLibrary else null,
+                        onActionClick = if (localAudio.isNotEmpty()) onNavigateToAudio else null,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                     if (showAudioShimmer) {
@@ -415,7 +427,7 @@ fun HomeScreen(
                     PrismSectionHeader(
                         title = "Favorites",
                         actionLabel = if (favorites.isNotEmpty()) "Vault" else null,
-                        onActionClick = if (favorites.isNotEmpty()) onNavigateToPlaylists else null,
+                        onActionClick = if (favorites.isNotEmpty()) onNavigateToFavorites else null,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                     if (showFavoritesShimmer) {
@@ -591,10 +603,24 @@ internal fun HomeScreenHeader(
     onOpenFile: () -> Unit,
     onToggleTheme: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedColorTheme: PrismColorTheme = if (isDarkTheme) PrismColorTheme.ClassicDark else PrismColorTheme.MinimalWhite,
+    userStoreTheme: PrismColorTheme = PrismColorTheme.default
 ) {
     val colors = PrismTheme.colors
     val fontScale = LocalDensity.current.fontScale
+    val activeSlot = ThemeProvider.quickSlotForTheme(selectedColorTheme)
+    val themeToggleIcon = when (activeSlot) {
+        QuickThemeSlot.LIGHT -> Icons.Default.LightMode
+        QuickThemeSlot.DARK -> Icons.Default.DarkMode
+        QuickThemeSlot.CUSTOM -> Icons.Default.Palette
+    }
+    val themeToggleDescription = when (activeSlot) {
+        QuickThemeSlot.LIGHT -> "Theme: Light. Switch to Classic Dark"
+        QuickThemeSlot.DARK -> "Theme: Classic Dark. Switch to ${userStoreTheme.label}"
+        QuickThemeSlot.CUSTOM -> "Theme: ${selectedColorTheme.label}. Switch to Light"
+    }
+    val isCustomSlot = activeSlot == QuickThemeSlot.CUSTOM
 
     BoxWithConstraints(
         modifier = modifier
@@ -659,9 +685,12 @@ internal fun HomeScreenHeader(
                         modifier = Modifier.testTag("home_open_file_button")
                     )
                     PrismIconButton(
-                        icon = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                        contentDescription = "Switch theme",
+                        icon = themeToggleIcon,
+                        contentDescription = themeToggleDescription,
                         onClick = onToggleTheme,
+                        containerColor = if (isCustomSlot) colors.accentSoft else colors.surfaceElevated,
+                        contentColor = if (isCustomSlot) colors.accent else colors.textPrimary,
+                        borderColor = if (isCustomSlot) colors.accent.copy(alpha = 0.35f) else colors.borderSubtle,
                         modifier = Modifier.testTag("home_theme_toggle")
                     )
                     PrismIconButton(
@@ -729,9 +758,12 @@ internal fun HomeScreenHeader(
                         modifier = Modifier.testTag("home_open_file_button")
                     )
                     PrismIconButton(
-                        icon = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                        contentDescription = "Switch theme",
+                        icon = themeToggleIcon,
+                        contentDescription = themeToggleDescription,
                         onClick = onToggleTheme,
+                        containerColor = if (isCustomSlot) colors.accentSoft else colors.surfaceElevated,
+                        contentColor = if (isCustomSlot) colors.accent else colors.textPrimary,
+                        borderColor = if (isCustomSlot) colors.accent.copy(alpha = 0.35f) else colors.borderSubtle,
                         modifier = Modifier.testTag("home_theme_toggle")
                     )
                     PrismIconButton(

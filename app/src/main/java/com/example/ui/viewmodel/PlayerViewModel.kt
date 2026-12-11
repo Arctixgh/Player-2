@@ -109,6 +109,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val repository = PlayerRepository(application)
     val themeProvider = ThemeProvider(repository.preferences, viewModelScope)
     val selectedColorTheme: StateFlow<PrismColorTheme> = themeProvider.selectedTheme
+    val userStoreTheme: StateFlow<PrismColorTheme> = themeProvider.userStoreTheme
     val selectedVisualStyle: StateFlow<PrismVisualStyle> = themeProvider.selectedVisualStyle
     val playerManager = ApexPlayerManager(application)
     val updateManager = AppUpdateManager(
@@ -241,6 +242,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _vaultTabRequest = MutableStateFlow<Int?>(null)
     val vaultTabRequest: StateFlow<Int?> = _vaultTabRequest.asStateFlow()
+
+    private val _libraryFilterRequest = MutableStateFlow<Int?>(null)
+    val libraryFilterRequest: StateFlow<Int?> = _libraryFilterRequest.asStateFlow()
 
     private val _playbackQueue = MutableStateFlow<List<MediaItemModel>>(emptyList())
     val playbackQueue: StateFlow<List<MediaItemModel>> = _playbackQueue.asStateFlow()
@@ -793,8 +797,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun openVaultTab(tabIndex: Int) {
+        _vaultTabRequest.value = tabIndex
+        navigateTo(AppDestination.PLAYLISTS)
+    }
+
     fun consumeVaultTabRequest() {
         _vaultTabRequest.value = null
+    }
+
+    fun openLibraryFilter(filterIndex: Int) {
+        _libraryFilterRequest.value = filterIndex
+        navigateTo(AppDestination.LIBRARY)
+    }
+
+    fun consumeLibraryFilterRequest() {
+        _libraryFilterRequest.value = null
     }
 
     /**
@@ -1354,7 +1372,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleThemeQuick() {
-        themeProvider.toggleLightDark()
+        themeProvider.cycleQuickTheme()
     }
 
     fun updateSeekDuration(sec: Int) = viewModelScope.launch { repository.setSeekDuration(sec) }

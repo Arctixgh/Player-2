@@ -384,6 +384,7 @@ class PlayerPreferences(private val context: Context) {
     companion object {
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_COLOR_THEME = stringPreferencesKey("color_theme")
+        private val KEY_USER_STORE_THEME = stringPreferencesKey("user_store_color_theme")
         private val KEY_VISUAL_STYLE = stringPreferencesKey("visual_style")
         private val KEY_STREAM_BUFFER_MODE = stringPreferencesKey("stream_buffer_mode")
         private val KEY_STREAMING_QUALITY_LIMIT = stringPreferencesKey("streaming_quality_limit")
@@ -467,6 +468,7 @@ class PlayerPreferences(private val context: Context) {
         private const val SNAP_HAS_SNAPSHOT = "has_snapshot"
         private const val SNAP_THEME_MODE = "theme_mode"
         private const val SNAP_COLOR_THEME = "color_theme"
+        private const val SNAP_USER_STORE_THEME = "user_store_color_theme"
         private const val SNAP_VISUAL_STYLE = "visual_style"
         private const val SNAP_STREAM_BUFFER_MODE = "stream_buffer_mode"
         private const val SNAP_STREAMING_QUALITY_LIMIT = "streaming_quality_limit"
@@ -579,11 +581,15 @@ class PlayerPreferences(private val context: Context) {
     }
 
     private fun writeStartupSnapshot(settings: PlayerSettings) {
-        startupSnapshotPrefs.edit()
+        val editor = startupSnapshotPrefs.edit()
             .putBoolean(SNAP_HAS_SNAPSHOT, true)
             .putString(SNAP_THEME_MODE, settings.themeMode.name)
             .putString(SNAP_COLOR_THEME, settings.colorTheme.id)
             .putString(SNAP_VISUAL_STYLE, settings.visualStyle.id)
+        if (settings.colorTheme != PrismColorTheme.MinimalWhite && settings.colorTheme != PrismColorTheme.ClassicDark) {
+            editor.putString(SNAP_USER_STORE_THEME, settings.colorTheme.id)
+        }
+        editor
             .putString(SNAP_STREAM_BUFFER_MODE, settings.streamBufferMode.name)
             .putString(SNAP_STREAMING_QUALITY_LIMIT, settings.streamingQualityLimit.name)
             .putFloat(SNAP_DEFAULT_SPEED, settings.defaultSpeed)
@@ -662,6 +668,20 @@ class PlayerPreferences(private val context: Context) {
 
     fun readStartupColorThemeSync(): PrismColorTheme {
         return PrismColorTheme.fromId(startupSnapshotPrefs.getString(SNAP_COLOR_THEME, null))
+    }
+
+    fun readStartupUserStoreThemeSync(fallbackFromCurrent: PrismColorTheme = readStartupColorThemeSync()): PrismColorTheme {
+        val raw = startupSnapshotPrefs.getString(SNAP_USER_STORE_THEME, null)
+        val candidate = if (!raw.isNullOrBlank()) {
+            PrismColorTheme.fromId(raw)
+        } else {
+            fallbackFromCurrent
+        }
+        return if (candidate == PrismColorTheme.MinimalWhite || candidate == PrismColorTheme.ClassicDark) {
+            PrismColorTheme.default
+        } else {
+            candidate
+        }
     }
 
     fun readStartupVisualStyleSync(): PrismVisualStyle {
@@ -982,6 +1002,20 @@ class PlayerPreferences(private val context: Context) {
         resolved
     }
 
+    val userStoreTheme: Flow<PrismColorTheme> = appContext.dataStore.data.map { prefs ->
+        val storedRaw = prefs[KEY_USER_STORE_THEME]
+        val candidate = if (!storedRaw.isNullOrBlank()) {
+            PrismColorTheme.fromId(storedRaw)
+        } else {
+            PrismColorTheme.fromId(prefs[KEY_COLOR_THEME])
+        }
+        if (candidate == PrismColorTheme.MinimalWhite || candidate == PrismColorTheme.ClassicDark) {
+            PrismColorTheme.default
+        } else {
+            candidate
+        }
+    }
+
     val selectedVisualStyle: Flow<PrismVisualStyle> = appContext.dataStore.data.map { prefs ->
         val resolved = PrismVisualStyle.fromId(prefs[KEY_VISUAL_STYLE])
         if (!startupSnapshotPrefs.getBoolean(SNAP_HAS_SNAPSHOT, false)) {
@@ -995,9 +1029,29 @@ class PlayerPreferences(private val context: Context) {
         appContext.dataStore.edit { it[KEY_THEME_MODE] = mode.name }
     }
 
-    suspend fun updateColorTheme(theme: PrismColorTheme) {
-        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_COLOR_THEME, theme.id).apply()
-        appContext.dataStore.edit { it[KEY_COLOR_THEME] = theme.id }
+    suspend fun updateColorTheme(theme: PrismColorTheme, persistAsStoreTheme: Boolean = false) {
+        val shouldPersistStore = persistAsStoreTheme &&
+            theme != PrismColorTheme.MinimalWhite &&
+            theme != PrismColorTheme.ClassicDark
+        val snapEditor = startupSnapshotPrefs.edit()
+            .putBoolean(SNAP_HAS_SNAPSHOT, true)
+            .putString(SNAP_COLOR_THEME, theme.id)
+        if (shouldPersistStore) {
+            snapEditor.putString(SNAP_USER_STORE_THEME, theme.id)
+        }
+        snapEditor.apply()
+        appContext.dataStore.edit { prefs ->
+            prefs[KEY_COLOR_THEME] = theme.id
+            if (shouldPersistStore) {
+                prefs[KEY_USER_STORE_THEME] = theme.id
+            }
+        }
+    }
+
+    suspend fun updateUserStoreTheme(theme: PrismColorTheme) {
+        if (theme == PrismColorTheme.MinimalWhite || theme == PrismColorTheme.ClassicDark) return
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_USER_STORE_THEME, theme.id).apply()
+        appContext.dataStore.edit { it[KEY_USER_STORE_THEME] = theme.id }
     }
 
     suspend fun updateVisualStyle(style: PrismVisualStyle) {
@@ -1325,6 +1379,9 @@ class PlayerPreferences(private val context: Context) {
         appContext.dataStore.edit { prefs ->
             prefs[KEY_THEME_MODE] = imported.themeMode.name
             prefs[KEY_COLOR_THEME] = imported.colorTheme.id
+            if (imported.colorTheme != PrismColorTheme.MinimalWhite && imported.colorTheme != PrismColorTheme.ClassicDark) {
+                prefs[KEY_USER_STORE_THEME] = imported.colorTheme.id
+            }
             prefs[KEY_VISUAL_STYLE] = imported.visualStyle.id
             prefs[KEY_STREAM_BUFFER_MODE] = imported.streamBufferMode.name
             prefs[KEY_STREAMING_QUALITY_LIMIT] = imported.streamingQualityLimit.name

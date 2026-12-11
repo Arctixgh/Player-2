@@ -542,16 +542,9 @@ fun PlayerControlsOverlay(
                 // 1. TOP BAR: Single-Row Minimal Cinema Header
                 // Both portrait and landscape use one compact row: Back + inline title + action buttons.
                 // Portrait stays minimal (title only), while landscape optionally shows clean metadata below title.
-                val topIconSize = when {
-                    !isWideBounds -> 38.dp
-                    isCompactHeight -> 40.dp
-                    else -> 44.dp
-                }
-                val topGlyphSize = when {
-                    !isWideBounds || isCompactHeight -> 18.dp
-                    else -> 20.dp
-                }
-                val topBarSpacing = if (isWideBounds) 8.dp else 4.dp
+                val topIconSize = if (isCompactHeight) 40.dp else 44.dp
+                val topGlyphSize = if (isCompactHeight) 19.dp else 20.dp
+                val topBarSpacing = if (isWideBounds) 8.dp else 6.dp
                 val displayTitle = remember(state.title, state.uri) {
                     resolveDisplayTitle(state.title, state.uri)
                 }
