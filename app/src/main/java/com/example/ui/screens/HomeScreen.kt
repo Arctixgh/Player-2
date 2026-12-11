@@ -62,6 +62,7 @@ import com.example.ui.components.PrismCard
 import com.example.ui.components.PrismEmptyState
 import com.example.ui.components.PrismIconButton
 import com.example.ui.components.PrismMediaCard
+import com.example.ui.components.PrismMediaCardSkeleton
 import com.example.ui.components.PrismSectionHeader
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
@@ -87,7 +88,8 @@ fun HomeScreen(
     onNavigateToIptv: () -> Unit,
     onNavigateToLibrary: () -> Unit,
     onNavigateToPlaylists: () -> Unit,
-    onNavigateToSettings: () -> Unit
+    onNavigateToSettings: () -> Unit,
+    isLoadingMedia: Boolean = false
 ) {
     val context = LocalContext.current
     val colors = PrismTheme.colors
@@ -138,9 +140,13 @@ fun HomeScreen(
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val showMediaLoadingPlaceholder = hasMediaPermission &&
+                    isLoadingMedia &&
+                    localVideos.isEmpty() &&
+                    localAudio.isEmpty()
                 OverviewMetricCard(
                     title = "Library",
-                    value = "${localVideos.size + localAudio.size}",
+                    value = if (showMediaLoadingPlaceholder) "..." else "${localVideos.size + localAudio.size}",
                     icon = Icons.Default.VideoLibrary,
                     accent = colors.accent,
                     accentSoft = colors.accentSoft,
@@ -256,6 +262,18 @@ fun HomeScreen(
                             actionLabel = "Grant Access",
                             onActionClick = onRequestMediaPermission
                         )
+                    }
+                } else if (isLoadingMedia && localVideos.isEmpty()) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.testTag("home_loading_videos")
+                    ) {
+                        items(count = 3, key = { "home_skeleton_$it" }) {
+                            PrismMediaCardSkeleton(
+                                modifier = Modifier.width(216.dp)
+                            )
+                        }
                     }
                 } else if (localVideos.isEmpty()) {
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {

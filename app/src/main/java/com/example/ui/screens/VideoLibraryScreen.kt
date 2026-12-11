@@ -65,6 +65,7 @@ import com.example.ui.components.PrismChip
 import com.example.ui.components.PrismEmptyState
 import com.example.ui.components.PrismIconButton
 import com.example.ui.components.PrismMediaListRow
+import com.example.ui.components.PrismMediaListRowSkeleton
 import com.example.ui.components.PrismPopupMenu
 import com.example.ui.components.PrismSearchField
 import com.example.ui.components.PrismSegmentedControl
@@ -101,7 +102,8 @@ fun VideoLibraryScreen(
     onAddToPlaylist: (Long, MediaItemModel) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onRefresh: () -> Unit,
-    onOpenVault: () -> Unit = {}
+    onOpenVault: () -> Unit = {},
+    isLoadingMedia: Boolean = false
 ) {
     val context = LocalContext.current
     val colors = PrismTheme.colors
@@ -171,9 +173,14 @@ fun VideoLibraryScreen(
             .padding(top = topNavClearance)
             .testTag("library_screen")
     ) {
+        val librarySubtitle = if (hasMediaPermission && isLoadingMedia && videos.isEmpty() && audioItems.isEmpty()) {
+            "Scanning device media..."
+        } else {
+            "${videos.size} videos • ${audioItems.size} audio"
+        }
         PrismTopBar(
             title = "Library",
-            subtitle = "${videos.size} videos • ${audioItems.size} audio",
+            subtitle = librarySubtitle,
             applyStatusBarPadding = false,
             actions = {
                 PrismIconButton(
@@ -297,6 +304,23 @@ fun VideoLibraryScreen(
                     actionLabel = "Grant Permission",
                     onActionClick = onRequestMediaPermission
                 )
+            }
+        } else if (isLoadingMedia && filteredItems.isEmpty() && searchQuery.isBlank()) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("library_loading_state"),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 4.dp,
+                    bottom = bottomNavClearance + 24.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(count = 5, key = { "library_skeleton_$it" }) {
+                    PrismMediaListRowSkeleton()
+                }
             }
         } else if (filteredItems.isEmpty()) {
             Box(

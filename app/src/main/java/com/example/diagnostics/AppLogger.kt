@@ -38,6 +38,8 @@ object AppLogger {
     private val idGenerator = AtomicLong(1L)
     private val initialized = AtomicBoolean(false)
     private val crashHandlerInstalled = AtomicBoolean(false)
+    @Volatile
+    private var clearGeneration = 0L
 
     private val writeDispatcher = Dispatchers.IO.limitedParallelism(1)
     private val writeScope = CoroutineScope(SupervisorJob() + writeDispatcher)
@@ -67,8 +69,11 @@ object AppLogger {
         crashFile = File(dir, "crash_reports.json")
 
         if (initialized.compareAndSet(false, true)) {
-            loadFromDisk()
             installUncaughtCrashHandler()
+            val targetGen = clearGeneration
+            writeScope.launch {
+                loadFromDisk(targetGen)
+            }
             info(
                 category = LogCategory.LIFECYCLE,
                 component = "AppLogger",
@@ -280,6 +285,7 @@ object AppLogger {
 
     fun clearAll() {
         synchronized(lock) {
+            clearGeneration++
             inMemoryLogs.clear()
             crashReportsList.clear()
         }
@@ -482,7 +488,7 @@ object AppLogger {
         }
     }
 
-    private fun loadFromDisk() {
+    private fun loadFromDisk(expectedClearGeneration: Long) {
         val loadedLogs = mutableListOf<DiagnosticLogEntry>()
         try {
             listOfNotNull(rotatedLogFile, logFile).forEach { f ->
@@ -515,13 +521,20 @@ object AppLogger {
         }
 
         synchronized(lock) {
-            val tail = loadedLogs.takeLast(MAX_IN_MEMORY_LOGS)
+            if (clearGeneration != expectedClearGeneration) return
+            val existingNewLogs = inMemoryLogs.toList()
+            val combinedLogs = (loadedLogs + existingNewLogs).takeLast(MAX_IN_MEMORY_LOGS)
             inMemoryLogs.clear()
-            tail.forEach { inMemoryLogs.addLast(it) }
-            val maxId = (tail.maxOfOrNull { it.id } ?: 0L)
+            combinedLogs.forEach { inMemoryLogs.addLast(it) }
+            val maxId = (combinedLogs.maxOfOrNull { it.id } ?: 0L)
             idGenerator.set(maxOf(idGenerator.get(), maxId + 1L))
+
+            val existingNewCrashes = crashReportsList.toList()
+            val mergedCrashes = (existingNewCrashes + loadedCrashes)
+                .distinctBy { it.id }
+                .take(MAX_CRASH_REPORTS)
             crashReportsList.clear()
-            crashReportsList.addAll(loadedCrashes.take(MAX_CRASH_REPORTS))
+            crashReportsList.addAll(mergedCrashes)
             _logs.value = inMemoryLogs.toList().asReversed()
             _crashReports.value = crashReportsList.toList()
         }

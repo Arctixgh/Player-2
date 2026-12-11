@@ -7,7 +7,12 @@ import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -1913,6 +1918,116 @@ fun PrismMediaListRow(
                 if (trailing != null) {
                     Box(content = trailing)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun PrismMediaCardSkeleton(
+    modifier: Modifier = Modifier
+) {
+    val colors = PrismTheme.colors
+    val infiniteTransition = rememberInfiniteTransition(label = "media_card_skeleton_pulse")
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.38f,
+        targetValue = 0.72f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "skeleton_alpha"
+    )
+    val blockColor = colors.surfaceContainer.copy(alpha = pulseAlpha)
+
+    PrismCard(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                .background(blockColor)
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.76f)
+                    .height(14.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(blockColor)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.48f)
+                    .height(11.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(blockColor)
+            )
+        }
+    }
+}
+
+@Composable
+fun PrismMediaListRowSkeleton(
+    modifier: Modifier = Modifier
+) {
+    val colors = PrismTheme.colors
+    val infiniteTransition = rememberInfiniteTransition(label = "media_row_skeleton_pulse")
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.38f,
+        targetValue = 0.72f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "row_skeleton_alpha"
+    )
+    val blockColor = colors.surfaceContainer.copy(alpha = pulseAlpha)
+
+    PrismCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(104.dp)
+                    .aspectRatio(16f / 10f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(blockColor)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.78f)
+                        .height(15.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(blockColor)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.52f)
+                        .height(11.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(blockColor)
+                )
             }
         }
     }

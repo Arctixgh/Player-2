@@ -39,23 +39,23 @@ class IptvController(
     ) -> Unit
 ) {
     val playlists: StateFlow<List<IptvPlaylistEntity>> = repository.playlists
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     val favoritePlaylists: StateFlow<List<IptvPlaylistEntity>> = repository.favoritePlaylists
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     val allChannels: StateFlow<List<IptvChannelEntity>> = repository.allChannels
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     val favorites: StateFlow<List<IptvFavoriteEntity>> = repository.favorites
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     val recentChannels: StateFlow<List<IptvRecentChannelEntity>> = repository.recentChannels
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     val epgPrograms: StateFlow<List<IptvEpgProgramEntity>> = repository
         .getUpcomingEpgPrograms(System.currentTimeMillis() - 3L * 60L * 60L * 1000L)
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     val epgByTvgId: StateFlow<Map<String, List<IptvEpgProgramEntity>>> = repository
         .getUpcomingEpgPrograms(System.currentTimeMillis() - 3L * 60L * 60L * 1000L)
@@ -64,7 +64,7 @@ class IptvController(
                 list.groupBy { it.channelTvgId.trim().lowercase(Locale.US) }
             }
         }
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyMap())
+        .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     private val _selectedPlaylistId = MutableStateFlow<Long?>(null)
     val selectedPlaylistId: StateFlow<Long?> = _selectedPlaylistId.asStateFlow()

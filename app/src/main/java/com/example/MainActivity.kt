@@ -15,6 +15,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
@@ -65,6 +66,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -81,6 +83,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import coil.Coil
 import coil.request.CachePolicy
@@ -164,7 +167,7 @@ private fun requiredLaunchPermissions(): Array<String> {
     }
 }
 
-private fun hasAnyMediaReadPermission(context: Context): Boolean {
+internal fun hasAnyMediaReadPermission(context: Context): Boolean {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) ==
             PackageManager.PERMISSION_GRANTED ||
@@ -259,8 +262,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppLogger.init(applicationContext)
+        val initialPalette = viewModel.selectedColorTheme.value.palette
+        window.setBackgroundDrawable(ColorDrawable(initialPalette.background.toArgb()))
         enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !initialPalette.isDark
+            isAppearanceLightNavigationBars = !initialPalette.isDark
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.attributes = window.attributes.apply {
                 layoutInDisplayCutoutMode =
@@ -272,7 +281,6 @@ class MainActivity : ComponentActivity() {
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
-        preloadDeveloperAvatar()
 
         com.example.player.PrismMediaSessionBridge.setSystemPiPDismissCallback {
             dismissSystemPiPWindowIfActive()
@@ -303,7 +311,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             handleIncomingIntent(intent)
         }
-        viewModel.updateManager.onApplicationLaunch(isFreshLaunch = savedInstanceState == null)
+        val isFreshLaunch = savedInstanceState == null
 
         setContent {
             val playerState by viewModel.playerState.collectAsState()
@@ -344,7 +352,7 @@ class MainActivity : ComponentActivity() {
 
                 if (grantedNow) {
                     VideoThumbnailLoader.clearFailures()
-                    viewModel.loadLocalVideos()
+                    viewModel.loadLocalVideos(force = true)
                 }
 
                 val notifGrantedNow = com.example.updater.AndroidAppUpdateNotifier.areNotificationsAllowed(context)
@@ -364,6 +372,7 @@ class MainActivity : ComponentActivity() {
                         if (
                             grantedNow != hasMediaPermission ||
                             (grantedNow &&
+                                !viewModel.isLocalMediaLoading.value &&
                                 viewModel.localVideos.value.isEmpty() &&
                                 viewModel.localAudio.value.isEmpty())
                         ) {
@@ -371,7 +380,7 @@ class MainActivity : ComponentActivity() {
 
                             if (grantedNow) {
                                 VideoThumbnailLoader.clearFailures()
-                                viewModel.loadLocalVideos()
+                                viewModel.loadLocalVideos(force = true)
                             }
                         }
 
@@ -392,6 +401,10 @@ class MainActivity : ComponentActivity() {
             }
 
             LaunchedEffect(Unit) {
+                viewModel.updateManager.onApplicationLaunch(isFreshLaunch = isFreshLaunch)
+                launch(Dispatchers.IO) {
+                    preloadDeveloperAvatar()
+                }
                 if (!askedPermissionsOnLaunch) {
                     askedPermissionsOnLaunch = true
 
@@ -865,6 +878,7 @@ fun MainContent(
     val settings by viewModel.settings.collectAsState()
     val localVideos by viewModel.localVideos.collectAsState()
     val localAudio by viewModel.localAudio.collectAsState()
+    val isLocalMediaLoading by viewModel.isLocalMediaLoading.collectAsState()
     val selectedColorTheme by viewModel.selectedColorTheme.collectAsState()
     val selectedVisualStyle by viewModel.selectedVisualStyle.collectAsState()
     val diagnosticLogs by viewModel.diagnosticLogs.collectAsState()
@@ -1046,7 +1060,8 @@ fun MainContent(
                             },
                             onNavigateToSettings = {
                                 viewModel.navigateTo(AppDestination.SETTINGS)
-                            }
+                            },
+                            isLoadingMedia = isLocalMediaLoading
                         )
                     }
 
@@ -1093,11 +1108,12 @@ fun MainContent(
                                 viewModel.createPlaylist(name)
                             },
                             onRefresh = {
-                                viewModel.loadLocalVideos()
+                                viewModel.loadLocalVideos(force = true)
                             },
                             onOpenVault = {
                                 viewModel.navigateTo(AppDestination.PLAYLISTS)
-                            }
+                            },
+                            isLoadingMedia = isLocalMediaLoading
                         )
                     }
 

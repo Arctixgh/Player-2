@@ -17,21 +17,26 @@ class ThemeProvider(
     private val preferences: PlayerPreferences,
     private val scope: CoroutineScope
 ) {
-    private var lastDarkTheme: PrismColorTheme = PrismColorTheme.AmoledMidnight
-    private var lastLightTheme: PrismColorTheme = PrismColorTheme.MinimalWhite
+    private val initialTheme = preferences.readStartupColorThemeSync()
+    private val initialVisualStyle = preferences.readStartupVisualStyleSync()
+
+    private var lastDarkTheme: PrismColorTheme =
+        if (initialTheme.palette.isDark) initialTheme else PrismColorTheme.AmoledMidnight
+    private var lastLightTheme: PrismColorTheme =
+        if (!initialTheme.palette.isDark) initialTheme else PrismColorTheme.MinimalWhite
 
     val selectedTheme: StateFlow<PrismColorTheme> = preferences.selectedColorTheme
         .stateIn(
             scope = scope,
             started = SharingStarted.Eagerly,
-            initialValue = PrismColorTheme.default
+            initialValue = initialTheme
         )
 
     val selectedVisualStyle: StateFlow<PrismVisualStyle> = preferences.selectedVisualStyle
         .stateIn(
             scope = scope,
             started = SharingStarted.Eagerly,
-            initialValue = PrismVisualStyle.default
+            initialValue = initialVisualStyle
         )
 
     val palette: StateFlow<ThemeColorPalette> = selectedTheme
@@ -39,7 +44,7 @@ class ThemeProvider(
         .stateIn(
             scope = scope,
             started = SharingStarted.Eagerly,
-            initialValue = PrismColorTheme.default.palette
+            initialValue = initialTheme.palette
         )
 
     fun selectTheme(theme: PrismColorTheme) {

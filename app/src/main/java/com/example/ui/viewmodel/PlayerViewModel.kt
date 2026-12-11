@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.backup.PrismBackupSerializer
+import com.example.data.local.LocalMediaSnapshotCache
 import com.example.deeplink.DeepLinkConfig
 import com.example.deeplink.DeepLinkParser
 import com.example.deeplink.DeepLinkUiEvent
@@ -29,6 +30,7 @@ import com.example.data.preferences.PlayerSettings
 import com.example.data.preferences.StreamBufferMode
 import com.example.data.preferences.StreamingQualityLimit
 import com.example.data.repository.PlayerRepository
+import com.example.hasAnyMediaReadPermission
 import com.example.diagnostics.AppLogger
 import com.example.diagnostics.CrashReport
 import com.example.diagnostics.DiagnosticLogEntry
@@ -118,28 +120,35 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val crashReports: StateFlow<List<CrashReport>> = AppLogger.crashReports
 
     val history: StateFlow<List<WatchHistoryEntity>> = repository.history
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val continueWatching: StateFlow<List<WatchHistoryEntity>> = repository.continueWatching
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val bookmarks: StateFlow<List<StreamBookmarkEntity>> = repository.bookmarks
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val favorites: StateFlow<List<FavoriteVideoEntity>> = repository.favorites
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val playlists: StateFlow<List<PlaylistEntity>> = repository.playlists
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val settings: StateFlow<PlayerSettings> = repository.settings
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PlayerSettings())
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            repository.preferences.readStartupSettingsSync()
+        )
 
     private val _localVideos = MutableStateFlow<List<MediaItemModel>>(emptyList())
     val localVideos: StateFlow<List<MediaItemModel>> = _localVideos.asStateFlow()
 
     private val _localAudio = MutableStateFlow<List<MediaItemModel>>(emptyList())
     val localAudio: StateFlow<List<MediaItemModel>> = _localAudio.asStateFlow()
+
+    private val _isLocalMediaLoading = MutableStateFlow(hasAnyMediaReadPermission(application))
+    val isLocalMediaLoading: StateFlow<Boolean> = _isLocalMediaLoading.asStateFlow()
 
     private val _currentDestination = MutableStateFlow(AppDestination.HOME)
     val currentDestination: StateFlow<AppDestination> = _currentDestination.asStateFlow()
@@ -232,19 +241,52 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private var scanJob: Job? = null
     private var lastScanTimestampMs = 0L
+    private var lastScanHadPermission = false
 
     fun loadLocalVideos(force: Boolean = false) {
+        val app = getApplication<Application>()
+        val hasPermission = hasAnyMediaReadPermission(app)
         val now = System.currentTimeMillis()
-        if (!force && (now - lastScanTimestampMs < 3000L) && scanJob?.isActive == true) {
+        if (!force &&
+            lastScanHadPermission == hasPermission &&
+            (scanJob?.isActive == true || (lastScanTimestampMs > 0L && now - lastScanTimestampMs < 3000L))
+        ) {
             return
         }
         scanJob?.cancel()
+        if (!hasPermission) {
+            _isLocalMediaLoading.value = false
+            lastScanHadPermission = false
+            lastScanTimestampMs = now
+            return
+        }
+        if (_localVideos.value.isEmpty() && _localAudio.value.isEmpty()) {
+            _isLocalMediaLoading.value = true
+        }
         scanJob = viewModelScope.launch(Dispatchers.IO) {
-            val videos = repository.scanLocalVideos()
-            val audio = repository.scanLocalAudio()
-            _localVideos.value = videos
-            _localAudio.value = audio
-            lastScanTimestampMs = System.currentTimeMillis()
+            try {
+                if (_localVideos.value.isEmpty() && _localAudio.value.isEmpty()) {
+                    val cached = LocalMediaSnapshotCache.read(app)
+                    if (cached != null) {
+                        _localVideos.value = cached.videos
+                        _localAudio.value = cached.audio
+                        _isLocalMediaLoading.value = false
+                    }
+                }
+                val videos = repository.scanLocalVideos()
+                val audio = repository.scanLocalAudio()
+                if (videos != _localVideos.value) {
+                    _localVideos.value = videos
+                }
+                if (audio != _localAudio.value) {
+                    _localAudio.value = audio
+                }
+                LocalMediaSnapshotCache.write(app, videos, audio)
+                lastScanHadPermission = true
+                lastScanTimestampMs = System.currentTimeMillis()
+            } finally {
+                _isLocalMediaLoading.value = false
+            }
         }
     }
 

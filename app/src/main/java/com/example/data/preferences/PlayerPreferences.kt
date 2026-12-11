@@ -194,24 +194,158 @@ class PlayerPreferences(private val context: Context) {
         private val KEY_NAV_SHOW_LABELS = booleanPreferencesKey("nav_show_labels")
         private val KEY_NAV_ORDER = stringPreferencesKey("nav_order")
         private val KEY_NAV_HIDDEN = stringPreferencesKey("nav_hidden")
+
+        private const val STARTUP_SNAPSHOT_PREFS = "prism_startup_ui_snapshot"
+        private const val SNAP_HAS_SNAPSHOT = "has_snapshot"
+        private const val SNAP_THEME_MODE = "theme_mode"
+        private const val SNAP_COLOR_THEME = "color_theme"
+        private const val SNAP_VISUAL_STYLE = "visual_style"
+        private const val SNAP_STREAM_BUFFER_MODE = "stream_buffer_mode"
+        private const val SNAP_STREAMING_QUALITY_LIMIT = "streaming_quality_limit"
+        private const val SNAP_DEFAULT_SPEED = "default_speed"
+        private const val SNAP_TEMP_SPEED = "temporary_speed"
+        private const val SNAP_SEEK_DURATION = "seek_duration_sec"
+        private const val SNAP_GESTURE_BRIGHTNESS = "gesture_brightness"
+        private const val SNAP_GESTURE_VOLUME = "gesture_volume"
+        private const val SNAP_GESTURE_SEEK = "gesture_seek"
+        private const val SNAP_KEEP_AWAKE = "keep_awake"
+        private const val SNAP_RESUME_PLAYBACK = "resume_playback"
+        private const val SNAP_CONTROLS_TIMEOUT = "controls_timeout_sec"
+        private const val SNAP_ASPECT_RATIO = "default_aspect_ratio"
+        private const val SNAP_VIDEO_UNDER_NOTCH = "video_under_notch"
+        private const val SNAP_SUB_FONT_SIZE = "subtitle_font_size"
+        private const val SNAP_SUB_COLOR = "subtitle_text_color"
+        private const val SNAP_SUB_BG = "subtitle_bg_color"
+        private const val SNAP_SUB_POS = "subtitle_position"
+        private const val SNAP_SUB_EDGE = "subtitle_edge_type"
+        private const val SNAP_SUB_FONT = "subtitle_font_family"
+        private const val SNAP_NAV_STYLE = "nav_style"
+        private const val SNAP_NAV_POSITION = "nav_position"
+        private const val SNAP_NAV_COMPACT = "nav_compact_mode"
+        private const val SNAP_NAV_SHOW_LABELS = "nav_show_labels"
+        private const val SNAP_NAV_ORDER = "nav_order"
+        private const val SNAP_NAV_HIDDEN = "nav_hidden"
     }
 
-    val settings: Flow<PlayerSettings> = context.dataStore.data.map { prefs ->
-        val rawOrder = prefs[KEY_NAV_ORDER]
-        val parsedOrder = if (rawOrder.isNullOrBlank()) {
+    private val appContext: Context = context.applicationContext ?: context
+    private val startupSnapshotPrefs = appContext.getSharedPreferences(
+        STARTUP_SNAPSHOT_PREFS,
+        Context.MODE_PRIVATE
+    )
+
+    private fun parseNavOrder(rawOrder: String?): List<String> {
+        return if (rawOrder.isNullOrBlank()) {
             DEFAULT_NAV_ORDER
         } else {
             val items = rawOrder.split(",").filter { it in DEFAULT_NAV_ORDER }.distinct()
             val missing = DEFAULT_NAV_ORDER.filter { it !in items }
             items + missing
         }
+    }
 
-        val rawHidden = prefs[KEY_NAV_HIDDEN]
-        val parsedHidden = if (rawHidden.isNullOrBlank()) {
+    private fun parseNavHidden(rawHidden: String?): Set<String> {
+        return if (rawHidden.isNullOrBlank()) {
             emptySet()
         } else {
-            rawHidden.split(",").filter { it.isNotBlank() && it != "HOME" }.toSet()
+            rawHidden.split(",").filter { it.isNotBlank() && it != "HOME" && it != "SETTINGS" }.toSet()
         }
+    }
+
+    private fun writeStartupSnapshot(settings: PlayerSettings) {
+        startupSnapshotPrefs.edit()
+            .putBoolean(SNAP_HAS_SNAPSHOT, true)
+            .putString(SNAP_THEME_MODE, settings.themeMode.name)
+            .putString(SNAP_COLOR_THEME, settings.colorTheme.id)
+            .putString(SNAP_VISUAL_STYLE, settings.visualStyle.id)
+            .putString(SNAP_STREAM_BUFFER_MODE, settings.streamBufferMode.name)
+            .putString(SNAP_STREAMING_QUALITY_LIMIT, settings.streamingQualityLimit.name)
+            .putFloat(SNAP_DEFAULT_SPEED, settings.defaultSpeed)
+            .putFloat(SNAP_TEMP_SPEED, settings.temporarySpeed)
+            .putInt(SNAP_SEEK_DURATION, settings.seekDurationSec)
+            .putBoolean(SNAP_GESTURE_BRIGHTNESS, settings.gestureBrightness)
+            .putBoolean(SNAP_GESTURE_VOLUME, settings.gestureVolume)
+            .putBoolean(SNAP_GESTURE_SEEK, settings.gestureSeek)
+            .putBoolean(SNAP_KEEP_AWAKE, settings.keepScreenAwake)
+            .putBoolean(SNAP_RESUME_PLAYBACK, settings.resumePlayback)
+            .putInt(SNAP_CONTROLS_TIMEOUT, settings.controlsTimeoutSec)
+            .putString(SNAP_ASPECT_RATIO, settings.defaultAspectRatio)
+            .putBoolean(SNAP_VIDEO_UNDER_NOTCH, settings.videoUnderNotch)
+            .putInt(SNAP_SUB_FONT_SIZE, settings.subtitleFontSize)
+            .putString(SNAP_SUB_COLOR, settings.subtitleTextColor)
+            .putString(SNAP_SUB_BG, settings.subtitleBackgroundColor)
+            .putString(SNAP_SUB_POS, settings.subtitlePosition)
+            .putString(SNAP_SUB_EDGE, settings.subtitleEdgeType)
+            .putString(SNAP_SUB_FONT, settings.subtitleFont)
+            .putString(SNAP_NAV_STYLE, settings.navStyle.name)
+            .putString(SNAP_NAV_POSITION, settings.navPosition.name)
+            .putBoolean(SNAP_NAV_COMPACT, settings.navCompactMode)
+            .putBoolean(SNAP_NAV_SHOW_LABELS, settings.navShowLabels)
+            .putString(SNAP_NAV_ORDER, settings.navOrder.joinToString(","))
+            .putString(SNAP_NAV_HIDDEN, settings.navHiddenItems.joinToString(","))
+            .apply()
+    }
+
+    fun readStartupColorThemeSync(): PrismColorTheme {
+        return PrismColorTheme.fromId(startupSnapshotPrefs.getString(SNAP_COLOR_THEME, null))
+    }
+
+    fun readStartupVisualStyleSync(): PrismVisualStyle {
+        return PrismVisualStyle.fromId(startupSnapshotPrefs.getString(SNAP_VISUAL_STYLE, null))
+    }
+
+    fun readStartupSettingsSync(): PlayerSettings {
+        if (!startupSnapshotPrefs.getBoolean(SNAP_HAS_SNAPSHOT, false)) {
+            return PlayerSettings()
+        }
+        val themeName = startupSnapshotPrefs.getString(SNAP_THEME_MODE, null)
+        val themeMode = AppThemeMode.entries.firstOrNull { it.name == themeName } ?: AppThemeMode.SYSTEM
+        val colorTheme = PrismColorTheme.fromId(startupSnapshotPrefs.getString(SNAP_COLOR_THEME, null))
+        val visualStyle = PrismVisualStyle.fromId(startupSnapshotPrefs.getString(SNAP_VISUAL_STYLE, null))
+        val bufferName = startupSnapshotPrefs.getString(SNAP_STREAM_BUFFER_MODE, null)
+        val streamBufferMode = StreamBufferMode.entries.firstOrNull { it.name == bufferName } ?: StreamBufferMode.BALANCED
+        val qualityLimitName = startupSnapshotPrefs.getString(SNAP_STREAMING_QUALITY_LIMIT, null)
+        val streamingQualityLimit = StreamingQualityLimit.entries.firstOrNull { it.name == qualityLimitName }
+            ?: StreamingQualityLimit.CAP_480P
+        val styleName = startupSnapshotPrefs.getString(SNAP_NAV_STYLE, null)
+        val navStyle = NavigationStyle.entries.firstOrNull { it.name == styleName } ?: NavigationStyle.FLOATING_PILL
+        val posName = startupSnapshotPrefs.getString(SNAP_NAV_POSITION, null)
+        val navPos = NavigationPosition.entries.firstOrNull { it.name == posName } ?: NavigationPosition.BOTTOM
+
+        return PlayerSettings(
+            themeMode = themeMode,
+            colorTheme = colorTheme,
+            visualStyle = visualStyle,
+            streamBufferMode = streamBufferMode,
+            streamingQualityLimit = streamingQualityLimit,
+            defaultSpeed = startupSnapshotPrefs.getFloat(SNAP_DEFAULT_SPEED, 1.0f),
+            temporarySpeed = startupSnapshotPrefs.getFloat(SNAP_TEMP_SPEED, 2.0f),
+            seekDurationSec = startupSnapshotPrefs.getInt(SNAP_SEEK_DURATION, 10),
+            gestureBrightness = startupSnapshotPrefs.getBoolean(SNAP_GESTURE_BRIGHTNESS, true),
+            gestureVolume = startupSnapshotPrefs.getBoolean(SNAP_GESTURE_VOLUME, true),
+            gestureSeek = startupSnapshotPrefs.getBoolean(SNAP_GESTURE_SEEK, true),
+            keepScreenAwake = startupSnapshotPrefs.getBoolean(SNAP_KEEP_AWAKE, true),
+            resumePlayback = startupSnapshotPrefs.getBoolean(SNAP_RESUME_PLAYBACK, true),
+            controlsTimeoutSec = startupSnapshotPrefs.getInt(SNAP_CONTROLS_TIMEOUT, 4),
+            defaultAspectRatio = startupSnapshotPrefs.getString(SNAP_ASPECT_RATIO, null) ?: "BEST_FIT",
+            videoUnderNotch = startupSnapshotPrefs.getBoolean(SNAP_VIDEO_UNDER_NOTCH, true),
+            subtitleFontSize = startupSnapshotPrefs.getInt(SNAP_SUB_FONT_SIZE, 18),
+            subtitleTextColor = startupSnapshotPrefs.getString(SNAP_SUB_COLOR, null) ?: "#FFFFFF",
+            subtitleBackgroundColor = startupSnapshotPrefs.getString(SNAP_SUB_BG, null) ?: "#80000000",
+            subtitlePosition = startupSnapshotPrefs.getString(SNAP_SUB_POS, null) ?: "BOTTOM",
+            subtitleEdgeType = startupSnapshotPrefs.getString(SNAP_SUB_EDGE, null) ?: "OUTLINE",
+            subtitleFont = startupSnapshotPrefs.getString(SNAP_SUB_FONT, null) ?: SubtitleFontOption.ARCHIVO_BLACK.id,
+            navStyle = navStyle,
+            navPosition = navPos,
+            navCompactMode = startupSnapshotPrefs.getBoolean(SNAP_NAV_COMPACT, false),
+            navShowLabels = startupSnapshotPrefs.getBoolean(SNAP_NAV_SHOW_LABELS, true),
+            navOrder = parseNavOrder(startupSnapshotPrefs.getString(SNAP_NAV_ORDER, null)),
+            navHiddenItems = parseNavHidden(startupSnapshotPrefs.getString(SNAP_NAV_HIDDEN, null))
+        )
+    }
+
+    val settings: Flow<PlayerSettings> = appContext.dataStore.data.map { prefs ->
+        val parsedOrder = parseNavOrder(prefs[KEY_NAV_ORDER])
+        val parsedHidden = parseNavHidden(prefs[KEY_NAV_HIDDEN])
 
         val styleName = prefs[KEY_NAV_STYLE]
         val navStyle = NavigationStyle.entries.firstOrNull { it.name == styleName } ?: NavigationStyle.FLOATING_PILL
@@ -232,7 +366,7 @@ class PlayerPreferences(private val context: Context) {
         val streamingQualityLimit = StreamingQualityLimit.entries.firstOrNull { it.name == qualityLimitName }
             ?: StreamingQualityLimit.CAP_480P
 
-        PlayerSettings(
+        val resolved = PlayerSettings(
             themeMode = themeMode,
             colorTheme = colorTheme,
             visualStyle = visualStyle,
@@ -262,136 +396,179 @@ class PlayerPreferences(private val context: Context) {
             navOrder = parsedOrder,
             navHiddenItems = parsedHidden
         )
+
+        // Backfill startup snapshot automatically for upgrades or out-of-band DataStore writes
+        if (!startupSnapshotPrefs.getBoolean(SNAP_HAS_SNAPSHOT, false)) {
+            writeStartupSnapshot(resolved)
+        }
+        resolved
     }
 
-    val selectedColorTheme: Flow<PrismColorTheme> = context.dataStore.data.map { prefs ->
-        PrismColorTheme.fromId(prefs[KEY_COLOR_THEME])
+    val selectedColorTheme: Flow<PrismColorTheme> = appContext.dataStore.data.map { prefs ->
+        val resolved = PrismColorTheme.fromId(prefs[KEY_COLOR_THEME])
+        if (!startupSnapshotPrefs.getBoolean(SNAP_HAS_SNAPSHOT, false)) {
+            startupSnapshotPrefs.edit().putString(SNAP_COLOR_THEME, resolved.id).apply()
+        }
+        resolved
     }
 
-    val selectedVisualStyle: Flow<PrismVisualStyle> = context.dataStore.data.map { prefs ->
-        PrismVisualStyle.fromId(prefs[KEY_VISUAL_STYLE])
+    val selectedVisualStyle: Flow<PrismVisualStyle> = appContext.dataStore.data.map { prefs ->
+        val resolved = PrismVisualStyle.fromId(prefs[KEY_VISUAL_STYLE])
+        if (!startupSnapshotPrefs.getBoolean(SNAP_HAS_SNAPSHOT, false)) {
+            startupSnapshotPrefs.edit().putString(SNAP_VISUAL_STYLE, resolved.id).apply()
+        }
+        resolved
     }
 
     suspend fun updateThemeMode(mode: AppThemeMode) {
-        context.dataStore.edit { it[KEY_THEME_MODE] = mode.name }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_THEME_MODE, mode.name).apply()
+        appContext.dataStore.edit { it[KEY_THEME_MODE] = mode.name }
     }
 
     suspend fun updateColorTheme(theme: PrismColorTheme) {
-        context.dataStore.edit { it[KEY_COLOR_THEME] = theme.id }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_COLOR_THEME, theme.id).apply()
+        appContext.dataStore.edit { it[KEY_COLOR_THEME] = theme.id }
     }
 
     suspend fun updateVisualStyle(style: PrismVisualStyle) {
-        context.dataStore.edit { it[KEY_VISUAL_STYLE] = style.id }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_VISUAL_STYLE, style.id).apply()
+        appContext.dataStore.edit { it[KEY_VISUAL_STYLE] = style.id }
     }
 
     suspend fun updateStreamBufferMode(mode: StreamBufferMode) {
-        context.dataStore.edit { it[KEY_STREAM_BUFFER_MODE] = mode.name }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_STREAM_BUFFER_MODE, mode.name).apply()
+        appContext.dataStore.edit { it[KEY_STREAM_BUFFER_MODE] = mode.name }
     }
 
     suspend fun updateStreamingQualityLimit(limit: StreamingQualityLimit) {
-        context.dataStore.edit { it[KEY_STREAMING_QUALITY_LIMIT] = limit.name }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_STREAMING_QUALITY_LIMIT, limit.name).apply()
+        appContext.dataStore.edit { it[KEY_STREAMING_QUALITY_LIMIT] = limit.name }
     }
 
     suspend fun updateDefaultSpeed(speed: Float) {
-        context.dataStore.edit { it[KEY_DEFAULT_SPEED] = speed }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putFloat(SNAP_DEFAULT_SPEED, speed).apply()
+        appContext.dataStore.edit { it[KEY_DEFAULT_SPEED] = speed }
     }
 
     suspend fun updateTemporarySpeed(speed: Float) {
-        context.dataStore.edit { it[KEY_TEMP_SPEED] = speed }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putFloat(SNAP_TEMP_SPEED, speed).apply()
+        appContext.dataStore.edit { it[KEY_TEMP_SPEED] = speed }
     }
 
     suspend fun updateSeekDuration(durationSec: Int) {
-        context.dataStore.edit { it[KEY_SEEK_DURATION] = durationSec }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putInt(SNAP_SEEK_DURATION, durationSec).apply()
+        appContext.dataStore.edit { it[KEY_SEEK_DURATION] = durationSec }
     }
 
     suspend fun updateGestureBrightness(enabled: Boolean) {
-        context.dataStore.edit { it[KEY_GESTURE_BRIGHTNESS] = enabled }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_GESTURE_BRIGHTNESS, enabled).apply()
+        appContext.dataStore.edit { it[KEY_GESTURE_BRIGHTNESS] = enabled }
     }
 
     suspend fun updateGestureVolume(enabled: Boolean) {
-        context.dataStore.edit { it[KEY_GESTURE_VOLUME] = enabled }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_GESTURE_VOLUME, enabled).apply()
+        appContext.dataStore.edit { it[KEY_GESTURE_VOLUME] = enabled }
     }
 
     suspend fun updateGestureSeek(enabled: Boolean) {
-        context.dataStore.edit { it[KEY_GESTURE_SEEK] = enabled }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_GESTURE_SEEK, enabled).apply()
+        appContext.dataStore.edit { it[KEY_GESTURE_SEEK] = enabled }
     }
 
     suspend fun updateKeepAwake(enabled: Boolean) {
-        context.dataStore.edit { it[KEY_KEEP_AWAKE] = enabled }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_KEEP_AWAKE, enabled).apply()
+        appContext.dataStore.edit { it[KEY_KEEP_AWAKE] = enabled }
     }
 
     suspend fun updateResumePlayback(enabled: Boolean) {
-        context.dataStore.edit { it[KEY_RESUME_PLAYBACK] = enabled }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_RESUME_PLAYBACK, enabled).apply()
+        appContext.dataStore.edit { it[KEY_RESUME_PLAYBACK] = enabled }
     }
 
     suspend fun updateControlsTimeout(sec: Int) {
-        context.dataStore.edit { it[KEY_CONTROLS_TIMEOUT] = sec }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putInt(SNAP_CONTROLS_TIMEOUT, sec).apply()
+        appContext.dataStore.edit { it[KEY_CONTROLS_TIMEOUT] = sec }
     }
 
     suspend fun updateAspectRatio(ratio: String) {
-        context.dataStore.edit { it[KEY_ASPECT_RATIO] = ratio }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_ASPECT_RATIO, ratio).apply()
+        appContext.dataStore.edit { it[KEY_ASPECT_RATIO] = ratio }
     }
 
     suspend fun updateVideoUnderNotch(enabled: Boolean) {
-        context.dataStore.edit { it[KEY_VIDEO_UNDER_NOTCH] = enabled }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_VIDEO_UNDER_NOTCH, enabled).apply()
+        appContext.dataStore.edit { it[KEY_VIDEO_UNDER_NOTCH] = enabled }
     }
 
     suspend fun updateSubtitleFontSize(size: Int) {
-        context.dataStore.edit { it[KEY_SUB_FONT_SIZE] = size }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putInt(SNAP_SUB_FONT_SIZE, size).apply()
+        appContext.dataStore.edit { it[KEY_SUB_FONT_SIZE] = size }
     }
 
     suspend fun updateSubtitleTextColor(color: String) {
-        context.dataStore.edit { it[KEY_SUB_COLOR] = color }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_SUB_COLOR, color).apply()
+        appContext.dataStore.edit { it[KEY_SUB_COLOR] = color }
     }
 
     suspend fun updateSubtitleBackgroundColor(bgColor: String) {
-        context.dataStore.edit { it[KEY_SUB_BG] = bgColor }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_SUB_BG, bgColor).apply()
+        appContext.dataStore.edit { it[KEY_SUB_BG] = bgColor }
     }
 
     suspend fun updateSubtitlePosition(position: String) {
-        context.dataStore.edit { it[KEY_SUB_POS] = position }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_SUB_POS, position).apply()
+        appContext.dataStore.edit { it[KEY_SUB_POS] = position }
     }
 
     suspend fun updateSubtitleEdgeType(edgeType: String) {
-        context.dataStore.edit { it[KEY_SUB_EDGE] = edgeType }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_SUB_EDGE, edgeType).apply()
+        appContext.dataStore.edit { it[KEY_SUB_EDGE] = edgeType }
     }
 
     suspend fun updateSubtitleFont(fontId: String) {
-        context.dataStore.edit { it[KEY_SUB_FONT] = fontId }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_SUB_FONT, fontId).apply()
+        appContext.dataStore.edit { it[KEY_SUB_FONT] = fontId }
     }
 
     suspend fun updateNavStyle(style: NavigationStyle) {
-        context.dataStore.edit { it[KEY_NAV_STYLE] = style.name }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_NAV_STYLE, style.name).apply()
+        appContext.dataStore.edit { it[KEY_NAV_STYLE] = style.name }
     }
 
     suspend fun updateNavPosition(position: NavigationPosition) {
-        context.dataStore.edit { it[KEY_NAV_POSITION] = position.name }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_NAV_POSITION, position.name).apply()
+        appContext.dataStore.edit { it[KEY_NAV_POSITION] = position.name }
     }
 
     suspend fun updateNavCompactMode(compact: Boolean) {
-        context.dataStore.edit { it[KEY_NAV_COMPACT] = compact }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_NAV_COMPACT, compact).apply()
+        appContext.dataStore.edit { it[KEY_NAV_COMPACT] = compact }
     }
 
     suspend fun updateNavShowLabels(showLabels: Boolean) {
-        context.dataStore.edit { it[KEY_NAV_SHOW_LABELS] = showLabels }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_NAV_SHOW_LABELS, showLabels).apply()
+        appContext.dataStore.edit { it[KEY_NAV_SHOW_LABELS] = showLabels }
     }
 
     suspend fun updateNavOrder(order: List<String>) {
-        context.dataStore.edit { it[KEY_NAV_ORDER] = order.joinToString(",") }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_NAV_ORDER, order.joinToString(",")).apply()
+        appContext.dataStore.edit { it[KEY_NAV_ORDER] = order.joinToString(",") }
     }
 
     suspend fun updateNavHiddenItems(hidden: Set<String>) {
         val safeHidden = hidden.filter { it != "HOME" && it != "SETTINGS" }
-        context.dataStore.edit { it[KEY_NAV_HIDDEN] = safeHidden.joinToString(",") }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_NAV_HIDDEN, safeHidden.joinToString(",")).apply()
+        appContext.dataStore.edit { it[KEY_NAV_HIDDEN] = safeHidden.joinToString(",") }
     }
 
     suspend fun applySettings(imported: PlayerSettings) {
         val safeOrder = imported.navOrder.filter { it in DEFAULT_NAV_ORDER }.distinct().let { items ->
             if (items.isEmpty()) DEFAULT_NAV_ORDER else items + DEFAULT_NAV_ORDER.filter { it !in items }
         }
-        val safeHidden = imported.navHiddenItems.filter { it != "HOME" && it != "SETTINGS" }
+        val safeHidden = imported.navHiddenItems.filter { it != "HOME" && it != "SETTINGS" }.toSet()
+        writeStartupSnapshot(imported.copy(navOrder = safeOrder, navHiddenItems = safeHidden))
 
-        context.dataStore.edit { prefs ->
+        appContext.dataStore.edit { prefs ->
             prefs[KEY_THEME_MODE] = imported.themeMode.name
             prefs[KEY_COLOR_THEME] = imported.colorTheme.id
             prefs[KEY_VISUAL_STYLE] = imported.visualStyle.id
