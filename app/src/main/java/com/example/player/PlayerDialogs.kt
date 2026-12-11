@@ -1344,6 +1344,7 @@ fun PlayerOptionsSheet(
     videoUnderNotch: Boolean,
     onCopyUrl: () -> Unit,
     onOpenGuide: () -> Unit,
+    onOpenEqualizerSheet: () -> Unit = {},
     onToggleAudioOnly: () -> Unit,
     onToggleNightMode: () -> Unit,
     onTakeScreenshot: () -> Unit,
@@ -1362,6 +1363,17 @@ fun PlayerOptionsSheet(
     ) {
         val isWide = LocalSheetWideLayout.current
         val playbackActions = listOf(
+            SheetToolAction(
+                label = if (state.equalizer.enabled) "EQ: ${state.equalizer.preset.label}" else "Equalizer",
+                icon = Icons.Default.Equalizer,
+                active = state.equalizer.enabled,
+                activeTint = PlayerPalette.accent,
+                testTag = "player_option_equalizer",
+                onClick = {
+                    onDismiss()
+                    onOpenEqualizerSheet()
+                }
+            ),
             SheetToolAction(
                 label = if (state.isAudioOnlyMode) "Switch to Video" else "Play as Audio",
                 icon = Icons.Default.Headphones,

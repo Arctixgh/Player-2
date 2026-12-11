@@ -1306,6 +1306,10 @@ fun ApexVideoPlayerView(
                             showGuideSheet = true
                             userInteractedTime = System.currentTimeMillis()
                         },
+                        onOpenEqualizerSheet = {
+                            showEqualizerSheet = true
+                            userInteractedTime = System.currentTimeMillis()
+                        },
                         onToggleAudioOnly = {
                             playerManager.toggleAudioOnlyMode()
                             userInteractedTime = System.currentTimeMillis()

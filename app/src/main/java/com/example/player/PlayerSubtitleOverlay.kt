@@ -151,8 +151,8 @@ fun PlayerSubtitleOverlay(
     val animatedBottomPadding by animateDpAsState(
         targetValue = when {
             isTop || isCenter -> 16.dp
-            controlsVisible && isLandscape -> 104.dp
-            controlsVisible -> 96.dp
+            controlsVisible && isLandscape -> 116.dp
+            controlsVisible -> 128.dp
             isLandscape -> 20.dp
             else -> 28.dp
         },

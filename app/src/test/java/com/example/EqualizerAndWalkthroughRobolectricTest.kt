@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -28,9 +29,12 @@ import com.example.player.EqualizerPreset
 import com.example.player.EqualizerState
 import com.example.player.FeatureAuditContext
 import com.example.player.InteractiveWalkthroughOverlay
+import com.example.player.PlaybackStats
+import com.example.player.PlayerControlsOverlay
 import com.example.player.PlayerFeatureAvailability
 import com.example.player.PlayerFeatureRegistry
 import com.example.player.PlayerGuideSheet
+import com.example.player.PlayerOptionsSheet
 import com.example.player.PlayerUiState
 import com.example.player.WalkthroughSessionController
 import com.example.player.WalkthroughTargetId
@@ -167,6 +171,8 @@ class EqualizerAndWalkthroughRobolectricTest {
         val liveFeature = fullAudit.first { it.id == "live_edge_catchup" }
         assertEquals(PlayerFeatureAvailability.AVAILABLE, eqFeature.availability)
         assertEquals(PlayerFeatureAvailability.AVAILABLE, bassFeature.availability)
+        assertEquals(WalkthroughTargetId.AUDIO_DOCK_BUTTON, eqFeature.targetId)
+        assertEquals(WalkthroughTargetId.AUDIO_DOCK_BUTTON, bassFeature.targetId)
         assertEquals(PlayerFeatureAvailability.UNAVAILABLE, liveFeature.availability)
         assertFalse(fullSteps.any { it.id == "live_edge_catchup" })
 
@@ -367,5 +373,115 @@ class EqualizerAndWalkthroughRobolectricTest {
             .performClick()
         assertTrue(dismissed)
         assertEquals(null, launchedFeature)
+    }
+
+    @Test
+    fun `portrait top bar gives video title full width and removes equalizer button from top bar`() {
+        val longTitle = "20 S04 Phineas And Ferb 720p WEBRiP Hindi + English + Tamil + Telugu"
+        val sampleState = PlayerUiState(
+            title = longTitle,
+            hasVideoTrack = true,
+            stats = PlaybackStats(
+                detectedFormat = "Direct Video",
+                resolution = "1280x720",
+                audioFormat = "AAC"
+            )
+        )
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                Box(modifier = Modifier.size(width = 390.dp, height = 800.dp).testTag("portrait_root_container")) {
+                    PlayerControlsOverlay(
+                        visible = true,
+                        state = sampleState,
+                        isLandscape = false,
+                        seekStepSec = 10,
+                        onBack = {},
+                        onPlayPause = {},
+                        onSeekTo = {},
+                        onSeekBy = {},
+                        onToggleLock = {},
+                        onToggleLockedFastSpeed = {},
+                        onToggleOrientation = {},
+                        onToggleRotationLock = {},
+                        onToggleNightMode = {},
+                        onOpenAudioSheet = {},
+                        onOpenEqualizerSheet = {},
+                        onOpenSubtitleSheet = {},
+                        onOpenQualitySheet = {},
+                        onOpenSpeedSheet = {},
+                        onOpenDisplaySheet = {},
+                        onOpenToolsSheet = {},
+                        onOpenOptionsSheet = {},
+                        onOpenGuideSheet = {},
+                        onEnterPiP = {},
+                        onUserInteraction = {},
+                        onSeekToLiveEdge = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_equalizer_button", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("player_title_text", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("player_meta_text", useUnmergedTree = true).assertIsDisplayed()
+
+        val titleBounds = composeRule.onNodeWithTag("player_title_text", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val backBounds = composeRule.onNodeWithTag("player_back_button", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val lockBounds = composeRule.onNodeWithTag("player_lock_button", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val rootBounds = composeRule.onNodeWithTag("portrait_root_container", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+
+        assertTrue(
+            "Portrait title must sit cleanly below the top button row instead of squeezing beside Lock/Back",
+            titleBounds.top >= backBounds.bottom && titleBounds.top >= lockBounds.bottom
+        )
+        assertTrue(
+            "Portrait title must span at least 75% of screen width so long titles stay readable",
+            titleBounds.width >= rootBounds.width * 0.75f
+        )
+    }
+
+    @Test
+    fun `equalizer is accessible from PlayerOptionsSheet after moving out of top bar`() {
+        var eqOpened = false
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                CompositionLocalProvider(LocalUseInWindowSheetOverlay provides true) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        PlayerOptionsSheet(
+                            state = PlayerUiState(
+                                title = "Sample",
+                                equalizer = EqualizerState(enabled = true, preset = EqualizerPreset.ROCK)
+                            ),
+                            videoUnderNotch = true,
+                            onCopyUrl = {},
+                            onOpenGuide = {},
+                            onOpenEqualizerSheet = { eqOpened = true },
+                            onToggleAudioOnly = {},
+                            onToggleNightMode = {},
+                            onTakeScreenshot = {},
+                            onToggleRepeat = {},
+                            onToggleRotationLock = {},
+                            onToggleVideoUnderNotch = {},
+                            onStepFrame = {},
+                            onDismiss = {}
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_option_equalizer", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        assertTrue(eqOpened)
     }
 }

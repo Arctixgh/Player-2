@@ -257,7 +257,7 @@ internal fun resolveFallbackTargetRect(
         WalkthroughTargetId.VOLUME_EDGE_SLIDER ->
             Rect(left = w * 0.86f, top = h * 0.34f, right = w * 0.985f, bottom = h * 0.66f)
         WalkthroughTargetId.EQUALIZER_BUTTON ->
-            Rect(left = w * 0.56f, top = h * 0.04f, right = w * 0.68f, bottom = h * 0.13f)
+            Rect(left = w * 0.03f, top = h * 0.84f, right = w * 0.19f, bottom = h * 0.96f)
         WalkthroughTargetId.LOCK_BUTTON ->
             Rect(left = w * 0.67f, top = h * 0.04f, right = w * 0.77f, bottom = h * 0.13f)
         WalkthroughTargetId.PIP_BUTTON ->
