@@ -197,17 +197,16 @@ fun ApexVideoPlayerView(
     var launchedFromExternalCaller by remember { mutableStateOf(false) }
     val isWalkthroughActive = walkthroughController != null
 
-    val rootTopLeftInRoot = remember { arrayOf(Offset.Zero) }
     val targetBoundsMap = remember { mutableStateMapOf<WalkthroughTargetId, Rect>() }
 
-    fun registerTargetBounds(targetId: WalkthroughTargetId, rootRect: Rect) {
-        val origin = rootTopLeftInRoot[0]
-        targetBoundsMap[targetId] = Rect(
-            left = rootRect.left - origin.x,
-            top = rootRect.top - origin.y,
-            right = rootRect.right - origin.x,
-            bottom = rootRect.bottom - origin.y
-        )
+    fun registerTargetBounds(targetId: WalkthroughTargetId, windowRect: Rect) {
+        if (windowRect.width > 1f && windowRect.height > 1f) {
+            targetBoundsMap[targetId] = windowRect
+        }
+    }
+
+    fun clearTargetBounds(targetId: WalkthroughTargetId) {
+        targetBoundsMap.remove(targetId)
     }
 
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
@@ -662,9 +661,6 @@ fun ApexVideoPlayerView(
         modifier = modifier
             .fillMaxSize()
             .background(PlayerPalette.background)
-            .onGloballyPositioned { coords ->
-                rootTopLeftInRoot[0] = coords.boundsInRoot().topLeft
-            }
             .testTag("player_screen_root")
     ) {
         // Video Thumbnail Preview Overlay when buffering or loading frames
@@ -947,7 +943,10 @@ fun ApexVideoPlayerView(
                 onGestureInteraction = {
                     userInteractedTime = System.currentTimeMillis()
                 },
-                onRegisterTargetBounds = { id, rect -> registerTargetBounds(id, rect) }
+                activeWalkthroughTargetId = walkthroughController?.takeIf { !anySheetOpen && !it.isCompleted }?.currentFeature?.targetId,
+                activeWalkthroughFeatureId = walkthroughController?.takeIf { !anySheetOpen && !it.isCompleted }?.currentFeature?.id,
+                onRegisterTargetBounds = { id, rect -> registerTargetBounds(id, rect) },
+                onClearTargetBounds = { id -> clearTargetBounds(id) }
             )
 
             // UNIFIED SUBTITLES (Portrait & Fullscreen Landscape): Preserves identical custom typography,
@@ -1035,7 +1034,8 @@ fun ApexVideoPlayerView(
                     playerManager.seekToLiveEdge()
                     userInteractedTime = System.currentTimeMillis()
                 },
-                onRegisterTargetBounds = { id, rect -> registerTargetBounds(id, rect) }
+                onRegisterTargetBounds = { id, rect -> registerTargetBounds(id, rect) },
+                onClearTargetBounds = { id -> clearTargetBounds(id) }
             )
 
             // Screenshot Saved Toast Pill
@@ -1364,6 +1364,16 @@ fun ApexVideoPlayerView(
                 }
             }
 
+            LaunchedEffect(isWalkthroughActive, walkthroughUiTick, anySheetOpen) {
+                if (isWalkthroughActive && !anySheetOpen) {
+                    if (state.isLocked) {
+                        playerManager.setLocked(false)
+                    }
+                    controlsVisible = true
+                    userInteractedTime = System.currentTimeMillis()
+                }
+            }
+
             val activeWalkthrough = walkthroughController
             if (activeWalkthrough != null) {
                 @Suppress("UNUSED_EXPRESSION")
@@ -1375,16 +1385,20 @@ fun ApexVideoPlayerView(
                     skippedIds = activeWalkthrough.skippedFeatureIds,
                     completedCount = activeWalkthrough.completedCount,
                     targetBounds = targetBoundsMap,
+                    targetBoundsAreWindowCoords = true,
                     isSubSheetOpen = anySheetOpen,
                     onPrevious = {
+                        controlsVisible = true
                         activeWalkthrough.previous()
                         walkthroughUiTick++
                     },
                     onNext = {
+                        controlsVisible = true
                         activeWalkthrough.next()
                         walkthroughUiTick++
                     },
                     onSkip = {
+                        controlsVisible = true
                         activeWalkthrough.skip()
                         walkthroughUiTick++
                     },
@@ -1397,6 +1411,7 @@ fun ApexVideoPlayerView(
                         endWalkthroughAndRestore()
                     },
                     onReplay = {
+                        controlsVisible = true
                         activeWalkthrough.replay()
                         walkthroughUiTick++
                     },

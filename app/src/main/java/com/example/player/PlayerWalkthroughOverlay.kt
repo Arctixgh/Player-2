@@ -1,7 +1,8 @@
 package com.example.player
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -26,12 +27,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,8 +62,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,7 +74,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -78,8 +82,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -91,6 +98,9 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlayerPalette
 import com.example.ui.theme.PlusJakartaFontFamily
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
@@ -237,78 +247,293 @@ class WalkthroughSessionController(
     }
 }
 
-private enum class TooltipPlacement {
+internal enum class TooltipPlacement {
     BELOW_TARGET,
     ABOVE_TARGET,
     RIGHT_OF_TARGET,
     LEFT_OF_TARGET
 }
 
+internal data class WalkthroughSafeBounds(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float
+) {
+    val width: Float get() = (right - left).coerceAtLeast(1f)
+    val height: Float get() = (bottom - top).coerceAtLeast(1f)
+}
+
+internal data class WalkthroughCardPlacementResult(
+    val placement: TooltipPlacement,
+    val cardRect: Rect,
+    val maxAllowedWidthPx: Float,
+    val maxAllowedHeightPx: Float,
+    val overlapsCutout: Boolean
+)
+
 internal fun resolveFallbackTargetRect(
     targetId: WalkthroughTargetId,
     containerWidthPx: Float,
     containerHeightPx: Float
 ): Rect {
-    val w = containerWidthPx.coerceAtLeast(360f)
-    val h = containerHeightPx.coerceAtLeast(360f)
-    return when (targetId) {
-        WalkthroughTargetId.BRIGHTNESS_EDGE_SLIDER ->
-            Rect(left = w * 0.015f, top = h * 0.34f, right = w * 0.14f, bottom = h * 0.66f)
-        WalkthroughTargetId.VOLUME_EDGE_SLIDER ->
-            Rect(left = w * 0.86f, top = h * 0.34f, right = w * 0.985f, bottom = h * 0.66f)
-        WalkthroughTargetId.EQUALIZER_BUTTON ->
-            Rect(left = w * 0.03f, top = h * 0.84f, right = w * 0.19f, bottom = h * 0.96f)
-        WalkthroughTargetId.LOCK_BUTTON ->
-            Rect(left = w * 0.67f, top = h * 0.04f, right = w * 0.77f, bottom = h * 0.13f)
-        WalkthroughTargetId.PIP_BUTTON ->
-            Rect(left = w * 0.75f, top = h * 0.04f, right = w * 0.84f, bottom = h * 0.13f)
-        WalkthroughTargetId.MORE_OPTIONS_BUTTON ->
-            Rect(left = w * 0.89f, top = h * 0.04f, right = w * 0.98f, bottom = h * 0.13f)
-        WalkthroughTargetId.LIVE_EDGE_PILL ->
-            Rect(left = w * 0.05f, top = h * 0.12f, right = w * 0.30f, bottom = h * 0.18f)
-        WalkthroughTargetId.TRANSPORT_CENTER ->
-            Rect(left = w * 0.34f, top = h * 0.42f, right = w * 0.66f, bottom = h * 0.58f)
-        WalkthroughTargetId.SEEK_SLIDER ->
-            Rect(left = w * 0.12f, top = h * 0.74f, right = w * 0.84f, bottom = h * 0.83f)
-        WalkthroughTargetId.ROTATE_BUTTON ->
-            Rect(left = w * 0.86f, top = h * 0.74f, right = w * 0.97f, bottom = h * 0.83f)
-        WalkthroughTargetId.AUDIO_DOCK_BUTTON ->
-            Rect(left = w * 0.03f, top = h * 0.84f, right = w * 0.19f, bottom = h * 0.96f)
-        WalkthroughTargetId.SUBTITLES_DOCK_BUTTON ->
-            Rect(left = w * 0.19f, top = h * 0.84f, right = w * 0.35f, bottom = h * 0.96f)
-        WalkthroughTargetId.SPEED_DOCK_BUTTON ->
-            Rect(left = w * 0.35f, top = h * 0.84f, right = w * 0.51f, bottom = h * 0.96f)
-        WalkthroughTargetId.QUALITY_DOCK_BUTTON ->
-            Rect(left = w * 0.51f, top = h * 0.84f, right = w * 0.67f, bottom = h * 0.96f)
-        WalkthroughTargetId.DISPLAY_DOCK_BUTTON ->
-            Rect(left = w * 0.67f, top = h * 0.84f, right = w * 0.83f, bottom = h * 0.96f)
-        WalkthroughTargetId.TOOLS_DOCK_BUTTON ->
-            Rect(left = w * 0.83f, top = h * 0.84f, right = w * 0.97f, bottom = h * 0.96f)
-        WalkthroughTargetId.LEFT_GESTURE_ZONE ->
-            Rect(left = w * 0.03f, top = h * 0.28f, right = w * 0.36f, bottom = h * 0.72f)
-        WalkthroughTargetId.RIGHT_GESTURE_ZONE ->
-            Rect(left = w * 0.64f, top = h * 0.28f, right = w * 0.97f, bottom = h * 0.72f)
-        WalkthroughTargetId.CENTER_GESTURE_ZONE ->
-            Rect(left = w * 0.26f, top = h * 0.30f, right = w * 0.74f, bottom = h * 0.66f)
+    val w = containerWidthPx.coerceAtLeast(320f)
+    val h = containerHeightPx.coerceAtLeast(320f)
+    val isWide = w > h
+
+    return if (isWide) {
+        when (targetId) {
+            WalkthroughTargetId.BRIGHTNESS_EDGE_SLIDER ->
+                Rect(left = w * 0.02f, top = h * 0.30f, right = w * 0.08f, bottom = h * 0.70f)
+            WalkthroughTargetId.VOLUME_EDGE_SLIDER ->
+                Rect(left = w * 0.92f, top = h * 0.30f, right = w * 0.98f, bottom = h * 0.70f)
+            WalkthroughTargetId.EQUALIZER_BUTTON,
+            WalkthroughTargetId.AUDIO_DOCK_BUTTON ->
+                Rect(left = w * 0.04f, top = h * 0.85f, right = w * 0.19f, bottom = h * 0.96f)
+            WalkthroughTargetId.LOCK_BUTTON ->
+                Rect(left = w * 0.69f, top = h * 0.04f, right = w * 0.76f, bottom = h * 0.15f)
+            WalkthroughTargetId.PIP_BUTTON ->
+                Rect(left = w * 0.76f, top = h * 0.04f, right = w * 0.83f, bottom = h * 0.15f)
+            WalkthroughTargetId.MORE_OPTIONS_BUTTON ->
+                Rect(left = w * 0.90f, top = h * 0.04f, right = w * 0.97f, bottom = h * 0.15f)
+            WalkthroughTargetId.LIVE_EDGE_PILL ->
+                Rect(left = w * 0.04f, top = h * 0.15f, right = w * 0.18f, bottom = h * 0.22f)
+            WalkthroughTargetId.TRANSPORT_CENTER ->
+                Rect(left = w * 0.37f, top = h * 0.40f, right = w * 0.63f, bottom = h * 0.59f)
+            WalkthroughTargetId.SEEK_SLIDER ->
+                Rect(left = w * 0.10f, top = h * 0.74f, right = w * 0.85f, bottom = h * 0.83f)
+            WalkthroughTargetId.ROTATE_BUTTON ->
+                Rect(left = w * 0.91f, top = h * 0.74f, right = w * 0.97f, bottom = h * 0.83f)
+            WalkthroughTargetId.SUBTITLES_DOCK_BUTTON ->
+                Rect(left = w * 0.19f, top = h * 0.85f, right = w * 0.35f, bottom = h * 0.96f)
+            WalkthroughTargetId.SPEED_DOCK_BUTTON ->
+                Rect(left = w * 0.35f, top = h * 0.85f, right = w * 0.50f, bottom = h * 0.96f)
+            WalkthroughTargetId.QUALITY_DOCK_BUTTON ->
+                Rect(left = w * 0.50f, top = h * 0.85f, right = w * 0.65f, bottom = h * 0.96f)
+            WalkthroughTargetId.DISPLAY_DOCK_BUTTON ->
+                Rect(left = w * 0.65f, top = h * 0.85f, right = w * 0.81f, bottom = h * 0.96f)
+            WalkthroughTargetId.TOOLS_DOCK_BUTTON ->
+                Rect(left = w * 0.81f, top = h * 0.85f, right = w * 0.96f, bottom = h * 0.96f)
+            WalkthroughTargetId.LEFT_GESTURE_ZONE ->
+                Rect(left = w * 0.03f, top = h * 0.32f, right = w * 0.12f, bottom = h * 0.68f)
+            WalkthroughTargetId.RIGHT_GESTURE_ZONE ->
+                Rect(left = w * 0.88f, top = h * 0.32f, right = w * 0.97f, bottom = h * 0.68f)
+            WalkthroughTargetId.CENTER_GESTURE_ZONE ->
+                Rect(left = w * 0.36f, top = h * 0.38f, right = w * 0.64f, bottom = h * 0.60f)
+        }
+    } else {
+        when (targetId) {
+            WalkthroughTargetId.BRIGHTNESS_EDGE_SLIDER ->
+                Rect(left = w * 0.02f, top = h * 0.37f, right = w * 0.12f, bottom = h * 0.63f)
+            WalkthroughTargetId.VOLUME_EDGE_SLIDER ->
+                Rect(left = w * 0.88f, top = h * 0.37f, right = w * 0.98f, bottom = h * 0.63f)
+            WalkthroughTargetId.EQUALIZER_BUTTON,
+            WalkthroughTargetId.AUDIO_DOCK_BUTTON ->
+                Rect(left = w * 0.03f, top = h * 0.87f, right = w * 0.19f, bottom = h * 0.96f)
+            WalkthroughTargetId.LOCK_BUTTON ->
+                Rect(left = w * 0.52f, top = h * 0.04f, right = w * 0.63f, bottom = h * 0.11f)
+            WalkthroughTargetId.PIP_BUTTON ->
+                Rect(left = w * 0.63f, top = h * 0.04f, right = w * 0.74f, bottom = h * 0.11f)
+            WalkthroughTargetId.MORE_OPTIONS_BUTTON ->
+                Rect(left = w * 0.86f, top = h * 0.04f, right = w * 0.97f, bottom = h * 0.11f)
+            WalkthroughTargetId.LIVE_EDGE_PILL ->
+                Rect(left = w * 0.04f, top = h * 0.18f, right = w * 0.32f, bottom = h * 0.23f)
+            WalkthroughTargetId.TRANSPORT_CENTER ->
+                Rect(left = w * 0.24f, top = h * 0.43f, right = w * 0.76f, bottom = h * 0.55f)
+            WalkthroughTargetId.SEEK_SLIDER ->
+                Rect(left = w * 0.14f, top = h * 0.79f, right = w * 0.80f, bottom = h * 0.85f)
+            WalkthroughTargetId.ROTATE_BUTTON ->
+                Rect(left = w * 0.86f, top = h * 0.79f, right = w * 0.97f, bottom = h * 0.85f)
+            WalkthroughTargetId.SUBTITLES_DOCK_BUTTON ->
+                Rect(left = w * 0.19f, top = h * 0.87f, right = w * 0.35f, bottom = h * 0.96f)
+            WalkthroughTargetId.SPEED_DOCK_BUTTON ->
+                Rect(left = w * 0.35f, top = h * 0.87f, right = w * 0.51f, bottom = h * 0.96f)
+            WalkthroughTargetId.QUALITY_DOCK_BUTTON ->
+                Rect(left = w * 0.51f, top = h * 0.87f, right = w * 0.67f, bottom = h * 0.96f)
+            WalkthroughTargetId.DISPLAY_DOCK_BUTTON ->
+                Rect(left = w * 0.67f, top = h * 0.87f, right = w * 0.83f, bottom = h * 0.96f)
+            WalkthroughTargetId.TOOLS_DOCK_BUTTON ->
+                Rect(left = w * 0.83f, top = h * 0.87f, right = w * 0.97f, bottom = h * 0.96f)
+            WalkthroughTargetId.LEFT_GESTURE_ZONE ->
+                Rect(left = w * 0.03f, top = h * 0.34f, right = w * 0.19f, bottom = h * 0.64f)
+            WalkthroughTargetId.RIGHT_GESTURE_ZONE ->
+                Rect(left = w * 0.81f, top = h * 0.34f, right = w * 0.97f, bottom = h * 0.64f)
+            WalkthroughTargetId.CENTER_GESTURE_ZONE ->
+                Rect(left = w * 0.25f, top = h * 0.43f, right = w * 0.75f, bottom = h * 0.56f)
+        }
     }
 }
 
-private fun chooseBestTooltipPlacement(
-    targetRect: Rect,
+internal fun computePaddedCutoutRect(
+    rawRect: Rect,
     containerWidthPx: Float,
-    containerHeightPx: Float
-): TooltipPlacement {
-    val spaceAbove = targetRect.top
-    val spaceBelow = containerHeightPx - targetRect.bottom
-    val spaceRight = containerWidthPx - targetRect.right
-    val spaceLeft = targetRect.left
+    containerHeightPx: Float,
+    padPx: Float
+): Rect {
+    val maxW = containerWidthPx.coerceAtLeast(32f)
+    val maxH = containerHeightPx.coerceAtLeast(32f)
+    val edgeGuardPx = 2f
+    val minCutoutSpan = 20f
 
-    val isNarrowVerticalEdge = targetRect.height > targetRect.width * 1.4f &&
-        (spaceRight > containerWidthPx * 0.52f || spaceLeft > containerWidthPx * 0.52f)
-    if (isNarrowVerticalEdge) {
-        return if (spaceRight >= spaceLeft) TooltipPlacement.RIGHT_OF_TARGET else TooltipPlacement.LEFT_OF_TARGET
+    // Prevent accidental full-screen cutouts when a broad container is mistakenly measured
+    val clampedRaw = if (rawRect.width > maxW * 0.86f && rawRect.height > maxH * 0.68f) {
+        val cw = (maxW * 0.38f).coerceAtMost(rawRect.width)
+        val ch = (maxH * 0.24f).coerceAtMost(rawRect.height)
+        val cx = rawRect.center.x.coerceIn(cw * 0.5f, maxW - cw * 0.5f)
+        val cy = rawRect.center.y.coerceIn(ch * 0.5f, maxH - ch * 0.5f)
+        Rect(cx - cw * 0.5f, cy - ch * 0.5f, cx + cw * 0.5f, cy + ch * 0.5f)
+    } else {
+        rawRect
     }
-    return if (spaceBelow >= spaceAbove) TooltipPlacement.BELOW_TARGET else TooltipPlacement.ABOVE_TARGET
+
+    val left = (clampedRaw.left - padPx).coerceIn(edgeGuardPx, maxW - minCutoutSpan - edgeGuardPx)
+    val top = (clampedRaw.top - padPx).coerceIn(edgeGuardPx, maxH - minCutoutSpan - edgeGuardPx)
+    val right = (clampedRaw.right + padPx).coerceIn(left + minCutoutSpan, maxW - edgeGuardPx)
+    val bottom = (clampedRaw.bottom + padPx).coerceIn(top + minCutoutSpan, maxH - edgeGuardPx)
+    return Rect(left, top, right, bottom)
+}
+
+private fun rectOverlapArea(a: Rect, b: Rect): Float {
+    val overlapW = (minOf(a.right, b.right) - maxOf(a.left, b.left)).coerceAtLeast(0f)
+    val overlapH = (minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)).coerceAtLeast(0f)
+    return overlapW * overlapH
+}
+
+internal fun solveWalkthroughCardPlacement(
+    cutout: Rect,
+    safeBounds: WalkthroughSafeBounds,
+    isWideLayout: Boolean,
+    preferredCardWidthPx: Float,
+    measuredCardWidthPx: Float,
+    measuredCardHeightPx: Float,
+    minCardWidthPx: Float,
+    minCardHeightPx: Float,
+    gapPx: Float
+): WalkthroughCardPlacementResult {
+    val safeMinW = minCardWidthPx.coerceAtMost(safeBounds.width)
+    val safeMinH = minCardHeightPx.coerceAtMost(safeBounds.height)
+    val targetDesiredW = preferredCardWidthPx.coerceIn(safeMinW, safeBounds.width)
+    val estCardH = measuredCardHeightPx.coerceAtLeast(safeMinH)
+
+    data class CandidateEval(
+        val result: WalkthroughCardPlacementResult,
+        val availWidth: Float,
+        val availHeight: Float,
+        val isViable: Boolean,
+        val fitsFullHeight: Boolean,
+        val orientationBonus: Float
+    )
+
+    fun buildCandidate(placement: TooltipPlacement): CandidateEval {
+        val availW: Float
+        val availH: Float
+        when (placement) {
+            TooltipPlacement.BELOW_TARGET -> {
+                availW = safeBounds.width
+                availH = (safeBounds.bottom - (cutout.bottom + gapPx)).coerceAtLeast(0f)
+            }
+            TooltipPlacement.ABOVE_TARGET -> {
+                availW = safeBounds.width
+                availH = ((cutout.top - gapPx) - safeBounds.top).coerceAtLeast(0f)
+            }
+            TooltipPlacement.RIGHT_OF_TARGET -> {
+                availW = (safeBounds.right - (cutout.right + gapPx)).coerceAtLeast(0f)
+                availH = safeBounds.height
+            }
+            TooltipPlacement.LEFT_OF_TARGET -> {
+                availW = ((cutout.left - gapPx) - safeBounds.left).coerceAtLeast(0f)
+                availH = safeBounds.height
+            }
+        }
+
+        val viable = availW >= safeMinW && availH >= safeMinH
+        val maxAllowedW = if (viable) {
+            targetDesiredW.coerceAtMost(availW)
+        } else {
+            targetDesiredW.coerceAtMost(safeBounds.width)
+        }
+        val maxAllowedH = if (viable) {
+            availH
+        } else {
+            safeBounds.height
+        }
+
+        val usedW = if (measuredCardWidthPx > 0f) {
+            measuredCardWidthPx.coerceIn(minOf(safeMinW, maxAllowedW), maxAllowedW)
+        } else {
+            maxAllowedW
+        }
+        val usedH = estCardH.coerceAtMost(maxAllowedH)
+
+        val x: Float
+        val y: Float
+        when (placement) {
+            TooltipPlacement.BELOW_TARGET -> {
+                x = (cutout.center.x - usedW * 0.5f)
+                    .coerceIn(safeBounds.left, (safeBounds.right - usedW).coerceAtLeast(safeBounds.left))
+                y = (cutout.bottom + gapPx)
+                    .coerceIn(safeBounds.top, (safeBounds.bottom - usedH).coerceAtLeast(safeBounds.top))
+            }
+            TooltipPlacement.ABOVE_TARGET -> {
+                x = (cutout.center.x - usedW * 0.5f)
+                    .coerceIn(safeBounds.left, (safeBounds.right - usedW).coerceAtLeast(safeBounds.left))
+                y = (cutout.top - gapPx - usedH)
+                    .coerceIn(safeBounds.top, (safeBounds.bottom - usedH).coerceAtLeast(safeBounds.top))
+            }
+            TooltipPlacement.RIGHT_OF_TARGET -> {
+                x = (cutout.right + gapPx)
+                    .coerceIn(safeBounds.left, (safeBounds.right - usedW).coerceAtLeast(safeBounds.left))
+                y = (cutout.center.y - usedH * 0.5f)
+                    .coerceIn(safeBounds.top, (safeBounds.bottom - usedH).coerceAtLeast(safeBounds.top))
+            }
+            TooltipPlacement.LEFT_OF_TARGET -> {
+                x = (cutout.left - gapPx - usedW)
+                    .coerceIn(safeBounds.left, (safeBounds.right - usedW).coerceAtLeast(safeBounds.left))
+                y = (cutout.center.y - usedH * 0.5f)
+                    .coerceIn(safeBounds.top, (safeBounds.bottom - usedH).coerceAtLeast(safeBounds.top))
+            }
+        }
+
+        val rect = Rect(x, y, x + usedW, y + usedH)
+        val overlap = rectOverlapArea(rect, cutout) > 0.5f
+        val isHorizontal = placement == TooltipPlacement.LEFT_OF_TARGET || placement == TooltipPlacement.RIGHT_OF_TARGET
+        val bonus = when {
+            isWideLayout && isHorizontal -> 1.25f
+            !isWideLayout && !isHorizontal -> 1.25f
+            else -> 1.0f
+        }
+        return CandidateEval(
+            result = WalkthroughCardPlacementResult(
+                placement = placement,
+                cardRect = rect,
+                maxAllowedWidthPx = maxAllowedW,
+                maxAllowedHeightPx = maxAllowedH,
+                overlapsCutout = overlap
+            ),
+            availWidth = availW,
+            availHeight = availH,
+            isViable = viable && !overlap,
+            fitsFullHeight = availH >= estCardH,
+            orientationBonus = bonus
+        )
+    }
+
+    val candidates = TooltipPlacement.entries.map(::buildCandidate)
+    val best = candidates.maxWithOrNull(
+        compareBy<CandidateEval>(
+            { if (it.isViable) 1 else 0 },
+            { if (!it.result.overlapsCutout) 1 else 0 },
+            { if (it.fitsFullHeight) 1 else 0 },
+            {
+                val clippedW = minOf(it.availWidth, targetDesiredW)
+                val clippedH = minOf(it.availHeight, estCardH.coerceAtLeast(safeMinH))
+                (clippedW * clippedH) * it.orientationBonus
+            },
+            { it.availWidth * it.availHeight }
+        )
+    ) ?: candidates.first()
+
+    return best.result
 }
 
 @Composable
@@ -327,7 +552,8 @@ fun InteractiveWalkthroughOverlay(
     onCancel: () -> Unit,
     onReplay: () -> Unit,
     onRunFeatureDemo: (RegisteredPlayerFeature) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    targetBoundsAreWindowCoords: Boolean = false
 ) {
     val safeSteps = remember(steps) { steps.filter { it.isWalkthroughEligible } }
     val currentFeature = safeSteps.getOrNull(currentIndex)
@@ -401,32 +627,95 @@ fun InteractiveWalkthroughOverlay(
         return
     }
 
+    var overlayWindowOrigin by remember { mutableStateOf(Offset.Zero) }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                overlayWindowOrigin = coords.positionInWindow()
+            }
             .testTag("player_walkthrough_overlay")
     ) {
         val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
         val containerWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val containerHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
         val isWide = maxWidth >= 600.dp || maxWidth > maxHeight
         val isCompactHeight = maxHeight < 460.dp
 
-        val rawRect = targetBounds[currentFeature.targetId]
-            ?.takeIf { it.width > 4f && it.height > 4f }
-            ?: resolveFallbackTargetRect(currentFeature.targetId, containerWidthPx, containerHeightPx)
+        val safeDrawingInsets = WindowInsets.safeDrawing
+        val insetLeftPx = safeDrawingInsets.getLeft(density, layoutDirection).toFloat()
+        val insetTopPx = safeDrawingInsets.getTop(density).toFloat()
+        val insetRightPx = safeDrawingInsets.getRight(density, layoutDirection).toFloat()
+        val insetBottomPx = safeDrawingInsets.getBottom(density).toFloat()
+        val marginPx = with(density) { 12.dp.toPx() }
+
+        val safeLeft = (insetLeftPx + marginPx).coerceAtMost(containerWidthPx * 0.22f)
+        val safeTop = (insetTopPx + marginPx).coerceAtMost(containerHeightPx * 0.22f)
+        val safeRight = (containerWidthPx - insetRightPx - marginPx).coerceAtLeast(safeLeft + 180f).coerceAtMost(containerWidthPx)
+        val safeBottom = (containerHeightPx - insetBottomPx - marginPx).coerceAtLeast(safeTop + 180f).coerceAtMost(containerHeightPx)
+        val safeBounds = WalkthroughSafeBounds(
+            left = safeLeft,
+            top = safeTop,
+            right = safeRight,
+            bottom = safeBottom
+        )
+
+        val measuredTargetRect = targetBounds[currentFeature.targetId]?.takeIf { it.width > 4f && it.height > 4f }
+        val localRawRect = when {
+            measuredTargetRect != null && targetBoundsAreWindowCoords ->
+                measuredTargetRect.translate(-overlayWindowOrigin.x, -overlayWindowOrigin.y)
+            measuredTargetRect != null ->
+                measuredTargetRect
+            else ->
+                resolveFallbackTargetRect(currentFeature.targetId, containerWidthPx, containerHeightPx)
+        }
 
         val padPx = with(density) { 8.dp.toPx() }
-        val targetLeft = (rawRect.left - padPx).coerceIn(0f, containerWidthPx - 16f)
-        val targetTop = (rawRect.top - padPx).coerceIn(0f, containerHeightPx - 16f)
-        val targetRight = (rawRect.right + padPx).coerceIn(targetLeft + 16f, containerWidthPx)
-        val targetBottom = (rawRect.bottom + padPx).coerceIn(targetTop + 16f, containerHeightPx)
+        val targetCutout = computePaddedCutoutRect(
+            rawRect = localRawRect,
+            containerWidthPx = containerWidthPx,
+            containerHeightPx = containerHeightPx,
+            padPx = padPx
+        )
 
-        val animLeft by animateFloatAsState(targetLeft, tween(260), label = "spotLeft")
-        val animTop by animateFloatAsState(targetTop, tween(260), label = "spotTop")
-        val animRight by animateFloatAsState(targetRight, tween(260), label = "spotRight")
-        val animBottom by animateFloatAsState(targetBottom, tween(260), label = "spotBottom")
-        val animatedCutout = Rect(animLeft, animTop, animRight, animBottom)
+        val orientationKey = remember(
+            isWide,
+            containerWidthPx.roundToInt(),
+            containerHeightPx.roundToInt()
+        ) {
+            Triple(isWide, containerWidthPx.roundToInt(), containerHeightPx.roundToInt())
+        }
+
+        val spotLeftAnim = remember { Animatable(targetCutout.left) }
+        val spotTopAnim = remember { Animatable(targetCutout.top) }
+        val spotRightAnim = remember { Animatable(targetCutout.right) }
+        val spotBottomAnim = remember { Animatable(targetCutout.bottom) }
+        var lastSnappedOrientationKey by remember { mutableStateOf<Triple<Boolean, Int, Int>?>(null) }
+
+        LaunchedEffect(targetCutout, orientationKey) {
+            if (lastSnappedOrientationKey != orientationKey) {
+                lastSnappedOrientationKey = orientationKey
+                spotLeftAnim.snapTo(targetCutout.left)
+                spotTopAnim.snapTo(targetCutout.top)
+                spotRightAnim.snapTo(targetCutout.right)
+                spotBottomAnim.snapTo(targetCutout.bottom)
+            } else {
+                val spec = tween<Float>(durationMillis = 240, easing = FastOutSlowInEasing)
+                launch { spotLeftAnim.animateTo(targetCutout.left, spec) }
+                launch { spotTopAnim.animateTo(targetCutout.top, spec) }
+                launch { spotRightAnim.animateTo(targetCutout.right, spec) }
+                launch { spotBottomAnim.animateTo(targetCutout.bottom, spec) }
+            }
+        }
+
+        val animatedCutout = Rect(
+            spotLeftAnim.value,
+            spotTopAnim.value,
+            spotRightAnim.value,
+            spotBottomAnim.value
+        )
 
         val infinitePulse = rememberInfiniteTransition(label = "spotlightPulse")
         val pulseFactor by infinitePulse.animateFloat(
@@ -455,7 +744,6 @@ fun InteractiveWalkthroughOverlay(
                 cornerRadius = radius,
                 blendMode = BlendMode.Clear
             )
-            // Outer animated pulse aura
             val auraGrow = (2.dp + 5.dp * pulseFactor).toPx()
             drawRoundRect(
                 color = spotlightAccentColor.copy(alpha = 0.25f + 0.35f * (1f - pulseFactor)),
@@ -464,7 +752,6 @@ fun InteractiveWalkthroughOverlay(
                 cornerRadius = CornerRadius(22.dp.toPx(), 22.dp.toPx()),
                 style = Stroke(width = 2.dp.toPx())
             )
-            // Crisp spotlight rim
             drawRoundRect(
                 color = spotlightAccentColor,
                 topLeft = animatedCutout.topLeft,
@@ -482,139 +769,138 @@ fun InteractiveWalkthroughOverlay(
             containerHeightPx = containerHeightPx
         )
 
-        // 3. Directional arrow + Intelligent positioned explanation card
-        val placement = chooseBestTooltipPlacement(
-            targetRect = animatedCutout,
-            containerWidthPx = containerWidthPx,
-            containerHeightPx = containerHeightPx
-        )
-
-        var cardWidthPx by remember { mutableIntStateOf(with(density) { 320.dp.toPx() }.roundToInt()) }
-        var cardHeightPx by remember { mutableIntStateOf(with(density) { 240.dp.toPx() }.roundToInt()) }
-
-        val marginPx = with(density) { 14.dp.toPx() }
+        // 3. Exact 2D non-overlapping tutorial card placement with dynamic width/height budgets
+        val preferredCardWidthPx = with(density) {
+            if (isWide) {
+                minOf(safeBounds.width * 0.48f, 380.dp.toPx())
+            } else {
+                minOf(safeBounds.width, 380.dp.toPx())
+            }
+        }
+        val initialCardHeightPx = with(density) {
+            if (isCompactHeight) 188.dp.toPx() else 236.dp.toPx()
+        }
+        val minCardWidthPx = with(density) { 216.dp.toPx() }
+        val minCardHeightPx = with(density) { 148.dp.toPx() }
         val gapPx = with(density) { 12.dp.toPx() }
 
-        val desiredOffset = when (placement) {
-            TooltipPlacement.BELOW_TARGET -> {
-                val x = (animatedCutout.center.x - cardWidthPx * 0.5f)
-                    .coerceIn(marginPx, (containerWidthPx - cardWidthPx - marginPx).coerceAtLeast(marginPx))
-                val rawY = animatedCutout.bottom + gapPx
-                val y = rawY.coerceIn(marginPx, (containerHeightPx - cardHeightPx - marginPx).coerceAtLeast(marginPx))
-                Offset(x, y)
-            }
-            TooltipPlacement.ABOVE_TARGET -> {
-                val x = (animatedCutout.center.x - cardWidthPx * 0.5f)
-                    .coerceIn(marginPx, (containerWidthPx - cardWidthPx - marginPx).coerceAtLeast(marginPx))
-                val rawY = animatedCutout.top - gapPx - cardHeightPx
-                val y = rawY.coerceIn(marginPx, (containerHeightPx - cardHeightPx - marginPx).coerceAtLeast(marginPx))
-                Offset(x, y)
-            }
-            TooltipPlacement.RIGHT_OF_TARGET -> {
-                val x = (animatedCutout.right + gapPx)
-                    .coerceIn(marginPx, (containerWidthPx - cardWidthPx - marginPx).coerceAtLeast(marginPx))
-                val y = (animatedCutout.center.y - cardHeightPx * 0.5f)
-                    .coerceIn(marginPx, (containerHeightPx - cardHeightPx - marginPx).coerceAtLeast(marginPx))
-                Offset(x, y)
-            }
-            TooltipPlacement.LEFT_OF_TARGET -> {
-                val x = (animatedCutout.left - gapPx - cardWidthPx)
-                    .coerceIn(marginPx, (containerWidthPx - cardWidthPx - marginPx).coerceAtLeast(marginPx))
-                val y = (animatedCutout.center.y - cardHeightPx * 0.5f)
-                    .coerceIn(marginPx, (containerHeightPx - cardHeightPx - marginPx).coerceAtLeast(marginPx))
-                Offset(x, y)
+        var measuredCardWidthPx by remember(orientationKey) {
+            mutableIntStateOf(preferredCardWidthPx.roundToInt())
+        }
+        var measuredCardHeightPx by remember(orientationKey, currentFeature.id) {
+            mutableIntStateOf(initialCardHeightPx.roundToInt())
+        }
+
+        val solvedLayout = solveWalkthroughCardPlacement(
+            cutout = targetCutout,
+            safeBounds = safeBounds,
+            isWideLayout = isWide,
+            preferredCardWidthPx = preferredCardWidthPx,
+            measuredCardWidthPx = measuredCardWidthPx.toFloat(),
+            measuredCardHeightPx = measuredCardHeightPx.toFloat(),
+            minCardWidthPx = minCardWidthPx,
+            minCardHeightPx = minCardHeightPx,
+            gapPx = gapPx
+        )
+
+        val cardLeftAnim = remember { Animatable(solvedLayout.cardRect.left) }
+        val cardTopAnim = remember { Animatable(solvedLayout.cardRect.top) }
+        var lastCardOrientationKey by remember { mutableStateOf<Triple<Boolean, Int, Int>?>(null) }
+
+        LaunchedEffect(solvedLayout.cardRect.topLeft, orientationKey) {
+            if (lastCardOrientationKey != orientationKey) {
+                lastCardOrientationKey = orientationKey
+                cardLeftAnim.snapTo(solvedLayout.cardRect.left)
+                cardTopAnim.snapTo(solvedLayout.cardRect.top)
+            } else {
+                val spec = tween<Float>(durationMillis = 200, easing = FastOutSlowInEasing)
+                launch { cardLeftAnim.animateTo(solvedLayout.cardRect.left, spec) }
+                launch { cardTopAnim.animateTo(solvedLayout.cardRect.top, spec) }
             }
         }
+
+        val currentCardOffset = Offset(cardLeftAnim.value, cardTopAnim.value)
+        val liveCardW = measuredCardWidthPx.toFloat().coerceIn(1f, solvedLayout.maxAllowedWidthPx)
+        val liveCardH = measuredCardHeightPx.toFloat().coerceIn(1f, solvedLayout.maxAllowedHeightPx)
+        val liveCardRect = Rect(
+            currentCardOffset.x,
+            currentCardOffset.y,
+            currentCardOffset.x + liveCardW,
+            currentCardOffset.y + liveCardH
+        )
 
         // Visual connector line & arrow pointing from tooltip toward target center
-        val cardCenter = Offset(
-            desiredOffset.x + cardWidthPx * 0.5f,
-            desiredOffset.y + cardHeightPx * 0.5f
-        )
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val start = when (placement) {
-                TooltipPlacement.BELOW_TARGET -> Offset(
-                    animatedCutout.center.x.coerceIn(desiredOffset.x + 28f, desiredOffset.x + cardWidthPx - 28f),
-                    desiredOffset.y
-                )
-                TooltipPlacement.ABOVE_TARGET -> Offset(
-                    animatedCutout.center.x.coerceIn(desiredOffset.x + 28f, desiredOffset.x + cardWidthPx - 28f),
-                    desiredOffset.y + cardHeightPx
-                )
-                TooltipPlacement.RIGHT_OF_TARGET -> Offset(
-                    desiredOffset.x,
-                    animatedCutout.center.y.coerceIn(desiredOffset.y + 28f, desiredOffset.y + cardHeightPx - 28f)
-                )
-                TooltipPlacement.LEFT_OF_TARGET -> Offset(
-                    desiredOffset.x + cardWidthPx,
-                    animatedCutout.center.y.coerceIn(desiredOffset.y + 28f, desiredOffset.y + cardHeightPx - 28f)
-                )
-            }
-            val end = when (placement) {
-                TooltipPlacement.BELOW_TARGET -> Offset(animatedCutout.center.x, animatedCutout.bottom + 2.dp.toPx())
-                TooltipPlacement.ABOVE_TARGET -> Offset(animatedCutout.center.x, animatedCutout.top - 2.dp.toPx())
-                TooltipPlacement.RIGHT_OF_TARGET -> Offset(animatedCutout.right + 2.dp.toPx(), animatedCutout.center.y)
-                TooltipPlacement.LEFT_OF_TARGET -> Offset(animatedCutout.left - 2.dp.toPx(), animatedCutout.center.y)
-            }
-            // Only draw pointer when card does not overlap target bounds
-            val cardRect = Rect(
-                desiredOffset.x,
-                desiredOffset.y,
-                desiredOffset.x + cardWidthPx,
-                desiredOffset.y + cardHeightPx
-            )
-            if (!cardRect.overlaps(animatedCutout)) {
-                drawLine(
-                    color = spotlightAccentColor,
-                    start = start,
-                    end = end,
-                    strokeWidth = 2.dp.toPx()
-                )
-                val triSize = 6.dp.toPx()
-                val dir = Offset(end.x - start.x, end.y - start.y)
-                val len = kotlin.math.hypot(dir.x.toDouble(), dir.y.toDouble()).toFloat().coerceAtLeast(1f)
-                val ux = dir.x / len
-                val uy = dir.y / len
-                val px = -uy
-                val py = ux
-                val triangle = Path().apply {
-                    moveTo(end.x, end.y)
-                    lineTo(end.x - ux * triSize * 1.4f + px * triSize, end.y - uy * triSize * 1.4f + py * triSize)
-                    lineTo(end.x - ux * triSize * 1.4f - px * triSize, end.y - uy * triSize * 1.4f - py * triSize)
-                    close()
+            if (!liveCardRect.overlaps(animatedCutout)) {
+                val start = when (solvedLayout.placement) {
+                    TooltipPlacement.BELOW_TARGET -> Offset(
+                        animatedCutout.center.x.coerceIn(liveCardRect.left + 28f, (liveCardRect.right - 28f).coerceAtLeast(liveCardRect.left + 28f)),
+                        liveCardRect.top
+                    )
+                    TooltipPlacement.ABOVE_TARGET -> Offset(
+                        animatedCutout.center.x.coerceIn(liveCardRect.left + 28f, (liveCardRect.right - 28f).coerceAtLeast(liveCardRect.left + 28f)),
+                        liveCardRect.bottom
+                    )
+                    TooltipPlacement.RIGHT_OF_TARGET -> Offset(
+                        liveCardRect.left,
+                        animatedCutout.center.y.coerceIn(liveCardRect.top + 28f, (liveCardRect.bottom - 28f).coerceAtLeast(liveCardRect.top + 28f))
+                    )
+                    TooltipPlacement.LEFT_OF_TARGET -> Offset(
+                        liveCardRect.right,
+                        animatedCutout.center.y.coerceIn(liveCardRect.top + 28f, (liveCardRect.bottom - 28f).coerceAtLeast(liveCardRect.top + 28f))
+                    )
                 }
-                drawPath(triangle, color = spotlightAccentColor)
-            } else {
-                // Edge indicator dot inside card margin if screen is ultra-compact
-                drawCircle(
-                    color = spotlightAccentColor.copy(alpha = 0.2f),
-                    radius = 3.dp.toPx(),
-                    center = cardCenter
-                )
+                val end = when (solvedLayout.placement) {
+                    TooltipPlacement.BELOW_TARGET -> Offset(animatedCutout.center.x, animatedCutout.bottom + 2.dp.toPx())
+                    TooltipPlacement.ABOVE_TARGET -> Offset(animatedCutout.center.x, animatedCutout.top - 2.dp.toPx())
+                    TooltipPlacement.RIGHT_OF_TARGET -> Offset(animatedCutout.right + 2.dp.toPx(), animatedCutout.center.y)
+                    TooltipPlacement.LEFT_OF_TARGET -> Offset(animatedCutout.left - 2.dp.toPx(), animatedCutout.center.y)
+                }
+                val dist = hypot(end.x - start.x, end.y - start.y)
+                if (dist > 6.dp.toPx()) {
+                    drawLine(
+                        color = spotlightAccentColor,
+                        start = start,
+                        end = end,
+                        strokeWidth = 2.dp.toPx()
+                    )
+                    val triSize = 5.5.dp.toPx()
+                    val ux = (end.x - start.x) / dist
+                    val uy = (end.y - start.y) / dist
+                    val px = -uy
+                    val py = ux
+                    val triangle = Path().apply {
+                        moveTo(end.x, end.y)
+                        lineTo(end.x - ux * triSize * 1.4f + px * triSize, end.y - uy * triSize * 1.4f + py * triSize)
+                        lineTo(end.x - ux * triSize * 1.4f - px * triSize, end.y - uy * triSize * 1.4f - py * triSize)
+                        close()
+                    }
+                    drawPath(triangle, color = spotlightAccentColor)
+                }
             }
         }
 
-        val maxCardWidth = if (isWide) 400.dp else (maxWidth - 28.dp).coerceAtLeast(260.dp)
-        val maxCardHeight = if (isCompactHeight) (maxHeight - 24.dp) else (maxHeight * 0.56f).coerceAtLeast(240.dp)
+        val maxCardWidthDp = with(density) { solvedLayout.maxAllowedWidthPx.toDp() }
+        val maxCardHeightDp = with(density) { solvedLayout.maxAllowedHeightPx.toDp() }
         val isLast = currentIndex >= safeSteps.lastIndex
         val stepNumber = currentIndex + 1
         val total = safeSteps.size
 
         Box(
             modifier = Modifier
-                .offset { IntOffset(desiredOffset.x.roundToInt(), desiredOffset.y.roundToInt()) }
-                .widthIn(max = maxCardWidth)
-                .heightIn(max = maxCardHeight)
+                .offset { IntOffset(currentCardOffset.x.roundToInt(), currentCardOffset.y.roundToInt()) }
+                .widthIn(max = maxCardWidthDp)
+                .heightIn(max = maxCardHeightDp)
                 .onSizeChanged {
-                    cardWidthPx = it.width
-                    cardHeightPx = it.height
+                    measuredCardWidthPx = it.width
+                    measuredCardHeightPx = it.height
                 }
         ) {
             AnimatedContent(
                 targetState = currentFeature.id,
                 transitionSpec = {
-                    (fadeIn(tween(200)) + scaleIn(initialScale = 0.96f)) togetherWith
-                        (fadeOut(tween(150)) + scaleOut(targetScale = 0.96f))
+                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.96f)) togetherWith
+                        (fadeOut(tween(140)) + scaleOut(targetScale = 0.96f))
                 },
                 label = "walkthroughCardTransition"
             ) { _ ->
@@ -623,16 +909,20 @@ fun InteractiveWalkthroughOverlay(
                     color = PlayerPalette.surfaceElevated,
                     border = BorderStroke(1.2.dp, PlayerPalette.accent.copy(alpha = 0.55f)),
                     shadowElevation = 14.dp,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("walkthrough_card")
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(
+                                horizontal = if (isCompactHeight) 14.dp else 16.dp,
+                                vertical = if (isCompactHeight) 10.dp else 13.dp
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 7.dp else 9.dp)
                     ) {
-                        // Top Step Counter + Progress + Cancel/Exit
+                        // Pinned Header: Step Counter + Category + Close + Progress + Title
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -692,76 +982,86 @@ fun InteractiveWalkthroughOverlay(
                             progress = { (stepNumber.toFloat() / total.toFloat()).coerceIn(0f, 1f) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(5.dp)
+                                .height(4.dp)
                                 .clip(CircleShape)
                                 .testTag("walkthrough_progress_bar"),
                             color = PlayerPalette.accent,
                             trackColor = PlayerPalette.trackInactive
                         )
 
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = currentFeature.displayName,
-                                color = PlayerPalette.textPrimary,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = OutfitFontFamily,
-                                modifier = Modifier.testTag("walkthrough_feature_title")
-                            )
-                            Text(
-                                text = currentFeature.associatedControlName,
-                                color = PlayerPalette.accent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = JetBrainsMonoFontFamily
-                            )
-                        }
-
-                        // Structured explanations: What, Where, How
-                        WalkthroughDetailRow(
-                            badge = "WHAT",
-                            body = currentFeature.whatItDoes
-                        )
-                        WalkthroughDetailRow(
-                            badge = "WHERE",
-                            body = currentFeature.whereToFind
-                        )
-                        WalkthroughDetailRow(
-                            badge = "HOW",
-                            body = currentFeature.howToUse
-                        )
-
-                        if (currentFeature.interactiveActionLabel != null) {
-                            OutlinedButton(
-                                onClick = { onRunFeatureDemo(currentFeature) },
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.6f)),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = PlayerPalette.accentSoft.copy(alpha = 0.45f),
-                                    contentColor = PlayerPalette.accent
-                                ),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 40.dp)
-                                    .testTag("walkthrough_demo_action_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.PlayArrow,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
+                        // Scrollable Explanation Body (shrinks cleanly when lane height is tight without hiding nav buttons)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 8.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = currentFeature.interactiveActionLabel,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = PlusJakartaFontFamily
+                                    text = currentFeature.displayName,
+                                    color = PlayerPalette.textPrimary,
+                                    fontSize = if (isCompactHeight) 15.sp else 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = OutfitFontFamily,
+                                    modifier = Modifier.testTag("walkthrough_feature_title")
                                 )
+                                Text(
+                                    text = currentFeature.associatedControlName,
+                                    color = PlayerPalette.accent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            WalkthroughDetailRow(
+                                badge = "WHAT",
+                                body = currentFeature.whatItDoes
+                            )
+                            WalkthroughDetailRow(
+                                badge = "WHERE",
+                                body = currentFeature.whereToFind
+                            )
+                            WalkthroughDetailRow(
+                                badge = "HOW",
+                                body = currentFeature.howToUse
+                            )
+
+                            if (currentFeature.interactiveActionLabel != null) {
+                                OutlinedButton(
+                                    onClick = { onRunFeatureDemo(currentFeature) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.6f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = PlayerPalette.accentSoft.copy(alpha = 0.45f),
+                                        contentColor = PlayerPalette.accent
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 38.dp)
+                                        .testTag("walkthrough_demo_action_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PlayArrow,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = currentFeature.interactiveActionLabel,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = PlusJakartaFontFamily
+                                    )
+                                }
                             }
                         }
 
-                        // Walkthrough Navigation Bar: Previous | Skip | Next Guide / Finish
+                        // Pinned Walkthrough Navigation Bar: Previous | Skip | Next Guide / Finish
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -777,7 +1077,7 @@ fun InteractiveWalkthroughOverlay(
                                 ),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
-                                    .heightIn(min = 42.dp)
+                                    .heightIn(min = 40.dp)
                                     .testTag("walkthrough_previous_button")
                             ) {
                                 Icon(
@@ -800,7 +1100,7 @@ fun InteractiveWalkthroughOverlay(
                                 onClick = onSkip,
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier
-                                    .heightIn(min = 42.dp)
+                                    .heightIn(min = 40.dp)
                                     .testTag("walkthrough_skip_button")
                             ) {
                                 Icon(
@@ -830,7 +1130,7 @@ fun InteractiveWalkthroughOverlay(
                                 ),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                 modifier = Modifier
-                                    .heightIn(min = 42.dp)
+                                    .heightIn(min = 40.dp)
                                     .testTag(if (isLast) "walkthrough_finish_button" else "walkthrough_next_button")
                             ) {
                                 Text(
@@ -884,7 +1184,6 @@ private fun SpotlightSurroundingShield(
         }
     }
 
-    // Top shield
     if (topH > 0.dp) {
         Box(
             modifier = Modifier
@@ -893,7 +1192,6 @@ private fun SpotlightSurroundingShield(
                 .then(consumeAllModifier)
         )
     }
-    // Bottom shield
     if (bottomH > 0.dp) {
         Box(
             modifier = Modifier
@@ -903,7 +1201,6 @@ private fun SpotlightSurroundingShield(
                 .then(consumeAllModifier)
         )
     }
-    // Left shield beside cutout
     if (leftW > 0.dp && midH > 0.dp) {
         Box(
             modifier = Modifier
@@ -913,7 +1210,6 @@ private fun SpotlightSurroundingShield(
                 .then(consumeAllModifier)
         )
     }
-    // Right shield beside cutout
     if (rightW > 0.dp && midH > 0.dp) {
         Box(
             modifier = Modifier

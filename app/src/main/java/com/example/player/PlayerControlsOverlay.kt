@@ -52,6 +52,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,7 +65,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -106,6 +107,7 @@ fun PlayerControlsOverlay(
     onUserInteraction: () -> Unit,
     onSeekToLiveEdge: () -> Unit = {},
     onRegisterTargetBounds: (WalkthroughTargetId, Rect) -> Unit = { _, _ -> },
+    onClearTargetBounds: (WalkthroughTargetId) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showRemainingTime by remember { mutableStateOf(false) }
@@ -348,11 +350,14 @@ fun PlayerControlsOverlay(
                                     onUserInteraction()
                                 },
                                 modifier = Modifier
-                                    .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.LOCK_BUTTON, it.boundsInRoot()) }
+                                    .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.LOCK_BUTTON, it.boundsInWindow()) }
                                     .testTag("player_lock_button")
                             )
 
                             if (state.hasVideoTrack && !state.isAudioOnlyMode) {
+                                DisposableEffect(Unit) {
+                                    onDispose { onClearTargetBounds(WalkthroughTargetId.PIP_BUTTON) }
+                                }
                                 PlayerCircleIconButton(
                                     icon = Icons.Default.PictureInPictureAlt,
                                     contentDescription = "Picture in Picture",
@@ -363,7 +368,7 @@ fun PlayerControlsOverlay(
                                         onEnterPiP()
                                     },
                                     modifier = Modifier
-                                        .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.PIP_BUTTON, it.boundsInRoot()) }
+                                        .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.PIP_BUTTON, it.boundsInWindow()) }
                                         .testTag("player_pip_button")
                                 )
                             }
@@ -390,7 +395,7 @@ fun PlayerControlsOverlay(
                                     onUserInteraction()
                                 },
                                 modifier = Modifier
-                                    .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.MORE_OPTIONS_BUTTON, it.boundsInRoot()) }
+                                    .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.MORE_OPTIONS_BUTTON, it.boundsInWindow()) }
                                     .testTag("player_more_button")
                             )
                         }
@@ -422,11 +427,14 @@ fun PlayerControlsOverlay(
                                     onUserInteraction()
                                 },
                                 modifier = Modifier
-                                    .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.LOCK_BUTTON, it.boundsInRoot()) }
+                                    .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.LOCK_BUTTON, it.boundsInWindow()) }
                                     .testTag("player_lock_button")
                             )
 
                             if (state.hasVideoTrack && !state.isAudioOnlyMode) {
+                                DisposableEffect(Unit) {
+                                    onDispose { onClearTargetBounds(WalkthroughTargetId.PIP_BUTTON) }
+                                }
                                 PlayerCircleIconButton(
                                     icon = Icons.Default.PictureInPictureAlt,
                                     contentDescription = "Picture in Picture",
@@ -437,7 +445,7 @@ fun PlayerControlsOverlay(
                                         onEnterPiP()
                                     },
                                     modifier = Modifier
-                                        .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.PIP_BUTTON, it.boundsInRoot()) }
+                                        .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.PIP_BUTTON, it.boundsInWindow()) }
                                         .testTag("player_pip_button")
                                 )
                             }
@@ -464,7 +472,7 @@ fun PlayerControlsOverlay(
                                     onUserInteraction()
                                 },
                                 modifier = Modifier
-                                    .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.MORE_OPTIONS_BUTTON, it.boundsInRoot()) }
+                                    .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.MORE_OPTIONS_BUTTON, it.boundsInWindow()) }
                                     .testTag("player_more_button")
                             )
                         }
@@ -521,6 +529,9 @@ fun PlayerControlsOverlay(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             if (state.isLiveStream) {
+                                DisposableEffect(Unit) {
+                                    onDispose { onClearTargetBounds(WalkthroughTargetId.LIVE_EDGE_PILL) }
+                                }
                                 PlayerStatusPill(
                                     text = if (state.isAtLiveEdge) "● LIVE" else "● LIVE • Catch up",
                                     tint = if (state.isAtLiveEdge) PlayerPalette.danger else PlayerPalette.warning,
@@ -529,7 +540,7 @@ fun PlayerControlsOverlay(
                                         onUserInteraction()
                                     },
                                     modifier = Modifier.onGloballyPositioned {
-                                        onRegisterTargetBounds(WalkthroughTargetId.LIVE_EDGE_PILL, it.boundsInRoot())
+                                        onRegisterTargetBounds(WalkthroughTargetId.LIVE_EDGE_PILL, it.boundsInWindow())
                                     }
                                 )
                             }
@@ -603,7 +614,7 @@ fun PlayerControlsOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(transportSpacing),
                         modifier = Modifier.onGloballyPositioned {
-                            onRegisterTargetBounds(WalkthroughTargetId.TRANSPORT_CENTER, it.boundsInRoot())
+                            onRegisterTargetBounds(WalkthroughTargetId.TRANSPORT_CENTER, it.boundsInWindow())
                         }
                     ) {
                         PlayerCircleIconButton(
@@ -718,7 +729,7 @@ fun PlayerControlsOverlay(
                             modifier = Modifier
                                 .weight(1f)
                                 .onGloballyPositioned {
-                                    onRegisterTargetBounds(WalkthroughTargetId.SEEK_SLIDER, it.boundsInRoot())
+                                    onRegisterTargetBounds(WalkthroughTargetId.SEEK_SLIDER, it.boundsInWindow())
                                 }
                                 .testTag("player_seek_slider")
                         )
@@ -754,7 +765,7 @@ fun PlayerControlsOverlay(
                             },
                             modifier = Modifier
                                 .onGloballyPositioned {
-                                    onRegisterTargetBounds(WalkthroughTargetId.ROTATE_BUTTON, it.boundsInRoot())
+                                    onRegisterTargetBounds(WalkthroughTargetId.ROTATE_BUTTON, it.boundsInWindow())
                                 }
                                 .testTag("btn_rotate_screen")
                         )
@@ -796,7 +807,7 @@ fun PlayerControlsOverlay(
                                 modifier = Modifier
                                     .weight(1f)
                                     .onGloballyPositioned {
-                                        onRegisterTargetBounds(WalkthroughTargetId.AUDIO_DOCK_BUTTON, it.boundsInRoot())
+                                        onRegisterTargetBounds(WalkthroughTargetId.AUDIO_DOCK_BUTTON, it.boundsInWindow())
                                     }
                                     .testTag("player_dock_audio")
                             )
@@ -813,7 +824,7 @@ fun PlayerControlsOverlay(
                                 modifier = Modifier
                                     .weight(1f)
                                     .onGloballyPositioned {
-                                        onRegisterTargetBounds(WalkthroughTargetId.SUBTITLES_DOCK_BUTTON, it.boundsInRoot())
+                                        onRegisterTargetBounds(WalkthroughTargetId.SUBTITLES_DOCK_BUTTON, it.boundsInWindow())
                                     }
                                     .testTag("player_dock_subtitles")
                             )
@@ -830,7 +841,7 @@ fun PlayerControlsOverlay(
                                 modifier = Modifier
                                     .weight(1f)
                                     .onGloballyPositioned {
-                                        onRegisterTargetBounds(WalkthroughTargetId.SPEED_DOCK_BUTTON, it.boundsInRoot())
+                                        onRegisterTargetBounds(WalkthroughTargetId.SPEED_DOCK_BUTTON, it.boundsInWindow())
                                     }
                                     .testTag("player_dock_speed")
                             )
@@ -847,7 +858,7 @@ fun PlayerControlsOverlay(
                                 modifier = Modifier
                                     .weight(1f)
                                     .onGloballyPositioned {
-                                        onRegisterTargetBounds(WalkthroughTargetId.QUALITY_DOCK_BUTTON, it.boundsInRoot())
+                                        onRegisterTargetBounds(WalkthroughTargetId.QUALITY_DOCK_BUTTON, it.boundsInWindow())
                                     }
                                     .testTag("player_dock_quality")
                             )
@@ -864,7 +875,7 @@ fun PlayerControlsOverlay(
                                 modifier = Modifier
                                     .weight(1f)
                                     .onGloballyPositioned {
-                                        onRegisterTargetBounds(WalkthroughTargetId.DISPLAY_DOCK_BUTTON, it.boundsInRoot())
+                                        onRegisterTargetBounds(WalkthroughTargetId.DISPLAY_DOCK_BUTTON, it.boundsInWindow())
                                     }
                                     .testTag("player_dock_display")
                             )
@@ -881,7 +892,7 @@ fun PlayerControlsOverlay(
                                 modifier = Modifier
                                     .weight(1f)
                                     .onGloballyPositioned {
-                                        onRegisterTargetBounds(WalkthroughTargetId.TOOLS_DOCK_BUTTON, it.boundsInRoot())
+                                        onRegisterTargetBounds(WalkthroughTargetId.TOOLS_DOCK_BUTTON, it.boundsInWindow())
                                     }
                                     .testTag("player_dock_tools")
                             )

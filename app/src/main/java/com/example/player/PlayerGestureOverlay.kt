@@ -59,6 +59,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -83,7 +84,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
@@ -265,7 +266,10 @@ fun PlayerGestureOverlay(
     onDoubleTapZoomToggle: (tapX: Float, tapY: Float) -> Unit = { _, _ -> },
     onResetZoom: () -> Unit = {},
     onGestureInteraction: () -> Unit = {},
+    activeWalkthroughTargetId: WalkthroughTargetId? = null,
+    activeWalkthroughFeatureId: String? = null,
     onRegisterTargetBounds: (WalkthroughTargetId, Rect) -> Unit = { _, _ -> },
+    onClearTargetBounds: (WalkthroughTargetId) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -426,28 +430,107 @@ fun PlayerGestureOverlay(
                 layoutWidth = size.width.toFloat().coerceAtLeast(1f)
                 layoutHeight = size.height.toFloat().coerceAtLeast(1f)
             }
-            .onGloballyPositioned { coords ->
-                val b = coords.boundsInRoot()
-                val w = b.width
-                val h = b.height
-                if (w > 10f && h > 10f) {
-                    onRegisterTargetBounds(
-                        WalkthroughTargetId.LEFT_GESTURE_ZONE,
-                        Rect(b.left + w * 0.03f, b.top + h * 0.25f, b.left + w * 0.36f, b.top + h * 0.72f)
-                    )
-                    onRegisterTargetBounds(
-                        WalkthroughTargetId.RIGHT_GESTURE_ZONE,
-                        Rect(b.left + w * 0.64f, b.top + h * 0.25f, b.left + w * 0.97f, b.top + h * 0.72f)
-                    )
-                    onRegisterTargetBounds(
-                        WalkthroughTargetId.CENTER_GESTURE_ZONE,
-                        Rect(b.left + w * 0.24f, b.top + h * 0.28f, b.left + w * 0.76f, b.top + h * 0.68f)
-                    )
+    ) {
+        val isWideViewport = maxWidth > maxHeight || maxWidth >= 600.dp
+        val isSliderTargetedByWalkthrough =
+            activeWalkthroughTargetId == WalkthroughTargetId.BRIGHTNESS_EDGE_SLIDER ||
+                activeWalkthroughTargetId == WalkthroughTargetId.VOLUME_EDGE_SLIDER
+        val showEdgeSliders = controlsVisible && !isLocked && (maxHeight >= 240.dp || isSliderTargetedByWalkthrough)
+        val isCompactEdgeSlider = maxHeight < 440.dp
+
+        val gestureEdgeZoneHeight = (maxHeight * 0.34f).coerceIn(104.dp, 168.dp)
+        val centerAnchorWidth = if (isWideViewport) {
+            (maxWidth * 0.30f).coerceIn(168.dp, 232.dp)
+        } else {
+            (maxWidth * 0.48f).coerceIn(156.dp, 208.dp)
+        }
+        val centerAnchorHeight = if (isWideViewport) {
+            (maxHeight * 0.23f).coerceIn(72.dp, 92.dp)
+        } else {
+            (maxHeight * 0.13f).coerceIn(78.dp, 98.dp)
+        }
+
+        // Measured compact anchors for walkthrough gesture targets (never full-screen cutouts)
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .safeDrawingPadding()
+                .padding(start = 12.dp)
+                .width(64.dp)
+                .height(gestureEdgeZoneHeight)
+                .onGloballyPositioned { coords ->
+                    val b = coords.boundsInWindow()
+                    if (b.width > 1f && b.height > 1f) {
+                        onRegisterTargetBounds(WalkthroughTargetId.LEFT_GESTURE_ZONE, b)
+                    }
+                }
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .safeDrawingPadding()
+                .padding(end = 12.dp)
+                .width(64.dp)
+                .height(gestureEdgeZoneHeight)
+                .onGloballyPositioned { coords ->
+                    val b = coords.boundsInWindow()
+                    if (b.width > 1f && b.height > 1f) {
+                        onRegisterTargetBounds(WalkthroughTargetId.RIGHT_GESTURE_ZONE, b)
+                    }
+                }
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .width(centerAnchorWidth)
+                .height(centerAnchorHeight)
+                .onGloballyPositioned { coords ->
+                    val b = coords.boundsInWindow()
+                    if (b.width > 1f && b.height > 1f) {
+                        onRegisterTargetBounds(WalkthroughTargetId.CENTER_GESTURE_ZONE, b)
+                    }
+                }
+                .testTag("gesture_zone_center"),
+            contentAlignment = Alignment.Center
+        ) {
+            if (activeWalkthroughTargetId == WalkthroughTargetId.CENTER_GESTURE_ZONE) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = PlayerPalette.overlayPill.copy(alpha = 0.86f),
+                    border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.5f)),
+                    shadowElevation = 6.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (activeWalkthroughFeatureId == "zoom_control") {
+                                Icons.Default.ZoomOutMap
+                            } else {
+                                Icons.Default.FastForward
+                            },
+                            contentDescription = null,
+                            tint = PlayerPalette.accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (activeWalkthroughFeatureId == "zoom_control") {
+                                "Pinch 1.0x–4.0x • Pan"
+                            } else {
+                                "Swipe Seek • Double-Tap ±${seekStepSec}s"
+                            },
+                            color = PlayerPalette.textPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = OutfitFontFamily,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
-    ) {
-        val showEdgeSliders = controlsVisible && !isLocked && maxHeight >= 280.dp
-        val isCompactEdgeSlider = maxHeight < 440.dp
+        }
 
         Box(
             modifier = Modifier
@@ -1306,17 +1389,20 @@ fun PlayerGestureOverlay(
         }
 
         // 2b. Interactive On-Overlay Edge Vertical Sliders when player controls are visible
+        val showBrightnessRail = showEdgeSliders && enableBrightnessGesture && !isAudioOnlyMode && activeHud != GestureHudType.BRIGHTNESS
+        if (showBrightnessRail) {
+            DisposableEffect(Unit) {
+                onDispose { onClearTargetBounds(WalkthroughTargetId.BRIGHTNESS_EDGE_SLIDER) }
+            }
+        }
         AnimatedVisibility(
-            visible = showEdgeSliders && enableBrightnessGesture && !isAudioOnlyMode && activeHud != GestureHudType.BRIGHTNESS,
+            visible = showBrightnessRail,
             enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.94f),
             exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f),
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .safeDrawingPadding()
                 .padding(start = 8.dp)
-                .onGloballyPositioned {
-                    onRegisterTargetBounds(WalkthroughTargetId.BRIGHTNESS_EDGE_SLIDER, it.boundsInRoot())
-                }
         ) {
             val minBrightness = if (isNightMode) 0.05f else 0.01f
             val maxBrightness = if (isNightMode) 0.95f else 1.0f
@@ -1342,6 +1428,9 @@ fun PlayerGestureOverlay(
                 testTagName = "brightness_edge_slider",
                 badgeTagName = "brightness_edge_value_badge",
                 icon = brightIcon,
+                onSurfaceBoundsChanged = { bounds ->
+                    onRegisterTargetBounds(WalkthroughTargetId.BRIGHTNESS_EDGE_SLIDER, bounds)
+                },
                 onDragActiveChange = { dragging -> isEdgeRailDragging = dragging },
                 onValueChange = { nextBrightness ->
                     onAdjustBrightness(nextBrightness)
@@ -1350,17 +1439,20 @@ fun PlayerGestureOverlay(
             )
         }
 
+        val showVolumeRail = showEdgeSliders && enableVolumeGesture && activeHud != GestureHudType.VOLUME
+        if (showVolumeRail) {
+            DisposableEffect(Unit) {
+                onDispose { onClearTargetBounds(WalkthroughTargetId.VOLUME_EDGE_SLIDER) }
+            }
+        }
         AnimatedVisibility(
-            visible = showEdgeSliders && enableVolumeGesture && activeHud != GestureHudType.VOLUME,
+            visible = showVolumeRail,
             enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.94f),
             exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f),
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .safeDrawingPadding()
                 .padding(end = 8.dp)
-                .onGloballyPositioned {
-                    onRegisterTargetBounds(WalkthroughTargetId.VOLUME_EDGE_SLIDER, it.boundsInRoot())
-                }
         ) {
             val isBoosted = volumePercent > 1.005f
             val volPct = (volumePercent * 100f).roundToInt().coerceIn(0, 200)
@@ -1385,6 +1477,9 @@ fun PlayerGestureOverlay(
                 testTagName = "volume_edge_slider",
                 badgeTagName = "volume_edge_value_badge",
                 icon = volIcon,
+                onSurfaceBoundsChanged = { bounds ->
+                    onRegisterTargetBounds(WalkthroughTargetId.VOLUME_EDGE_SLIDER, bounds)
+                },
                 onDragActiveChange = { dragging -> isEdgeRailDragging = dragging },
                 onValueChange = { nextVol ->
                     onAdjustVolume(nextVol)
@@ -1741,6 +1836,7 @@ private fun EdgeVerticalSliderRail(
     testTagName: String,
     badgeTagName: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onSurfaceBoundsChanged: (Rect) -> Unit = {},
     onDragActiveChange: (Boolean) -> Unit,
     onValueChange: (Float) -> Unit
 ) {
@@ -1857,7 +1953,14 @@ private fun EdgeVerticalSliderRail(
             contentAlignment = Alignment.Center
         ) {
             Surface(
-                modifier = Modifier.width(pillWidth),
+                modifier = Modifier
+                    .width(pillWidth)
+                    .onGloballyPositioned { coords ->
+                        val b = coords.boundsInWindow()
+                        if (b.width > 1f && b.height > 1f) {
+                            onSurfaceBoundsChanged(b)
+                        }
+                    },
                 shape = RoundedCornerShape(22.dp),
                 color = if (isRailPressed) {
                     PlayerPalette.overlayPill
