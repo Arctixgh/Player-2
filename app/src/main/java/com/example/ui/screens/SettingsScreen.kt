@@ -953,7 +953,7 @@ fun SettingsScreen(
             SettingsGroup(title = "Help & About") {
                 SettingsActionRow(
                     title = "PrismPlay Feature Guide",
-                    subtitle = "Gestures, 2x hold, custom sleep timer, IPTV, auto updates & swipe navigation",
+                    subtitle = "What's new, gesture sliders, shimmer UI, 2x hold, sleep timer & IPTV",
                     icon = Icons.AutoMirrored.Filled.HelpOutline,
                     accent = colors.accent,
                     accentSoft = colors.accentSoft,

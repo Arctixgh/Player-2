@@ -1,18 +1,25 @@
 package com.example
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.example.player.PlayerGestureOverlay
+import com.example.player.PlayerGuideSheet
 import com.example.player.applyIncrementalBrightnessDelta
 import com.example.player.applyIncrementalVolumeDelta
 import com.example.player.resolveEdgeSliderValueFromY
+import com.example.ui.components.LocalUseInWindowSheetOverlay
 import com.example.ui.theme.ApexPlayerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -247,5 +254,38 @@ class PlayerBrightnessVolumeGestureRobolectricTest {
         }
         composeRule.waitForIdle()
         assertTrue(latestVolume > 1.2f)
+    }
+
+    @Test
+    fun `player guide sheet displays latest updates section and filters by whats new`() {
+        composeRule.setContent {
+            ApexPlayerTheme {
+                CompositionLocalProvider(LocalUseInWindowSheetOverlay provides true) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        PlayerGuideSheet(
+                            seekStepSec = 10,
+                            tempSpeedValue = 2.0f,
+                            onDismiss = {}
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("guide_chip_whats_new", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("guide_whats_new_section", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Interactive Overlay Brightness & Volume Sliders", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Instant Cold-Start Shimmer & Stable Layouts", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 }

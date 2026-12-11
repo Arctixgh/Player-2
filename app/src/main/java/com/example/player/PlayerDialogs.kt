@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Lock
@@ -82,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.preferences.StreamBufferMode
 import com.example.ui.components.LocalSheetWideLayout
 import com.example.ui.components.PrismBottomSheet
@@ -1504,6 +1506,7 @@ fun PlayerOptionsSheet(
 
 enum class GuideSectionCategory(val id: String, val label: String) {
     ALL("ALL", "All Features"),
+    WHATS_NEW("WHATS_NEW", "What's New"),
     GESTURES("GESTURES", "Gestures & 2x Hold"),
     SLEEP_TIMER("SLEEP_TIMER", "Sleep Timer"),
     IPTV_DRM("IPTV_DRM", "IPTV & ClearKey DRM"),
@@ -1524,7 +1527,7 @@ fun PlayerGuideSheet(
 
     PrismBottomSheet(
         title = "PrismPlay Feature Guide",
-        subtitle = "Step-by-step reference for gestures, IPTV, sleep timer & navigation",
+        subtitle = "v${BuildConfig.VERSION_NAME} guide for gesture sliders, shimmer UI, IPTV & tools",
         onDismiss = onDismiss,
         darkSurface = true,
         scrollable = true
@@ -1610,6 +1613,8 @@ fun PlayerGuideSheet(
                 }
             }
 
+            val showWhatsNew = selectedCategory == GuideSectionCategory.ALL ||
+                selectedCategory == GuideSectionCategory.WHATS_NEW
             val showGestures = selectedCategory == GuideSectionCategory.ALL ||
                 selectedCategory == GuideSectionCategory.GESTURES
             val showSleepTimer = selectedCategory == GuideSectionCategory.ALL ||
@@ -1627,6 +1632,46 @@ fun PlayerGuideSheet(
             val showDeepLinks = selectedCategory == GuideSectionCategory.ALL ||
                 selectedCategory == GuideSectionCategory.DEEP_LINKS
 
+            if (showWhatsNew) {
+                PlayerSheetSectionLabel("Latest Updates (v${BuildConfig.VERSION_NAME})")
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("guide_whats_new_section"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = PlayerPalette.surfaceSubtle,
+                    border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.55f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        GuideItemRow(
+                            icon = Icons.Default.BrightnessMedium,
+                            title = "Interactive Overlay Brightness & Volume Sliders",
+                            description = "When player controls are visible, tap or drag directly along the left Brightness rail (1%–100% or 5%–95% Night Dim) and right Volume rail (0%–100% plus 100%–200% Loudness Booster). A thumb-free readout badge pops beside the slider as you scrub."
+                        )
+                        GuideItemRow(
+                            icon = Icons.AutoMirrored.Filled.VolumeUp,
+                            title = "Zero-Lag Gesture Sliding, Haptics & Hardware Sync",
+                            description = "Vertical slides on the left/right 40% respond instantaneously when reversing at 0%, 100%, or 200%, pulse lightly at threshold boundaries, sync with your device brightness on open and physical volume keys, and linger briefly after lift."
+                        )
+                        GuideItemRow(
+                            icon = Icons.Default.Layers,
+                            title = "Instant Cold-Start Shimmer & Stable Layouts",
+                            description = "Home, Library, Playlists, Online, and IPTV screens now render synchronized shimmer skeleton placeholders during cold starts so cards and rows never shift or flash while loading."
+                        )
+                        GuideItemRow(
+                            icon = Icons.Default.ZoomIn,
+                            title = "Pinch-to-Zoom (4.0x), Pan & Double-Tap Zoom",
+                            description = "Pinch outward anywhere on video to zoom up to 4.0x, pan smoothly with one finger while zoomed, double-tap center to toggle 2.0x Fit, or tap Reset Zoom anytime."
+                        )
+                    }
+                }
+            }
+
             PlayerAdaptiveTwoPane(
                 isWide = isWide,
                 primaryWeight = 1f,
@@ -1638,12 +1683,12 @@ fun PlayerGuideSheet(
                             GuideItemRow(
                                 icon = Icons.Default.BrightnessMedium,
                                 title = "Left Side Slide & Edge Slider: Brightness & Night Dim",
-                                description = "Slide vertically anywhere on the left 40% of the video canvas—or drag/tap the interactive left edge slider when controls are visible—to adjust screen brightness from 1% to 100%. In Night Mode, it smoothly adjusts extra-dimming (5%–95%)."
+                                description = "Slide vertically anywhere on the left 40% of the video canvas—or drag/tap the interactive left edge slider when controls are visible—to adjust screen brightness from 1% to 100% (initialized to your current screen brightness). In Night Mode, it smoothly adjusts extra-dimming (5%–95%) with a NIGHT badge."
                             )
                             GuideItemRow(
                                 icon = Icons.AutoMirrored.Filled.VolumeUp,
                                 title = "Right Side Slide & Edge Slider: Volume & 200% Booster",
-                                description = "Slide vertically anywhere on the right 40% of the video canvas—or drag/tap the interactive right edge slider when controls are visible—to adjust volume from 0% to 100%, and slide past the 100% marker to activate hardware Loudness Booster up to 200%."
+                                description = "Slide vertically anywhere on the right 40% of the video canvas—or drag/tap the interactive right edge slider when controls are visible—to adjust volume from 0% to 100% (synced with hardware volume buttons), and slide past the 100% notch to engage Loudness Booster up to 200%."
                             )
                             GuideItemRow(
                                 icon = Icons.Default.Speed,
@@ -1717,7 +1762,7 @@ fun PlayerGuideSheet(
                 },
                 secondary = {
                     if (showNavBar) {
-                        PlayerSheetSectionLabel("4. Swipe Navigation Bar & 18 Bar Styles")
+                        PlayerSheetSectionLabel("4. Swipe Navigation, 18 Bar Styles & 53 Themes")
                         PlayerSheetCard {
                             GuideItemRow(
                                 icon = Icons.Default.Swipe,
@@ -1726,8 +1771,8 @@ fun PlayerGuideSheet(
                             )
                             GuideItemRow(
                                 icon = Icons.Default.ViewCarousel,
-                                title = "18 Customizable Bar Styles & Live Preview",
-                                description = "Go to Settings -> Navigation Bar Style to preview and choose from 18 distinct styles—including Animated Glass Capsule, Minimal Underline, Expanding Active Pill, Floating Rounded, Compact Icon Focus, and Modern Frosted Glass—plus compact mode and tab reordering."
+                                title = "18 Bar Styles, 53 Themes & Shimmer Cold Starts",
+                                description = "Customize PrismPlay in Settings with 53 color themes, 3 visual styles (Default, Glassy, Neo Brutalism), and 18 navigation bar styles with compact layout & tab reordering—paired with shimmer placeholders for instant, jitter-free startups."
                             )
                         }
                     }
