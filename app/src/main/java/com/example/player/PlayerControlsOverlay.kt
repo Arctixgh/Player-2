@@ -539,12 +539,19 @@ fun PlayerControlsOverlay(
                     .padding(horizontal = horizontalPadding, vertical = verticalPadding),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // 1. TOP BAR: Adaptive Minimal Cinema Header
-                // Portrait keeps a simple, clean 2-row layout (action buttons + media title only)
-                // without extra filename or technical metadata clutter.
-                // Landscape/Wide keeps a compact single-row header to maximize vertical video space.
-                val topIconSize = if (isCompactHeight) 40.dp else 44.dp
-                val topGlyphSize = if (isCompactHeight) 19.dp else 20.dp
+                // 1. TOP BAR: Single-Row Minimal Cinema Header
+                // Both portrait and landscape use one compact row: Back + inline title + action buttons.
+                // Portrait stays minimal (title only), while landscape optionally shows clean metadata below title.
+                val topIconSize = when {
+                    !isWideBounds -> 38.dp
+                    isCompactHeight -> 40.dp
+                    else -> 44.dp
+                }
+                val topGlyphSize = when {
+                    !isWideBounds || isCompactHeight -> 18.dp
+                    else -> 20.dp
+                }
+                val topBarSpacing = if (isWideBounds) 8.dp else 4.dp
                 val displayTitle = remember(state.title, state.uri) {
                     resolveDisplayTitle(state.title, state.uri)
                 }
@@ -582,205 +589,108 @@ fun PlayerControlsOverlay(
                         .widthIn(max = barMaxWidth),
                     verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else 8.dp)
                 ) {
-                    if (isWideBounds) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            PlayerCircleIconButton(
-                                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                size = topIconSize,
-                                iconSize = topGlyphSize,
-                                onClick = onBack,
-                                modifier = Modifier.testTag("player_back_button")
-                            )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(topBarSpacing)
+                    ) {
+                        PlayerCircleIconButton(
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            size = topIconSize,
+                            iconSize = topGlyphSize,
+                            onClick = onBack,
+                            modifier = Modifier.testTag("player_back_button")
+                        )
 
-                            Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = displayTitle,
+                                color = PlayerPalette.textPrimary,
+                                fontSize = if (isWideBounds) 16.sp else 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = OutfitFontFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("player_title_text")
+                            )
+                            if (isWideBounds && metaLine.isNotBlank()) {
                                 Text(
-                                    text = displayTitle,
-                                    color = PlayerPalette.textPrimary,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = OutfitFontFamily,
+                                    text = metaLine,
+                                    color = PlayerPalette.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMonoFontFamily,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag("player_title_text")
-                                )
-                                if (metaLine.isNotBlank()) {
-                                    Text(
-                                        text = metaLine,
-                                        color = PlayerPalette.textSecondary,
-                                        fontSize = 11.sp,
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.testTag("player_meta_text")
-                                    )
-                                }
-                            }
-
-                            if (HudControlId.LOCK.id !in hudHiddenControls) {
-                                PlayerCircleIconButton(
-                                    icon = Icons.Default.Lock,
-                                    contentDescription = "Lock controls",
-                                    size = topIconSize,
-                                    iconSize = topGlyphSize,
-                                    onClick = {
-                                        onToggleLock()
-                                        onUserInteraction()
-                                    },
-                                    modifier = Modifier
-                                        .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.LOCK_BUTTON, it.boundsInWindow()) }
-                                        .testTag("player_lock_button")
-                                )
-                            }
-
-                            if (state.hasVideoTrack && !state.isAudioOnlyMode && HudControlId.PIP.id !in hudHiddenControls) {
-                                DisposableEffect(Unit) {
-                                    onDispose { onClearTargetBounds(WalkthroughTargetId.PIP_BUTTON) }
-                                }
-                                PlayerCircleIconButton(
-                                    icon = Icons.Default.PictureInPictureAlt,
-                                    contentDescription = "Picture in Picture",
-                                    size = topIconSize,
-                                    iconSize = topGlyphSize,
-                                    onClick = {
-                                        onUserInteraction()
-                                        onEnterPiP()
-                                    },
-                                    modifier = Modifier
-                                        .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.PIP_BUTTON, it.boundsInWindow()) }
-                                        .testTag("player_pip_button")
-                                )
-                            }
-
-                            PlayerCircleIconButton(
-                                icon = Icons.AutoMirrored.Filled.HelpOutline,
-                                contentDescription = "Player guide",
-                                size = topIconSize,
-                                iconSize = topGlyphSize,
-                                onClick = {
-                                    onOpenGuideSheet()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier.testTag("player_guide_button")
-                            )
-
-                            if (HudControlId.TOP_OPTIONS.id !in hudHiddenControls) {
-                                PlayerCircleIconButton(
-                                    icon = Icons.Default.MoreVert,
-                                    contentDescription = "More options",
-                                    size = topIconSize,
-                                    iconSize = topGlyphSize,
-                                    onClick = {
-                                        onOpenOptionsSheet()
-                                        onUserInteraction()
-                                    },
-                                    modifier = Modifier
-                                        .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.MORE_OPTIONS_BUTTON, it.boundsInWindow()) }
-                                        .testTag("player_more_button")
-                                )
-                            }
-                        }
-                    } else {
-                        // Portrait Row 1: Minimal circular buttons matching landscape
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            PlayerCircleIconButton(
-                                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                size = topIconSize,
-                                iconSize = topGlyphSize,
-                                onClick = onBack,
-                                modifier = Modifier.testTag("player_back_button")
-                            )
-
-                            Spacer(modifier = Modifier.weight(1f))
-
-                            if (HudControlId.LOCK.id !in hudHiddenControls) {
-                                PlayerCircleIconButton(
-                                    icon = Icons.Default.Lock,
-                                    contentDescription = "Lock controls",
-                                    size = topIconSize,
-                                    iconSize = topGlyphSize,
-                                    onClick = {
-                                        onToggleLock()
-                                        onUserInteraction()
-                                    },
-                                    modifier = Modifier
-                                        .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.LOCK_BUTTON, it.boundsInWindow()) }
-                                        .testTag("player_lock_button")
-                                )
-                            }
-
-                            if (state.hasVideoTrack && !state.isAudioOnlyMode && HudControlId.PIP.id !in hudHiddenControls) {
-                                DisposableEffect(Unit) {
-                                    onDispose { onClearTargetBounds(WalkthroughTargetId.PIP_BUTTON) }
-                                }
-                                PlayerCircleIconButton(
-                                    icon = Icons.Default.PictureInPictureAlt,
-                                    contentDescription = "Picture in Picture",
-                                    size = topIconSize,
-                                    iconSize = topGlyphSize,
-                                    onClick = {
-                                        onUserInteraction()
-                                        onEnterPiP()
-                                    },
-                                    modifier = Modifier
-                                        .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.PIP_BUTTON, it.boundsInWindow()) }
-                                        .testTag("player_pip_button")
-                                )
-                            }
-
-                            PlayerCircleIconButton(
-                                icon = Icons.AutoMirrored.Filled.HelpOutline,
-                                contentDescription = "Player guide",
-                                size = topIconSize,
-                                iconSize = topGlyphSize,
-                                onClick = {
-                                    onOpenGuideSheet()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier.testTag("player_guide_button")
-                            )
-
-                            if (HudControlId.TOP_OPTIONS.id !in hudHiddenControls) {
-                                PlayerCircleIconButton(
-                                    icon = Icons.Default.MoreVert,
-                                    contentDescription = "More options",
-                                    size = topIconSize,
-                                    iconSize = topGlyphSize,
-                                    onClick = {
-                                        onOpenOptionsSheet()
-                                        onUserInteraction()
-                                    },
-                                    modifier = Modifier
-                                        .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.MORE_OPTIONS_BUTTON, it.boundsInWindow()) }
-                                        .testTag("player_more_button")
+                                    modifier = Modifier.testTag("player_meta_text")
                                 )
                             }
                         }
 
-                        // Portrait Row 2: Simple, uncluttered media title only
-                        Text(
-                            text = displayTitle,
-                            color = PlayerPalette.textPrimary,
-                            fontSize = 16.sp,
-                            lineHeight = 21.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = OutfitFontFamily,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                .testTag("player_title_text")
+                        if (HudControlId.LOCK.id !in hudHiddenControls) {
+                            PlayerCircleIconButton(
+                                icon = Icons.Default.Lock,
+                                contentDescription = "Lock controls",
+                                size = topIconSize,
+                                iconSize = topGlyphSize,
+                                onClick = {
+                                    onToggleLock()
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier
+                                    .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.LOCK_BUTTON, it.boundsInWindow()) }
+                                    .testTag("player_lock_button")
+                            )
+                        }
+
+                        if (state.hasVideoTrack && !state.isAudioOnlyMode && HudControlId.PIP.id !in hudHiddenControls) {
+                            DisposableEffect(Unit) {
+                                onDispose { onClearTargetBounds(WalkthroughTargetId.PIP_BUTTON) }
+                            }
+                            PlayerCircleIconButton(
+                                icon = Icons.Default.PictureInPictureAlt,
+                                contentDescription = "Picture in Picture",
+                                size = topIconSize,
+                                iconSize = topGlyphSize,
+                                onClick = {
+                                    onUserInteraction()
+                                    onEnterPiP()
+                                },
+                                modifier = Modifier
+                                    .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.PIP_BUTTON, it.boundsInWindow()) }
+                                    .testTag("player_pip_button")
+                            )
+                        }
+
+                        PlayerCircleIconButton(
+                            icon = Icons.AutoMirrored.Filled.HelpOutline,
+                            contentDescription = "Player guide",
+                            size = topIconSize,
+                            iconSize = topGlyphSize,
+                            onClick = {
+                                onOpenGuideSheet()
+                                onUserInteraction()
+                            },
+                            modifier = Modifier.testTag("player_guide_button")
                         )
+
+                        if (HudControlId.TOP_OPTIONS.id !in hudHiddenControls) {
+                            PlayerCircleIconButton(
+                                icon = Icons.Default.MoreVert,
+                                contentDescription = "More options",
+                                size = topIconSize,
+                                iconSize = topGlyphSize,
+                                onClick = {
+                                    onOpenOptionsSheet()
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier
+                                    .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.MORE_OPTIONS_BUTTON, it.boundsInWindow()) }
+                                    .testTag("player_more_button")
+                            )
+                        }
                     }
 
                     // Active Status Pills (clean minimal floating pills shared across Portrait and Landscape)
@@ -788,7 +698,6 @@ fun PlayerControlsOverlay(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = if (isWideBounds) 0.dp else 6.dp)
                                 .horizontalScroll(rememberScrollState())
                                 .testTag("player_status_indicators_row"),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)

@@ -3,8 +3,34 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // ============================================================
-// 1. DARK / AMOLED PALETTES (10 Distinct Themes)
+// 1. DARK / AMOLED PALETTES (17 Distinct Themes)
 // ============================================================
+
+val ClassicDarkPalette = ThemeColorPalette(
+    isDark = true,
+    background = Color(0xFF121212),
+    secondaryBackground = Color(0xFF161616),
+    surface = Color(0xFF1C1C1E),
+    surfaceElevated = Color(0xFF242426),
+    surfaceContainer = Color(0xFF2C2C2E),
+    surfaceSubtle = Color(0xFF19191B),
+    border = Color(0xFF323236),
+    borderSubtle = Color(0xFF26262A),
+    accent = Color(0xFF3B82F6),
+    secondaryAccent = Color(0xFF60A5FA),
+    accentSoft = Color(0xFF1A2B4C),
+    onAccent = Color(0xFFFFFFFF),
+    success = Color(0xFF22C55E),
+    successSoft = Color(0xFF122B1D),
+    warning = Color(0xFFF59E0B),
+    warningSoft = Color(0xFF2F230E),
+    danger = Color(0xFFEF4444),
+    dangerSoft = Color(0xFF331618),
+    textPrimary = Color(0xFFF3F4F6),
+    textSecondary = Color(0xFFA1A1AA),
+    textMuted = Color(0xFF71717A),
+    scrim = Color(0xBF000000)
+)
 
 val GraphiteAmberPalette = ThemeColorPalette(
     isDark = true,

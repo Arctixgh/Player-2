@@ -88,7 +88,7 @@ data class PlayerColorTokens(
 )
 
 /**
- * Type-safe sealed class representing all 53 built-in PrismPlay color themes,
+ * Type-safe sealed class representing all 54 built-in PrismPlay color themes,
  * grouped into Dark / AMOLED, Deep / Soft Dark, and Light / Soft Light categories.
  */
 sealed class PrismColorTheme(
@@ -98,7 +98,15 @@ sealed class PrismColorTheme(
     val category: ThemeCategory,
     val palette: ThemeColorPalette
 ) {
-    // 1. Dark / AMOLED (16)
+    // 1. Dark / AMOLED (17)
+    data object ClassicDark : PrismColorTheme(
+        id = "CLASSIC_DARK",
+        label = "Classic Dark",
+        subtitle = "Clean neutral dark & cobalt blue",
+        category = ThemeCategory.DARK_AMOLED,
+        palette = ClassicDarkPalette
+    )
+
     data object GraphiteAmber : PrismColorTheme(
         id = "GRAPHITE_AMBER",
         label = "Graphite Amber",
@@ -531,7 +539,8 @@ sealed class PrismColorTheme(
 
         val all: List<PrismColorTheme> by lazy {
             listOf(
-                // Dark / AMOLED (16)
+                // Dark / AMOLED (17)
+                ClassicDark,
                 GraphiteAmber,
                 AmoledMidnight,
                 ObsidianEmerald,
@@ -607,6 +616,7 @@ sealed class PrismColorTheme(
                 "FOREST" -> ForestPine
                 "SUNSET" -> EmberGlow
                 "LIGHT", "MINIMAL_LIGHT" -> MinimalWhite
+                "DARK", "MINIMAL_DARK", "TRUE_DARK" -> ClassicDark
                 "GRUVBOX" -> GruvboxDark
                 "SOLARIZED" -> SolarizedDark
                 "CATPPUCCIN" -> CatppuccinMocha

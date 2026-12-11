@@ -437,16 +437,17 @@ class EqualizerAndWalkthroughRobolectricTest {
             .fetchSemanticsNode().boundsInRoot
         val lockBounds = composeRule.onNodeWithTag("player_lock_button", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
-        val rootBounds = composeRule.onNodeWithTag("portrait_root_container", useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot
 
         assertTrue(
-            "Portrait title must sit cleanly below the top button row instead of squeezing beside Lock/Back",
-            titleBounds.top >= backBounds.bottom && titleBounds.top >= lockBounds.bottom
+            "Portrait title must sit inline on the same single row between Back and Lock buttons",
+            titleBounds.left >= backBounds.right - 1f &&
+                titleBounds.right <= lockBounds.left + 1f &&
+                titleBounds.bottom <= backBounds.bottom + 2f &&
+                titleBounds.top >= backBounds.top - 2f
         )
         assertTrue(
-            "Portrait title must span at least 75% of screen width so long titles stay readable",
-            titleBounds.width >= rootBounds.width * 0.75f
+            "Portrait title must remain readable inline without collapsing (got ${titleBounds.width})",
+            titleBounds.width >= 75f
         )
     }
 
@@ -556,19 +557,18 @@ class EqualizerAndWalkthroughRobolectricTest {
 
         composeRule.onNodeWithText("EQ • Rock • Bass 30%", useUnmergedTree = true).assertIsDisplayed()
 
-        val rootBounds = composeRule.onNodeWithTag("portrait_header_test_root", useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot
         val titleBounds = composeRule.onNodeWithTag("player_title_text", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
         val statusRowBounds = composeRule.onNodeWithTag("player_status_indicators_row", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
         val backBounds = composeRule.onNodeWithTag("player_back_button", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
+        val lockBounds = composeRule.onNodeWithTag("player_lock_button", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
 
-        assertTrue("Title must sit cleanly below top bar buttons", titleBounds.top >= backBounds.bottom)
-        assertTrue("Title must have proper horizontal padding from screen edges", titleBounds.left > rootBounds.left + 12f && titleBounds.right < rootBounds.right - 12f)
-        assertTrue("Active status pills must sit cleanly below title", statusRowBounds.top >= titleBounds.bottom)
-        assertTrue("Active status pills must align with title horizontal padding", statusRowBounds.left >= titleBounds.left - 1f)
+        assertTrue("Title must sit inline in the single top bar row", titleBounds.left >= backBounds.right - 1f && titleBounds.right <= lockBounds.left + 1f)
+        assertTrue("Title must stay vertically aligned with top bar buttons", titleBounds.top >= backBounds.top - 2f && titleBounds.bottom <= backBounds.bottom + 2f)
+        assertTrue("Active status pills must sit cleanly below single-row top bar", statusRowBounds.top >= backBounds.bottom)
     }
 
     @Test

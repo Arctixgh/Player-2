@@ -24,8 +24,8 @@ android {
         applicationId = "com.aistudio.apexplayer.vqxlyt"
         minSdk = 24
         targetSdk = 36
-        versionCode = 61        // MUST increment (+1) on every change
-        versionName = "3.23.3"  // MUST bump MAJOR.MINOR.PATCH per change type
+        versionCode = 63        // MUST increment (+1) on every change
+        versionName = "3.24.0"  // MUST bump MAJOR.MINOR.PATCH per change type
     }
 }
 ```
@@ -43,7 +43,7 @@ android {
 ## Core Architecture Overview
 
 - **UI & Navigation (`com.example.ui`)**:
-  - Jetpack Compose + Material 3 with 53 curated color themes and 3 visual styles (`Default`, `Glassy`, `Neo Brutalism`).
+  - Jetpack Compose + Material 3 with 54 curated color themes and 3 visual styles (`Default`, `Glassy`, `Neo Brutalism`).
   - `PrismNavigationBar` supports 18 customizable navigation bar styles and interactive horizontal finger-tracking swipe navigation.
 - **Universal Streaming Pipeline (`com.example.streaming`)**:
   - `UniversalStreamResolver` & `MediaFormatDetector` automatically follow multi-hop HTTP redirects (`301`/`302`/`303`/`307`/`308`, relative `Location`, loop detection) and inspect headers + bounded 16 KB body signatures to resolve extensionless, shortened, and tokenized stream links (HLS, DASH, SmoothStreaming, MPEG-TS, MP4/MKV/WebM, audio, M3U playlists, SRT/VTT/TTML/ASS subtitles) while rejecting HTML pages.

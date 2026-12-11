@@ -94,14 +94,14 @@ class ExampleRobolectricTest {
         assertEquals(listOf("System", "Dark", "Light"), AppThemeMode.entries.map { it.label })
 
         val allThemes = com.example.ui.theme.PrismColorTheme.all
-        assertEquals(53, allThemes.size)
-        assertEquals(53, allThemes.map { it.id }.distinct().size)
-        assertEquals(53, allThemes.map { it.label }.distinct().size)
+        assertEquals(54, allThemes.size)
+        assertEquals(54, allThemes.map { it.id }.distinct().size)
+        assertEquals(54, allThemes.map { it.label }.distinct().size)
 
         val darkAmoled = com.example.ui.theme.PrismColorTheme.byCategory(com.example.ui.theme.ThemeCategory.DARK_AMOLED)
         val deepSoftDark = com.example.ui.theme.PrismColorTheme.byCategory(com.example.ui.theme.ThemeCategory.DEEP_SOFT_DARK)
         val lightSoftLight = com.example.ui.theme.PrismColorTheme.byCategory(com.example.ui.theme.ThemeCategory.LIGHT_SOFT_LIGHT)
-        assertEquals(16, darkAmoled.size)
+        assertEquals(17, darkAmoled.size)
         assertEquals(22, deepSoftDark.size)
         assertEquals(15, lightSoftLight.size)
 
@@ -109,10 +109,13 @@ class ExampleRobolectricTest {
         assertTrue(deepSoftDark.all { it.palette.isDark })
         assertTrue(lightSoftLight.all { !it.palette.isDark })
 
-        // Verify unique visual identity across all 53 themes (no duplicate background+accent pairs)
-        assertEquals(53, allThemes.map { it.palette.background to it.palette.accent }.distinct().size)
+        // Verify unique visual identity across all 54 themes (no duplicate background+accent pairs)
+        assertEquals(54, allThemes.map { it.palette.background to it.palette.accent }.distinct().size)
 
         assertEquals(com.example.ui.theme.PrismColorTheme.AmoledMidnight, com.example.ui.theme.PrismColorTheme.default)
+        assertEquals(com.example.ui.theme.PrismColorTheme.ClassicDark, com.example.ui.theme.PrismColorTheme.fromId("CLASSIC_DARK"))
+        assertEquals(com.example.ui.theme.PrismColorTheme.ClassicDark, com.example.ui.theme.PrismColorTheme.fromId("dark"))
+        assertTrue(com.example.ui.theme.PrismColorTheme.ClassicDark.palette.isDark)
         allThemes.forEach { theme ->
             assertEquals(theme, com.example.ui.theme.PrismColorTheme.fromId(theme.id))
             assertNotNull(theme.palette)
@@ -230,8 +233,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 61)
-        assertEquals("3.23.3", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 63)
+        assertEquals("3.24.0", BuildConfig.VERSION_NAME)
         assertEquals("4K UHD", com.example.ui.screens.extractChannelQualityBadge("Cinema 4K Live"))
         assertEquals("FHD", com.example.ui.screens.extractChannelQualityBadge("Sports 1080p Stream"))
         assertEquals("HD", com.example.ui.screens.extractChannelQualityBadge("World News HD"))
