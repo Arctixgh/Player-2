@@ -2733,7 +2733,7 @@ class ApexPlayerManager(private val context: Context) {
                         )
                     )
                 }
-                delay(250L)
+                delay(200L)
             }
         }
     }

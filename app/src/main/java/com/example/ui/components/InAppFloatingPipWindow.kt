@@ -234,6 +234,8 @@ fun InAppFloatingPipWindow(
                 positionMs = state.currentPositionMs,
                 durationMs = state.durationMs,
                 isLiveStream = state.isLiveStream,
+                isPlaying = state.isPlaying,
+                isBuffering = state.isBuffering,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()

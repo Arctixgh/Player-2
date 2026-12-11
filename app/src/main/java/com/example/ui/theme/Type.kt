@@ -33,67 +33,24 @@ val JetBrainsMonoFontFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Bold)
 )
 
-// Clean readable & cinematic subtitle fonts bundled locally for instant offline rendering
-val RobotoSubtitleFontFamily = FontFamily(
-    Font(R.font.roboto, FontWeight.Normal),
-    Font(R.font.roboto, FontWeight.Medium),
-    Font(R.font.roboto, FontWeight.SemiBold),
-    Font(R.font.roboto, FontWeight.Bold)
-)
-val OpenSansSubtitleFontFamily = FontFamily(
-    Font(R.font.open_sans, FontWeight.Normal),
-    Font(R.font.open_sans, FontWeight.Medium),
-    Font(R.font.open_sans, FontWeight.SemiBold),
-    Font(R.font.open_sans, FontWeight.Bold)
-)
-val InterSubtitleFontFamily = FontFamily(
-    Font(R.font.inter, FontWeight.Normal),
-    Font(R.font.inter, FontWeight.Medium),
-    Font(R.font.inter, FontWeight.SemiBold),
-    Font(R.font.inter, FontWeight.Bold)
-)
-val PoppinsSubtitleFontFamily = FontFamily(
-    Font(R.font.poppins, FontWeight.Normal),
-    Font(R.font.poppins, FontWeight.Medium),
-    Font(R.font.poppins, FontWeight.SemiBold),
-    Font(R.font.poppins, FontWeight.Bold)
-)
-val MontserratSubtitleFontFamily = FontFamily(
-    Font(R.font.montserrat, FontWeight.Normal),
-    Font(R.font.montserrat, FontWeight.Medium),
-    Font(R.font.montserrat, FontWeight.SemiBold),
-    Font(R.font.montserrat, FontWeight.Bold)
-)
-val LatoSubtitleFontFamily = FontFamily(
-    Font(R.font.lato, FontWeight.Normal),
-    Font(R.font.lato, FontWeight.Medium),
-    Font(R.font.lato, FontWeight.SemiBold),
-    Font(R.font.lato, FontWeight.Bold)
-)
-val NunitoSubtitleFontFamily = FontFamily(
-    Font(R.font.nunito, FontWeight.Normal),
-    Font(R.font.nunito, FontWeight.Medium),
-    Font(R.font.nunito, FontWeight.SemiBold),
-    Font(R.font.nunito, FontWeight.Bold)
-)
-val RubikSubtitleFontFamily = FontFamily(
-    Font(R.font.rubik, FontWeight.Normal),
-    Font(R.font.rubik, FontWeight.Medium),
-    Font(R.font.rubik, FontWeight.SemiBold),
-    Font(R.font.rubik, FontWeight.Bold)
-)
-val MerriweatherSubtitleFontFamily = FontFamily(
-    Font(R.font.merriweather, FontWeight.Normal),
-    Font(R.font.merriweather, FontWeight.Medium),
-    Font(R.font.merriweather, FontWeight.SemiBold),
-    Font(R.font.merriweather, FontWeight.Bold)
-)
-val BebasNeueSubtitleFontFamily = FontFamily(
-    Font(R.font.bebas_neue, FontWeight.Normal),
-    Font(R.font.bebas_neue, FontWeight.Bold)
-)
+// Clean readable & cinematic subtitle fonts bundled locally for instant offline rendering.
+// Single-weight Regular TTFs intentionally register only FontWeight.Normal so Compose/Skia
+// enables genuine weight synthesis when SemiBold/Bold/Black weights are requested.
+val RobotoSubtitleFontFamily = FontFamily(Font(R.font.roboto, FontWeight.Normal))
+val OpenSansSubtitleFontFamily = FontFamily(Font(R.font.open_sans, FontWeight.Normal))
+val InterSubtitleFontFamily = FontFamily(Font(R.font.inter, FontWeight.Normal))
+val PoppinsSubtitleFontFamily = FontFamily(Font(R.font.poppins, FontWeight.Normal))
+val MontserratSubtitleFontFamily = FontFamily(Font(R.font.montserrat, FontWeight.Normal))
+val LatoSubtitleFontFamily = FontFamily(Font(R.font.lato, FontWeight.Normal))
+val NotoSansSubtitleFontFamily = FontFamily(Font(R.font.noto_sans, FontWeight.Normal))
+val SourceSans3SubtitleFontFamily = FontFamily(Font(R.font.source_sans_3, FontWeight.Normal))
+val NunitoSubtitleFontFamily = FontFamily(Font(R.font.nunito, FontWeight.Normal))
+val RubikSubtitleFontFamily = FontFamily(Font(R.font.rubik, FontWeight.Normal))
+val MerriweatherSubtitleFontFamily = FontFamily(Font(R.font.merriweather, FontWeight.Normal))
+val BebasNeueSubtitleFontFamily = FontFamily(Font(R.font.bebas_neue, FontWeight.Normal))
+val JetBrainsMonoSubtitleFontFamily = FontFamily(Font(R.font.jetbrains_mono, FontWeight.Normal))
 
-// Bold, high-contrast subtitle fonts bundled locally for instant offline rendering
+// Heavy/display subtitle fonts bundled locally for high-contrast cinema captions
 val ArchivoBlackFontFamily = FontFamily(Font(R.font.archivo_black, FontWeight.Black))
 val PaytoneOneFontFamily = FontFamily(Font(R.font.paytone_one, FontWeight.Black))
 val RussoOneFontFamily = FontFamily(Font(R.font.russo_one, FontWeight.Bold))
@@ -108,26 +65,38 @@ enum class SubtitleFontOption(
     val fontRes: Int,
     val fontFamily: FontFamily,
     val fontWeight: FontWeight = FontWeight.Black,
-    val category: String = "Bold"
+    val category: String = "Bold",
+    val isStaticRegularTtf: Boolean = false
 ) {
-    ARCHIVO_BLACK("ARCHIVO_BLACK", "Archivo Black", R.font.archivo_black, ArchivoBlackFontFamily, FontWeight.Black, "Bold"),
-    PAYTONE_ONE("PAYTONE_ONE", "Paytone Bold", R.font.paytone_one, PaytoneOneFontFamily, FontWeight.Black, "Bold"),
-    RUSSO_ONE("RUSSO_ONE", "Russo Bold", R.font.russo_one, RussoOneFontFamily, FontWeight.Bold, "Bold"),
-    PASSION_ONE("PASSION_ONE", "Passion Heavy", R.font.passion_one, PassionOneFontFamily, FontWeight.Black, "Bold"),
-    ANTON("ANTON", "Anton Impact", R.font.anton, AntonFontFamily, FontWeight.Black, "Bold"),
-    LILITA_ONE("LILITA_ONE", "Lilita Bold", R.font.lilita_one, LilitaOneFontFamily, FontWeight.Black, "Bold"),
-    OSWALD_BOLD("OSWALD_BOLD", "Oswald Bold", R.font.oswald, OswaldFontFamily, FontWeight.Bold, "Cinema"),
-    ROBOTO("ROBOTO", "Roboto Clean", R.font.roboto, RobotoSubtitleFontFamily, FontWeight.Normal, "Sans"),
-    OPEN_SANS("OPEN_SANS", "Open Sans", R.font.open_sans, OpenSansSubtitleFontFamily, FontWeight.Normal, "Sans"),
-    INTER("INTER", "Inter Modern", R.font.inter, InterSubtitleFontFamily, FontWeight.Normal, "Sans"),
-    POPPINS("POPPINS", "Poppins", R.font.poppins, PoppinsSubtitleFontFamily, FontWeight.Medium, "Sans"),
-    MONTSERRAT("MONTSERRAT", "Montserrat", R.font.montserrat, MontserratSubtitleFontFamily, FontWeight.Medium, "Sans"),
-    LATO("LATO", "Lato Clean", R.font.lato, LatoSubtitleFontFamily, FontWeight.Normal, "Sans"),
-    NUNITO("NUNITO", "Nunito Soft", R.font.nunito, NunitoSubtitleFontFamily, FontWeight.Medium, "Rounded"),
-    RUBIK("RUBIK", "Rubik Sans", R.font.rubik, RubikSubtitleFontFamily, FontWeight.Medium, "Rounded"),
-    MERRIWEATHER("MERRIWEATHER", "Merriweather", R.font.merriweather, MerriweatherSubtitleFontFamily, FontWeight.Normal, "Serif"),
-    BEBAS_NEUE("BEBAS_NEUE", "Bebas Neue", R.font.bebas_neue, BebasNeueSubtitleFontFamily, FontWeight.Bold, "Cinema"),
-    JETBRAINS_MONO("JETBRAINS_MONO", "JetBrains Mono", R.font.jetbrains_mono, JetBrainsMonoFontFamily, FontWeight.Medium, "Mono");
+    ARCHIVO_BLACK("ARCHIVO_BLACK", "Archivo Black", R.font.archivo_black, ArchivoBlackFontFamily, FontWeight.Black, "Bold", false),
+    ROBOTO_BOLD("ROBOTO_BOLD", "Roboto Bold", R.font.roboto, RobotoSubtitleFontFamily, FontWeight.Bold, "Bold", true),
+    ROBOTO_BLACK("ROBOTO_BLACK", "Roboto Black", R.font.roboto, RobotoSubtitleFontFamily, FontWeight.Black, "Bold", true),
+    OPEN_SANS_BOLD("OPEN_SANS_BOLD", "Open Sans Bold", R.font.open_sans, OpenSansSubtitleFontFamily, FontWeight.Bold, "Bold", true),
+    LATO_BOLD("LATO_BOLD", "Lato Bold", R.font.lato, LatoSubtitleFontFamily, FontWeight.Bold, "Bold", true),
+    MONTSERRAT_BOLD("MONTSERRAT_BOLD", "Montserrat Bold", R.font.montserrat, MontserratSubtitleFontFamily, FontWeight.Bold, "Bold", true),
+    NOTO_SANS_BOLD("NOTO_SANS_BOLD", "Noto Sans Bold", R.font.noto_sans, NotoSansSubtitleFontFamily, FontWeight.Bold, "Bold", true),
+    SOURCE_SANS_3_BOLD("SOURCE_SANS_3_BOLD", "Source Sans 3 Bold", R.font.source_sans_3, SourceSans3SubtitleFontFamily, FontWeight.Bold, "Bold", true),
+    ROBOTO_SEMIBOLD("ROBOTO_SEMIBOLD", "Roboto SemiBold", R.font.roboto, RobotoSubtitleFontFamily, FontWeight.SemiBold, "Bold", true),
+    OPEN_SANS_SEMIBOLD("OPEN_SANS_SEMIBOLD", "Open Sans SemiBold", R.font.open_sans, OpenSansSubtitleFontFamily, FontWeight.SemiBold, "Bold", true),
+    PAYTONE_ONE("PAYTONE_ONE", "Paytone Bold", R.font.paytone_one, PaytoneOneFontFamily, FontWeight.Black, "Bold", false),
+    RUSSO_ONE("RUSSO_ONE", "Russo Bold", R.font.russo_one, RussoOneFontFamily, FontWeight.Bold, "Bold", false),
+    PASSION_ONE("PASSION_ONE", "Passion Heavy", R.font.passion_one, PassionOneFontFamily, FontWeight.Black, "Bold", false),
+    ANTON("ANTON", "Anton Impact", R.font.anton, AntonFontFamily, FontWeight.Black, "Bold", false),
+    LILITA_ONE("LILITA_ONE", "Lilita Bold", R.font.lilita_one, LilitaOneFontFamily, FontWeight.Black, "Bold", false),
+    OSWALD_BOLD("OSWALD_BOLD", "Oswald Bold", R.font.oswald, OswaldFontFamily, FontWeight.Bold, "Cinema", false),
+    ROBOTO("ROBOTO", "Roboto Clean", R.font.roboto, RobotoSubtitleFontFamily, FontWeight.Normal, "Sans", true),
+    OPEN_SANS("OPEN_SANS", "Open Sans", R.font.open_sans, OpenSansSubtitleFontFamily, FontWeight.Normal, "Sans", true),
+    NOTO_SANS("NOTO_SANS", "Noto Sans", R.font.noto_sans, NotoSansSubtitleFontFamily, FontWeight.Normal, "Sans", true),
+    SOURCE_SANS_3("SOURCE_SANS_3", "Source Sans 3", R.font.source_sans_3, SourceSans3SubtitleFontFamily, FontWeight.Normal, "Sans", true),
+    INTER("INTER", "Inter Modern", R.font.inter, InterSubtitleFontFamily, FontWeight.Normal, "Sans", true),
+    POPPINS("POPPINS", "Poppins", R.font.poppins, PoppinsSubtitleFontFamily, FontWeight.Medium, "Sans", true),
+    MONTSERRAT("MONTSERRAT", "Montserrat", R.font.montserrat, MontserratSubtitleFontFamily, FontWeight.Medium, "Sans", true),
+    LATO("LATO", "Lato Clean", R.font.lato, LatoSubtitleFontFamily, FontWeight.Normal, "Sans", true),
+    NUNITO("NUNITO", "Nunito Soft", R.font.nunito, NunitoSubtitleFontFamily, FontWeight.Medium, "Rounded", true),
+    RUBIK("RUBIK", "Rubik Sans", R.font.rubik, RubikSubtitleFontFamily, FontWeight.Medium, "Rounded", true),
+    MERRIWEATHER("MERRIWEATHER", "Merriweather", R.font.merriweather, MerriweatherSubtitleFontFamily, FontWeight.Normal, "Serif", true),
+    BEBAS_NEUE("BEBAS_NEUE", "Bebas Neue", R.font.bebas_neue, BebasNeueSubtitleFontFamily, FontWeight.Bold, "Cinema", true),
+    JETBRAINS_MONO("JETBRAINS_MONO", "JetBrains Mono", R.font.jetbrains_mono, JetBrainsMonoSubtitleFontFamily, FontWeight.Medium, "Mono", true);
 
     companion object {
         fun fromId(id: String?): SubtitleFontOption =
@@ -142,7 +111,7 @@ fun resolveSubtitleTypeface(
     isBold: Boolean? = null
 ): Typeface {
     val option = SubtitleFontOption.fromId(fontId)
-    val useBold = isBold ?: (option.fontWeight >= FontWeight.Bold)
+    val useBold = isBold ?: (option.fontWeight >= FontWeight.SemiBold)
     val style = if (useBold) Typeface.BOLD else Typeface.NORMAL
     return try {
         val loaded = ResourcesCompat.getFont(context, option.fontRes)

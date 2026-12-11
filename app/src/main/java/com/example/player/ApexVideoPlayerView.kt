@@ -973,6 +973,8 @@ fun ApexVideoPlayerView(
                         edgeType = settings.subtitleEdgeType,
                         position = settings.subtitlePosition,
                         subtitleFontId = settings.subtitleFont,
+                        fontWeightOverride = settings.effectiveMainSubtitleFontWeight(),
+                        backgroundOpacityPercent = settings.effectiveMainBackgroundOpacityPercent(),
                         controlsVisible = controlsVisible,
                         isLandscape = isLandscape,
                         modifier = Modifier
@@ -987,6 +989,8 @@ fun ApexVideoPlayerView(
                     positionMs = state.currentPositionMs,
                     durationMs = state.durationMs,
                     isLiveStream = state.isLiveStream,
+                    isPlaying = state.isPlaying,
+                    isBuffering = state.isBuffering,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()

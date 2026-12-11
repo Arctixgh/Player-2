@@ -83,6 +83,8 @@ object PrismBackupSerializer {
             put("subtitlePosition", settings.subtitlePosition)
             put("subtitleEdgeType", settings.subtitleEdgeType)
             put("subtitleFont", settings.subtitleFont)
+            put("subtitleFontWeight", settings.subtitleFontWeight)
+            put("subtitleBackgroundOpacity", settings.subtitleBackgroundOpacity)
             put("navStyle", settings.navStyle.name)
             put("navPosition", settings.navPosition.name)
             put("navCompactMode", settings.navCompactMode)
@@ -191,6 +193,16 @@ object PrismBackupSerializer {
             val subtitleFont = s.optString("subtitleFont", "").takeIf { it.isNotBlank() }?.let { id ->
                 SubtitleFontOption.fromId(id).id
             } ?: fallback.subtitleFont
+            val subtitleFontWeight = s.optString("subtitleFontWeight", fallback.subtitleFontWeight)
+                .let {
+                    when {
+                        it.equals("BOLD", ignoreCase = true) -> "BOLD"
+                        it.equals("NORMAL", ignoreCase = true) -> "NORMAL"
+                        else -> "DEFAULT"
+                    }
+                }
+            val rawSubOpacity = s.optInt("subtitleBackgroundOpacity", fallback.subtitleBackgroundOpacity)
+            val subtitleBackgroundOpacity = if (rawSubOpacity in 0..100) rawSubOpacity else -1
 
             val eqPresetId = s.optString("eqPreset", "").takeIf { it.isNotBlank() }?.let { id ->
                 EqualizerPreset.fromId(id).id
@@ -238,6 +250,8 @@ object PrismBackupSerializer {
                 subtitleEdgeType = s.optString("subtitleEdgeType", fallback.subtitleEdgeType)
                     .ifBlank { fallback.subtitleEdgeType },
                 subtitleFont = subtitleFont,
+                subtitleFontWeight = subtitleFontWeight,
+                subtitleBackgroundOpacity = subtitleBackgroundOpacity,
                 navStyle = navStyle,
                 navPosition = navPosition,
                 navCompactMode = s.optBoolean("navCompactMode", fallback.navCompactMode),

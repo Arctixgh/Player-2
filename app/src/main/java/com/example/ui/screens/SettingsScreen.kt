@@ -7,9 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,13 +43,12 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -64,28 +60,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.data.preferences.NavigationStyle
-import com.example.data.preferences.PipSubtitleStyle
 import com.example.data.preferences.PlayerSettings
 import com.example.data.preferences.StreamBufferMode
 import com.example.data.preferences.StreamingQualityLimit
 import com.example.diagnostics.DiagnosticsShareHelper
 import com.example.player.AspectRatioMode
-import com.example.player.PipSubtitleOverlayHost
 import com.example.player.PlayerGuideSheet
 import com.example.player.PlayerUiState
 import com.example.ui.components.ALL_PRISM_NAV_ITEMS
@@ -101,7 +91,6 @@ import com.example.ui.components.PrismSegmentedControl
 import com.example.ui.components.PrismTopBar
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
-import com.example.ui.theme.PlayerPalette
 import com.example.ui.theme.PrismColorTheme
 import com.example.ui.theme.PrismTheme
 import com.example.ui.theme.PrismVisualStyle
@@ -133,21 +122,8 @@ fun SettingsScreen(
     onUpdateKeepAwake: (Boolean) -> Unit,
     onUpdateResumePlayback: (Boolean) -> Unit,
     onUpdateControlsTimeout: (Int) -> Unit,
-    onUpdateSubtitleFontSize: (Int) -> Unit,
-    onUpdateSubtitleTextColor: (String) -> Unit,
-    onUpdateSubtitleBackgroundColor: (String) -> Unit,
-    onUpdateSubtitlePosition: (String) -> Unit,
-    onUpdateSubtitleEdgeType: (String) -> Unit,
-    onUpdateSubtitleFont: (String) -> Unit,
-    onUpdatePipSubtitleFont: (String) -> Unit = {},
-    onUpdatePipSubtitleFontSize: (Int) -> Unit = {},
-    onUpdatePipSubtitleTextColor: (String) -> Unit = {},
-    onUpdatePipSubtitleBackgroundColor: (String) -> Unit = {},
-    onUpdatePipSubtitleBackgroundOpacity: (Int) -> Unit = {},
-    onUpdatePipSubtitleEdgeType: (String) -> Unit = {},
-    onUpdatePipSubtitlePosition: (String) -> Unit = {},
-    onUpdatePipSubtitleFontWeight: (String) -> Unit = {},
-    onResetPipSubtitleDefaults: () -> Unit = {},
+    onOpenMainSubtitleSettings: () -> Unit = {},
+    onOpenPipSubtitleSettings: () -> Unit = {},
     onUpdateAspectRatio: (String) -> Unit,
     onUpdateVideoUnderNotch: (Boolean) -> Unit,
     onUpdateStreamingQualityLimit: (StreamingQualityLimit) -> Unit,
@@ -650,262 +626,37 @@ fun SettingsScreen(
             }
         }
 
-        // 5. SUBTITLE APPEARANCE & INDEPENDENT PiP SUBTITLE CUSTOMIZATION
+        // 5. SUBTITLES (SEPARATED INTO DEDICATED CUSTOMIZATION SCREENS)
         item {
-            var stagedSubtitleFontId by remember(settings.subtitleFont) {
-                mutableStateOf(settings.subtitleFont)
+            val mainFont = SubtitleFontOption.fromId(settings.subtitleFont)
+            val mainWeightLabel = when {
+                settings.subtitleFontWeight.equals("BOLD", ignoreCase = true) -> "Bold"
+                settings.subtitleFontWeight.equals("NORMAL", ignoreCase = true) -> "Normal"
+                else -> "Default"
             }
-            var selectedMainFontCategory by remember { mutableStateOf("All") }
-            val fontCategories = remember {
-                listOf("All", "Bold", "Sans", "Rounded", "Serif", "Cinema", "Mono")
-            }
-            val displayedMainFonts = remember(selectedMainFontCategory) {
-                if (selectedMainFontCategory == "All") SubtitleFontOption.entries
-                else SubtitleFontOption.entries.filter { it.category == selectedMainFontCategory }
-            }
-            val previewFont = SubtitleFontOption.fromId(stagedSubtitleFontId)
-            val isPendingMainFontApply = !stagedSubtitleFontId.equals(settings.subtitleFont, ignoreCase = true)
+            val pipStyle = settings.toPipSubtitleStyle()
+            val pipFont = SubtitleFontOption.fromId(pipStyle.subtitleFontId)
+            val pipWeightLabel = if (pipStyle.isBoldWeight) "Bold" else "Normal"
 
-            val previewFg = try {
-                Color(android.graphics.Color.parseColor(settings.subtitleTextColor))
-            } catch (_: Exception) { Color.White }
-            val previewBg = try {
-                Color(android.graphics.Color.parseColor(settings.subtitleBackgroundColor))
-            } catch (_: Exception) { Color(0x80000000) }
-            val previewShadow = when (settings.subtitleEdgeType) {
-                "DROP_SHADOW" -> Shadow(Color.Black.copy(alpha = 0.9f), Offset(3f, 3f), 4f)
-                "NONE" -> null
-                else -> Shadow(Color.Black.copy(alpha = 0.95f), Offset(0f, 0f), 6f)
-            }
-
-            SettingsGroup(title = "Subtitle Appearance") {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    // Live Cinema Preview Box (previews staged font before applying)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Main Player Preview",
-                                color = colors.textSecondary,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            PrismBadge(
-                                text = if (isPendingMainFontApply) {
-                                    "Previewing: ${previewFont.label}"
-                                } else {
-                                    "Applied: ${previewFont.label}"
-                                },
-                                color = if (isPendingMainFontApply) colors.warning else colors.accent,
-                                containerColor = if (isPendingMainFontApply) colors.warningSoft else colors.accentSoft
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(84.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(PlayerPalette.background),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(previewBg)
-                                    .padding(horizontal = 14.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = "Subtitles look crisp and legible 123",
-                                    color = previewFg,
-                                    fontSize = settings.subtitleFontSize.coerceIn(13, 24).sp,
-                                    fontFamily = previewFont.fontFamily,
-                                    fontWeight = previewFont.fontWeight,
-                                    textAlign = TextAlign.Center,
-                                    style = previewShadow?.let { TextStyle(shadow = it) } ?: TextStyle.Default,
-                                    modifier = Modifier.testTag("settings_subtitle_preview_text")
-                                )
-                            }
-                        }
-
-                        if (isPendingMainFontApply) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                PrismButton(
-                                    text = "Apply ${previewFont.label}",
-                                    onClick = { onUpdateSubtitleFont(stagedSubtitleFontId) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("settings_apply_subtitle_font")
-                                )
-                                PrismButton(
-                                    text = "Cancel",
-                                    style = PrismButtonStyle.TONAL,
-                                    onClick = { stagedSubtitleFontId = settings.subtitleFont },
-                                    modifier = Modifier.testTag("settings_cancel_subtitle_font")
-                                )
-                            }
-                        }
-                    }
-
-                    SettingsChipRow(
-                        label = "Text Size",
-                        options = listOf(14, 18, 22, 28),
-                        selected = settings.subtitleFontSize,
-                        labelOf = { "${it}sp" },
-                        onSelect = onUpdateSubtitleFontSize
-                    )
-
-                    SettingsChipRow(
-                        label = "Text Color",
-                        options = listOf("#FFFFFF" to "White", "#FFFF00" to "Yellow", "#00FFFF" to "Cyan", "#00FF00" to "Green"),
-                        selected = listOf("#FFFFFF" to "White", "#FFFF00" to "Yellow", "#00FFFF" to "Cyan", "#00FF00" to "Green")
-                            .firstOrNull { it.first.equals(settings.subtitleTextColor, ignoreCase = true) }
-                            ?: ("#FFFFFF" to "White"),
-                        labelOf = { it.second },
-                        onSelect = { onUpdateSubtitleTextColor(it.first) },
-                        useMonospace = false
-                    )
-
-                    SettingsChipRow(
-                        label = "Backdrop",
-                        options = listOf("#80000000" to "Soft", "#CC040A12" to "Solid", "#00000000" to "None"),
-                        selected = listOf("#80000000" to "Soft", "#CC040A12" to "Solid", "#00000000" to "None")
-                            .firstOrNull { it.first.equals(settings.subtitleBackgroundColor, ignoreCase = true) }
-                            ?: ("#80000000" to "Soft"),
-                        labelOf = { it.second },
-                        onSelect = { onUpdateSubtitleBackgroundColor(it.first) },
-                        useMonospace = false
-                    )
-
-                    SettingsChipRow(
-                        label = "Position",
-                        options = listOf("TOP" to "Top", "CENTER" to "Center", "BOTTOM" to "Bottom"),
-                        selected = listOf("TOP" to "Top", "CENTER" to "Center", "BOTTOM" to "Bottom")
-                            .firstOrNull { it.first.equals(settings.subtitlePosition, ignoreCase = true) }
-                            ?: ("BOTTOM" to "Bottom"),
-                        labelOf = { it.second },
-                        onSelect = { onUpdateSubtitlePosition(it.first) },
-                        useMonospace = false
-                    )
-
-                    SettingsChipRow(
-                        label = "Edge Style",
-                        options = listOf("OUTLINE" to "Outline", "DROP_SHADOW" to "Shadow", "NONE" to "None"),
-                        selected = listOf("OUTLINE" to "Outline", "DROP_SHADOW" to "Shadow", "NONE" to "None")
-                            .firstOrNull { it.first.equals(settings.subtitleEdgeType, ignoreCase = true) }
-                            ?: ("OUTLINE" to "Outline"),
-                        labelOf = { it.second },
-                        onSelect = { onUpdateSubtitleEdgeType(it.first) },
-                        useMonospace = false
-                    )
-
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "Subtitle Typeface (${SubtitleFontOption.entries.size} Fonts)",
-                            color = colors.textPrimary,
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            fontCategories.forEach { cat ->
-                                PrismChip(
-                                    label = cat,
-                                    selected = selectedMainFontCategory == cat,
-                                    onClick = { selectedMainFontCategory = cat }
-                                )
-                            }
-                        }
-                        displayedMainFonts.chunked(2).forEach { pair ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                pair.forEach { fontOpt ->
-                                    val isApplied = settings.subtitleFont.equals(fontOpt.id, ignoreCase = true)
-                                    val isPreviewed = stagedSubtitleFontId.equals(fontOpt.id, ignoreCase = true)
-                                    PrismCard(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("settings_subtitle_font_${fontOpt.id.lowercase()}"),
-                                        shape = RoundedCornerShape(10.dp),
-                                        containerColor = when {
-                                            isApplied -> colors.accentSoft
-                                            isPreviewed -> colors.warningSoft
-                                            else -> colors.surfaceSubtle
-                                        },
-                                        borderColor = when {
-                                            isApplied -> colors.accent
-                                            isPreviewed -> colors.warning
-                                            else -> colors.borderSubtle
-                                        },
-                                        onClick = { stagedSubtitleFontId = fontOpt.id }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 10.dp, horizontal = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = fontOpt.label,
-                                                color = when {
-                                                    isApplied -> colors.accent
-                                                    isPreviewed -> colors.warning
-                                                    else -> colors.textPrimary
-                                                },
-                                                fontSize = 12.sp,
-                                                fontFamily = fontOpt.fontFamily,
-                                                fontWeight = fontOpt.fontWeight,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = fontOpt.category,
-                                                color = colors.textMuted,
-                                                fontSize = 9.sp,
-                                                fontFamily = JetBrainsMonoFontFamily,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
-                                if (pair.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                }
-
+            SettingsGroup(title = "Subtitles") {
+                SettingsActionRow(
+                    title = "Main Player Subtitles",
+                    subtitle = "${mainFont.label} · ${settings.subtitleFontSize}sp · $mainWeightLabel",
+                    icon = Icons.Default.Subtitles,
+                    accent = colors.accent,
+                    accentSoft = colors.accentSoft,
+                    onClick = onOpenMainSubtitleSettings,
+                    testTag = "settings_main_subtitles_row"
+                )
                 PrismDivider()
-
-                // Dedicated Independent PiP Subtitle Customization Subsection
-                PipSubtitleCustomizationSection(
-                    settings = settings,
-                    onUpdateFont = onUpdatePipSubtitleFont,
-                    onUpdateFontSize = onUpdatePipSubtitleFontSize,
-                    onUpdateTextColor = onUpdatePipSubtitleTextColor,
-                    onUpdateBackgroundColor = onUpdatePipSubtitleBackgroundColor,
-                    onUpdateBackgroundOpacity = onUpdatePipSubtitleBackgroundOpacity,
-                    onUpdateEdgeType = onUpdatePipSubtitleEdgeType,
-                    onUpdatePosition = onUpdatePipSubtitlePosition,
-                    onUpdateFontWeight = onUpdatePipSubtitleFontWeight,
-                    onResetDefaults = onResetPipSubtitleDefaults
+                SettingsActionRow(
+                    title = "PiP Subtitles",
+                    subtitle = "${pipFont.label} · ${pipStyle.fontSizeSp}sp · $pipWeightLabel · ${pipStyle.backgroundOpacityPercent}% backdrop",
+                    icon = Icons.Default.PictureInPictureAlt,
+                    accent = colors.secondaryAccent,
+                    accentSoft = colors.secondaryAccent.copy(alpha = 0.16f),
+                    onClick = onOpenPipSubtitleSettings,
+                    testTag = "settings_pip_subtitles_row"
                 )
             }
         }
@@ -1315,339 +1066,6 @@ private fun SettingsActionRow(
             contentDescription = null,
             tint = colors.textSecondary
         )
-    }
-}
-
-@Composable
-private fun PipSubtitleCustomizationSection(
-    settings: PlayerSettings,
-    onUpdateFont: (String) -> Unit,
-    onUpdateFontSize: (Int) -> Unit,
-    onUpdateTextColor: (String) -> Unit,
-    onUpdateBackgroundColor: (String) -> Unit,
-    onUpdateBackgroundOpacity: (Int) -> Unit,
-    onUpdateEdgeType: (String) -> Unit,
-    onUpdatePosition: (String) -> Unit,
-    onUpdateFontWeight: (String) -> Unit,
-    onResetDefaults: () -> Unit
-) {
-    val colors = PrismTheme.colors
-    var stagedPipFontId by remember(settings.pipSubtitleFont) {
-        mutableStateOf(settings.pipSubtitleFont)
-    }
-    var selectedPipCategory by remember { mutableStateOf("All") }
-    val fontCategories = remember {
-        listOf("All", "Sans", "Rounded", "Bold", "Serif", "Cinema", "Mono")
-    }
-    val displayedFonts = remember(selectedPipCategory) {
-        if (selectedPipCategory == "All") SubtitleFontOption.entries
-        else SubtitleFontOption.entries.filter { it.category == selectedPipCategory }
-    }
-    val previewPipStyle = settings.toPipSubtitleStyle().copy(subtitleFontId = stagedPipFontId)
-    val previewFontOpt = SubtitleFontOption.fromId(stagedPipFontId)
-    val isPendingPipFontApply = !stagedPipFontId.equals(settings.pipSubtitleFont, ignoreCase = true)
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(14.dp)
-            .testTag("settings_pip_subtitle_section"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(colors.accentSoft),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PictureInPictureAlt,
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-                Column {
-                    Text(
-                        text = "PiP Subtitle Customization",
-                        color = colors.textPrimary,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Independent from main player subtitle style",
-                        color = colors.textSecondary,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-            PrismChip(
-                label = "Reset",
-                selected = false,
-                onClick = {
-                    stagedPipFontId = PipSubtitleStyle.DEFAULT.subtitleFontId
-                    onResetDefaults()
-                },
-                modifier = Modifier.testTag("settings_pip_subtitle_reset")
-            )
-        }
-
-        // Live Mini PiP Window Preview
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(236.dp)
-                    .height(132.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF0A0D14))
-                    .border(1.5.dp, colors.accent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
-                    .testTag("settings_pip_subtitle_preview_box")
-            ) {
-                Text(
-                    text = if (isPendingPipFontApply) "PiP PREVIEW (${previewFontOpt.label})" else "PiP WINDOW",
-                    color = colors.textMuted,
-                    fontSize = 9.sp,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(horizontal = 8.dp, vertical = 5.dp)
-                )
-                PipSubtitleOverlayHost(
-                    text = "Compact Picture-in-Picture caption",
-                    pipStyle = previewPipStyle
-                )
-            }
-        }
-
-        if (isPendingPipFontApply) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PrismButton(
-                    text = "Apply ${previewFontOpt.label}",
-                    onClick = { onUpdateFont(stagedPipFontId) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("settings_pip_apply_subtitle_font")
-                )
-                PrismButton(
-                    text = "Cancel",
-                    style = PrismButtonStyle.TONAL,
-                    onClick = { stagedPipFontId = settings.pipSubtitleFont },
-                    modifier = Modifier.testTag("settings_pip_cancel_subtitle_font")
-                )
-            }
-        }
-
-        SettingsChipRow(
-            label = "PiP Font Weight",
-            options = listOf("NORMAL" to "Normal", "BOLD" to "Bold"),
-            selected = listOf("NORMAL" to "Normal", "BOLD" to "Bold")
-                .firstOrNull { it.first.equals(settings.pipSubtitleFontWeight, ignoreCase = true) }
-                ?: ("NORMAL" to "Normal"),
-            labelOf = { it.second },
-            onSelect = { onUpdateFontWeight(it.first) },
-            useMonospace = false
-        )
-
-        SettingsChipRow(
-            label = "PiP Text Size",
-            options = listOf(9, 11, 13, 15, 17),
-            selected = settings.pipSubtitleFontSize,
-            labelOf = { "${it}sp" },
-            onSelect = onUpdateFontSize
-        )
-
-        SettingsChipRow(
-            label = "PiP Text Color",
-            options = listOf("#FFFFFF" to "White", "#FFFF00" to "Yellow", "#00FFFF" to "Cyan", "#00FF00" to "Green"),
-            selected = listOf("#FFFFFF" to "White", "#FFFF00" to "Yellow", "#00FFFF" to "Cyan", "#00FF00" to "Green")
-                .firstOrNull { it.first.equals(settings.pipSubtitleTextColor, ignoreCase = true) }
-                ?: ("#FFFFFF" to "White"),
-            labelOf = { it.second },
-            onSelect = { onUpdateTextColor(it.first) },
-            useMonospace = false
-        )
-
-        SettingsChipRow(
-            label = "PiP Background",
-            options = listOf("#000000" to "Black", "#040A12" to "Obsidian", "#1E293B" to "Slate", "#14532D" to "Forest"),
-            selected = listOf("#000000" to "Black", "#040A12" to "Obsidian", "#1E293B" to "Slate", "#14532D" to "Forest")
-                .firstOrNull { it.first.equals(settings.pipSubtitleBackgroundColor, ignoreCase = true) }
-                ?: ("#000000" to "Black"),
-            labelOf = { it.second },
-            onSelect = { onUpdateBackgroundColor(it.first) },
-            useMonospace = false
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "PiP Background Opacity",
-                    color = colors.textPrimary,
-                    style = MaterialTheme.typography.titleSmall
-                )
-                Text(
-                    text = "${settings.pipSubtitleBackgroundOpacity}%",
-                    color = colors.accent,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    modifier = Modifier.testTag("settings_pip_opacity_value")
-                )
-            }
-            Slider(
-                value = settings.pipSubtitleBackgroundOpacity.toFloat(),
-                onValueChange = { onUpdateBackgroundOpacity(it.toInt().coerceIn(0, 100)) },
-                valueRange = 0f..100f,
-                colors = SliderDefaults.colors(
-                    thumbColor = colors.accent,
-                    activeTrackColor = colors.accent,
-                    inactiveTrackColor = colors.surfaceElevated
-                ),
-                modifier = Modifier.testTag("settings_pip_opacity_slider")
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(0, 50, 80, 100).forEach { pct ->
-                    PrismChip(
-                        label = "$pct%",
-                        selected = settings.pipSubtitleBackgroundOpacity == pct,
-                        onClick = { onUpdateBackgroundOpacity(pct) },
-                        useMonospace = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_pip_opacity_$pct")
-                    )
-                }
-            }
-        }
-
-        SettingsChipRow(
-            label = "PiP Outline / Shadow",
-            options = listOf("NONE" to "None", "OUTLINE" to "Outline", "DROP_SHADOW" to "Shadow"),
-            selected = listOf("NONE" to "None", "OUTLINE" to "Outline", "DROP_SHADOW" to "Shadow")
-                .firstOrNull { it.first.equals(settings.pipSubtitleEdgeType, ignoreCase = true) }
-                ?: ("NONE" to "None"),
-            labelOf = { it.second },
-            onSelect = { onUpdateEdgeType(it.first) },
-            useMonospace = false
-        )
-
-        SettingsChipRow(
-            label = "PiP Position",
-            options = listOf("BOTTOM" to "Bottom", "CENTER" to "Center", "TOP" to "Top"),
-            selected = listOf("BOTTOM" to "Bottom", "CENTER" to "Center", "TOP" to "Top")
-                .firstOrNull { it.first.equals(settings.pipSubtitlePosition, ignoreCase = true) }
-                ?: ("BOTTOM" to "Bottom"),
-            labelOf = { it.second },
-            onSelect = { onUpdatePosition(it.first) },
-            useMonospace = false
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "PiP Font Family",
-                color = colors.textPrimary,
-                style = MaterialTheme.typography.titleSmall
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                fontCategories.forEach { cat ->
-                    PrismChip(
-                        label = cat,
-                        selected = selectedPipCategory == cat,
-                        onClick = { selectedPipCategory = cat }
-                    )
-                }
-            }
-            displayedFonts.chunked(2).forEach { pair ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    pair.forEach { fontOpt ->
-                        val isApplied = settings.pipSubtitleFont.equals(fontOpt.id, ignoreCase = true)
-                        val isPreviewed = stagedPipFontId.equals(fontOpt.id, ignoreCase = true)
-                        PrismCard(
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_pip_subtitle_font_${fontOpt.id.lowercase()}"),
-                            shape = RoundedCornerShape(10.dp),
-                            containerColor = when {
-                                isApplied -> colors.accentSoft
-                                isPreviewed -> colors.warningSoft
-                                else -> colors.surfaceSubtle
-                            },
-                            borderColor = when {
-                                isApplied -> colors.accent
-                                isPreviewed -> colors.warning
-                                else -> colors.borderSubtle
-                            },
-                            onClick = { stagedPipFontId = fontOpt.id }
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 10.dp, horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = fontOpt.label,
-                                    color = when {
-                                        isApplied -> colors.accent
-                                        isPreviewed -> colors.warning
-                                        else -> colors.textPrimary
-                                    },
-                                    fontSize = 12.sp,
-                                    fontFamily = fontOpt.fontFamily,
-                                    fontWeight = if (settings.pipSubtitleFontWeight.equals("BOLD", true)) FontWeight.Bold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = fontOpt.category,
-                                    color = colors.textMuted,
-                                    fontSize = 9.sp,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                    if (pair.size == 1) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        }
     }
 }
 

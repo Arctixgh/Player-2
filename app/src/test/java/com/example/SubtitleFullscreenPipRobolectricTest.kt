@@ -57,11 +57,14 @@ import com.example.player.buildStyledSubtitleText
 import com.example.player.computePipProgressFraction
 import com.example.player.configurePlayerViewSubtitles
 import com.example.streaming.MediaFormatDetector
+import com.example.ui.screens.MainSubtitleSettingsScreen
+import com.example.ui.screens.PipSubtitleSettingsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.ApexPlayerTheme
 import com.example.ui.theme.PrismColorTheme
 import com.example.ui.theme.PrismVisualStyle
 import com.example.ui.theme.SubtitleFontOption
+import com.example.ui.theme.resolveSubtitleTypeface
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -458,21 +461,14 @@ class SubtitleFullscreenPipRobolectricTest {
     }
 
     @Test
-    fun `settings UI previews subtitle fonts before applying and exposes independent PiP customization`() {
-        var appliedMainFont by mutableStateOf(SubtitleFontOption.ARCHIVO_BLACK.id)
-        var appliedPipFont by mutableStateOf(SubtitleFontOption.ROBOTO.id)
-        var pipFontWeight by mutableStateOf("NORMAL")
-        var pipOpacity by mutableIntStateOf(80)
+    fun `main settings exposes compact subtitle navigation rows that open separated Main and PiP subtitle screens`() {
+        var openedMainSubtitles = false
+        var openedPipSubtitles = false
 
         composeRule.setContent {
             ApexPlayerTheme {
                 SettingsScreen(
-                    settings = PlayerSettings(
-                        subtitleFont = appliedMainFont,
-                        pipSubtitleFont = appliedPipFont,
-                        pipSubtitleFontWeight = pipFontWeight,
-                        pipSubtitleBackgroundOpacity = pipOpacity
-                    ),
+                    settings = PlayerSettings(),
                     selectedColorTheme = PrismColorTheme.default,
                     selectedVisualStyle = PrismVisualStyle.default,
                     topNavClearance = 0.dp,
@@ -493,25 +489,8 @@ class SubtitleFullscreenPipRobolectricTest {
                     onUpdateKeepAwake = {},
                     onUpdateResumePlayback = {},
                     onUpdateControlsTimeout = {},
-                    onUpdateSubtitleFontSize = {},
-                    onUpdateSubtitleTextColor = {},
-                    onUpdateSubtitleBackgroundColor = {},
-                    onUpdateSubtitlePosition = {},
-                    onUpdateSubtitleEdgeType = {},
-                    onUpdateSubtitleFont = { appliedMainFont = it },
-                    onUpdatePipSubtitleFont = { appliedPipFont = it },
-                    onUpdatePipSubtitleFontSize = {},
-                    onUpdatePipSubtitleTextColor = {},
-                    onUpdatePipSubtitleBackgroundColor = {},
-                    onUpdatePipSubtitleBackgroundOpacity = { pipOpacity = it },
-                    onUpdatePipSubtitleEdgeType = {},
-                    onUpdatePipSubtitlePosition = {},
-                    onUpdatePipSubtitleFontWeight = { pipFontWeight = it },
-                    onResetPipSubtitleDefaults = {
-                        appliedPipFont = PipSubtitleStyle.DEFAULT.subtitleFontId
-                        pipFontWeight = PipSubtitleStyle.DEFAULT.fontWeightMode
-                        pipOpacity = PipSubtitleStyle.DEFAULT.backgroundOpacityPercent
-                    },
+                    onOpenMainSubtitleSettings = { openedMainSubtitles = true },
+                    onOpenPipSubtitleSettings = { openedPipSubtitles = true },
                     onUpdateAspectRatio = {},
                     onUpdateVideoUnderNotch = {},
                     onUpdateStreamingQualityLimit = {},
@@ -525,40 +504,209 @@ class SubtitleFullscreenPipRobolectricTest {
             }
         }
 
-        // Scroll LazyColumn down to the Subtitle Appearance item first so its subtree is composed
+        // Main Settings must stay uncluttered with only two compact Subtitles navigation entries
         composeRule.onNodeWithTag("settings_screen")
-            .performScrollToNode(hasText("SUBTITLE APPEARANCE"))
+            .performScrollToNode(hasText("SUBTITLES"))
+        composeRule.onNodeWithTag("settings_main_subtitles_row").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_pip_subtitles_row").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_pip_subtitle_section").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_subtitle_preview_text").assertDoesNotExist()
 
-        // Scroll to and preview Merriweather in Main Player without applying yet
+        composeRule.onNodeWithTag("settings_main_subtitles_row").performClick()
+        assertTrue(openedMainSubtitles)
+
+        composeRule.onNodeWithTag("settings_pip_subtitles_row").performClick()
+        assertTrue(openedPipSubtitles)
+    }
+
+    @Test
+    fun `dedicated MainSubtitleSettingsScreen and PipSubtitleSettingsScreen preview fonts and remain independent`() {
+        var appliedMainFont by mutableStateOf(SubtitleFontOption.ARCHIVO_BLACK.id)
+        var mainWeight by mutableStateOf("DEFAULT")
+        var mainOpacity by mutableIntStateOf(-1)
+        var appliedPipFont by mutableStateOf(SubtitleFontOption.ROBOTO.id)
+        var pipFontWeight by mutableStateOf("NORMAL")
+        var pipOpacity by mutableIntStateOf(80)
+        var showPipScreen by mutableStateOf(false)
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                val settingsState = PlayerSettings(
+                    subtitleFont = appliedMainFont,
+                    subtitleFontWeight = mainWeight,
+                    subtitleBackgroundOpacity = mainOpacity,
+                    pipSubtitleFont = appliedPipFont,
+                    pipSubtitleFontWeight = pipFontWeight,
+                    pipSubtitleBackgroundOpacity = pipOpacity
+                )
+                if (!showPipScreen) {
+                    MainSubtitleSettingsScreen(
+                        settings = settingsState,
+                        onUpdateFont = { appliedMainFont = it },
+                        onUpdateFontSize = {},
+                        onUpdateFontWeight = { mainWeight = it },
+                        onUpdateTextColor = {},
+                        onUpdateBackgroundColor = {},
+                        onUpdateBackgroundOpacity = { mainOpacity = it },
+                        onUpdateEdgeType = {},
+                        onUpdatePosition = {},
+                        onResetDefaults = {
+                            appliedMainFont = SubtitleFontOption.ARCHIVO_BLACK.id
+                            mainWeight = "DEFAULT"
+                            mainOpacity = -1
+                        },
+                        onBack = {}
+                    )
+                } else {
+                    PipSubtitleSettingsScreen(
+                        settings = settingsState,
+                        onUpdateFont = { appliedPipFont = it },
+                        onUpdateFontSize = {},
+                        onUpdateTextColor = {},
+                        onUpdateBackgroundColor = {},
+                        onUpdateBackgroundOpacity = { pipOpacity = it },
+                        onUpdateEdgeType = {},
+                        onUpdatePosition = {},
+                        onUpdateFontWeight = { pipFontWeight = it },
+                        onResetDefaults = {
+                            appliedPipFont = PipSubtitleStyle.DEFAULT.subtitleFontId
+                            pipFontWeight = PipSubtitleStyle.DEFAULT.fontWeightMode
+                            pipOpacity = PipSubtitleStyle.DEFAULT.backgroundOpacityPercent
+                        },
+                        onBack = {}
+                    )
+                }
+            }
+        }
+
+        // Main screen previews font before applying & exposes opacity + weight independently
+        composeRule.onNodeWithTag("main_subtitle_settings_screen")
+            .performScrollToNode(hasText("Merriweather"))
         composeRule.onNodeWithTag("settings_subtitle_font_merriweather").performScrollTo().performClick()
         assertEquals(SubtitleFontOption.ARCHIVO_BLACK.id, appliedMainFont)
         val previewStyle = readResolvedTextStyle("settings_subtitle_preview_text")
         assertEquals(SubtitleFontOption.MERRIWEATHER.fontFamily, previewStyle.fontFamily)
 
-        // Confirm Apply button updates main subtitle font
         composeRule.onNodeWithTag("settings_apply_subtitle_font").performScrollTo().performClick()
         assertEquals(SubtitleFontOption.MERRIWEATHER.id, appliedMainFont)
 
-        // Verify independent PiP Subtitle Customization section exists and updates PiP without touching main font
-        composeRule.onNodeWithTag("settings_pip_subtitle_section").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_main_opacity_50").performScrollTo().performClick()
+        assertEquals(50, mainOpacity)
+        composeRule.onNodeWithTag("settings_main_weight_bold").performScrollTo().performClick()
+        assertEquals("BOLD", mainWeight)
+
+        // Switch to separated PiP Subtitle Settings screen
+        composeRule.runOnIdle { showPipScreen = true }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("pip_subtitle_settings_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_pip_subtitle_preview_box").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_pip_opacity_50").performScrollTo().performClick()
         assertEquals(50, pipOpacity)
 
-        composeRule.onNodeWithTag("settings_pip_subtitle_font_inter").performScrollTo().performClick()
+        composeRule.onNodeWithTag("settings_pip_weight_bold").performScrollTo().performClick()
+        assertEquals("BOLD", pipFontWeight)
+
+        composeRule.onNodeWithTag("pip_subtitle_settings_screen")
+            .performScrollToNode(hasText("Roboto Bold"))
+        composeRule.onNodeWithTag("settings_pip_subtitle_font_roboto_bold").performScrollTo().performClick()
         assertEquals(SubtitleFontOption.ROBOTO.id, appliedPipFont)
         composeRule.onNodeWithTag("settings_pip_apply_subtitle_font").performScrollTo().performClick()
-        assertEquals(SubtitleFontOption.INTER.id, appliedPipFont)
-        assertEquals(SubtitleFontOption.MERRIWEATHER.id, appliedMainFont)
+        assertEquals(SubtitleFontOption.ROBOTO_BOLD.id, appliedPipFont)
 
-        // Reset PiP defaults restores classic PiP settings without modifying main font
-        composeRule.onNodeWithTag("settings_pip_subtitle_reset").performScrollTo().performClick()
+        // Main font remains untouched after PiP customization and reset
+        assertEquals(SubtitleFontOption.MERRIWEATHER.id, appliedMainFont)
+        composeRule.onNodeWithTag("settings_pip_subtitle_reset").performClick()
         assertEquals(SubtitleFontOption.ROBOTO.id, appliedPipFont)
+        assertEquals("NORMAL", pipFontWeight)
         assertEquals(80, pipOpacity)
         assertEquals(SubtitleFontOption.MERRIWEATHER.id, appliedMainFont)
     }
 
     @Test
-    fun `PiP progress indicator is slim non-interactive and updates accurately on playback pause resume and completion`() {
+    fun `PiP Normal vs Bold font weight visibly renders on actual PiP subtitles across all supported fonts`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // Verify expanded bold font catalog is available and resolves Normal vs Bold typefaces cleanly
+        val expectedBoldIds = listOf(
+            "ROBOTO_BOLD", "ROBOTO_BLACK", "OPEN_SANS_BOLD", "LATO_BOLD",
+            "MONTSERRAT_BOLD", "NOTO_SANS_BOLD", "SOURCE_SANS_3_BOLD",
+            "ROBOTO_SEMIBOLD", "OPEN_SANS_SEMIBOLD", "NOTO_SANS", "SOURCE_SANS_3"
+        )
+        expectedBoldIds.forEach { id ->
+            val opt = SubtitleFontOption.entries.firstOrNull { it.id == id }
+            assertNotNull("Expected SubtitleFontOption.$id to exist", opt)
+            val normalTf = resolveSubtitleTypeface(context, id, isBold = false)
+            val boldTf = resolveSubtitleTypeface(context, id, isBold = true)
+            assertFalse(normalTf.isBold)
+            assertTrue(boldTf.isBold)
+        }
+
+        // Verify live PiP subtitle overlay switches FontWeight and activates bold stroke across fonts
+        var fontId by mutableStateOf(SubtitleFontOption.ROBOTO.id)
+        var weightMode by mutableStateOf("NORMAL")
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                Box(modifier = Modifier.size(width = 240.dp, height = 136.dp)) {
+                    PipSubtitleOverlayHost(
+                        text = "PiP Weight Check",
+                        pipStyle = PipSubtitleStyle(
+                            subtitleFontId = fontId,
+                            fontWeightMode = weightMode
+                        )
+                    )
+                }
+            }
+        }
+
+        listOf(
+            SubtitleFontOption.ROBOTO.id,
+            SubtitleFontOption.NOTO_SANS_BOLD.id,
+            SubtitleFontOption.SOURCE_SANS_3_BOLD.id,
+            SubtitleFontOption.ARCHIVO_BLACK.id
+        ).forEach { testFontId ->
+            composeRule.runOnIdle {
+                fontId = testFontId
+                weightMode = "NORMAL"
+            }
+            composeRule.waitForIdle()
+            assertEquals(FontWeight.Normal, readResolvedTextStyle("pip_subtitle_text").fontWeight)
+            composeRule.onNodeWithTag("pip_subtitle_bold_stroke").assertDoesNotExist()
+
+            composeRule.runOnIdle { weightMode = "BOLD" }
+            composeRule.waitForIdle()
+            assertEquals(FontWeight.Bold, readResolvedTextStyle("pip_subtitle_text").fontWeight)
+            composeRule.onNodeWithTag("pip_subtitle_bold_stroke").assertExists()
+        }
+    }
+
+    @Test
+    fun `main subtitle weight and opacity persist independently and round-trip in backup JSON`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = PlayerPreferences(context)
+        prefs.resetMainSubtitleDefaults()
+        prefs.resetPipSubtitleDefaults()
+
+        prefs.updateSubtitleFont(SubtitleFontOption.NOTO_SANS_BOLD.id)
+        prefs.updateSubtitleFontWeight("BOLD")
+        prefs.updateSubtitleBackgroundOpacity(70)
+
+        val saved = prefs.settings.first()
+        assertEquals(SubtitleFontOption.NOTO_SANS_BOLD.id, saved.subtitleFont)
+        assertEquals("BOLD", saved.subtitleFontWeight)
+        assertEquals(70, saved.subtitleBackgroundOpacity)
+        assertEquals(PipSubtitleStyle.DEFAULT, saved.toPipSubtitleStyle())
+
+        val encoded = PrismBackupSerializer.encodeSettingsToJson(saved)
+        val decoded = PrismBackupSerializer.decodeSettingsFromJson(encoded).getOrThrow()
+        assertEquals("BOLD", decoded.subtitleFontWeight)
+        assertEquals(70, decoded.subtitleBackgroundOpacity)
+        assertEquals(SubtitleFontOption.NOTO_SANS_BOLD.id, decoded.subtitleFont)
+    }
+
+    @Test
+    fun `PiP progress indicator animates smoothly across play pause buffering and completion without seeking`() {
         // Pure progress math checks
         assertEquals(0f, computePipProgressFraction(positionMs = 5000L, durationMs = 0L), 0.0001f)
         assertEquals(0f, computePipProgressFraction(positionMs = 5000L, durationMs = 20000L, isLiveStream = true), 0.0001f)
@@ -566,6 +714,8 @@ class SubtitleFullscreenPipRobolectricTest {
         assertEquals(1f, computePipProgressFraction(positionMs = 25000L, durationMs = 20000L), 0.0001f)
 
         var posMs by mutableStateOf(15_000L)
+        var isPlaying by mutableStateOf(true)
+        var isBuffering by mutableStateOf(false)
         val durationMs = 60_000L
 
         composeRule.setContent {
@@ -578,6 +728,8 @@ class SubtitleFullscreenPipRobolectricTest {
                     PipPlaybackProgressIndicator(
                         positionMs = posMs,
                         durationMs = durationMs,
+                        isPlaying = isPlaying,
+                        isBuffering = isBuffering,
                         modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
                     )
                 }
@@ -601,11 +753,23 @@ class SubtitleFullscreenPipRobolectricTest {
             subtitleBounds.bottom <= progressBounds.top + 1f
         )
 
-        // Update playback progress dynamically (resume -> mid -> completed) without altering pos via taps
+        // Update playback progress across play -> pause -> buffering -> resume -> completed without altering pos via taps
         progressNode.performClick()
         assertEquals(15_000L, posMs)
 
-        composeRule.runOnIdle { posMs = 60_000L }
+        composeRule.runOnIdle {
+            posMs = 30_000L
+            isPlaying = false
+            isBuffering = true
+        }
+        composeRule.waitForIdle()
+        progressNode.assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            posMs = 60_000L
+            isPlaying = false
+            isBuffering = false
+        }
         composeRule.waitForIdle()
         progressNode.assertIsDisplayed()
     }

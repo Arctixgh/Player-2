@@ -81,6 +81,8 @@ enum class AppDestination(val id: String, val label: String) {
     SETTINGS("SETTINGS", "Settings"),
     COLOR_THEME("COLOR_THEME", "Color Theme"),
     NAV_BAR_STYLE("NAV_BAR_STYLE", "Bar Style"),
+    MAIN_SUBTITLE_SETTINGS("MAIN_SUBTITLE_SETTINGS", "Main Subtitles"),
+    PIP_SUBTITLE_SETTINGS("PIP_SUBTITLE_SETTINGS", "PiP Subtitles"),
     ABOUT("ABOUT", "About"),
     DIAGNOSTICS("DIAGNOSTICS", "Diagnostics"),
     PLAYER("PLAYER", "Player")
@@ -519,7 +521,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _currentDestination.value == AppDestination.ABOUT ||
                 _currentDestination.value == AppDestination.DIAGNOSTICS ||
                 _currentDestination.value == AppDestination.COLOR_THEME ||
-                _currentDestination.value == AppDestination.NAV_BAR_STYLE -> {
+                _currentDestination.value == AppDestination.NAV_BAR_STYLE ||
+                _currentDestination.value == AppDestination.MAIN_SUBTITLE_SETTINGS ||
+                _currentDestination.value == AppDestination.PIP_SUBTITLE_SETTINGS -> {
                 _currentDestination.value = AppDestination.SETTINGS
                 true
             }
@@ -1218,6 +1222,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updateSubtitleFont(fontId: String) = viewModelScope.launch {
         repository.setSubtitleFont(fontId)
+    }
+
+    fun updateSubtitleFontWeight(weightMode: String) = viewModelScope.launch {
+        repository.setSubtitleFontWeight(weightMode)
+    }
+
+    fun updateSubtitleBackgroundOpacity(opacityPercent: Int) = viewModelScope.launch {
+        repository.setSubtitleBackgroundOpacity(opacityPercent)
+    }
+
+    fun resetMainSubtitleDefaults() = viewModelScope.launch {
+        repository.resetMainSubtitleDefaults()
+        playerManager.setSubtitleFontSize(PlayerSettings().subtitleFontSize)
     }
 
     fun updatePipSubtitleFont(fontId: String) = viewModelScope.launch {

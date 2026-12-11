@@ -1,5 +1,6 @@
 package com.example.player
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -32,6 +33,7 @@ internal fun computePipProgressFraction(
 /**
  * Slim, single-line, strictly non-interactive playback progress indicator for Picture-in-Picture.
  * Displays real-time played progress in [PlayerPalette.accent] over a subtle remaining track
+ * with continuous, lightweight interpolation across play, pause, resume, and buffering states,
  * without click, drag, seek, or timestamp affordances.
  */
 @Composable
@@ -39,6 +41,8 @@ fun PipPlaybackProgressIndicator(
     positionMs: Long,
     durationMs: Long,
     isLiveStream: Boolean = false,
+    isPlaying: Boolean = false,
+    isBuffering: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val targetFraction = computePipProgressFraction(
@@ -46,9 +50,17 @@ fun PipPlaybackProgressIndicator(
         durationMs = durationMs,
         isLiveStream = isLiveStream
     )
+    val durationMillis = when {
+        isLiveStream || durationMs <= 0L -> 120
+        isPlaying && !isBuffering -> 260
+        else -> 180
+    }
     val animatedFraction by animateFloatAsState(
         targetValue = targetFraction,
-        animationSpec = tween(durationMillis = 180, easing = LinearEasing),
+        animationSpec = tween(
+            durationMillis = durationMillis,
+            easing = if (isPlaying && !isBuffering) LinearEasing else FastOutSlowInEasing
+        ),
         label = "pipPlaybackProgress"
     )
     val playedColor = PlayerPalette.accent
@@ -65,11 +77,12 @@ fun PipPlaybackProgressIndicator(
             topLeft = Offset.Zero,
             size = size
         )
-        if (animatedFraction > 0f) {
+        val clamped = animatedFraction.coerceIn(0f, 1f)
+        if (clamped > 0f) {
             drawRect(
                 color = playedColor,
                 topLeft = Offset.Zero,
-                size = Size(width = size.width * animatedFraction, height = size.height)
+                size = Size(width = size.width * clamped, height = size.height)
             )
         }
     }

@@ -156,6 +156,8 @@ data class PlayerSettings(
     val subtitlePosition: String = "BOTTOM",
     val subtitleEdgeType: String = "OUTLINE",
     val subtitleFont: String = SubtitleFontOption.ARCHIVO_BLACK.id,
+    val subtitleFontWeight: String = "DEFAULT",
+    val subtitleBackgroundOpacity: Int = -1,
     // Customizable Floating Navigation Preferences
     val navStyle: NavigationStyle = NavigationStyle.FLOATING_PILL,
     val navPosition: NavigationPosition = NavigationPosition.BOTTOM,
@@ -179,6 +181,26 @@ data class PlayerSettings(
     val pipSubtitlePosition: String = "BOTTOM",
     val pipSubtitleFontWeight: String = "NORMAL"
 ) {
+    fun effectiveMainSubtitleFontWeight(): androidx.compose.ui.text.font.FontWeight? =
+        when {
+            subtitleFontWeight.equals("BOLD", ignoreCase = true) -> androidx.compose.ui.text.font.FontWeight.Bold
+            subtitleFontWeight.equals("NORMAL", ignoreCase = true) -> androidx.compose.ui.text.font.FontWeight.Normal
+            else -> null
+        }
+
+    fun effectiveMainBackgroundOpacityPercent(): Int? =
+        if (subtitleBackgroundOpacity in 0..100) subtitleBackgroundOpacity else null
+
+    fun resolvedMainBackgroundOpacitySliderValue(): Int {
+        if (subtitleBackgroundOpacity in 0..100) return subtitleBackgroundOpacity
+        return try {
+            val alpha = android.graphics.Color.alpha(android.graphics.Color.parseColor(subtitleBackgroundColor))
+            ((alpha / 255f) * 100f).toInt().coerceIn(0, 100)
+        } catch (_: Exception) {
+            50
+        }
+    }
+
     fun toPipSubtitleStyle(): PipSubtitleStyle = PipSubtitleStyle(
         fontSizeSp = pipSubtitleFontSize.coerceIn(9, 20),
         textColorHex = pipSubtitleTextColor,
@@ -271,6 +293,8 @@ class PlayerPreferences(private val context: Context) {
         private val KEY_SUB_POS = stringPreferencesKey("subtitle_position")
         private val KEY_SUB_EDGE = stringPreferencesKey("subtitle_edge_type")
         private val KEY_SUB_FONT = stringPreferencesKey("subtitle_font_family")
+        private val KEY_SUB_WEIGHT = stringPreferencesKey("subtitle_font_weight")
+        private val KEY_SUB_BG_OPACITY = intPreferencesKey("subtitle_bg_opacity")
 
         private val KEY_NAV_STYLE = stringPreferencesKey("nav_style")
         private val KEY_NAV_POSITION = stringPreferencesKey("nav_position")
@@ -318,6 +342,8 @@ class PlayerPreferences(private val context: Context) {
         private const val SNAP_SUB_POS = "subtitle_position"
         private const val SNAP_SUB_EDGE = "subtitle_edge_type"
         private const val SNAP_SUB_FONT = "subtitle_font_family"
+        private const val SNAP_SUB_WEIGHT = "subtitle_font_weight"
+        private const val SNAP_SUB_BG_OPACITY = "subtitle_bg_opacity"
         private const val SNAP_NAV_STYLE = "nav_style"
         private const val SNAP_NAV_POSITION = "nav_position"
         private const val SNAP_NAV_COMPACT = "nav_compact_mode"
@@ -398,6 +424,8 @@ class PlayerPreferences(private val context: Context) {
             .putString(SNAP_SUB_POS, settings.subtitlePosition)
             .putString(SNAP_SUB_EDGE, settings.subtitleEdgeType)
             .putString(SNAP_SUB_FONT, settings.subtitleFont)
+            .putString(SNAP_SUB_WEIGHT, settings.subtitleFontWeight)
+            .putInt(SNAP_SUB_BG_OPACITY, settings.subtitleBackgroundOpacity)
             .putString(SNAP_NAV_STYLE, settings.navStyle.name)
             .putString(SNAP_NAV_POSITION, settings.navPosition.name)
             .putBoolean(SNAP_NAV_COMPACT, settings.navCompactMode)
@@ -520,6 +548,8 @@ class PlayerPreferences(private val context: Context) {
             subtitlePosition = startupSnapshotPrefs.getString(SNAP_SUB_POS, null) ?: "BOTTOM",
             subtitleEdgeType = startupSnapshotPrefs.getString(SNAP_SUB_EDGE, null) ?: "OUTLINE",
             subtitleFont = startupSnapshotPrefs.getString(SNAP_SUB_FONT, null) ?: SubtitleFontOption.ARCHIVO_BLACK.id,
+            subtitleFontWeight = startupSnapshotPrefs.getString(SNAP_SUB_WEIGHT, null) ?: "DEFAULT",
+            subtitleBackgroundOpacity = startupSnapshotPrefs.getInt(SNAP_SUB_BG_OPACITY, -1),
             navStyle = navStyle,
             navPosition = navPos,
             navCompactMode = startupSnapshotPrefs.getBoolean(SNAP_NAV_COMPACT, false),
@@ -592,6 +622,8 @@ class PlayerPreferences(private val context: Context) {
             subtitlePosition = prefs[KEY_SUB_POS] ?: "BOTTOM",
             subtitleEdgeType = prefs[KEY_SUB_EDGE] ?: "OUTLINE",
             subtitleFont = prefs[KEY_SUB_FONT] ?: SubtitleFontOption.ARCHIVO_BLACK.id,
+            subtitleFontWeight = prefs[KEY_SUB_WEIGHT] ?: "DEFAULT",
+            subtitleBackgroundOpacity = prefs[KEY_SUB_BG_OPACITY] ?: -1,
             navStyle = navStyle,
             navPosition = navPos,
             navCompactMode = prefs[KEY_NAV_COMPACT] ?: false,
@@ -727,8 +759,16 @@ class PlayerPreferences(private val context: Context) {
     }
 
     suspend fun updateSubtitleBackgroundColor(bgColor: String) {
-        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_SUB_BG, bgColor).apply()
-        appContext.dataStore.edit { it[KEY_SUB_BG] = bgColor }
+        val resetOpacity = bgColor.length == 9
+        startupSnapshotPrefs.edit().apply {
+            putBoolean(SNAP_HAS_SNAPSHOT, true)
+            putString(SNAP_SUB_BG, bgColor)
+            if (resetOpacity) putInt(SNAP_SUB_BG_OPACITY, -1)
+        }.apply()
+        appContext.dataStore.edit { prefs ->
+            prefs[KEY_SUB_BG] = bgColor
+            if (resetOpacity) prefs[KEY_SUB_BG_OPACITY] = -1
+        }
     }
 
     suspend fun updateSubtitlePosition(position: String) {
@@ -742,8 +782,56 @@ class PlayerPreferences(private val context: Context) {
     }
 
     suspend fun updateSubtitleFont(fontId: String) {
-        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_SUB_FONT, fontId).apply()
-        appContext.dataStore.edit { it[KEY_SUB_FONT] = fontId }
+        val safeFontId = SubtitleFontOption.fromId(fontId).id
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_SUB_FONT, safeFontId).apply()
+        appContext.dataStore.edit { it[KEY_SUB_FONT] = safeFontId }
+    }
+
+    suspend fun updateSubtitleFontWeight(weightMode: String) {
+        val safeWeight = when {
+            weightMode.equals("BOLD", ignoreCase = true) -> "BOLD"
+            weightMode.equals("NORMAL", ignoreCase = true) -> "NORMAL"
+            else -> "DEFAULT"
+        }
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_SUB_WEIGHT, safeWeight).apply()
+        appContext.dataStore.edit { it[KEY_SUB_WEIGHT] = safeWeight }
+    }
+
+    suspend fun updateSubtitleBackgroundOpacity(opacityPercent: Int) {
+        val clamped = opacityPercent.coerceIn(0, 100)
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putInt(SNAP_SUB_BG_OPACITY, clamped).apply()
+        appContext.dataStore.edit { prefs ->
+            prefs[KEY_SUB_BG_OPACITY] = clamped
+            if (clamped > 0 && prefs[KEY_SUB_BG].equals("#00000000", ignoreCase = true)) {
+                prefs[KEY_SUB_BG] = "#000000"
+                startupSnapshotPrefs.edit().putString(SNAP_SUB_BG, "#000000").apply()
+            }
+        }
+    }
+
+    suspend fun resetMainSubtitleDefaults() {
+        val defaults = PlayerSettings()
+        startupSnapshotPrefs.edit()
+            .putBoolean(SNAP_HAS_SNAPSHOT, true)
+            .putInt(SNAP_SUB_FONT_SIZE, defaults.subtitleFontSize)
+            .putString(SNAP_SUB_COLOR, defaults.subtitleTextColor)
+            .putString(SNAP_SUB_BG, defaults.subtitleBackgroundColor)
+            .putString(SNAP_SUB_POS, defaults.subtitlePosition)
+            .putString(SNAP_SUB_EDGE, defaults.subtitleEdgeType)
+            .putString(SNAP_SUB_FONT, defaults.subtitleFont)
+            .putString(SNAP_SUB_WEIGHT, defaults.subtitleFontWeight)
+            .putInt(SNAP_SUB_BG_OPACITY, defaults.subtitleBackgroundOpacity)
+            .apply()
+        appContext.dataStore.edit { prefs ->
+            prefs[KEY_SUB_FONT_SIZE] = defaults.subtitleFontSize
+            prefs[KEY_SUB_COLOR] = defaults.subtitleTextColor
+            prefs[KEY_SUB_BG] = defaults.subtitleBackgroundColor
+            prefs[KEY_SUB_POS] = defaults.subtitlePosition
+            prefs[KEY_SUB_EDGE] = defaults.subtitleEdgeType
+            prefs[KEY_SUB_FONT] = defaults.subtitleFont
+            prefs[KEY_SUB_WEIGHT] = defaults.subtitleFontWeight
+            prefs[KEY_SUB_BG_OPACITY] = defaults.subtitleBackgroundOpacity
+        }
     }
 
     suspend fun updatePipSubtitleFont(fontId: String) {
@@ -887,6 +975,13 @@ class PlayerPreferences(private val context: Context) {
         val safePipSize = imported.pipSubtitleFontSize.coerceIn(9, 20)
         val safePipOpacity = imported.pipSubtitleBackgroundOpacity.coerceIn(0, 100)
         val safePipWeight = if (imported.pipSubtitleFontWeight.equals("BOLD", ignoreCase = true)) "BOLD" else "NORMAL"
+        val safeSubFont = SubtitleFontOption.fromId(imported.subtitleFont).id
+        val safeSubWeight = when {
+            imported.subtitleFontWeight.equals("BOLD", ignoreCase = true) -> "BOLD"
+            imported.subtitleFontWeight.equals("NORMAL", ignoreCase = true) -> "NORMAL"
+            else -> "DEFAULT"
+        }
+        val safeSubOpacity = if (imported.subtitleBackgroundOpacity in 0..100) imported.subtitleBackgroundOpacity else -1
         writeStartupSnapshot(
             imported.copy(
                 navOrder = safeOrder,
@@ -895,6 +990,9 @@ class PlayerPreferences(private val context: Context) {
                 eqBandLevelsDb = safeEqBands,
                 eqCustomBandLevelsDb = safeCustomEqBands,
                 eqBassBoostPercent = safeBassBoost,
+                subtitleFont = safeSubFont,
+                subtitleFontWeight = safeSubWeight,
+                subtitleBackgroundOpacity = safeSubOpacity,
                 pipSubtitleFont = safePipFont,
                 pipSubtitleFontSize = safePipSize,
                 pipSubtitleBackgroundOpacity = safePipOpacity,
@@ -924,7 +1022,9 @@ class PlayerPreferences(private val context: Context) {
             prefs[KEY_SUB_BG] = imported.subtitleBackgroundColor
             prefs[KEY_SUB_POS] = imported.subtitlePosition
             prefs[KEY_SUB_EDGE] = imported.subtitleEdgeType
-            prefs[KEY_SUB_FONT] = imported.subtitleFont
+            prefs[KEY_SUB_FONT] = safeSubFont
+            prefs[KEY_SUB_WEIGHT] = safeSubWeight
+            prefs[KEY_SUB_BG_OPACITY] = safeSubOpacity
             prefs[KEY_NAV_STYLE] = imported.navStyle.name
             prefs[KEY_NAV_POSITION] = imported.navPosition.name
             prefs[KEY_NAV_COMPACT] = imported.navCompactMode

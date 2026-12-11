@@ -27,12 +27,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -143,6 +147,89 @@ internal fun buildStyledSubtitleText(cues: List<CharSequence>): AnnotatedString 
 }
 
 /**
+ * Determines whether bold stroke reinforcement should backstop Compose/Skia font weight synthesis.
+ * Static weight-400 TTFs lack native bold glyphs, and when a user explicitly selects Bold weight in
+ * PiP or main subtitles we reinforce even display fonts so Normal vs Bold stays visibly distinct.
+ */
+internal fun shouldReinforceSubtitleBoldStroke(
+    fontOption: SubtitleFontOption,
+    effectiveFontWeight: FontWeight,
+    fontWeightOverride: FontWeight?
+): Boolean {
+    if (effectiveFontWeight < FontWeight.SemiBold) return false
+    return fontOption.isStaticRegularTtf || (fontWeightOverride != null && fontWeightOverride >= FontWeight.Bold)
+}
+
+/**
+ * Shared subtitle text renderer used across live Portrait, Fullscreen Landscape, Picture-in-Picture,
+ * and Settings/Sheet previews. Combines [FontSynthesis.All] with an optional crisp stroke pass so
+ * SemiBold/Bold/Black weights visibly thicken glyphs across all single-weight TTF fonts on all OEMs.
+ */
+@Composable
+fun SubtitleStyledText(
+    text: AnnotatedString,
+    color: Color,
+    fontSizeSp: Float,
+    lineHeightSp: Float,
+    fontOption: SubtitleFontOption,
+    fontWeight: FontWeight,
+    modifier: Modifier = Modifier,
+    textShadow: Shadow? = null,
+    textAlign: TextAlign = TextAlign.Center,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
+    reinforceBoldStroke: Boolean = false,
+    boldStrokeTag: String? = null
+) {
+    val density = LocalDensity.current
+    val strokeMultiplier = when {
+        fontWeight >= FontWeight.Black -> 0.055f
+        fontWeight >= FontWeight.Bold -> 0.042f
+        else -> 0.024f
+    }
+    val strokePx = with(density) { (fontSizeSp * strokeMultiplier).sp.toPx() }.coerceIn(0.6f, 4.5f)
+
+    Box(contentAlignment = Alignment.Center) {
+        if (reinforceBoldStroke) {
+            Text(
+                text = text,
+                color = color,
+                fontSize = fontSizeSp.sp,
+                lineHeight = lineHeightSp.sp,
+                fontFamily = fontOption.fontFamily,
+                fontWeight = fontWeight,
+                textAlign = textAlign,
+                maxLines = maxLines,
+                overflow = overflow,
+                style = TextStyle(
+                    fontSynthesis = FontSynthesis.All,
+                    drawStyle = Stroke(
+                        width = strokePx,
+                        join = StrokeJoin.Round
+                    )
+                ),
+                modifier = if (boldStrokeTag != null) Modifier.testTag(boldStrokeTag) else Modifier
+            )
+        }
+        Text(
+            text = text,
+            color = color,
+            fontSize = fontSizeSp.sp,
+            lineHeight = lineHeightSp.sp,
+            fontFamily = fontOption.fontFamily,
+            fontWeight = fontWeight,
+            textAlign = textAlign,
+            maxLines = maxLines,
+            overflow = overflow,
+            style = textShadow?.let {
+                TextStyle(fontSynthesis = FontSynthesis.All, shadow = it)
+            } ?: TextStyle(fontSynthesis = FontSynthesis.All),
+            modifier = modifier
+        )
+    }
+}
+
+/**
  * Unified custom subtitle overlay shared by Portrait, Fullscreen Landscape, and Picture-in-Picture modes.
  * When [compactPipMode] is enabled, adapts margins, pill padding, and responsive width constraints
  * for small PiP windows without modifying main-player subtitle styling.
@@ -174,6 +261,11 @@ fun PlayerSubtitleOverlay(
     val textShadow = resolveSubtitleEdgeShadow(edgeType)
     val effectiveSizeSp = if (compactPipMode) fontSizeSp.coerceIn(9, 20) else fontSizeSp.coerceIn(10, 48)
     val effectiveFontWeight = fontWeightOverride ?: subFontOption.fontWeight
+    val reinforceBoldStroke = shouldReinforceSubtitleBoldStroke(
+        fontOption = subFontOption,
+        effectiveFontWeight = effectiveFontWeight,
+        fontWeightOverride = fontWeightOverride
+    )
 
     val isTop = position.equals("TOP", ignoreCase = true)
     val isCenter = position.equals("CENTER", ignoreCase = true)
@@ -237,17 +329,19 @@ fun PlayerSubtitleOverlay(
                     .padding(horizontal = 8.dp, vertical = 3.dp)
                     .testTag("pip_subtitle_pill")
             ) {
-                Text(
+                SubtitleStyledText(
                     text = renderedAnnotated,
                     color = fgColor,
-                    fontSize = scaledSp.sp,
-                    lineHeight = (scaledSp * 1.28f).sp,
-                    fontFamily = subFontOption.fontFamily,
+                    fontSizeSp = scaledSp,
+                    lineHeightSp = scaledSp * 1.28f,
+                    fontOption = subFontOption,
                     fontWeight = effectiveFontWeight,
                     textAlign = TextAlign.Center,
                     maxLines = maxLines,
                     overflow = TextOverflow.Ellipsis,
-                    style = textShadow?.let { TextStyle(shadow = it) } ?: TextStyle.Default,
+                    textShadow = textShadow,
+                    reinforceBoldStroke = reinforceBoldStroke,
+                    boldStrokeTag = "pip_subtitle_bold_stroke",
                     modifier = Modifier.testTag("pip_subtitle_text")
                 )
             }
@@ -273,15 +367,17 @@ fun PlayerSubtitleOverlay(
                     .padding(horizontal = 14.dp, vertical = 6.dp)
                     .testTag("player_subtitle_pill")
             ) {
-                Text(
+                SubtitleStyledText(
                     text = renderedAnnotated,
                     color = fgColor,
-                    fontSize = effectiveSizeSp.sp,
-                    lineHeight = (effectiveSizeSp * 1.35f).sp,
-                    fontFamily = subFontOption.fontFamily,
+                    fontSizeSp = effectiveSizeSp.toFloat(),
+                    lineHeightSp = effectiveSizeSp * 1.35f,
+                    fontOption = subFontOption,
                     fontWeight = effectiveFontWeight,
                     textAlign = TextAlign.Center,
-                    style = textShadow?.let { TextStyle(shadow = it) } ?: TextStyle.Default,
+                    textShadow = textShadow,
+                    reinforceBoldStroke = reinforceBoldStroke,
+                    boldStrokeTag = "player_subtitle_bold_stroke",
                     modifier = Modifier.testTag("player_subtitle_text")
                 )
             }

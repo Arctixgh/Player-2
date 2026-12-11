@@ -77,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -585,13 +586,9 @@ fun SubtitleSheet(
                         }
 
                         // Live Subtitle Preview (updates immediately on font tap before applying)
-                        val previewFg = try { Color(android.graphics.Color.parseColor(textColor)) } catch (_: Exception) { Color.White }
-                        val previewBg = try { Color(android.graphics.Color.parseColor(backgroundColor)) } catch (_: Exception) { Color(0x80000000) }
-                        val previewShadow = when (subtitleEdgeType) {
-                            "DROP_SHADOW" -> Shadow(Color.Black.copy(alpha = 0.9f), Offset(3f, 3f), 4f)
-                            "NONE" -> null
-                            else -> Shadow(Color.Black.copy(alpha = 0.95f), Offset(0f, 0f), 6f)
-                        }
+                        val previewFg = parseSubtitleColor(textColor, Color.White)
+                        val previewBg = parseSubtitleColor(backgroundColor, Color(0x80000000))
+                        val previewShadow = resolveSubtitleEdgeShadow(subtitleEdgeType)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -606,14 +603,20 @@ fun SubtitleSheet(
                                     .background(previewBg)
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
-                                Text(
-                                    text = "Subtitles look crisp & readable 123",
+                                SubtitleStyledText(
+                                    text = AnnotatedString("Subtitles look crisp & readable 123"),
                                     color = previewFg,
-                                    fontSize = fontSize.coerceIn(13, 20).sp,
-                                    fontFamily = previewOpt.fontFamily,
+                                    fontSizeSp = fontSize.coerceIn(13, 20).toFloat(),
+                                    lineHeightSp = fontSize.coerceIn(13, 20) * 1.3f,
+                                    fontOption = previewOpt,
                                     fontWeight = previewOpt.fontWeight,
                                     textAlign = TextAlign.Center,
-                                    style = previewShadow?.let { TextStyle(shadow = it) } ?: TextStyle.Default,
+                                    textShadow = previewShadow,
+                                    reinforceBoldStroke = shouldReinforceSubtitleBoldStroke(
+                                        fontOption = previewOpt,
+                                        effectiveFontWeight = previewOpt.fontWeight,
+                                        fontWeightOverride = null
+                                    ),
                                     modifier = Modifier.testTag("sheet_subtitle_preview_text")
                                 )
                             }
@@ -684,19 +687,25 @@ fun SubtitleSheet(
                                 )
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = fontOpt.label,
+                                    SubtitleStyledText(
+                                        text = AnnotatedString(fontOpt.label),
                                         color = when {
                                             isApplied -> PlayerPalette.accent
                                             isPreviewed -> PlayerPalette.warning
                                             else -> PlayerPalette.textPrimary
                                         },
-                                        fontSize = 11.sp,
-                                        fontFamily = fontOpt.fontFamily,
+                                        fontSizeSp = 11f,
+                                        lineHeightSp = 14f,
+                                        fontOption = fontOpt,
                                         fontWeight = fontOpt.fontWeight,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         textAlign = TextAlign.Center,
+                                        reinforceBoldStroke = shouldReinforceSubtitleBoldStroke(
+                                            fontOption = fontOpt,
+                                            effectiveFontWeight = fontOpt.fontWeight,
+                                            fontWeightOverride = null
+                                        ),
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
                                     )
                                 }

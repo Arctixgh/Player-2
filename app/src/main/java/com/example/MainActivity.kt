@@ -930,6 +930,8 @@ fun MainContent(
             currentDestination != AppDestination.DIAGNOSTICS &&
             currentDestination != AppDestination.COLOR_THEME &&
             currentDestination != AppDestination.NAV_BAR_STYLE &&
+            currentDestination != AppDestination.MAIN_SUBTITLE_SETTINGS &&
+            currentDestination != AppDestination.PIP_SUBTITLE_SETTINGS &&
             !isInPiP
 
     val navBarHeight = prismNavClearance(
@@ -1299,50 +1301,11 @@ fun MainContent(
                             onUpdateControlsTimeout = {
                                 viewModel.updateControlsTimeout(it)
                             },
-                            onUpdateSubtitleFontSize = {
-                                viewModel.updateSubtitleFontSize(it)
+                            onOpenMainSubtitleSettings = {
+                                viewModel.navigateTo(AppDestination.MAIN_SUBTITLE_SETTINGS)
                             },
-                            onUpdateSubtitleTextColor = {
-                                viewModel.updateSubtitleTextColor(it)
-                            },
-                            onUpdateSubtitleBackgroundColor = {
-                                viewModel.updateSubtitleBackgroundColor(it)
-                            },
-                            onUpdateSubtitlePosition = {
-                                viewModel.updateSubtitlePosition(it)
-                            },
-                            onUpdateSubtitleEdgeType = {
-                                viewModel.updateSubtitleEdgeType(it)
-                            },
-                            onUpdateSubtitleFont = {
-                                viewModel.updateSubtitleFont(it)
-                            },
-                            onUpdatePipSubtitleFont = {
-                                viewModel.updatePipSubtitleFont(it)
-                            },
-                            onUpdatePipSubtitleFontSize = {
-                                viewModel.updatePipSubtitleFontSize(it)
-                            },
-                            onUpdatePipSubtitleTextColor = {
-                                viewModel.updatePipSubtitleTextColor(it)
-                            },
-                            onUpdatePipSubtitleBackgroundColor = {
-                                viewModel.updatePipSubtitleBackgroundColor(it)
-                            },
-                            onUpdatePipSubtitleBackgroundOpacity = {
-                                viewModel.updatePipSubtitleBackgroundOpacity(it)
-                            },
-                            onUpdatePipSubtitleEdgeType = {
-                                viewModel.updatePipSubtitleEdgeType(it)
-                            },
-                            onUpdatePipSubtitlePosition = {
-                                viewModel.updatePipSubtitlePosition(it)
-                            },
-                            onUpdatePipSubtitleFontWeight = {
-                                viewModel.updatePipSubtitleFontWeight(it)
-                            },
-                            onResetPipSubtitleDefaults = {
-                                viewModel.resetPipSubtitleDefaults()
+                            onOpenPipSubtitleSettings = {
+                                viewModel.navigateTo(AppDestination.PIP_SUBTITLE_SETTINGS)
                             },
                             onUpdateAspectRatio = {
                                 viewModel.updateAspectRatio(it)
@@ -1459,6 +1422,38 @@ fun MainContent(
                             onBack = {
                                 viewModel.navigateBack()
                             }
+                        )
+                    }
+
+                    AppDestination.MAIN_SUBTITLE_SETTINGS -> {
+                        MainSubtitleSettingsScreen(
+                            settings = settings,
+                            onUpdateFont = { viewModel.updateSubtitleFont(it) },
+                            onUpdateFontSize = { viewModel.updateSubtitleFontSize(it) },
+                            onUpdateFontWeight = { viewModel.updateSubtitleFontWeight(it) },
+                            onUpdateTextColor = { viewModel.updateSubtitleTextColor(it) },
+                            onUpdateBackgroundColor = { viewModel.updateSubtitleBackgroundColor(it) },
+                            onUpdateBackgroundOpacity = { viewModel.updateSubtitleBackgroundOpacity(it) },
+                            onUpdateEdgeType = { viewModel.updateSubtitleEdgeType(it) },
+                            onUpdatePosition = { viewModel.updateSubtitlePosition(it) },
+                            onResetDefaults = { viewModel.resetMainSubtitleDefaults() },
+                            onBack = { viewModel.navigateBack() }
+                        )
+                    }
+
+                    AppDestination.PIP_SUBTITLE_SETTINGS -> {
+                        PipSubtitleSettingsScreen(
+                            settings = settings,
+                            onUpdateFont = { viewModel.updatePipSubtitleFont(it) },
+                            onUpdateFontSize = { viewModel.updatePipSubtitleFontSize(it) },
+                            onUpdateTextColor = { viewModel.updatePipSubtitleTextColor(it) },
+                            onUpdateBackgroundColor = { viewModel.updatePipSubtitleBackgroundColor(it) },
+                            onUpdateBackgroundOpacity = { viewModel.updatePipSubtitleBackgroundOpacity(it) },
+                            onUpdateEdgeType = { viewModel.updatePipSubtitleEdgeType(it) },
+                            onUpdatePosition = { viewModel.updatePipSubtitlePosition(it) },
+                            onUpdateFontWeight = { viewModel.updatePipSubtitleFontWeight(it) },
+                            onResetDefaults = { viewModel.resetPipSubtitleDefaults() },
+                            onBack = { viewModel.navigateBack() }
                         )
                     }
 
@@ -1638,6 +1633,8 @@ fun NativePipVideoView(
             positionMs = playerState.currentPositionMs,
             durationMs = playerState.durationMs,
             isLiveStream = playerState.isLiveStream,
+            isPlaying = playerState.isPlaying,
+            isBuffering = playerState.isBuffering,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
@@ -1660,6 +1657,8 @@ internal fun navigationTransitionOrder(
         AppDestination.COLOR_THEME -> 22
         AppDestination.DIAGNOSTICS -> 23
         AppDestination.ABOUT -> 24
+        AppDestination.MAIN_SUBTITLE_SETTINGS -> 25
+        AppDestination.PIP_SUBTITLE_SETTINGS -> 26
         AppDestination.PLAYER -> 30
     }
 }
