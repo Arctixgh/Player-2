@@ -872,7 +872,9 @@ fun PlayerControlsOverlay(
 
                         if (state.isBuffering) {
                             Surface(
-                                modifier = Modifier.size(playControlSize),
+                                modifier = Modifier
+                                    .size(playControlSize)
+                                    .testTag("player_center_buffering_indicator"),
                                 shape = CircleShape,
                                 color = PlayerPalette.overlayPill,
                                 border = BorderStroke(1.dp, PlayerPalette.borderStrong)

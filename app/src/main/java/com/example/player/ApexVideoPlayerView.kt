@@ -731,8 +731,8 @@ fun ApexVideoPlayerView(
             .background(PlayerPalette.background)
             .testTag("player_screen_root")
     ) {
-        // Video Thumbnail Preview Overlay when buffering or loading frames
-        if (state.uri.isNotBlank() && !state.isAudioOnlyMode && (state.isBuffering || state.videoWidthPx == 0)) {
+        // Video Thumbnail Preview Backdrop while waiting for the first video frame (spinner is rendered separately to prevent duplicates)
+        if (state.uri.isNotBlank() && !state.isAudioOnlyMode && state.videoWidthPx == 0 && state.errorMessage == null) {
             val cachedThumb = remember(state.uri) { com.example.ui.components.VideoThumbnailLoader.getCached(state.uri, false) }
             Box(
                 modifier = Modifier
@@ -753,23 +753,6 @@ fun ApexVideoPlayerView(
                         .fillMaxSize()
                         .background(Color.Black.copy(alpha = 0.5f))
                 )
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    androidx.compose.material3.CircularProgressIndicator(
-                        color = PlayerPalette.accent,
-                        modifier = Modifier.size(44.dp),
-                        strokeWidth = 3.dp
-                    )
-                    Text(
-                        text = if (state.isBuffering) "Buffering ${state.title}..." else "Loading ${state.title}...",
-                        color = PlayerPalette.textPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = PlusJakartaFontFamily
-                    )
-                }
             }
         }
 
@@ -827,6 +810,7 @@ fun ApexVideoPlayerView(
                             clipChildren = true
                             clipToPadding = true
                             useController = false
+                            setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                             setShutterBackgroundColor(AndroidColor.TRANSPARENT)
                             player = playerManager.player
 
@@ -1112,6 +1096,57 @@ fun ApexVideoPlayerView(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                 )
+            }
+
+            // Single standalone buffering indicator shown ONLY when center transport controls are hidden/locked
+            val controlsShowingCenterTransport = controlsVisible && !state.isLocked && !isInPiP
+            val showStandaloneBuffering = state.uri.isNotBlank() &&
+                !state.isAudioOnlyMode &&
+                state.errorMessage == null &&
+                !controlsShowingCenterTransport &&
+                (state.isBuffering || (state.videoWidthPx == 0 && state.isPlaying))
+
+            if (showStandaloneBuffering) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .testTag("player_standalone_buffering_indicator"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isInPiP) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            color = PlayerPalette.accent,
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.5.dp
+                        )
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = PlayerPalette.overlayPill,
+                            border = BorderStroke(1.dp, PlayerPalette.borderStrong)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                androidx.compose.material3.CircularProgressIndicator(
+                                    color = PlayerPalette.accent,
+                                    modifier = Modifier.size(34.dp),
+                                    strokeWidth = 3.dp
+                                )
+                                Text(
+                                    text = if (state.isBuffering) "Buffering…" else "Loading…",
+                                    color = PlayerPalette.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = PlusJakartaFontFamily,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             PlayerControlsOverlay(
