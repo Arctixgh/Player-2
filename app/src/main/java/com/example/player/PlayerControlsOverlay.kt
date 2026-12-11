@@ -1,6 +1,8 @@
 package com.example.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -162,8 +164,8 @@ fun PlayerControlsOverlay(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(180)),
-        exit = fadeOut(tween(220)),
+        enter = fadeIn(tween(durationMillis = 240, easing = FastOutSlowInEasing)),
+        exit = fadeOut(tween(durationMillis = 260, easing = FastOutSlowInEasing)),
         modifier = modifier.fillMaxSize()
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -173,7 +175,13 @@ fun PlayerControlsOverlay(
             val verticalPadding = if (isCompactHeight) 8.dp else 12.dp
             val barMaxWidth = if (isWideBounds) 920.dp else 640.dp
 
-            if (state.isLocked) {
+            Crossfade(
+                targetState = state.isLocked,
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                label = "player_hud_lock_crossfade",
+                modifier = Modifier.fillMaxSize()
+            ) { locked ->
+                if (locked) {
                 val fastSpeedTarget = state.temporarySpeedValue.coerceAtLeast(1.5f)
                 val isFastSpeedOn = state.isTemporarySpeedActive || state.isTemporarySpeedLocked || state.playbackSpeed >= fastSpeedTarget - 0.01f
                 val compactSpeedLabel = formatCompactSpeedLabel(fastSpeedTarget)
@@ -491,10 +499,9 @@ fun PlayerControlsOverlay(
                         }
                     }
                 }
-                return@BoxWithConstraints
-            }
-
-            // Proportional Top & Bottom Legibility Scrims (scale cleanly in landscape and portrait)
+                } else {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        // Proportional Top & Bottom Legibility Scrims (scale cleanly in landscape and portrait)
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -502,7 +509,7 @@ fun PlayerControlsOverlay(
                     .fillMaxHeight(
                         when {
                             isCompactHeight -> 0.30f
-                            !isWideBounds -> 0.26f
+                            !isWideBounds -> 0.20f
                             else -> 0.22f
                         }
                     )
@@ -533,38 +540,32 @@ fun PlayerControlsOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // 1. TOP BAR: Adaptive Minimal Cinema Header
-                // Portrait uses a minimal 2-tier floating layout (circular buttons + full-width title/file/meta)
-                // matching fullscreen landscape's clean floating-on-scrim aesthetic without bulky boxes or cards.
+                // Portrait keeps a simple, clean 2-row layout (action buttons + media title only)
+                // without extra filename or technical metadata clutter.
                 // Landscape/Wide keeps a compact single-row header to maximize vertical video space.
                 val topIconSize = if (isCompactHeight) 40.dp else 44.dp
                 val topGlyphSize = if (isCompactHeight) 19.dp else 20.dp
                 val displayTitle = remember(state.title, state.uri) {
                     resolveDisplayTitle(state.title, state.uri)
                 }
-                val displayFileName = remember(state.uri, state.title, state.stats.mediaSource) {
-                    resolveDisplayFileName(state.uri, state.title, state.stats.mediaSource)
-                }
                 val metaLine = remember(state.stats, state.playbackSpeed, state.isAudioOnlyMode) {
+                    fun String.validMeta(): String? {
+                        val trimmed = trim()
+                        return trimmed.takeIf {
+                            it.isNotEmpty() &&
+                                it != "--" &&
+                                !it.equals("N/A", ignoreCase = true) &&
+                                !it.equals("Auto-Detect", ignoreCase = true) &&
+                                !it.equals("Unknown", ignoreCase = true)
+                        }
+                    }
                     listOfNotNull(
-                        state.stats.detectedFormat.takeIf { it != "--" && it != "Auto-Detect" },
-                        if (state.isAudioOnlyMode) "Audio Only" else state.stats.resolution.takeIf { it != "--" },
-                        state.stats.fps.takeIf { it != "--" },
-                        state.stats.audioFormat.takeIf { it != "--" },
+                        state.stats.detectedFormat.validMeta(),
+                        if (state.isAudioOnlyMode) "Audio Only" else state.stats.resolution.validMeta(),
+                        state.stats.fps.validMeta(),
+                        state.stats.audioFormat.validMeta(),
                         if (state.playbackSpeed != 1.0f) "${state.playbackSpeed}x" else null
                     ).joinToString(" • ")
-                }
-                val portraitMetaLine = remember(metaLine, state.isStream, state.isAudioOnlyMode, state.stats.mediaSource, state.playbackSpeed) {
-                    metaLine.ifBlank {
-                        listOfNotNull(
-                            state.stats.mediaSource.takeIf { it != "--" }
-                                ?: when {
-                                    state.isAudioOnlyMode -> "Audio Only"
-                                    state.isStream -> "Stream"
-                                    else -> "Local Video"
-                                },
-                            if (state.playbackSpeed != 1.0f) "${state.playbackSpeed}x" else null
-                        ).joinToString(" • ")
-                    }
                 }
                 val sleepRemainingMs = (state.sleepTimerRemainingSec ?: 0L) * 1000L
                 val hasActiveBadges = state.isLiveStream ||
@@ -765,51 +766,21 @@ fun PlayerControlsOverlay(
                             }
                         }
 
-                        // Portrait Row 2: Clean floating title, distinct file name, and metadata directly on scrim
-                        Column(
+                        // Portrait Row 2: Simple, uncluttered media title only
+                        Text(
+                            text = displayTitle,
+                            color = PlayerPalette.textPrimary,
+                            fontSize = 16.sp,
+                            lineHeight = 21.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = OutfitFontFamily,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                text = displayTitle,
-                                color = PlayerPalette.textPrimary,
-                                fontSize = 16.sp,
-                                lineHeight = 21.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = OutfitFontFamily,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("player_title_text")
-                            )
-                            if (!displayFileName.equals(displayTitle, ignoreCase = true) && displayFileName != "Direct Media") {
-                                Text(
-                                    text = displayFileName,
-                                    color = PlayerPalette.textSecondary,
-                                    fontSize = 11.sp,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("player_filename_text")
-                                )
-                            }
-                            Text(
-                                text = portraitMetaLine,
-                                color = PlayerPalette.textSecondary,
-                                fontSize = 11.sp,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("player_meta_text")
-                            )
-                        }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("player_title_text")
+                        )
                     }
 
                     // Active Status Pills (clean minimal floating pills shared across Portrait and Landscape)
@@ -1150,6 +1121,9 @@ fun PlayerControlsOverlay(
                                 }
                             }
                         }
+                    }
+                }
+            }
                     }
                 }
             }

@@ -30,6 +30,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -112,6 +113,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -911,7 +913,7 @@ fun ApexVideoPlayerView(
                 enableSeekGesture = settings.gestureSeek,
                 enableZoomGesture = settings.gesturePinchZoom && !state.isAudioOnlyMode && !isInPiP,
                 zoomScale = zoomScaleAnim.value,
-                controlsVisible = controlsVisible,
+                controlsVisible = controlsVisible && !isVideoEnhancementImmersive,
                 controlsTimeoutSec = settings.controlsTimeoutSec,
                 isNightMode = state.isNightMode,
                 isAudioOnlyMode = state.isAudioOnlyMode,
@@ -1085,13 +1087,15 @@ fun ApexVideoPlayerView(
                 !controlsShowingCenterTransport &&
                 (state.isBuffering || (state.videoWidthPx == 0 && state.isPlaying))
 
-            if (showStandaloneBuffering) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .testTag("player_standalone_buffering_indicator"),
-                    contentAlignment = Alignment.Center
-                ) {
+            AnimatedVisibility(
+                visible = showStandaloneBuffering,
+                enter = fadeIn(tween(durationMillis = 220, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(durationMillis = 220, easing = FastOutSlowInEasing)),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .testTag("player_standalone_buffering_indicator")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
                     if (isInPiP) {
                         androidx.compose.material3.CircularProgressIndicator(
                             color = PlayerPalette.accent,
@@ -1372,7 +1376,7 @@ fun ApexVideoPlayerView(
                 }
             }
             CompositionLocalProvider(LocalUseInWindowSheetOverlay provides true) {
-                if (showAudioSheet) {
+                PlayerOverlayFadeHost(visible = showAudioSheet) {
                     AudioTrackSheet(
                         tracks = state.audioTracks,
                         isMuted = state.isMuted,
@@ -1388,7 +1392,7 @@ fun ApexVideoPlayerView(
                     )
                 }
 
-                if (showEqualizerSheet) {
+                PlayerOverlayFadeHost(visible = showEqualizerSheet) {
                     AudioEqualizerSheet(
                         equalizerState = state.equalizer,
                         isMuted = state.isMuted,
@@ -1401,7 +1405,7 @@ fun ApexVideoPlayerView(
                     )
                 }
 
-                if (showSubtitleSheet) {
+                PlayerOverlayFadeHost(visible = showSubtitleSheet) {
                     SubtitleSheet(
                         tracks = state.subtitleTracks,
                         subtitleDelayMs = state.subtitleDelayMs,
@@ -1425,7 +1429,7 @@ fun ApexVideoPlayerView(
                     )
                 }
 
-                if (showQualitySheet) {
+                PlayerOverlayFadeHost(visible = showQualitySheet) {
                     QualitySheet(
                         tracks = state.videoTracks,
                         isAutoQuality = state.isAutoQuality,
@@ -1436,7 +1440,7 @@ fun ApexVideoPlayerView(
                     )
                 }
 
-                if (showSpeedSheet) {
+                PlayerOverlayFadeHost(visible = showSpeedSheet) {
                     SpeedSheet(
                         currentSpeed = state.playbackSpeed,
                         tempSpeedSetting = state.temporarySpeedValue,
@@ -1446,7 +1450,7 @@ fun ApexVideoPlayerView(
                     )
                 }
 
-                if (showDisplaySheet) {
+                PlayerOverlayFadeHost(visible = showDisplaySheet) {
                     DisplayAspectSheet(
                         currentAspectRatio = state.aspectRatio,
                         videoUnderNotch = settings.videoUnderNotch,
@@ -1464,7 +1468,7 @@ fun ApexVideoPlayerView(
                     )
                 }
 
-                if (showToolsSheet) {
+                PlayerOverlayFadeHost(visible = showToolsSheet) {
                     PlaybackToolsSheet(
                         state = state,
                         videoUnderNotch = settings.videoUnderNotch,
@@ -1505,7 +1509,7 @@ fun ApexVideoPlayerView(
                     )
                 }
 
-                if (showOptionsSheet) {
+                PlayerOverlayFadeHost(visible = showOptionsSheet) {
                     PlayerOptionsSheet(
                         state = state,
                         videoUnderNotch = settings.videoUnderNotch,
@@ -1573,7 +1577,7 @@ fun ApexVideoPlayerView(
                     )
                 }
 
-                if (showVideoEnhancementSheet) {
+                PlayerOverlayFadeHost(visible = showVideoEnhancementSheet) {
                     VideoEnhancementSheet(
                         config = activeEnhancementConfig,
                         capability = enhancementCapability,
@@ -1656,7 +1660,7 @@ fun ApexVideoPlayerView(
                     )
                 }
 
-                if (showCustomizationSheet) {
+                PlayerOverlayFadeHost(visible = showCustomizationSheet) {
                     PlayerCustomizationSheet(
                         settings = settings,
                         callbacks = customizationCallbacks.copy(
@@ -1676,7 +1680,7 @@ fun ApexVideoPlayerView(
                     )
                 }
 
-                if (showGuideSheet) {
+                PlayerOverlayFadeHost(visible = showGuideSheet) {
                     PlayerGuideSheet(
                         playerState = state,
                         settings = settings,
@@ -1812,6 +1816,23 @@ fun ApexVideoPlayerView(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun PlayerOverlayFadeHost(
+    visible: Boolean,
+    content: @Composable () -> Unit
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(durationMillis = 220, easing = FastOutSlowInEasing)),
+        exit = fadeOut(tween(durationMillis = 190, easing = FastOutSlowInEasing)),
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(100f)
+    ) {
+        content()
     }
 }
 

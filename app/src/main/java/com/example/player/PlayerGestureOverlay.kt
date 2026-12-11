@@ -3,6 +3,7 @@ package com.example.player
 import android.view.MotionEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -1465,8 +1466,10 @@ fun PlayerGestureOverlay(
         }
         AnimatedVisibility(
             visible = showBrightnessRail,
-            enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.94f),
-            exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f),
+            enter = fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                scaleIn(initialScale = 0.96f, animationSpec = tween(240, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(260, easing = FastOutSlowInEasing)) +
+                scaleOut(targetScale = 0.96f, animationSpec = tween(260, easing = FastOutSlowInEasing)),
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .safeDrawingPadding()
@@ -1515,8 +1518,10 @@ fun PlayerGestureOverlay(
         }
         AnimatedVisibility(
             visible = showVolumeRail,
-            enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.94f),
-            exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f),
+            enter = fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                scaleIn(initialScale = 0.96f, animationSpec = tween(240, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(260, easing = FastOutSlowInEasing)) +
+                scaleOut(targetScale = 0.96f, animationSpec = tween(260, easing = FastOutSlowInEasing)),
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .safeDrawingPadding()
@@ -1559,8 +1564,8 @@ fun PlayerGestureOverlay(
         // 4. Left Double-Tap Rewind Indicator
         AnimatedVisibility(
             visible = activeHud == GestureHudType.DOUBLE_TAP_REWIND,
-            enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.94f),
-            exit = fadeOut(tween(180)),
+            enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) + scaleIn(initialScale = 0.94f, animationSpec = tween(180, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(210, easing = FastOutSlowInEasing)),
             modifier = Modifier.align(Alignment.CenterStart)
         ) {
             DoubleTapSeekRipple(isForward = false, text = hudText)
@@ -1569,8 +1574,8 @@ fun PlayerGestureOverlay(
         // 5. Right Double-Tap Forward Indicator
         AnimatedVisibility(
             visible = activeHud == GestureHudType.DOUBLE_TAP_FORWARD,
-            enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.94f),
-            exit = fadeOut(tween(180)),
+            enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) + scaleIn(initialScale = 0.94f, animationSpec = tween(180, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(210, easing = FastOutSlowInEasing)),
             modifier = Modifier.align(Alignment.CenterEnd)
         ) {
             DoubleTapSeekRipple(isForward = true, text = hudText)
@@ -1579,8 +1584,8 @@ fun PlayerGestureOverlay(
         // 6. Center Seek / Play-Pause HUD
         AnimatedVisibility(
             visible = activeHud == GestureHudType.SEEK || activeHud == GestureHudType.DOUBLE_TAP_PLAY_PAUSE,
-            enter = fadeIn() + scaleIn(initialScale = 0.94f),
-            exit = fadeOut(),
+            enter = fadeIn(tween(190, easing = FastOutSlowInEasing)) + scaleIn(initialScale = 0.95f, animationSpec = tween(190, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(210, easing = FastOutSlowInEasing)),
             modifier = Modifier.align(Alignment.Center)
         ) {
             if (activeHud == GestureHudType.SEEK) {

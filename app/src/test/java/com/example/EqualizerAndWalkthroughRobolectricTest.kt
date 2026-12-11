@@ -428,7 +428,8 @@ class EqualizerAndWalkthroughRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("player_equalizer_button", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("player_title_text", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("player_meta_text", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("player_filename_text", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("player_meta_text", useUnmergedTree = true).assertDoesNotExist()
 
         val titleBounds = composeRule.onNodeWithTag("player_title_text", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
@@ -489,7 +490,7 @@ class EqualizerAndWalkthroughRobolectricTest {
     }
 
     @Test
-    fun `portrait top bar keeps filename, media title, metadata, and status indicators visible and properly padded`() {
+    fun `portrait top bar keeps header simple with title and active status indicators without extra metadata clutter`() {
         val sampleState = PlayerUiState(
             uri = "https://cdn.example.com/shows/20%20S04%20Phineas%20And%20Ferb.mkv?token=abc",
             title = "20 S04 Phineas And Ferb 720p WEBRiP Hindi + English + Tamil + Telugu",
@@ -547,22 +548,17 @@ class EqualizerAndWalkthroughRobolectricTest {
         composeRule.onNodeWithTag("player_portrait_mode_badge", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("player_portrait_header_card", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("player_title_text", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("player_filename_text", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("player_meta_text", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("player_filename_text", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("player_meta_text", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("player_status_indicators_row", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("player_status_eq_pill", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("player_status_night_pill", useUnmergedTree = true).assertIsDisplayed()
 
-        composeRule.onNodeWithText("20 S04 Phineas And Ferb.mkv", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("EQ • Rock • Bass 30%", useUnmergedTree = true).assertIsDisplayed()
 
         val rootBounds = composeRule.onNodeWithTag("portrait_header_test_root", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
         val titleBounds = composeRule.onNodeWithTag("player_title_text", useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot
-        val fileBounds = composeRule.onNodeWithTag("player_filename_text", useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot
-        val metaBounds = composeRule.onNodeWithTag("player_meta_text", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
         val statusRowBounds = composeRule.onNodeWithTag("player_status_indicators_row", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
@@ -571,9 +567,7 @@ class EqualizerAndWalkthroughRobolectricTest {
 
         assertTrue("Title must sit cleanly below top bar buttons", titleBounds.top >= backBounds.bottom)
         assertTrue("Title must have proper horizontal padding from screen edges", titleBounds.left > rootBounds.left + 12f && titleBounds.right < rootBounds.right - 12f)
-        assertTrue("File name must sit cleanly below title", fileBounds.top >= titleBounds.bottom)
-        assertTrue("Metadata must sit cleanly below file name", metaBounds.top >= fileBounds.bottom)
-        assertTrue("Active status pills must sit below metadata", statusRowBounds.top >= metaBounds.bottom)
+        assertTrue("Active status pills must sit cleanly below title", statusRowBounds.top >= titleBounds.bottom)
         assertTrue("Active status pills must align with title horizontal padding", statusRowBounds.left >= titleBounds.left - 1f)
     }
 

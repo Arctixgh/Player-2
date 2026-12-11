@@ -5,6 +5,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -33,8 +36,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -221,8 +222,10 @@ fun PlaybackStatsOverlay(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + scaleIn(initialScale = 0.95f),
-        exit = fadeOut() + scaleOut(targetScale = 0.95f),
+        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+            scaleIn(initialScale = 0.96f, animationSpec = tween(220, easing = FastOutSlowInEasing)),
+        exit = fadeOut(tween(190, easing = FastOutSlowInEasing)) +
+            scaleOut(targetScale = 0.96f, animationSpec = tween(190, easing = FastOutSlowInEasing)),
         modifier = modifier
     ) {
         Column(
@@ -298,7 +301,12 @@ fun PlaybackStatsOverlay(
                 color = Color.White.copy(alpha = 0.10f)
             )
 
-            if (showCustomizeFields) {
+            Crossfade(
+                targetState = showCustomizeFields,
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                label = "stats_content_crossfade"
+            ) { customizing ->
+            if (customizing) {
                 // Compact 2-column chip grid for fast metric toggling without tall switches
                 Column(
                     modifier = Modifier
@@ -397,6 +405,7 @@ fun PlaybackStatsOverlay(
                         }
                     }
                 }
+            }
             }
         }
     }
