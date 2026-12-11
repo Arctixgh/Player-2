@@ -631,8 +631,8 @@ class SubtitleFullscreenPipRobolectricTest {
         // Verify expanded bold font catalog is available and resolves Normal vs Bold typefaces cleanly
         val expectedBoldIds = listOf(
             "ROBOTO_BOLD", "ROBOTO_BLACK", "OPEN_SANS_BOLD", "LATO_BOLD",
-            "MONTSERRAT_BOLD", "NOTO_SANS_BOLD", "SOURCE_SANS_3_BOLD",
-            "ROBOTO_SEMIBOLD", "OPEN_SANS_SEMIBOLD", "NOTO_SANS", "SOURCE_SANS_3"
+            "MONTSERRAT_BOLD", "PLUS_JAKARTA_BOLD", "OUTFIT_BOLD",
+            "ROBOTO_SEMIBOLD", "OPEN_SANS_SEMIBOLD", "PLUS_JAKARTA_SANS", "OUTFIT"
         )
         expectedBoldIds.forEach { id ->
             val opt = SubtitleFontOption.entries.firstOrNull { it.id == id }
@@ -645,6 +645,9 @@ class SubtitleFullscreenPipRobolectricTest {
                 assertTrue("Expected $id default weight >= SemiBold", opt!!.fontWeight >= FontWeight.SemiBold)
             }
         }
+        // Legacy saved font IDs still resolve cleanly
+        assertEquals(SubtitleFontOption.PLUS_JAKARTA_BOLD, SubtitleFontOption.fromId("NOTO_SANS_BOLD"))
+        assertEquals(SubtitleFontOption.OUTFIT_BOLD, SubtitleFontOption.fromId("SOURCE_SANS_3_BOLD"))
 
         // Verify live PiP subtitle overlay switches FontWeight and activates bold stroke across fonts
         var fontId by mutableStateOf(SubtitleFontOption.ROBOTO.id)
@@ -666,8 +669,8 @@ class SubtitleFullscreenPipRobolectricTest {
 
         listOf(
             SubtitleFontOption.ROBOTO.id,
-            SubtitleFontOption.NOTO_SANS_BOLD.id,
-            SubtitleFontOption.SOURCE_SANS_3_BOLD.id,
+            SubtitleFontOption.PLUS_JAKARTA_BOLD.id,
+            SubtitleFontOption.OUTFIT_BOLD.id,
             SubtitleFontOption.ARCHIVO_BLACK.id
         ).forEach { testFontId ->
             composeRule.runOnIdle {
@@ -692,12 +695,12 @@ class SubtitleFullscreenPipRobolectricTest {
         prefs.resetMainSubtitleDefaults()
         prefs.resetPipSubtitleDefaults()
 
-        prefs.updateSubtitleFont(SubtitleFontOption.NOTO_SANS_BOLD.id)
+        prefs.updateSubtitleFont(SubtitleFontOption.PLUS_JAKARTA_BOLD.id)
         prefs.updateSubtitleFontWeight("BOLD")
         prefs.updateSubtitleBackgroundOpacity(70)
 
         val saved = prefs.settings.first()
-        assertEquals(SubtitleFontOption.NOTO_SANS_BOLD.id, saved.subtitleFont)
+        assertEquals(SubtitleFontOption.PLUS_JAKARTA_BOLD.id, saved.subtitleFont)
         assertEquals("BOLD", saved.subtitleFontWeight)
         assertEquals(70, saved.subtitleBackgroundOpacity)
         assertEquals(PipSubtitleStyle.DEFAULT, saved.toPipSubtitleStyle())
@@ -706,7 +709,7 @@ class SubtitleFullscreenPipRobolectricTest {
         val decoded = PrismBackupSerializer.decodeSettingsFromJson(encoded).getOrThrow()
         assertEquals("BOLD", decoded.subtitleFontWeight)
         assertEquals(70, decoded.subtitleBackgroundOpacity)
-        assertEquals(SubtitleFontOption.NOTO_SANS_BOLD.id, decoded.subtitleFont)
+        assertEquals(SubtitleFontOption.PLUS_JAKARTA_BOLD.id, decoded.subtitleFont)
     }
 
     @Test

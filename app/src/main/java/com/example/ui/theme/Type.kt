@@ -42,8 +42,8 @@ val InterSubtitleFontFamily = FontFamily(Font(R.font.inter, FontWeight.Normal))
 val PoppinsSubtitleFontFamily = FontFamily(Font(R.font.poppins, FontWeight.Normal))
 val MontserratSubtitleFontFamily = FontFamily(Font(R.font.montserrat, FontWeight.Normal))
 val LatoSubtitleFontFamily = FontFamily(Font(R.font.lato, FontWeight.Normal))
-val NotoSansSubtitleFontFamily = FontFamily(Font(R.font.noto_sans, FontWeight.Normal))
-val SourceSans3SubtitleFontFamily = FontFamily(Font(R.font.source_sans_3, FontWeight.Normal))
+val PlusJakartaSubtitleFontFamily = FontFamily(Font(R.font.plus_jakarta_sans, FontWeight.Normal))
+val OutfitSubtitleFontFamily = FontFamily(Font(R.font.outfit, FontWeight.Normal))
 val NunitoSubtitleFontFamily = FontFamily(Font(R.font.nunito, FontWeight.Normal))
 val RubikSubtitleFontFamily = FontFamily(Font(R.font.rubik, FontWeight.Normal))
 val MerriweatherSubtitleFontFamily = FontFamily(Font(R.font.merriweather, FontWeight.Normal))
@@ -74,8 +74,8 @@ enum class SubtitleFontOption(
     OPEN_SANS_BOLD("OPEN_SANS_BOLD", "Open Sans Bold", R.font.open_sans, OpenSansSubtitleFontFamily, FontWeight.Bold, "Bold", true),
     LATO_BOLD("LATO_BOLD", "Lato Bold", R.font.lato, LatoSubtitleFontFamily, FontWeight.Bold, "Bold", true),
     MONTSERRAT_BOLD("MONTSERRAT_BOLD", "Montserrat Bold", R.font.montserrat, MontserratSubtitleFontFamily, FontWeight.Bold, "Bold", true),
-    NOTO_SANS_BOLD("NOTO_SANS_BOLD", "Noto Sans Bold", R.font.noto_sans, NotoSansSubtitleFontFamily, FontWeight.Bold, "Bold", true),
-    SOURCE_SANS_3_BOLD("SOURCE_SANS_3_BOLD", "Source Sans 3 Bold", R.font.source_sans_3, SourceSans3SubtitleFontFamily, FontWeight.Bold, "Bold", true),
+    PLUS_JAKARTA_BOLD("PLUS_JAKARTA_BOLD", "Plus Jakarta Bold", R.font.plus_jakarta_sans, PlusJakartaSubtitleFontFamily, FontWeight.Bold, "Bold", true),
+    OUTFIT_BOLD("OUTFIT_BOLD", "Outfit Bold", R.font.outfit, OutfitSubtitleFontFamily, FontWeight.Bold, "Bold", true),
     ROBOTO_SEMIBOLD("ROBOTO_SEMIBOLD", "Roboto SemiBold", R.font.roboto, RobotoSubtitleFontFamily, FontWeight.SemiBold, "Bold", true),
     OPEN_SANS_SEMIBOLD("OPEN_SANS_SEMIBOLD", "Open Sans SemiBold", R.font.open_sans, OpenSansSubtitleFontFamily, FontWeight.SemiBold, "Bold", true),
     PAYTONE_ONE("PAYTONE_ONE", "Paytone Bold", R.font.paytone_one, PaytoneOneFontFamily, FontWeight.Black, "Bold", false),
@@ -86,8 +86,8 @@ enum class SubtitleFontOption(
     OSWALD_BOLD("OSWALD_BOLD", "Oswald Bold", R.font.oswald, OswaldFontFamily, FontWeight.Bold, "Cinema", false),
     ROBOTO("ROBOTO", "Roboto Clean", R.font.roboto, RobotoSubtitleFontFamily, FontWeight.Normal, "Sans", true),
     OPEN_SANS("OPEN_SANS", "Open Sans", R.font.open_sans, OpenSansSubtitleFontFamily, FontWeight.Normal, "Sans", true),
-    NOTO_SANS("NOTO_SANS", "Noto Sans", R.font.noto_sans, NotoSansSubtitleFontFamily, FontWeight.Normal, "Sans", true),
-    SOURCE_SANS_3("SOURCE_SANS_3", "Source Sans 3", R.font.source_sans_3, SourceSans3SubtitleFontFamily, FontWeight.Normal, "Sans", true),
+    PLUS_JAKARTA_SANS("PLUS_JAKARTA_SANS", "Plus Jakarta Sans", R.font.plus_jakarta_sans, PlusJakartaSubtitleFontFamily, FontWeight.Normal, "Sans", true),
+    OUTFIT("OUTFIT", "Outfit Clean", R.font.outfit, OutfitSubtitleFontFamily, FontWeight.Normal, "Sans", true),
     INTER("INTER", "Inter Modern", R.font.inter, InterSubtitleFontFamily, FontWeight.Normal, "Sans", true),
     POPPINS("POPPINS", "Poppins", R.font.poppins, PoppinsSubtitleFontFamily, FontWeight.Medium, "Sans", true),
     MONTSERRAT("MONTSERRAT", "Montserrat", R.font.montserrat, MontserratSubtitleFontFamily, FontWeight.Medium, "Sans", true),
@@ -99,8 +99,16 @@ enum class SubtitleFontOption(
     JETBRAINS_MONO("JETBRAINS_MONO", "JetBrains Mono", R.font.jetbrains_mono, JetBrainsMonoSubtitleFontFamily, FontWeight.Medium, "Mono", true);
 
     companion object {
-        fun fromId(id: String?): SubtitleFontOption =
-            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: ARCHIVO_BLACK
+        fun fromId(id: String?): SubtitleFontOption {
+            val normalized = id?.trim()?.uppercase() ?: return ARCHIVO_BLACK
+            return when (normalized) {
+                "NOTO_SANS_BOLD" -> PLUS_JAKARTA_BOLD
+                "NOTO_SANS" -> PLUS_JAKARTA_SANS
+                "SOURCE_SANS_3_BOLD" -> OUTFIT_BOLD
+                "SOURCE_SANS_3" -> OUTFIT
+                else -> entries.firstOrNull { it.id.equals(normalized, ignoreCase = true) } ?: ARCHIVO_BLACK
+            }
+        }
     }
 }
 
