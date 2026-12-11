@@ -537,10 +537,17 @@ class ApexPlayerManager(private val context: Context) {
 
             override fun onCues(cueGroup: CueGroup) {
                 if (isReleased) return
-                val text = cueGroup.cues.mapNotNull { it.text?.toString() }
-                    .filter { it.isNotBlank() }
-                    .joinToString("\n")
-                _uiState.update { it.copy(currentSubtitleText = text) }
+                val rawTexts = cueGroup.cues.mapNotNull { it.text }.filter { it.isNotBlank() }
+                val text = rawTexts.joinToString("\n") { it.toString() }
+                val styled = if (rawTexts.isEmpty()) null else buildStyledSubtitleText(rawTexts)
+                val hasBitmap = cueGroup.cues.any { it.bitmap != null }
+                _uiState.update {
+                    it.copy(
+                        currentSubtitleText = text,
+                        currentSubtitleStyledText = styled,
+                        hasBitmapSubtitleCues = hasBitmap
+                    )
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -1436,6 +1443,8 @@ class ApexPlayerManager(private val context: Context) {
                 subtitleTracks = emptyList(),
                 videoTracks = emptyList(),
                 currentSubtitleText = "",
+                currentSubtitleStyledText = null,
+                hasBitmapSubtitleCues = false,
                 isAudioOnlyMode = isExplicitAudio,
                 hasVideoTrack = !isExplicitAudio,
                 isAutoQuality = true,
@@ -2189,6 +2198,13 @@ class ApexPlayerManager(private val context: Context) {
                 trackSelector.parameters = trackSelector.parameters.buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                     .build()
+                _uiState.update {
+                    it.copy(
+                        currentSubtitleText = "",
+                        currentSubtitleStyledText = null,
+                        hasBitmapSubtitleCues = false
+                    )
+                }
                 AppLogger.info(
                     category = LogCategory.TRACK,
                     component = "SubtitleTrack",
@@ -2206,6 +2222,13 @@ class ApexPlayerManager(private val context: Context) {
                                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                                     .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i))
                                     .build()
+                                _uiState.update {
+                                    it.copy(
+                                        currentSubtitleText = "",
+                                        currentSubtitleStyledText = null,
+                                        hasBitmapSubtitleCues = false
+                                    )
+                                }
                                 AppLogger.info(
                                     category = LogCategory.TRACK,
                                     component = "SubtitleTrack",

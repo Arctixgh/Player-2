@@ -1,5 +1,6 @@
 package com.example.player
 
+import androidx.compose.ui.text.AnnotatedString
 import androidx.media3.common.Format
 import androidx.media3.common.Player
 import com.example.streaming.ClassifiedPlaybackError
@@ -137,6 +138,8 @@ data class PlayerUiState(
     val isAtLiveEdge: Boolean = true,
     val liveOffsetMs: Long = 0L,
     val currentSubtitleText: String = "",
+    val currentSubtitleStyledText: AnnotatedString? = null,
+    val hasBitmapSubtitleCues: Boolean = false,
     val equalizer: EqualizerState = EqualizerState()
 )
 

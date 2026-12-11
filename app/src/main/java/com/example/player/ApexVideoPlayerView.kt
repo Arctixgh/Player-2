@@ -18,7 +18,6 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
-import android.util.TypedValue
 import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.TextureView
@@ -33,7 +32,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -94,7 +92,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
@@ -115,7 +112,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Surface
@@ -129,8 +125,6 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlayerPalette
 import com.example.ui.theme.PlusJakartaFontFamily
-import com.example.ui.theme.SubtitleFontOption
-import com.example.ui.theme.resolveSubtitleTypeface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -468,6 +462,12 @@ fun ApexVideoPlayerView(
         }
     }
 
+    LaunchedEffect(settings.subtitleFontSize) {
+        if (state.subtitleFontSizeSp != settings.subtitleFontSize) {
+            playerManager.setSubtitleFontSize(settings.subtitleFontSize)
+        }
+    }
+
     LaunchedEffect(screenshotMessage) {
         if (screenshotMessage != null) {
             delay(2400L)
@@ -754,33 +754,11 @@ fun ApexVideoPlayerView(
                         setShutterBackgroundColor(AndroidColor.TRANSPARENT)
                         player = playerManager.player
 
-                        subtitleView?.apply {
-                            val fgColor = try { AndroidColor.parseColor(settings.subtitleTextColor) } catch (_: Exception) { AndroidColor.WHITE }
-                            val bgColor = try { AndroidColor.parseColor(settings.subtitleBackgroundColor) } catch (_: Exception) { AndroidColor.argb(180, 9, 11, 16) }
-                            val edgeType = when(settings.subtitleEdgeType) {
-                                "DROP_SHADOW" -> CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
-                                "NONE" -> CaptionStyleCompat.EDGE_TYPE_NONE
-                                else -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
-                            }
-                            setStyle(
-                                CaptionStyleCompat(
-                                    fgColor,
-                                    bgColor,
-                                    AndroidColor.TRANSPARENT,
-                                    edgeType,
-                                    AndroidColor.BLACK,
-                                    resolveSubtitleTypeface(ctx, settings.subtitleFont)
-                                )
-                            )
-                            setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, state.subtitleFontSizeSp.toFloat())
-                            val bottomMargin = when(settings.subtitlePosition) {
-                                "TOP" -> (height * 0.7f).toInt().coerceAtLeast(32)
-                                "CENTER" -> (height * 0.35f).toInt().coerceAtLeast(32)
-                                else -> 32
-                            }
-                            setPadding(32, 0, 32, bottomMargin)
-                            visibility = if (isInPiP || !isLandscape) View.GONE else View.VISIBLE
-                        }
+                        configurePlayerViewSubtitles(
+                            subtitleView = subtitleView,
+                            isInPiP = isInPiP,
+                            hasBitmapOnlyCues = state.hasBitmapSubtitleCues && state.currentSubtitleText.isBlank()
+                        )
                         playerViewRef = this
                     }
                 },
@@ -795,36 +773,11 @@ fun ApexVideoPlayerView(
                         AspectRatioMode.RATIO_4_3 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
                         AspectRatioMode.CENTER -> AspectRatioFrameLayout.RESIZE_MODE_FIT
                     }
-                    playerView.subtitleView?.apply {
-                        val fgColor = try { AndroidColor.parseColor(settings.subtitleTextColor) } catch (_: Exception) { AndroidColor.WHITE }
-                        val bgColor = try { AndroidColor.parseColor(settings.subtitleBackgroundColor) } catch (_: Exception) { AndroidColor.argb(180, 9, 11, 16) }
-                        val edgeType = when(settings.subtitleEdgeType) {
-                            "DROP_SHADOW" -> CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
-                            "NONE" -> CaptionStyleCompat.EDGE_TYPE_NONE
-                            else -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
-                        }
-                        setStyle(
-                            CaptionStyleCompat(
-                                fgColor,
-                                bgColor,
-                                AndroidColor.TRANSPARENT,
-                                edgeType,
-                                AndroidColor.BLACK,
-                                resolveSubtitleTypeface(playerView.context, settings.subtitleFont)
-                            )
-                        )
-                        setFixedTextSize(
-                            TypedValue.COMPLEX_UNIT_SP,
-                            state.subtitleFontSizeSp.toFloat()
-                        )
-                        val bottomMargin = when(settings.subtitlePosition) {
-                            "TOP" -> (height * 0.7f).toInt().coerceAtLeast(32)
-                            "CENTER" -> (height * 0.35f).toInt().coerceAtLeast(32)
-                            else -> 32
-                        }
-                        setPadding(32, 0, 32, bottomMargin)
-                        visibility = if (isInPiP || !isLandscape) View.GONE else View.VISIBLE
-                    }
+                    configurePlayerViewSubtitles(
+                        subtitleView = playerView.subtitleView,
+                        isInPiP = isInPiP,
+                        hasBitmapOnlyCues = state.hasBitmapSubtitleCues && state.currentSubtitleText.isBlank()
+                    )
                 },
                 modifier = videoSurfaceModifier.onGloballyPositioned { coords ->
                     if (!isInPiP && onVideoBoundsChanged != null) {
@@ -997,17 +950,20 @@ fun ApexVideoPlayerView(
                 onRegisterTargetBounds = { id, rect -> registerTargetBounds(id, rect) }
             )
 
-            // VERTICAL MODE SUBTITLES: Positioned at the bottom of the screen (not on video)
-            if (!isLandscape && !isInPiP && state.currentSubtitleText.isNotBlank()) {
-                VerticalModeSubtitleOverlay(
+            // UNIFIED SUBTITLES (Portrait & Fullscreen Landscape): Preserves identical custom typography,
+            // color, backdrop, outline/shadow & position across orientations; PiP keeps native compact captions.
+            if (!isInPiP && state.currentSubtitleText.isNotBlank()) {
+                PlayerSubtitleOverlay(
                     text = state.currentSubtitleText,
-                    fontSizeSp = state.subtitleFontSizeSp,
+                    styledText = state.currentSubtitleStyledText,
+                    fontSizeSp = settings.subtitleFontSize,
                     textColorHex = settings.subtitleTextColor,
                     backgroundColorHex = settings.subtitleBackgroundColor,
                     edgeType = settings.subtitleEdgeType,
                     position = settings.subtitlePosition,
                     subtitleFontId = settings.subtitleFont,
                     controlsVisible = controlsVisible,
+                    isLandscape = isLandscape,
                     modifier = Modifier
                         .navigationBarsPadding()
                         .displayCutoutPadding()
@@ -1735,89 +1691,3 @@ private suspend fun saveBitmapToGallery(context: Context, bitmap: Bitmap): Boole
             false
         }
     }
-
-@Composable
-private fun VerticalModeSubtitleOverlay(
-    text: String,
-    fontSizeSp: Int,
-    textColorHex: String,
-    backgroundColorHex: String,
-    edgeType: String,
-    position: String,
-    subtitleFontId: String,
-    controlsVisible: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val subFontOption = SubtitleFontOption.fromId(subtitleFontId)
-    val fgColor = try {
-        Color(AndroidColor.parseColor(textColorHex))
-    } catch (_: Exception) {
-        Color.White
-    }
-
-    val bgColor = try {
-        Color(AndroidColor.parseColor(backgroundColorHex))
-    } catch (_: Exception) {
-        Color(0xCC080A10)
-    }
-
-    val textShadow = when (edgeType) {
-        "DROP_SHADOW" -> Shadow(
-            color = Color.Black.copy(alpha = 0.9f),
-            offset = Offset(3f, 3f),
-            blurRadius = 4f
-        )
-        "NONE" -> null
-        else -> Shadow( // OUTLINE
-            color = Color.Black.copy(alpha = 0.95f),
-            offset = Offset(0f, 0f),
-            blurRadius = 6f
-        )
-    }
-
-    val isTop = position.equals("TOP", ignoreCase = true)
-    val isCenter = position.equals("CENTER", ignoreCase = true)
-
-    val animatedBottomPadding by animateDpAsState(
-        targetValue = if (isTop || isCenter) 0.dp else if (controlsVisible) 96.dp else 28.dp,
-        animationSpec = tween(durationMillis = 220),
-        label = "verticalSubtitleBottomPadding"
-    )
-
-    val boxAlignment = when {
-        isTop -> Alignment.TopCenter
-        isCenter -> Alignment.Center
-        else -> Alignment.BottomCenter
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(
-                start = 20.dp,
-                end = 20.dp,
-                bottom = if (!isTop && !isCenter) animatedBottomPadding else 20.dp,
-                top = if (isTop) 72.dp else 20.dp
-            ),
-        contentAlignment = boxAlignment
-    ) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(bgColor)
-                .padding(horizontal = 14.dp, vertical = 6.dp)
-        ) {
-            Text(
-                text = text,
-                color = fgColor,
-                fontSize = fontSizeSp.sp,
-                lineHeight = (fontSizeSp * 1.35f).sp,
-                fontFamily = subFontOption.fontFamily,
-                fontWeight = subFontOption.fontWeight,
-                textAlign = TextAlign.Center,
-                style = textShadow?.let { TextStyle(shadow = it) } ?: TextStyle.Default,
-                modifier = Modifier.testTag("vertical_subtitle_text")
-            )
-        }
-    }
-}
