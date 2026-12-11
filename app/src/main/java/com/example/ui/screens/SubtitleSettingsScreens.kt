@@ -116,46 +116,42 @@ fun MainSubtitleSettingsScreen(
 
     BackHandler(onBack = onBack)
 
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .testTag("main_subtitle_settings_screen"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            PrismTopBar(
-                title = "Main Player Subtitles",
-                subtitle = "${appliedFont.label} · ${settings.subtitleFontSize}sp · $weightSummary",
-                applyStatusBarPadding = false,
-                horizontalPadding = 0.dp,
-                leading = {
-                    PrismIconButton(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back to Settings",
-                        onClick = onBack,
-                        modifier = Modifier.testTag("main_subtitle_back_button")
-                    )
-                },
-                trailing = {
-                    PrismChip(
-                        label = "Reset",
-                        selected = false,
-                        onClick = {
-                            stagedSubtitleFontId = PlayerSettings().subtitleFont
-                            onResetDefaults()
-                        },
-                        modifier = Modifier.testTag("settings_main_subtitle_reset")
-                    )
-                }
-            )
-        }
+        PrismTopBar(
+            title = "Main Player Subtitles",
+            subtitle = "${appliedFont.label} · ${settings.subtitleFontSize}sp · $weightSummary",
+            applyStatusBarPadding = false,
+            horizontalPadding = 0.dp,
+            leading = {
+                PrismIconButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back to Settings",
+                    onClick = onBack,
+                    modifier = Modifier.testTag("main_subtitle_back_button")
+                )
+            },
+            actions = {
+                PrismChip(
+                    label = "Reset",
+                    selected = false,
+                    onClick = {
+                        stagedSubtitleFontId = PlayerSettings().subtitleFont
+                        onResetDefaults()
+                    },
+                    modifier = Modifier.testTag("settings_main_subtitle_reset")
+                )
+            }
+        )
 
-        // Live Main Player Subtitle Preview Card
-        item {
-            SubtitleSectionCard(title = "Live Player Preview") {
+        // Live Main Player Subtitle Preview Card (pinned so font/style changes are seen immediately)
+        SubtitleSectionCard(title = "Live Player Preview") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -251,8 +247,15 @@ fun MainSubtitleSettingsScreen(
                     }
                 }
             }
-        }
 
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("main_subtitle_settings_screen"),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
         // Styling Options
         item {
             SubtitleSectionCard(title = "Typography & Appearance") {
@@ -424,6 +427,7 @@ fun MainSubtitleSettingsScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -461,49 +465,45 @@ fun PipSubtitleSettingsScreen(
 
     BackHandler(onBack = onBack)
 
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .testTag("pip_subtitle_settings_screen"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            PrismTopBar(
-                title = "PiP Subtitles",
-                subtitle = "${appliedFontOpt.label} · ${settings.pipSubtitleFontSize}sp · $activeWeightLabel",
-                applyStatusBarPadding = false,
-                horizontalPadding = 0.dp,
-                leading = {
-                    PrismIconButton(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back to Settings",
-                        onClick = onBack,
-                        modifier = Modifier.testTag("pip_subtitle_back_button")
-                    )
-                },
-                trailing = {
-                    PrismChip(
-                        label = "Reset",
-                        selected = false,
-                        onClick = {
-                            stagedPipFontId = PipSubtitleStyle.DEFAULT.subtitleFontId
-                            onResetDefaults()
-                        },
-                        modifier = Modifier.testTag("settings_pip_subtitle_reset")
-                    )
-                }
-            )
-        }
+        PrismTopBar(
+            title = "PiP Subtitles",
+            subtitle = "${appliedFontOpt.label} · ${settings.pipSubtitleFontSize}sp · $activeWeightLabel",
+            applyStatusBarPadding = false,
+            horizontalPadding = 0.dp,
+            leading = {
+                PrismIconButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back to Settings",
+                    onClick = onBack,
+                    modifier = Modifier.testTag("pip_subtitle_back_button")
+                )
+            },
+            actions = {
+                PrismChip(
+                    label = "Reset",
+                    selected = false,
+                    onClick = {
+                        stagedPipFontId = PipSubtitleStyle.DEFAULT.subtitleFontId
+                        onResetDefaults()
+                    },
+                    modifier = Modifier.testTag("settings_pip_subtitle_reset")
+                )
+            }
+        )
 
-        // Independent Live Mini PiP Window Preview
-        item {
-            SubtitleSectionCard(
-                title = "Live PiP Preview",
-                modifier = Modifier.testTag("settings_pip_subtitle_section")
-            ) {
+        // Independent Live Mini PiP Window Preview (pinned so font & weight updates are seen immediately)
+        SubtitleSectionCard(
+            title = "Live PiP Preview",
+            modifier = Modifier.testTag("settings_pip_subtitle_section")
+        ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -594,8 +594,15 @@ fun PipSubtitleSettingsScreen(
                     }
                 }
             }
-        }
 
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("pip_subtitle_settings_screen"),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
         // PiP Styling Options
         item {
             SubtitleSectionCard(title = "PiP Style & Weight") {
@@ -767,6 +774,7 @@ fun PipSubtitleSettingsScreen(
                     }
                 }
             }
+        }
         }
     }
 }

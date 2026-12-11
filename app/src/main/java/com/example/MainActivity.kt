@@ -107,8 +107,10 @@ import com.example.ui.screens.DEVELOPER_AVATAR_URL
 import com.example.ui.screens.DiagnosticsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.IptvScreen
+import com.example.ui.screens.MainSubtitleSettingsScreen
 import com.example.ui.screens.NavBarStyleScreen
 import com.example.ui.screens.OnlineStreamScreen
+import com.example.ui.screens.PipSubtitleSettingsScreen
 import com.example.ui.screens.PlaylistsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VideoLibraryScreen

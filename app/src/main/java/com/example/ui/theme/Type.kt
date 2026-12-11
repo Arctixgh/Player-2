@@ -115,8 +115,15 @@ fun resolveSubtitleTypeface(
     val style = if (useBold) Typeface.BOLD else Typeface.NORMAL
     return try {
         val loaded = ResourcesCompat.getFont(context, option.fontRes)
-        if (loaded != null) Typeface.create(loaded, style)
-        else if (useBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        if (loaded != null) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                Typeface.create(loaded, if (useBold) 700 else 400, false)
+            } else {
+                Typeface.create(loaded, style)
+            }
+        } else {
+            if (useBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        }
     } catch (_: Exception) {
         if (useBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
     }
