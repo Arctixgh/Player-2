@@ -246,7 +246,7 @@ private fun HudCustomizationTab(
     palette: CustomizationColors
 ) {
     val dockOrder = HudControlId.sanitizeDockOrder(settings.hudDockOrder)
-    val nonDockControls = HudControlId.entries.filter { !it.isDockControl }
+    val nonDockControls = HudControlId.entries.filter { !it.isDockControl && it.isConfigurableHudItem }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CustomizationCard(title = "Bottom Dock Order & Visibility", palette = palette) {

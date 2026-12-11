@@ -187,6 +187,7 @@ fun ApexVideoPlayerView(
     var showOptionsSheet by remember { mutableStateOf(false) }
     var showGuideSheet by remember { mutableStateOf(false) }
     var showVideoEnhancementSheet by remember { mutableStateOf(false) }
+    var isVideoEnhancementImmersive by remember { mutableStateOf(false) }
     var showCustomizationSheet by remember { mutableStateOf(false) }
     var showStatsOverlay by remember { mutableStateOf(false) }
 
@@ -317,6 +318,7 @@ fun ApexVideoPlayerView(
         showOptionsSheet = false
         showGuideSheet = false
         showVideoEnhancementSheet = false
+        isVideoEnhancementImmersive = false
         showCustomizationSheet = false
     }
 
@@ -1150,7 +1152,7 @@ fun ApexVideoPlayerView(
             }
 
             PlayerControlsOverlay(
-                visible = controlsVisible,
+                visible = controlsVisible && !isVideoEnhancementImmersive,
                 state = state,
                 isLandscape = isLandscape,
                 seekStepSec = settings.seekDurationSec,
@@ -1242,9 +1244,9 @@ fun ApexVideoPlayerView(
                 onClearTargetBounds = { id -> clearTargetBounds(id) }
             )
 
-            // Real-Time Playback Statistics Overlay (compact HUD card avoiding notches & system bars)
+            // Real-Time Playback Statistics Overlay (compact minimal corner HUD avoiding notches & system bars)
             PlaybackStatsOverlay(
-                visible = showStatsOverlay,
+                visible = showStatsOverlay && !isVideoEnhancementImmersive,
                 state = state,
                 visibleFieldIds = settings.statsVisibleFields,
                 onToggleField = { field -> customizationCallbacks.onToggleStatsField(field.id) },
@@ -1252,7 +1254,7 @@ fun ApexVideoPlayerView(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .safeDrawingPadding()
-                    .padding(top = 60.dp, end = 12.dp, start = 12.dp)
+                    .padding(top = 56.dp, end = 12.dp, start = 12.dp)
             )
 
             // Screenshot Saved Toast Pill
@@ -1631,7 +1633,14 @@ fun ApexVideoPlayerView(
                             customizationCallbacks.onToggleRememberVideoAdjustments(rememberAdj)
                             userInteractedTime = System.currentTimeMillis()
                         },
+                        onImmersiveSliderActiveChange = { active ->
+                            isVideoEnhancementImmersive = active
+                            if (active) {
+                                userInteractedTime = System.currentTimeMillis()
+                            }
+                        },
                         onDismiss = {
+                            isVideoEnhancementImmersive = false
                             showVideoEnhancementSheet = false
                             userInteractedTime = System.currentTimeMillis()
                         }
@@ -1778,6 +1787,15 @@ fun ApexVideoPlayerView(
                             }
                             FeatureDemoType.LIVE_CATCHUP_DEMO -> {
                                 playerManager.seekToLiveEdge()
+                            }
+                            FeatureDemoType.OPEN_VIDEO_ENHANCEMENT -> {
+                                showVideoEnhancementSheet = true
+                            }
+                            FeatureDemoType.TOGGLE_PLAYBACK_STATS -> {
+                                showStatsOverlay = !showStatsOverlay
+                            }
+                            FeatureDemoType.OPEN_CUSTOMIZATION_CENTER -> {
+                                showCustomizationSheet = true
                             }
                             else -> Unit
                         }

@@ -341,6 +341,9 @@ class WalkthroughPositioningRobolectricTest {
             "player_dock_quality",
             "player_dock_tools",
             "player_lock_button",
+            "player_more_button",
+            "player_dock_tools",
+            "player_dock_tools",
             "player_more_button"
         )
 
@@ -399,6 +402,9 @@ class WalkthroughPositioningRobolectricTest {
             "player_dock_quality",
             "player_dock_tools",
             "player_lock_button",
+            "player_more_button",
+            "player_dock_tools",
+            "player_dock_tools",
             "player_more_button"
         )
 

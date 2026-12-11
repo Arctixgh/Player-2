@@ -20,8 +20,10 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Info
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Speaker
@@ -183,7 +186,7 @@ fun PlayerGuideSheet(
                                 fontFamily = OutfitFontFamily
                             )
                             Text(
-                                text = "Step-by-step spotlight tour highlighting real controls, sliders, gestures & the 10-Band Equalizer directly on the player HUD.",
+                                text = "Step-by-step spotlight tour covering real controls, Immersive Video Enhancement, Compact Playback Stats, Equalizer & Player Customization.",
                                 color = PlayerPalette.textSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp,
@@ -593,6 +596,9 @@ internal fun iconForFeature(featureId: String): ImageVector {
         "screen_lock" -> Icons.Default.Lock
         "more_options_tools" -> Icons.Default.MoreVert
         "live_edge_catchup" -> Icons.Default.LiveTv
+        "video_enhancement" -> Icons.Default.AutoFixHigh
+        "playback_stats" -> Icons.Default.QueryStats
+        "player_customization" -> Icons.Default.DashboardCustomize
         else -> Icons.AutoMirrored.Filled.HelpOutline
     }
 }

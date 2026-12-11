@@ -61,7 +61,10 @@ enum class FeatureDemoType {
     OPEN_TOOLS_SHEET,
     LOCK_CONTROLS_DEMO,
     OPEN_OPTIONS_SHEET,
-    LIVE_CATCHUP_DEMO
+    LIVE_CATCHUP_DEMO,
+    OPEN_VIDEO_ENHANCEMENT,
+    TOGGLE_PLAYBACK_STATS,
+    OPEN_CUSTOMIZATION_CENTER
 }
 
 data class RegisteredPlayerFeature(
@@ -274,23 +277,24 @@ object PlayerFeatureRegistry {
         // 5. Subtitle Settings & External Tracks
         PlayerFeatureDetector { ctx ->
             val tracksCount = ctx.playerState.subtitleTracks.size
+            val fontCount = com.example.ui.theme.SubtitleFontOption.entries.size
             val reason = if (tracksCount > 0) {
-                "$tracksCount embedded track(s) + SRT/VTT/ASS loader & 7 bold fonts"
+                "$tracksCount embedded track(s) + SRT/VTT/ASS loader, $fontCount fonts & separate PiP styles"
             } else {
-                "External file/URL loader, sync delay & 7 fonts ready"
+                "External file/URL loader, sync delay, $fontCount fonts & independent PiP styling ready"
             }
             RegisteredPlayerFeature(
                 id = "subtitle_settings",
-                displayName = "Subtitles & Appearance",
-                summary = "Switch captions, load SRT/VTT/ASS files, sync delay & style fonts.",
+                displayName = "Subtitles & PiP Appearance",
+                summary = "Switch captions, load SRT/VTT/ASS files, sync delay & customize Main/PiP fonts.",
                 availability = PlayerFeatureAvailability.AVAILABLE,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.AUDIO,
                 targetId = WalkthroughTargetId.SUBTITLES_DOCK_BUTTON,
                 associatedControlName = "Subtitles Dock Button",
-                whatItDoes = "Selects embedded subtitles, imports local or HTTP caption files, shifts sync in ±50ms steps, and customizes size, colors, edges & 7 fonts.",
-                whereToFind = "Tap 'Subtitles' in the bottom 6-item dock.",
-                howToUse = "Pick a track or Disable captions, use -50/+50ms to align dialogue timing, or tap Load File / Load URL for external captions.",
+                whatItDoes = "Selects embedded subtitles, imports local or HTTP caption files, shifts sync in ±50ms steps, and customizes $fontCount fonts, size, colors, edges & independent Picture-in-Picture subtitle styles.",
+                whereToFind = "Tap 'Subs' in the bottom dock, or open Settings -> Subtitles for full Main & PiP customization.",
+                howToUse = "Pick a track or Disable captions, use -50/+50ms to align dialogue timing, preview any of the $fontCount fonts, or tap Load File / Load URL for external captions.",
                 demoType = FeatureDemoType.OPEN_SUBTITLE_SHEET,
                 interactiveActionLabel = "Open Subtitles"
             )
@@ -470,13 +474,13 @@ object PlayerFeatureRegistry {
             RegisteredPlayerFeature(
                 id = "fullscreen_pip_mode",
                 displayName = "Fullscreen & Picture-in-Picture",
-                summary = "Auto-hiding immersive HUD plus floating In-App & OS PiP window.",
+                summary = "Auto-hiding immersive HUD plus floating PiP with slim live progress bar & custom captions.",
                 availability = availability,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.DISPLAY,
                 targetId = WalkthroughTargetId.PIP_BUTTON,
                 associatedControlName = "Top Bar PiP Button & Immersive Canvas",
-                whatItDoes = "Hides system bars during playback for distraction-free viewing, and minimizes video into a draggable floating window while you browse the app.",
+                whatItDoes = "Hides system bars during playback for distraction-free viewing, and minimizes video into a draggable floating window with a smooth live progress line and independent PiP subtitle styling.",
                 whereToFind = "Tap the Picture-in-Picture icon in the top-right bar next to Lock & Guide.",
                 howToUse = "Tap PiP to keep watching while browsing Library/IPTV; press Home while in floating PiP to transition seamlessly into system PiP.",
                 demoType = FeatureDemoType.PIP_OR_IMMERSIVE_INFO
@@ -531,46 +535,49 @@ object PlayerFeatureRegistry {
             )
         },
 
-        // 15. Playback Tools (Sleep Timer, A-B Repeat, Night Mode)
+        // 15. Playback Tools (Sleep Timer, A-B Repeat, Night Mode, Video Enhancement & Stats)
         PlayerFeatureDetector { ctx ->
             val remSec = ctx.playerState.sleepTimerRemainingSec
             val reason = buildString {
-                append("Sleep Timer, A-B Loop, Night Mode & Stream Telemetry ready")
+                append("Video Enhancement, Compact Stats, Sleep Timer, A-B Loop & Night Mode ready")
                 if (remSec != null && remSec > 0L) {
                     append(" • Timer ${formatSleepTimerCountdown(remSec)}")
                 }
             }
             RegisteredPlayerFeature(
                 id = "playback_tools",
-                displayName = "Sleep Timer, A-B Loop & Night Mode",
-                summary = "Schedule custom Sleep Timer, set A-B loops, Night Mode & jump-to time.",
+                displayName = "Playback Tools & Utilities",
+                summary = "Access Video Enhancement, Compact Stats, Sleep Timer, A-B Loop & Night Mode.",
                 availability = PlayerFeatureAvailability.AVAILABLE,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.UTILITIES,
                 targetId = WalkthroughTargetId.TOOLS_DOCK_BUTTON,
                 associatedControlName = "Tools Dock Button",
-                whatItDoes = "Houses custom Hours/Minutes Sleep Timer (with Pause/Resume/Reset), A-B section looping, Night Mode warm dim, and stream codec stats.",
+                whatItDoes = "Centralizes Video Enhancement, Compact Playback Statistics, custom Hours/Minutes Sleep Timer, A-B section looping, Night Mode warm dim, and jump-to-timestamp.",
                 whereToFind = "Tap 'Tools' at the far right of the bottom dock.",
-                howToUse = "Open Tools to toggle Night Mode, set A and B loop markers, enter a Sleep Timer duration, or jump to any mm:ss timestamp.",
+                howToUse = "Open Tools to launch Video Enhancement or Playback Stats, toggle Night Mode, set A and B loop markers, schedule a Sleep Timer, or jump to any timestamp.",
                 demoType = FeatureDemoType.OPEN_TOOLS_SHEET,
                 interactiveActionLabel = "Open Playback Tools"
             )
         },
 
-        // 16. Screen Lock Mode
-        PlayerFeatureDetector { _ ->
+        // 16. Screen & Control Lock Mode
+        PlayerFeatureDetector { ctx ->
+            val unlockMode = ctx.settings.resolvedLockUnlockMode()
+            val confirmLabel = if (ctx.settings.lockRequireConfirmation) " + confirm step" else ""
+            val allowedCount = ctx.settings.lockAllowedControls.size
             RegisteredPlayerFeature(
                 id = "screen_lock",
-                displayName = "Screen Lock & Locked 2x Badge",
-                summary = "Prevent accidental taps while keeping quick Unlock & 2x speed toggle.",
+                displayName = "Screen & Control Lock",
+                summary = "Lock touch input with customizable unlock gestures and allowed quick controls.",
                 availability = PlayerFeatureAvailability.AVAILABLE,
-                availabilityReason = "HUD lock with auto-hiding Unlock pill & 2x toggle ready",
+                availabilityReason = "Unlock: ${unlockMode.label}$confirmLabel • $allowedCount allowed control(s)",
                 category = PlayerFeatureCategory.UTILITIES,
                 targetId = WalkthroughTargetId.LOCK_BUTTON,
                 associatedControlName = "Top Bar Lock Button",
-                whatItDoes = "Locks playback buttons, timeline, and side sliders against accidental touches while keeping a quick fast-speed toggle and Unlock pill.",
-                whereToFind = "Tap the Lock icon in the top-right bar.",
-                howToUse = "Tap Lock to shield controls. Tap the screen anytime to temporarily show the Unlock pill and circular fast-speed badge.",
+                whatItDoes = "Shields playback buttons, timeline, and gestures against accidental touches while letting you choose your unlock method (Tap, Long-Press, or Double-Tap), optional confirmation, and allowed controls while locked.",
+                whereToFind = "Tap the Lock icon in the top-right bar, or configure unlock behavior in Player Customization -> Screen Lock.",
+                howToUse = "Tap Lock to shield controls. Tap the screen anytime to reveal your Lock badge, allowed quick controls, and Unlock pill.",
                 demoType = FeatureDemoType.LOCK_CONTROLS_DEMO
             )
         },
@@ -614,6 +621,89 @@ object PlayerFeatureRegistry {
                 whereToFind = "Appears automatically as a glowing ● LIVE pill below the top bar during live streams.",
                 howToUse = "Tap the ● LIVE pill anytime to resync to the latest broadcast frame.",
                 demoType = FeatureDemoType.LIVE_CATCHUP_DEMO
+            )
+        },
+
+        // 19. Video Enhancement & Immersive Live Vertical Slider Mode
+        PlayerFeatureDetector { ctx ->
+            val state = ctx.playerState
+            val isDrm = state.stats.drmStatus != "None" &&
+                state.stats.drmStatus.isNotBlank() &&
+                state.stats.drmStatus != "N/A"
+            val capability = VideoEnhancementEngine.detectCapability(
+                isDrmProtected = isDrm && !ctx.isInteractiveWalkthroughPreview,
+                isAudioOnly = state.isAudioOnlyMode && !ctx.isInteractiveWalkthroughPreview
+            )
+            val activePreset = ctx.settings.toVideoEnhancementConfig().preset
+            val availability = when {
+                !capability.isPipelineSupported -> PlayerFeatureAvailability.UNAVAILABLE
+                !capability.isSharpeningSupported -> PlayerFeatureAvailability.PARTIAL
+                else -> PlayerFeatureAvailability.AVAILABLE
+            }
+            val reason = when {
+                !capability.isPipelineSupported -> capability.unavailableReason ?: "Unavailable for current media"
+                !capability.isSharpeningSupported -> "Live GPU color presets (${activePreset.label}) + Immersive Slider ready; Sharpening requires Android 13+"
+                else -> "Live GPU presets (${activePreset.label}), 6 sliders & Immersive Vertical Slider Mode ready"
+            }
+            RegisteredPlayerFeature(
+                id = "video_enhancement",
+                displayName = "Video Enhancement & Live Slider",
+                summary = "GPU picture presets plus Immersive Live Vertical Slider Mode over unobstructed video.",
+                availability = availability,
+                availabilityReason = reason,
+                category = PlayerFeatureCategory.DISPLAY,
+                targetId = WalkthroughTargetId.TOOLS_DOCK_BUTTON,
+                associatedControlName = "Tools / More Options -> Video Enhancement",
+                whatItDoes = "Applies real-time GPU Brightness, Contrast, Saturation, Gamma, Color Temperature, Sharpening, and presets (Cinema, Vivid, Night, Sports). Dragging any slider hides the panel into a single floating vertical slider over unobstructed live video.",
+                whereToFind = "Open 'Tools' in the bottom dock or 'More Options' (⋮) and select Video Enhancement.",
+                howToUse = "Choose a preset or touch and slide any enhancement bar up/down—the controller automatically hides so you see the exact live video change, then reappears when you release.",
+                demoType = FeatureDemoType.OPEN_VIDEO_ENHANCEMENT,
+                interactiveActionLabel = "Open Video Enhancement"
+            )
+        },
+
+        // 20. Compact Playback Statistics Overlay
+        PlayerFeatureDetector { ctx ->
+            val enabledCount = ctx.settings.statsVisibleFields.size
+            RegisteredPlayerFeature(
+                id = "playback_stats",
+                displayName = "Compact Playback Statistics",
+                summary = "Minimal floating corner telemetry for resolution, codecs, FPS, bitrate & buffering.",
+                availability = PlayerFeatureAvailability.AVAILABLE,
+                availabilityReason = "Compact floating HUD ready ($enabledCount metrics visible • N/A for unavailable fields)",
+                category = PlayerFeatureCategory.UTILITIES,
+                targetId = WalkthroughTargetId.TOOLS_DOCK_BUTTON,
+                associatedControlName = "Tools / More Options -> Playback Stats",
+                whatItDoes = "Displays a compact, unobtrusive floating corner readout of real ExoPlayer telemetry (resolution, video/audio codecs, FPS, bitrates, decoder, dropped frames & buffer) with per-metric chips and one-tap copy.",
+                whereToFind = "Open 'Tools' in the bottom dock or 'More Options' (⋮) and toggle Playback Statistics.",
+                howToUse = "Toggle Stats ON to pin the compact readout in the top-right corner, tap the tune icon to filter metrics, copy a troubleshooting report, or tap × to dismiss.",
+                demoType = FeatureDemoType.TOGGLE_PLAYBACK_STATS,
+                interactiveActionLabel = "Toggle Stats Overlay"
+            )
+        },
+
+        // 21. Player Customization Center
+        PlayerFeatureDetector { ctx ->
+            val hiddenHudCount = ctx.settings.hudHiddenControls.size
+            val reason = if (hiddenHudCount > 0) {
+                "HUD ($hiddenHudCount hidden), Gestures, Screen Lock, Video, Audio & Backup ready"
+            } else {
+                "Customize HUD controls, Gestures, Screen Lock, Video/Audio defaults & JSON backup"
+            }
+            RegisteredPlayerFeature(
+                id = "player_customization",
+                displayName = "Player Customization Center",
+                summary = "Personalize HUD dock order, gesture mapping, lock behavior, defaults & backups.",
+                availability = PlayerFeatureAvailability.AVAILABLE,
+                availabilityReason = reason,
+                category = PlayerFeatureCategory.UTILITIES,
+                targetId = WalkthroughTargetId.MORE_OPTIONS_BUTTON,
+                associatedControlName = "More Options (⋮) / Tools / Settings -> Customize",
+                whatItDoes = "Gives you unified control over HUD dock ordering & visibility, gesture actions & sensitivity, screen lock unlock rules, default orientation/zoom/audio/subtitles, and category or full reset.",
+                whereToFind = "Open 'More Options' (⋮) or 'Tools' -> Customize Player, or visit Settings -> Player Customization Center.",
+                howToUse = "Switch between HUD, Gestures, Lock, Video, Audio, Subtitles, Playback, and Reset tabs—every change persists automatically across sessions.",
+                demoType = FeatureDemoType.OPEN_CUSTOMIZATION_CENTER,
+                interactiveActionLabel = "Open Customization"
             )
         }
     )

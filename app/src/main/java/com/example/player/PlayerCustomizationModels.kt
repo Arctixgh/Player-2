@@ -10,18 +10,18 @@ enum class StatsOverlayField(
     val shortLabel: String,
     val defaultVisible: Boolean = true
 ) {
-    VIDEO_RESOLUTION("video_resolution", "Video Resolution", "Resolution"),
-    VIDEO_CODEC("video_codec", "Video Codec", "V.Codec"),
-    AUDIO_CODEC("audio_codec", "Audio Codec", "A.Codec"),
-    CURRENT_FPS("current_fps", "Current FPS", "FPS"),
-    VIDEO_BITRATE("video_bitrate", "Video Bitrate", "V.Bitrate"),
-    AUDIO_BITRATE("audio_bitrate", "Audio Bitrate", "A.Bitrate"),
-    AUDIO_DETAILS("audio_details", "Audio Sample Rate & Channels", "Audio Ch"),
-    VIDEO_DECODER("video_decoder", "Video Decoder (HW/SW)", "Decoder"),
-    DROPPED_FRAMES("dropped_frames", "Dropped Frames", "Dropped"),
-    PLAYBACK_POSITION("playback_position", "Playback Position", "Position"),
-    BUFFERING("buffering", "Buffering Duration & %", "Buffer"),
-    STREAMING_INFO("streaming_info", "Streaming Info", "Stream");
+    VIDEO_RESOLUTION("video_resolution", "Video Resolution", "Res", defaultVisible = true),
+    VIDEO_CODEC("video_codec", "Video Codec", "Video", defaultVisible = true),
+    AUDIO_CODEC("audio_codec", "Audio Codec", "Audio", defaultVisible = true),
+    CURRENT_FPS("current_fps", "Current FPS", "FPS", defaultVisible = true),
+    VIDEO_BITRATE("video_bitrate", "Video Bitrate", "Bitrate", defaultVisible = true),
+    AUDIO_BITRATE("audio_bitrate", "Audio Bitrate", "A.Rate", defaultVisible = false),
+    AUDIO_DETAILS("audio_details", "Audio Sample Rate & Channels", "Channels", defaultVisible = false),
+    VIDEO_DECODER("video_decoder", "Video Decoder (HW/SW)", "Decoder", defaultVisible = false),
+    DROPPED_FRAMES("dropped_frames", "Dropped Frames", "Dropped", defaultVisible = false),
+    PLAYBACK_POSITION("playback_position", "Playback Position", "Pos", defaultVisible = false),
+    BUFFERING("buffering", "Buffering Duration & %", "Buffer", defaultVisible = true),
+    STREAMING_INFO("streaming_info", "Streaming Info", "Stream", defaultVisible = false);
 
     companion object {
         val ALL_IDS: Set<String> = entries.map { it.id }.toSet()
@@ -119,16 +119,17 @@ enum class HudControlId(
     val id: String,
     val label: String,
     val isDockControl: Boolean,
-    val defaultVisible: Boolean = true
+    val defaultVisible: Boolean = true,
+    val isConfigurableHudItem: Boolean = true
 ) {
     AUDIO("audio", "Audio Track & Boost", isDockControl = true),
     SUBTITLES("subtitles", "Subtitles", isDockControl = true),
     SPEED("speed", "Playback Speed", isDockControl = true),
     QUALITY("quality", "Video Quality", isDockControl = true),
     ASPECT_RATIO("aspect_ratio", "Aspect Ratio", isDockControl = true),
-    VIDEO_ENHANCEMENT("video_enhancement", "Video Enhance", isDockControl = true),
-    PLAYBACK_STATS("playback_stats", "Stats Overlay", isDockControl = true),
     TOOLS("tools", "Tools Menu", isDockControl = true),
+    VIDEO_ENHANCEMENT("video_enhancement", "Video Enhance", isDockControl = false, defaultVisible = false, isConfigurableHudItem = false),
+    PLAYBACK_STATS("playback_stats", "Stats Overlay", isDockControl = false, defaultVisible = false, isConfigurableHudItem = false),
     LOCK("lock", "Screen Lock", isDockControl = false),
     PIP("pip", "Picture-in-Picture", isDockControl = false),
     ROTATE("rotate", "Rotate Screen", isDockControl = false),

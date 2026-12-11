@@ -199,9 +199,9 @@ object PlaybackStatsFormatter {
 }
 
 /**
- * Clean, compact real-time Playback Statistics HUD overlay.
- * Displays live engine telemetry without blocking playback, supports toggling individual fields,
- * and provides one-tap copy to clipboard for troubleshooting.
+ * Ultra-compact, minimal floating Playback Statistics HUD overlay.
+ * Shows essential live engine telemetry in a small translucent corner badge without obstructing
+ * video playback, with 1-tap metric filtering, clipboard troubleshooting export, and quick dismiss.
  */
 @Composable
 fun PlaybackStatsOverlay(
@@ -221,20 +221,20 @@ fun PlaybackStatsOverlay(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + scaleIn(initialScale = 0.96f),
-        exit = fadeOut() + scaleOut(targetScale = 0.96f),
+        enter = fadeIn() + scaleIn(initialScale = 0.95f),
+        exit = fadeOut() + scaleOut(targetScale = 0.95f),
         modifier = modifier
     ) {
         Column(
             modifier = Modifier
-                .widthIn(min = 232.dp, max = 320.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xD80A0D14))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .widthIn(min = 176.dp, max = 224.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xB80A0D14))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp)
                 .testTag("playback_stats_overlay")
         ) {
-            // Compact header bar
+            // Minimal single-row header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -242,20 +242,20 @@ fun PlaybackStatsOverlay(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(7.dp)
+                            .size(6.dp)
                             .clip(CircleShape)
                             .background(if (state.isPlaying) Color(0xFF4ADE80) else Color(0xFFFBBF24))
                     )
                     Text(
-                        text = "PLAYBACK STATS",
-                        color = Color.White,
-                        fontFamily = OutfitFontFamily,
+                        text = if (showCustomizeFields) "METRICS" else "STATS",
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         letterSpacing = 0.6.sp
                     )
                 }
@@ -294,77 +294,79 @@ fun PlaybackStatsOverlay(
             }
 
             HorizontalDivider(
-                modifier = Modifier.padding(vertical = 6.dp),
+                modifier = Modifier.padding(vertical = 4.dp),
                 color = Color.White.copy(alpha = 0.10f)
             )
 
             if (showCustomizeFields) {
-                Text(
-                    text = "Visible Metrics",
-                    color = Color.White.copy(alpha = 0.72f),
-                    fontFamily = OutfitFontFamily,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                )
+                // Compact 2-column chip grid for fast metric toggling without tall switches
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 220.dp)
+                        .heightIn(max = 152.dp)
                         .verticalScroll(rememberScrollState())
                         .testTag("stats_field_toggle_list"),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    StatsOverlayField.entries.forEach { field ->
-                        val enabled = field.id in visibleFieldIds
+                    StatsOverlayField.entries.chunked(2).forEach { pair ->
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onToggleField(field) }
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                .testTag("stats_toggle_${field.id}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
-                                text = field.label,
-                                color = if (enabled) Color.White else Color.White.copy(alpha = 0.45f),
-                                fontFamily = OutfitFontFamily,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Switch(
-                                checked = enabled,
-                                onCheckedChange = { onToggleField(field) },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = accent,
-                                    uncheckedThumbColor = Color.White.copy(alpha = 0.6f),
-                                    uncheckedTrackColor = Color.White.copy(alpha = 0.16f)
-                                )
-                            )
+                            pair.forEach { field ->
+                                val enabled = field.id in visibleFieldIds
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(
+                                            if (enabled) accent.copy(alpha = 0.22f)
+                                            else Color.White.copy(alpha = 0.06f)
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (enabled) accent.copy(alpha = 0.65f)
+                                            else Color.White.copy(alpha = 0.10f),
+                                            RoundedCornerShape(7.dp)
+                                        )
+                                        .clickable { onToggleField(field) }
+                                        .padding(horizontal = 6.dp, vertical = 5.dp)
+                                        .testTag("stats_toggle_${field.id}"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = field.shortLabel,
+                                        color = if (enabled) Color.White else Color.White.copy(alpha = 0.5f),
+                                        fontFamily = OutfitFontFamily,
+                                        fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Normal,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
             } else {
                 if (entries.isEmpty()) {
                     Text(
-                        text = "No metrics selected. Tap the tune icon to enable stats.",
+                        text = "Tap tune icon to choose metrics",
                         color = Color.White.copy(alpha = 0.65f),
                         fontFamily = OutfitFontFamily,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(vertical = 6.dp)
+                        fontSize = 10.sp,
+                        modifier = Modifier.padding(vertical = 4.dp)
                     )
                 } else {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 260.dp)
+                            .heightIn(max = 152.dp)
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         entries.forEach { entry ->
                             Row(
@@ -376,18 +378,18 @@ fun PlaybackStatsOverlay(
                             ) {
                                 Text(
                                     text = entry.label,
-                                    color = Color.White.copy(alpha = 0.68f),
+                                    color = Color.White.copy(alpha = 0.65f),
                                     fontFamily = OutfitFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 10.sp,
                                     maxLines = 1,
-                                    modifier = Modifier.padding(end = 8.dp)
+                                    modifier = Modifier.padding(end = 6.dp)
                                 )
                                 Text(
                                     text = entry.value,
                                     color = if (entry.value == "N/A") Color.White.copy(alpha = 0.45f) else Color.White,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontWeight = FontWeight.Medium,
-                                    fontSize = 11.sp,
+                                    fontSize = 10.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -410,9 +412,9 @@ private fun StatsHeaderIconButton(
 ) {
     Box(
         modifier = Modifier
-            .size(28.dp)
+            .size(24.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.08f))
+            .background(Color.White.copy(alpha = 0.10f))
             .clickable(onClick = onClick)
             .testTag(testTag),
         contentAlignment = Alignment.Center
@@ -421,7 +423,7 @@ private fun StatsHeaderIconButton(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(14.dp)
+            modifier = Modifier.size(13.dp)
         )
     }
 }

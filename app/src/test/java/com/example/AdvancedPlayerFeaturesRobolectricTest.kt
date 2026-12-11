@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.backup.PrismBackupSerializer
@@ -22,6 +24,7 @@ import com.example.player.CustomizationCategory
 import com.example.player.DecoderPreference
 import com.example.player.DefaultAudioTrackMode
 import com.example.player.DefaultOrientationMode
+import com.example.player.FeatureAuditContext
 import com.example.player.GestureAction
 import com.example.player.GestureSlot
 import com.example.player.HudControlId
@@ -31,6 +34,7 @@ import com.example.player.PlaybackStats
 import com.example.player.PlaybackStatsFormatter
 import com.example.player.PlaybackStatsOverlay
 import com.example.player.PlayerControlsOverlay
+import com.example.player.PlayerFeatureRegistry
 import com.example.player.PlayerUiState
 import com.example.player.PreferredZoomMode
 import com.example.player.QuickMenuControlId
@@ -271,6 +275,58 @@ class AdvancedPlayerFeaturesRobolectricTest {
         composeRule.onNodeWithText("Unsupported", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
     }
 
+    @Test
+    fun `video enhancement immersive vertical slider hides panel during drag, updates live, and restores panel on release`() {
+        var config by mutableStateOf(VideoEnhancementConfig.NORMAL)
+        var immersiveActive by mutableStateOf(false)
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                VideoEnhancementSheet(
+                    config = config,
+                    capability = VideoEnhancementEngine.detectCapability(
+                        isDrmProtected = false,
+                        isAudioOnly = false,
+                        sdkInt = Build.VERSION_CODES.TIRAMISU
+                    ),
+                    rememberAdjustments = true,
+                    onSelectPreset = { config = VideoEnhancementConfig.fromPreset(it) },
+                    onUpdateConfig = { config = it },
+                    onReset = { config = VideoEnhancementConfig.NORMAL },
+                    onToggleRememberAdjustments = {},
+                    onImmersiveSliderActiveChange = { immersiveActive = it },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("video_enhancement_sheet", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("video_enhancement_immersive_slider").fetchSemanticsNodes().size)
+
+        // Start dragging Brightness upward — controller hides into floating vertical slider and updates value live
+        composeRule.onNodeWithTag("video_slider_brightness").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -140f))
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Immersive mode should activate while dragging slider", immersiveActive)
+        composeRule.onNodeWithTag("video_enhancement_immersive_slider").assertIsDisplayed()
+        assertTrue("Brightness should increase live while dragging upward", config.brightness > 0.05f)
+        val adjustedBrightness = config.brightness
+
+        // Release finger — full controller restores and preserves adjusted brightness
+        composeRule.onNodeWithTag("video_slider_brightness").performTouchInput {
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("Immersive mode should deactivate on finger release", immersiveActive)
+        assertEquals(0, composeRule.onAllNodesWithTag("video_enhancement_immersive_slider").fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("video_enhancement_sheet", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(adjustedBrightness, config.brightness, 0.001f)
+    }
+
     // =========================================================
     // 3. Screen & Control Lock Modes & Allowed Locked Controls
     // =========================================================
@@ -344,11 +400,14 @@ class AdvancedPlayerFeaturesRobolectricTest {
     // =========================================================
 
     @Test
-    fun `HUD dock visibility and ordering dynamically reflect PlayerSettings in PlayerControlsOverlay`() {
+    fun `HUD dock stays focused on core playback controls and excludes enhancement and stats buttons`() {
+        // Even if legacy persisted dock order includes enhancement/stats, sanitizeDockOrder keeps dock clean
         val customOrder = listOf(
             HudControlId.PLAYBACK_STATS.id,
             HudControlId.VIDEO_ENHANCEMENT.id,
-            HudControlId.AUDIO.id
+            HudControlId.TOOLS.id,
+            HudControlId.AUDIO.id,
+            HudControlId.SUBTITLES.id
         )
         val hidden = setOf(HudControlId.SPEED.id, HudControlId.QUALITY.id)
 
@@ -384,11 +443,37 @@ class AdvancedPlayerFeaturesRobolectricTest {
             }
         }
 
-        composeRule.onNodeWithTag("player_dock_stats").assertIsDisplayed()
-        composeRule.onNodeWithTag("player_dock_enhance").assertIsDisplayed()
+        // Core controls remain visible according to customization
+        composeRule.onNodeWithTag("player_dock_tools").assertIsDisplayed()
         composeRule.onNodeWithTag("player_dock_audio").assertIsDisplayed()
+        composeRule.onNodeWithTag("player_dock_subtitles").assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithTag("player_dock_speed").fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithTag("player_dock_quality").fetchSemanticsNodes().size)
+        // Video Enhancement & Playback Statistics are excluded from the bottom dock
+        assertEquals(0, composeRule.onAllNodesWithTag("player_dock_stats").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("player_dock_enhance").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `player guide registry documents immersive video enhancement, compact stats, and customization center`() {
+        val ctx = FeatureAuditContext(
+            playerState = PlayerUiState(hasVideoTrack = true),
+            settings = PlayerSettings(),
+            isInteractiveWalkthroughPreview = true
+        )
+        val featuresById = PlayerFeatureRegistry.auditFeatures(ctx).associateBy { it.id }
+
+        val enhancement = featuresById["video_enhancement"]
+        assertTrue(enhancement != null)
+        assertTrue(enhancement!!.whatItDoes.contains("vertical slider", ignoreCase = true))
+
+        val stats = featuresById["playback_stats"]
+        assertTrue(stats != null)
+        assertTrue(stats!!.summary.contains("Minimal", ignoreCase = true) || stats.displayName.contains("Compact", ignoreCase = true))
+
+        val customization = featuresById["player_customization"]
+        assertTrue(customization != null)
+        assertTrue(customization!!.displayName.contains("Customization", ignoreCase = true))
     }
 
     @Test

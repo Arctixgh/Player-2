@@ -1131,28 +1131,6 @@ fun PlayerControlsOverlay(
                                             }
                                             .testTag("player_dock_display")
                                     )
-                                    HudControlId.VIDEO_ENHANCEMENT -> PlayerDockAction(
-                                        icon = Icons.Default.AutoFixHigh,
-                                        label = "Enhance",
-                                        active = isVideoEnhancementActive,
-                                        horizontal = useHorizontalDockItem,
-                                        onClick = {
-                                            onOpenVideoEnhancementSheet()
-                                            onUserInteraction()
-                                        },
-                                        modifier = itemModifier.testTag("player_dock_enhance")
-                                    )
-                                    HudControlId.PLAYBACK_STATS -> PlayerDockAction(
-                                        icon = Icons.Default.Analytics,
-                                        label = "Stats",
-                                        active = isStatsOverlayVisible,
-                                        horizontal = useHorizontalDockItem,
-                                        onClick = {
-                                            onToggleStatsOverlay()
-                                            onUserInteraction()
-                                        },
-                                        modifier = itemModifier.testTag("player_dock_stats")
-                                    )
                                     HudControlId.TOOLS -> PlayerDockAction(
                                         icon = Icons.Default.Tune,
                                         label = "Tools",
