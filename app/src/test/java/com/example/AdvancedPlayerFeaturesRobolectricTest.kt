@@ -303,28 +303,57 @@ class AdvancedPlayerFeaturesRobolectricTest {
         composeRule.onNodeWithTag("video_enhancement_sheet", useUnmergedTree = true).assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithTag("video_enhancement_immersive_slider").fetchSemanticsNodes().size)
 
-        // Start dragging Brightness upward — controller hides into floating vertical slider and updates value live
+        // 1. Brightness drag upward -> hides controller, shows floating overlay, updates live, restores on release
         composeRule.onNodeWithTag("video_slider_brightness").performTouchInput {
             down(center)
             moveBy(Offset(0f, -140f))
         }
         composeRule.waitForIdle()
-
-        assertTrue("Immersive mode should activate while dragging slider", immersiveActive)
+        assertTrue("Immersive mode should activate while dragging brightness", immersiveActive)
         composeRule.onNodeWithTag("video_enhancement_immersive_slider").assertIsDisplayed()
         assertTrue("Brightness should increase live while dragging upward", config.brightness > 0.05f)
         val adjustedBrightness = config.brightness
 
-        // Release finger — full controller restores and preserves adjusted brightness
-        composeRule.onNodeWithTag("video_slider_brightness").performTouchInput {
-            up()
-        }
+        composeRule.onNodeWithTag("video_slider_brightness").performTouchInput { up() }
         composeRule.waitForIdle()
-
-        assertFalse("Immersive mode should deactivate on finger release", immersiveActive)
+        assertFalse("Immersive mode should deactivate on brightness release", immersiveActive)
         assertEquals(0, composeRule.onAllNodesWithTag("video_enhancement_immersive_slider").fetchSemanticsNodes().size)
         composeRule.onNodeWithTag("video_enhancement_sheet", useUnmergedTree = true).assertIsDisplayed()
         assertEquals(adjustedBrightness, config.brightness, 0.001f)
+
+        // 2. Contrast drag upward -> hides controller, shows floating overlay, updates live, restores on release
+        composeRule.onNodeWithTag("video_slider_contrast").performScrollTo().performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -120f))
+        }
+        composeRule.waitForIdle()
+        assertTrue("Immersive mode should activate while dragging contrast", immersiveActive)
+        composeRule.onNodeWithTag("video_enhancement_immersive_slider").assertIsDisplayed()
+        assertTrue("Contrast should increase live while dragging upward", config.contrast > 1.05f)
+        val adjustedContrast = config.contrast
+
+        composeRule.onNodeWithTag("video_slider_contrast").performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertFalse("Immersive mode should deactivate on contrast release", immersiveActive)
+        assertEquals(adjustedContrast, config.contrast, 0.001f)
+
+        // 3. Saturation drag upward -> hides controller, shows floating overlay, updates live, restores on release
+        composeRule.onNodeWithTag("video_slider_saturation").performScrollTo().performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -120f))
+        }
+        composeRule.waitForIdle()
+        assertTrue("Immersive mode should activate while dragging saturation", immersiveActive)
+        composeRule.onNodeWithTag("video_enhancement_immersive_slider").assertIsDisplayed()
+        assertTrue("Saturation should increase live while dragging upward", config.saturation > 1.05f)
+        val adjustedSaturation = config.saturation
+
+        composeRule.onNodeWithTag("video_slider_saturation").performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertFalse("Immersive mode should deactivate on saturation release", immersiveActive)
+        assertEquals(0, composeRule.onAllNodesWithTag("video_enhancement_immersive_slider").fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("video_enhancement_sheet", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(adjustedSaturation, config.saturation, 0.001f)
     }
 
     // =========================================================

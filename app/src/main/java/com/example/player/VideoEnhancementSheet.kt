@@ -4,11 +4,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
@@ -83,7 +86,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -261,16 +267,33 @@ fun VideoEnhancementSheet(
 
     val scrimAlpha by animateFloatAsState(
         targetValue = if (isImmersive) 0f else 0.56f,
-        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "video_enhance_scrim_alpha"
     )
     val sheetAlpha by animateFloatAsState(
         targetValue = if (isImmersive) 0f else 1f,
-        animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
         label = "video_enhance_sheet_alpha"
+    )
+    val sheetScale by animateFloatAsState(
+        targetValue = if (isImmersive) 0.94f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "video_enhance_sheet_scale"
+    )
+    val sheetTranslationY by animateDpAsState(
+        targetValue = if (isImmersive) 30.dp else 0.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "video_enhance_sheet_translation"
     )
 
     val layoutDirection = LocalLayoutDirection.current
+    val density = LocalDensity.current
     val safeDrawingPadding = WindowInsets.safeDrawing.asPaddingValues()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val cutoutBottom = WindowInsets.displayCutout.asPaddingValues().calculateBottomPadding()
@@ -291,15 +314,14 @@ fun VideoEnhancementSheet(
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = scrimAlpha))
                 .clickable(
-                    enabled = !isImmersive,
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = onDismiss
+                    onClick = { if (!isImmersive) onDismiss() }
                 )
         )
 
-        // Complete Video Enhancement controller — smoothly fades out during slider drag while staying
-        // structurally stable and untranslated so continuous vertical pointer tracking never cancels or drifts.
+        // Complete Video Enhancement controller — smoothly fades, scales & slides away during slider drag
+        // while keeping the modifier hierarchy structurally stable so the active touch gesture never cancels.
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -307,6 +329,9 @@ fun VideoEnhancementSheet(
                 .imePadding()
                 .graphicsLayer {
                     alpha = sheetAlpha
+                    scaleX = sheetScale
+                    scaleY = sheetScale
+                    translationY = with(density) { sheetTranslationY.toPx() }
                 }
         ) {
             val isLandscape = maxWidth > maxHeight
@@ -338,7 +363,7 @@ fun VideoEnhancementSheet(
                     shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                     color = PlayerPalette.surface,
                     border = BorderStroke(1.dp, PlayerPalette.border),
-                    shadowElevation = if (isImmersive) 0.dp else 16.dp
+                    shadowElevation = 16.dp
                 ) {
                     Column(
                         modifier = Modifier
@@ -406,7 +431,7 @@ fun VideoEnhancementSheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState(), enabled = !isImmersive)
+                                .verticalScroll(rememberScrollState())
                                 .testTag("video_enhancement_sheet"),
                             verticalArrangement = Arrangement.spacedBy(11.dp)
                         ) {
@@ -622,17 +647,21 @@ fun VideoEnhancementSheet(
         // Floating Immersive Vertical Slider Overlay — ONLY visible while interacting with an enhancement slider
         AnimatedVisibility(
             visible = isImmersive,
-            enter = fadeIn(tween(160)) + slideInHorizontally(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMedium
+            enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                scaleIn(initialScale = 0.92f, animationSpec = tween(180, easing = FastOutSlowInEasing)) +
+                slideInHorizontally(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    initialOffsetX = { it / 2 }
                 ),
-                initialOffsetX = { it / 2 }
-            ),
-            exit = fadeOut(tween(150)) + slideOutHorizontally(
-                animationSpec = tween(150),
-                targetOffsetX = { it / 2 }
-            ),
+            exit = fadeOut(tween(150, easing = FastOutSlowInEasing)) +
+                scaleOut(targetScale = 0.92f, animationSpec = tween(150, easing = FastOutSlowInEasing)) +
+                slideOutHorizontally(
+                    animationSpec = tween(160, easing = FastOutSlowInEasing),
+                    targetOffsetX = { it / 2 }
+                ),
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .safeDrawingPadding()
@@ -708,12 +737,15 @@ private fun ImmersiveEnhancementSliderRow(
             )
         }
 
-        // Interactive slider track: touching/dragging immediately transitions to the floating vertical slider
-        // and continuously tracks vertical (up/down) or horizontal movement until released.
+        // Interactive slider track: touching/dragging immediately transitions to the floating vertical slider,
+        // captures events in PointerEventPass.Initial so parent verticalScroll never steals vertical drags,
+        // and uses root-space coordinates so the sheet's smooth hide animation never introduces drag drift.
+        var sliderCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(36.dp)
+                .height(48.dp)
+                .onGloballyPositioned { sliderCoords = it }
                 .semantics(mergeDescendants = true) {
                     progressBarRangeInfo = ProgressBarRangeInfo(
                         current = value,
@@ -730,15 +762,24 @@ private fun ImmersiveEnhancementSliderRow(
                     if (!enabled) return@pointerInput
                     val verticalSpanPx = with(density) { 210.dp.toPx() }.coerceAtLeast(120f)
                     val rangeSpan = (parameter.range.endInclusive - parameter.range.start).coerceAtLeast(0.001f)
+                    fun toRootSpace(localOffset: Offset): Offset {
+                        val coords = sliderCoords
+                        return if (coords != null && coords.isAttached) {
+                            coords.localToRoot(localOffset)
+                        } else {
+                            localOffset
+                        }
+                    }
                     awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         down.consume()
                         var liveValue = parameter.valueOf(latestConfig)
+                        var lastRootPos = toRootSpace(down.position)
                         latestOnDragStarted()
 
                         try {
                             while (true) {
-                                val event = awaitPointerEvent()
+                                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
                                 val change = event.changes.firstOrNull { it.id == down.id }
                                     ?: event.changes.firstOrNull()
                                     ?: break
@@ -746,11 +787,14 @@ private fun ImmersiveEnhancementSliderRow(
                                     change.consume()
                                     break
                                 }
-                                val dx = change.position.x - change.previousPosition.x
-                                val dy = change.position.y - change.previousPosition.y
+                                val currentRootPos = toRootSpace(change.position)
+                                val dx = currentRootPos.x - lastRootPos.x
+                                val dy = currentRootPos.y - lastRootPos.y
+                                lastRootPos = currentRootPos
+                                change.consume()
                                 if (abs(dx) > 0.25f || abs(dy) > 0.25f) {
-                                    // Vertical movement (up = increase, down = decrease) takes priority;
-                                    // horizontal slides also work smoothly so the gesture feels effortless.
+                                    // Vertical drag (up = increase, down = decrease) takes priority;
+                                    // horizontal slides also respond smoothly for effortless adjustment.
                                     val normalizedDelta = if (abs(dy) >= abs(dx) * 0.55f) {
                                         -dy / verticalSpanPx
                                     } else {
@@ -760,7 +804,6 @@ private fun ImmersiveEnhancementSliderRow(
                                     liveValue = (liveValue + normalizedDelta * rangeSpan)
                                         .coerceIn(parameter.range.start, parameter.range.endInclusive)
                                     latestOnUpdate(parameter.applyTo(latestConfig, liveValue))
-                                    change.consume()
                                 }
                             }
                         } finally {

@@ -195,7 +195,8 @@ fun ApexVideoPlayerView(
         state.stats.drmStatus.isNotBlank() &&
         state.stats.drmStatus != "N/A"
     var sessionEnhancementConfig by remember(state.uri) { mutableStateOf(VideoEnhancementConfig.NORMAL) }
-    val activeEnhancementConfig = if (settings.rememberVideoAdjustments) {
+    var liveDragEnhancementConfig by remember(state.uri) { mutableStateOf<VideoEnhancementConfig?>(null) }
+    val activeEnhancementConfig = liveDragEnhancementConfig ?: if (settings.rememberVideoAdjustments) {
         settings.toVideoEnhancementConfig()
     } else {
         sessionEnhancementConfig
@@ -319,6 +320,7 @@ fun ApexVideoPlayerView(
         showGuideSheet = false
         showVideoEnhancementSheet = false
         isVideoEnhancementImmersive = false
+        liveDragEnhancementConfig = null
         showCustomizationSheet = false
     }
 
@@ -733,31 +735,6 @@ fun ApexVideoPlayerView(
             .background(PlayerPalette.background)
             .testTag("player_screen_root")
     ) {
-        // Video Thumbnail Preview Backdrop while waiting for the first video frame (spinner is rendered separately to prevent duplicates)
-        if (state.uri.isNotBlank() && !state.isAudioOnlyMode && state.videoWidthPx == 0 && state.errorMessage == null) {
-            val cachedThumb = remember(state.uri) { com.example.ui.components.VideoThumbnailLoader.getCached(state.uri, false) }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(PlayerPalette.background),
-                contentAlignment = Alignment.Center
-            ) {
-                if (cachedThumb != null) {
-                    Image(
-                        bitmap = cachedThumb.asImageBitmap(),
-                        contentDescription = "Playing Thumbnail",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.5f))
-                )
-            }
-        }
-
         // VIDEO SURFACE CONTAINER (with Aspect Ratio, Pinch-to-Zoom clipping & Notch Display handling)
         BoxWithConstraints(
             modifier = cutoutContainerModifier
@@ -1602,6 +1579,7 @@ fun ApexVideoPlayerView(
                         capability = enhancementCapability,
                         rememberAdjustments = settings.rememberVideoAdjustments,
                         onSelectPreset = { preset ->
+                            liveDragEnhancementConfig = null
                             val next = VideoEnhancementConfig.fromPreset(preset)
                             if (settings.rememberVideoAdjustments) {
                                 customizationCallbacks.onSelectVideoEnhancementPreset(preset)
@@ -1612,34 +1590,65 @@ fun ApexVideoPlayerView(
                         },
                         onUpdateConfig = { next ->
                             val clamped = next.clamped()
-                            if (settings.rememberVideoAdjustments) {
-                                customizationCallbacks.onUpdateVideoEnhancementConfig(clamped)
+                            if (isVideoEnhancementImmersive) {
+                                // Immediate 60fps local GPU preview without DataStore write lag during drag
+                                liveDragEnhancementConfig = clamped
+                                if (!settings.rememberVideoAdjustments) {
+                                    sessionEnhancementConfig = clamped
+                                }
                             } else {
-                                sessionEnhancementConfig = clamped
+                                liveDragEnhancementConfig = null
+                                if (settings.rememberVideoAdjustments) {
+                                    customizationCallbacks.onUpdateVideoEnhancementConfig(clamped)
+                                } else {
+                                    sessionEnhancementConfig = clamped
+                                }
                             }
                             userInteractedTime = System.currentTimeMillis()
                         },
                         onReset = {
+                            liveDragEnhancementConfig = null
                             sessionEnhancementConfig = VideoEnhancementConfig.NORMAL
                             customizationCallbacks.onResetVideoEnhancement()
                             userInteractedTime = System.currentTimeMillis()
                         },
                         onToggleRememberAdjustments = { rememberAdj ->
+                            val effective = liveDragEnhancementConfig ?: activeEnhancementConfig
+                            liveDragEnhancementConfig = null
                             if (rememberAdj && !settings.rememberVideoAdjustments) {
-                                customizationCallbacks.onUpdateVideoEnhancementConfig(sessionEnhancementConfig)
+                                customizationCallbacks.onUpdateVideoEnhancementConfig(effective)
                             } else if (!rememberAdj && settings.rememberVideoAdjustments) {
-                                sessionEnhancementConfig = settings.toVideoEnhancementConfig()
+                                sessionEnhancementConfig = effective
                             }
                             customizationCallbacks.onToggleRememberVideoAdjustments(rememberAdj)
                             userInteractedTime = System.currentTimeMillis()
                         },
                         onImmersiveSliderActiveChange = { active ->
                             isVideoEnhancementImmersive = active
-                            if (active) {
+                            if (!active) {
+                                val committed = liveDragEnhancementConfig
+                                liveDragEnhancementConfig = null
+                                if (committed != null) {
+                                    if (settings.rememberVideoAdjustments) {
+                                        customizationCallbacks.onUpdateVideoEnhancementConfig(committed)
+                                    } else {
+                                        sessionEnhancementConfig = committed
+                                    }
+                                }
+                            } else {
                                 userInteractedTime = System.currentTimeMillis()
                             }
                         },
                         onDismiss = {
+                            val committed = liveDragEnhancementConfig
+                            liveDragEnhancementConfig = null
+                            if (committed != null) {
+                                if (settings.rememberVideoAdjustments) {
+                                    customizationCallbacks.onUpdateVideoEnhancementConfig(committed)
+                                } else {
+                                    sessionEnhancementConfig = committed
+                                }
+                            }
                             isVideoEnhancementImmersive = false
                             showVideoEnhancementSheet = false
                             userInteractedTime = System.currentTimeMillis()
