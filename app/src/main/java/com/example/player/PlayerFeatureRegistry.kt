@@ -643,20 +643,20 @@ object PlayerFeatureRegistry {
             val reason = when {
                 !capability.isPipelineSupported -> capability.unavailableReason ?: "Unavailable for current media"
                 !capability.isSharpeningSupported -> "Live GPU color presets (${activePreset.label}) + Immersive Slider ready; Sharpening requires Android 13+"
-                else -> "Live GPU presets (${activePreset.label}), 6 sliders & Immersive Vertical Slider Mode ready"
+                else -> "Live GPU presets (${activePreset.label}), 6 sliders & Immersive Floating Horizontal Slider ready"
             }
             RegisteredPlayerFeature(
                 id = "video_enhancement",
                 displayName = "Video Enhancement & Live Slider",
-                summary = "GPU picture presets plus Immersive Live Vertical Slider Mode over unobstructed video.",
+                summary = "GPU picture presets plus Immersive Floating Horizontal Slider over unobstructed video.",
                 availability = availability,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.DISPLAY,
                 targetId = WalkthroughTargetId.TOOLS_DOCK_BUTTON,
                 associatedControlName = "Tools / More Options -> Video Enhancement",
-                whatItDoes = "Applies real-time GPU Brightness, Contrast, Saturation, Gamma, Color Temperature, Sharpening, and presets (Cinema, Vivid, Night, Sports). Dragging any slider hides the panel into a single floating vertical slider over unobstructed live video.",
+                whatItDoes = "Applies real-time GPU Brightness, Contrast, Saturation, Gamma, Color Temperature, Sharpening, and presets (Cinema, Vivid, Warm, Cool). Dragging any slider hides the panel into a single floating horizontal slider over unobstructed live video.",
                 whereToFind = "Open 'Tools' in the bottom dock or 'More Options' (⋮) and select Video Enhancement.",
-                howToUse = "Choose a preset or touch and slide any enhancement bar up/down—the controller automatically hides so you see the exact live video change, then reappears when you release.",
+                howToUse = "Choose a preset or slide any enhancement bar left or right—the controller automatically hides so you see the exact live video change, then reappears when you release.",
                 demoType = FeatureDemoType.OPEN_VIDEO_ENHANCEMENT,
                 interactiveActionLabel = "Open Video Enhancement"
             )

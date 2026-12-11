@@ -12,8 +12,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -224,11 +224,11 @@ enum class VideoEnhancementParameter(
 }
 
 /**
- * Interactive real-time Video Enhancement controller with Immersive Live Vertical Slider Mode.
+ * Interactive real-time Video Enhancement controller with Immersive Floating Horizontal Slider Mode.
  *
- * - Displays the full controller (presets, sliders, reset, remember toggle) when opened.
+ * - Displays the full controller (presets, horizontal sliders, reset, remember toggle) when opened.
  * - Immediately hides the entire controller and backdrop scrim the moment the user begins
- *   interacting with any slider, displaying ONLY a sleek floating vertical slider over the
+ *   interacting with any slider, displaying ONLY a sleek floating horizontal slider over the
  *   unobstructed live video so changes can be judged in real time.
  * - Smoothly restores the complete controller as soon as the user releases the slider.
  */
@@ -400,7 +400,7 @@ fun VideoEnhancementSheet(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "Slide any control vertically for unobstructed live preview",
+                                    text = "Slide any control left or right for unobstructed live preview",
                                     color = PlayerPalette.textSecondary,
                                     fontSize = 11.sp,
                                     fontFamily = PlusJakartaFontFamily,
@@ -644,32 +644,32 @@ fun VideoEnhancementSheet(
             }
         }
 
-        // Floating Immersive Vertical Slider Overlay — ONLY visible while interacting with an enhancement slider
+        // Floating Immersive Horizontal Slider Overlay — ONLY visible while interacting with an enhancement slider
         AnimatedVisibility(
             visible = isImmersive,
             enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) +
-                scaleIn(initialScale = 0.92f, animationSpec = tween(180, easing = FastOutSlowInEasing)) +
-                slideInHorizontally(
+                scaleIn(initialScale = 0.95f, animationSpec = tween(180, easing = FastOutSlowInEasing)) +
+                slideInVertically(
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioNoBouncy,
                         stiffness = Spring.StiffnessMediumLow
                     ),
-                    initialOffsetX = { it / 2 }
+                    initialOffsetY = { it / 3 }
                 ),
             exit = fadeOut(tween(150, easing = FastOutSlowInEasing)) +
-                scaleOut(targetScale = 0.92f, animationSpec = tween(150, easing = FastOutSlowInEasing)) +
-                slideOutHorizontally(
+                scaleOut(targetScale = 0.95f, animationSpec = tween(150, easing = FastOutSlowInEasing)) +
+                slideOutVertically(
                     animationSpec = tween(160, easing = FastOutSlowInEasing),
-                    targetOffsetX = { it / 2 }
+                    targetOffsetY = { it / 3 }
                 ),
             modifier = Modifier
-                .align(Alignment.CenterEnd)
+                .align(Alignment.BottomCenter)
                 .safeDrawingPadding()
-                .padding(end = 14.dp)
+                .padding(horizontal = 20.dp, vertical = 18.dp)
         ) {
             val activeParam = activeImmersiveParam ?: lastImmersiveParam
             val currentVal = activeParam.valueOf(safeConfig)
-            FloatingVerticalEnhancementSlider(
+            FloatingHorizontalEnhancementSlider(
                 parameter = activeParam,
                 config = safeConfig,
                 value = currentVal,
@@ -696,13 +696,9 @@ private fun ImmersiveEnhancementSliderRow(
     val latestOnUpdate by rememberUpdatedState(onUpdateConfig)
     val latestOnDragStarted by rememberUpdatedState(onDragStarted)
     val latestOnDragEnded by rememberUpdatedState(onDragEnded)
-    val density = LocalDensity.current
 
     val fraction = parameter.normalizedFraction(value)
     val neutralFraction = parameter.neutralFraction()
-    val accentColor = PlayerPalette.accent
-    val inactiveTrackColor = PlayerPalette.border
-    val disabledColor = PlayerPalette.textMuted
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -737,9 +733,9 @@ private fun ImmersiveEnhancementSliderRow(
             )
         }
 
-        // Interactive slider track: touching/dragging immediately transitions to the floating vertical slider,
-        // captures events in PointerEventPass.Initial so parent verticalScroll never steals vertical drags,
-        // and uses root-space coordinates so the sheet's smooth hide animation never introduces drag drift.
+        // Interactive horizontal slider track: touching/dragging immediately transitions to the floating
+        // horizontal slider overlay, tracks smooth left-to-right and right-to-left movement in root
+        // coordinates (immune to hide/restore animation), and restores the full controller on release.
         var sliderCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
         Box(
             modifier = Modifier
@@ -760,7 +756,6 @@ private fun ImmersiveEnhancementSliderRow(
                 }
                 .pointerInput(enabled, parameter) {
                     if (!enabled) return@pointerInput
-                    val verticalSpanPx = with(density) { 210.dp.toPx() }.coerceAtLeast(120f)
                     val rangeSpan = (parameter.range.endInclusive - parameter.range.start).coerceAtLeast(0.001f)
                     fun toRootSpace(localOffset: Offset): Offset {
                         val coords = sliderCoords
@@ -789,18 +784,12 @@ private fun ImmersiveEnhancementSliderRow(
                                 }
                                 val currentRootPos = toRootSpace(change.position)
                                 val dx = currentRootPos.x - lastRootPos.x
-                                val dy = currentRootPos.y - lastRootPos.y
                                 lastRootPos = currentRootPos
                                 change.consume()
-                                if (abs(dx) > 0.25f || abs(dy) > 0.25f) {
-                                    // Vertical drag (up = increase, down = decrease) takes priority;
-                                    // horizontal slides also respond smoothly for effortless adjustment.
-                                    val normalizedDelta = if (abs(dy) >= abs(dx) * 0.55f) {
-                                        -dy / verticalSpanPx
-                                    } else {
-                                        val horizontalWidth = size.width.toFloat().coerceAtLeast(160f)
-                                        dx / horizontalWidth
-                                    }
+                                if (abs(dx) > 0.25f) {
+                                    // Smooth horizontal adjustment: left-to-right increases, right-to-left decreases
+                                    val horizontalWidth = size.width.toFloat().coerceAtLeast(160f)
+                                    val normalizedDelta = dx / horizontalWidth
                                     liveValue = (liveValue + normalizedDelta * rangeSpan)
                                         .coerceIn(parameter.range.start, parameter.range.endInclusive)
                                     latestOnUpdate(parameter.applyTo(latestConfig, liveValue))
@@ -814,68 +803,18 @@ private fun ImmersiveEnhancementSliderRow(
                 .testTag("video_slider_${parameter.id}"),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(
+            HorizontalEnhancementTrackCanvas(
+                fraction = fraction,
+                neutralFraction = neutralFraction,
+                isBipolar = parameter.isBipolar,
+                enabled = enabled,
+                accentColor = PlayerPalette.accent,
+                inactiveTrackColor = PlayerPalette.border,
+                disabledColor = PlayerPalette.textMuted,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(20.dp)
-            ) {
-                val trackHeight = 5.dp.toPx()
-                val thumbRadius = 8.dp.toPx()
-                val centerY = size.height / 2f
-                val trackLeft = thumbRadius
-                val trackRight = (size.width - thumbRadius).coerceAtLeast(trackLeft + 1f)
-                val trackWidth = trackRight - trackLeft
-
-                // Background track
-                drawRoundRect(
-                    color = inactiveTrackColor,
-                    topLeft = Offset(trackLeft, centerY - trackHeight / 2f),
-                    size = Size(trackWidth, trackHeight),
-                    cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
-                )
-
-                // Neutral tick marker for bipolar adjustments
-                if (parameter.isBipolar) {
-                    val neutralX = trackLeft + trackWidth * neutralFraction
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.35f),
-                        start = Offset(neutralX, centerY - 6.dp.toPx()),
-                        end = Offset(neutralX, centerY + 6.dp.toPx()),
-                        strokeWidth = 1.5.dp.toPx()
-                    )
-                }
-
-                // Active fill segment
-                val thumbX = trackLeft + trackWidth * fraction
-                val fillStartX = if (parameter.isBipolar) {
-                    minOf(trackLeft + trackWidth * neutralFraction, thumbX)
-                } else {
-                    trackLeft
-                }
-                val fillEndX = if (parameter.isBipolar) {
-                    maxOf(trackLeft + trackWidth * neutralFraction, thumbX)
-                } else {
-                    thumbX
-                }
-                drawRoundRect(
-                    color = if (enabled) accentColor else disabledColor,
-                    topLeft = Offset(fillStartX, centerY - trackHeight / 2f),
-                    size = Size((fillEndX - fillStartX).coerceAtLeast(0f), trackHeight),
-                    cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
-                )
-
-                // Thumb handle
-                drawCircle(
-                    color = if (enabled) accentColor else disabledColor,
-                    radius = thumbRadius,
-                    center = Offset(thumbX, centerY)
-                )
-                drawCircle(
-                    color = Color.White.copy(alpha = if (enabled) 0.92f else 0.4f),
-                    radius = thumbRadius * 0.42f,
-                    center = Offset(thumbX, centerY)
-                )
-            }
+            )
         }
 
         if (!helperText.isNullOrBlank()) {
@@ -890,10 +829,11 @@ private fun ImmersiveEnhancementSliderRow(
 }
 
 /**
- * Minimal floating vertical slider pill displayed over the clear video during live adjustments.
+ * Minimal floating horizontal slider pill displayed over the clear video during live adjustments,
+ * preserving the exact horizontal slider orientation and visual design from the main controller.
  */
 @Composable
-private fun FloatingVerticalEnhancementSlider(
+private fun FloatingHorizontalEnhancementSlider(
     parameter: VideoEnhancementParameter,
     config: VideoEnhancementConfig,
     value: Float,
@@ -910,54 +850,76 @@ private fun FloatingVerticalEnhancementSlider(
 
     Surface(
         modifier = Modifier
-            .width(64.dp)
+            .fillMaxWidth()
+            .widthIn(max = 420.dp)
             .testTag("video_enhancement_immersive_slider"),
-        shape = RoundedCornerShape(28.dp),
-        color = Color(0xCC0A0D14),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+        shape = RoundedCornerShape(20.dp),
+        color = Color(0xD40A0D14),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)),
         shadowElevation = 10.dp
     ) {
         Column(
             modifier = Modifier
-                .padding(horizontal = 8.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(
-                imageVector = parameter.icon,
-                contentDescription = parameter.label,
-                tint = accentColor,
-                modifier = Modifier.size(18.dp)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Icon(
+                        imageVector = parameter.icon,
+                        contentDescription = parameter.label,
+                        tint = accentColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = parameter.label,
+                        color = Color.White.copy(alpha = 0.94f),
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
-            Text(
-                text = parameter.shortLabel,
-                color = Color.White.copy(alpha = 0.9f),
-                fontFamily = OutfitFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 10.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
+                Text(
+                    text = parameter.formatValue(value),
+                    color = accentColor,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.testTag("video_enhancement_immersive_value")
+                )
+            }
 
-            // Vertical interactive bar — drag up to increase, drag down to decrease
+            // Horizontal interactive bar — drag left-to-right to increase, right-to-left to decrease
             Box(
                 modifier = Modifier
-                    .width(40.dp)
-                    .height(176.dp)
+                    .fillMaxWidth()
+                    .height(36.dp)
                     .pointerInput(parameter) {
                         val rangeSpan = (parameter.range.endInclusive - parameter.range.start).coerceAtLeast(0.001f)
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             down.consume()
-                            val trackHeight = size.height.toFloat().coerceAtLeast(1f)
-                            fun valueFromY(y: Float): Float {
-                                val norm = (1f - (y / trackHeight)).coerceIn(0f, 1f)
+                            val trackWidth = size.width.toFloat().coerceAtLeast(1f)
+                            fun valueFromX(x: Float): Float {
+                                val norm = (x / trackWidth).coerceIn(0f, 1f)
                                 return (parameter.range.start + norm * rangeSpan)
                                     .coerceIn(parameter.range.start, parameter.range.endInclusive)
                             }
-                            latestOnUpdate(parameter.applyTo(latestConfig, valueFromY(down.position.y)))
+                            latestOnUpdate(parameter.applyTo(latestConfig, valueFromX(down.position.x)))
                             try {
                                 while (true) {
                                     val event = awaitPointerEvent()
@@ -968,7 +930,7 @@ private fun FloatingVerticalEnhancementSlider(
                                         change.consume()
                                         break
                                     }
-                                    latestOnUpdate(parameter.applyTo(latestConfig, valueFromY(change.position.y)))
+                                    latestOnUpdate(parameter.applyTo(latestConfig, valueFromX(change.position.x)))
                                     change.consume()
                                 }
                             } finally {
@@ -976,85 +938,94 @@ private fun FloatingVerticalEnhancementSlider(
                             }
                         }
                     }
-                    .testTag("video_enhancement_vertical_track"),
+                    .testTag("video_enhancement_horizontal_track"),
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(
+                HorizontalEnhancementTrackCanvas(
+                    fraction = fraction,
+                    neutralFraction = neutralFraction,
+                    isBipolar = parameter.isBipolar,
+                    enabled = true,
+                    accentColor = accentColor,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.24f),
+                    disabledColor = PlayerPalette.textMuted,
                     modifier = Modifier
-                        .width(24.dp)
-                        .height(176.dp)
-                ) {
-                    val trackWidth = 6.dp.toPx()
-                    val thumbRadius = 8.5.dp.toPx()
-                    val centerX = size.width / 2f
-                    val trackTop = thumbRadius
-                    val trackBottom = (size.height - thumbRadius).coerceAtLeast(trackTop + 1f)
-                    val trackLen = trackBottom - trackTop
-
-                    // Full vertical track backdrop
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = 0.22f),
-                        topLeft = Offset(centerX - trackWidth / 2f, trackTop),
-                        size = Size(trackWidth, trackLen),
-                        cornerRadius = CornerRadius(trackWidth / 2f, trackWidth / 2f)
-                    )
-
-                    // Neutral reference tick mark for bipolar controls
-                    if (parameter.isBipolar) {
-                        val neutralY = trackBottom - trackLen * neutralFraction
-                        drawLine(
-                            color = Color.White.copy(alpha = 0.45f),
-                            start = Offset(centerX - 7.dp.toPx(), neutralY),
-                            end = Offset(centerX + 7.dp.toPx(), neutralY),
-                            strokeWidth = 1.5.dp.toPx()
-                        )
-                    }
-
-                    // Filled progress segment
-                    val thumbY = trackBottom - trackLen * fraction
-                    val fillTop = if (parameter.isBipolar) {
-                        minOf(trackBottom - trackLen * neutralFraction, thumbY)
-                    } else {
-                        thumbY
-                    }
-                    val fillBottom = if (parameter.isBipolar) {
-                        maxOf(trackBottom - trackLen * neutralFraction, thumbY)
-                    } else {
-                        trackBottom
-                    }
-                    drawRoundRect(
-                        color = accentColor,
-                        topLeft = Offset(centerX - trackWidth / 2f, fillTop),
-                        size = Size(trackWidth, (fillBottom - fillTop).coerceAtLeast(0f)),
-                        cornerRadius = CornerRadius(trackWidth / 2f, trackWidth / 2f)
-                    )
-
-                    // Glowing circular thumb
-                    drawCircle(
-                        color = accentColor,
-                        radius = thumbRadius,
-                        center = Offset(centerX, thumbY)
-                    )
-                    drawCircle(
-                        color = Color.White,
-                        radius = thumbRadius * 0.42f,
-                        center = Offset(centerX, thumbY)
-                    )
-                }
+                        .fillMaxWidth()
+                        .height(20.dp)
+                )
             }
+        }
+    }
+}
 
-            Text(
-                text = parameter.formatValue(value),
-                color = accentColor,
-                fontFamily = JetBrainsMonoFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.testTag("video_enhancement_immersive_value")
+@Composable
+private fun HorizontalEnhancementTrackCanvas(
+    fraction: Float,
+    neutralFraction: Float,
+    isBipolar: Boolean,
+    enabled: Boolean,
+    accentColor: Color,
+    inactiveTrackColor: Color,
+    disabledColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val trackHeight = 5.dp.toPx()
+        val thumbRadius = 8.dp.toPx()
+        val centerY = size.height / 2f
+        val trackLeft = thumbRadius
+        val trackRight = (size.width - thumbRadius).coerceAtLeast(trackLeft + 1f)
+        val trackWidth = trackRight - trackLeft
+
+        // Background track
+        drawRoundRect(
+            color = inactiveTrackColor,
+            topLeft = Offset(trackLeft, centerY - trackHeight / 2f),
+            size = Size(trackWidth, trackHeight),
+            cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
+        )
+
+        // Neutral tick marker for bipolar adjustments
+        if (isBipolar) {
+            val neutralX = trackLeft + trackWidth * neutralFraction
+            drawLine(
+                color = Color.White.copy(alpha = 0.42f),
+                start = Offset(neutralX, centerY - 6.dp.toPx()),
+                end = Offset(neutralX, centerY + 6.dp.toPx()),
+                strokeWidth = 1.5.dp.toPx()
             )
         }
+
+        // Active fill segment
+        val thumbX = trackLeft + trackWidth * fraction
+        val fillStartX = if (isBipolar) {
+            minOf(trackLeft + trackWidth * neutralFraction, thumbX)
+        } else {
+            trackLeft
+        }
+        val fillEndX = if (isBipolar) {
+            maxOf(trackLeft + trackWidth * neutralFraction, thumbX)
+        } else {
+            thumbX
+        }
+        drawRoundRect(
+            color = if (enabled) accentColor else disabledColor,
+            topLeft = Offset(fillStartX, centerY - trackHeight / 2f),
+            size = Size((fillEndX - fillStartX).coerceAtLeast(0f), trackHeight),
+            cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
+        )
+
+        // Thumb handle
+        drawCircle(
+            color = if (enabled) accentColor else disabledColor,
+            radius = thumbRadius,
+            center = Offset(thumbX, centerY)
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = if (enabled) 0.94f else 0.4f),
+            radius = thumbRadius * 0.42f,
+            center = Offset(thumbX, centerY)
+        )
     }
 }
 

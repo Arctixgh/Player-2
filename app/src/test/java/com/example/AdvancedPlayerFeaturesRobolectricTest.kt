@@ -276,7 +276,7 @@ class AdvancedPlayerFeaturesRobolectricTest {
     }
 
     @Test
-    fun `video enhancement immersive vertical slider hides panel during drag, updates live, and restores panel on release`() {
+    fun `video enhancement immersive horizontal slider hides panel during drag, adjusts left-to-right and right-to-left live, and restores panel on release`() {
         var config by mutableStateOf(VideoEnhancementConfig.NORMAL)
         var immersiveActive by mutableStateOf(false)
 
@@ -303,15 +303,24 @@ class AdvancedPlayerFeaturesRobolectricTest {
         composeRule.onNodeWithTag("video_enhancement_sheet", useUnmergedTree = true).assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithTag("video_enhancement_immersive_slider").fetchSemanticsNodes().size)
 
-        // 1. Brightness drag upward -> hides controller, shows floating overlay, updates live, restores on release
+        // 1. Brightness horizontal drag right then left -> stays horizontal floating slider, updates live, restores on release
         composeRule.onNodeWithTag("video_slider_brightness").performTouchInput {
             down(center)
-            moveBy(Offset(0f, -140f))
+            moveBy(Offset(140f, 0f))
         }
         composeRule.waitForIdle()
         assertTrue("Immersive mode should activate while dragging brightness", immersiveActive)
         composeRule.onNodeWithTag("video_enhancement_immersive_slider").assertIsDisplayed()
-        assertTrue("Brightness should increase live while dragging upward", config.brightness > 0.05f)
+        composeRule.onNodeWithTag("video_enhancement_horizontal_track").assertIsDisplayed()
+        val boostedBrightness = config.brightness
+        assertTrue("Brightness should increase live while dragging left-to-right", boostedBrightness > 0.05f)
+
+        // Slide right-to-left while still holding to verify smooth reverse adjustment
+        composeRule.onNodeWithTag("video_slider_brightness").performTouchInput {
+            moveBy(Offset(-70f, 0f))
+        }
+        composeRule.waitForIdle()
+        assertTrue("Brightness should decrease live while dragging right-to-left", config.brightness < boostedBrightness)
         val adjustedBrightness = config.brightness
 
         composeRule.onNodeWithTag("video_slider_brightness").performTouchInput { up() }
@@ -321,15 +330,16 @@ class AdvancedPlayerFeaturesRobolectricTest {
         composeRule.onNodeWithTag("video_enhancement_sheet", useUnmergedTree = true).assertIsDisplayed()
         assertEquals(adjustedBrightness, config.brightness, 0.001f)
 
-        // 2. Contrast drag upward -> hides controller, shows floating overlay, updates live, restores on release
+        // 2. Contrast horizontal drag right -> hides controller, shows horizontal floating overlay, updates live, restores on release
         composeRule.onNodeWithTag("video_slider_contrast").performScrollTo().performTouchInput {
             down(center)
-            moveBy(Offset(0f, -120f))
+            moveBy(Offset(120f, 0f))
         }
         composeRule.waitForIdle()
         assertTrue("Immersive mode should activate while dragging contrast", immersiveActive)
         composeRule.onNodeWithTag("video_enhancement_immersive_slider").assertIsDisplayed()
-        assertTrue("Contrast should increase live while dragging upward", config.contrast > 1.05f)
+        composeRule.onNodeWithTag("video_enhancement_horizontal_track").assertIsDisplayed()
+        assertTrue("Contrast should increase live while dragging left-to-right", config.contrast > 1.05f)
         val adjustedContrast = config.contrast
 
         composeRule.onNodeWithTag("video_slider_contrast").performTouchInput { up() }
@@ -337,15 +347,16 @@ class AdvancedPlayerFeaturesRobolectricTest {
         assertFalse("Immersive mode should deactivate on contrast release", immersiveActive)
         assertEquals(adjustedContrast, config.contrast, 0.001f)
 
-        // 3. Saturation drag upward -> hides controller, shows floating overlay, updates live, restores on release
+        // 3. Saturation horizontal drag right -> hides controller, shows horizontal floating overlay, updates live, restores on release
         composeRule.onNodeWithTag("video_slider_saturation").performScrollTo().performTouchInput {
             down(center)
-            moveBy(Offset(0f, -120f))
+            moveBy(Offset(120f, 0f))
         }
         composeRule.waitForIdle()
         assertTrue("Immersive mode should activate while dragging saturation", immersiveActive)
         composeRule.onNodeWithTag("video_enhancement_immersive_slider").assertIsDisplayed()
-        assertTrue("Saturation should increase live while dragging upward", config.saturation > 1.05f)
+        composeRule.onNodeWithTag("video_enhancement_horizontal_track").assertIsDisplayed()
+        assertTrue("Saturation should increase live while dragging left-to-right", config.saturation > 1.05f)
         val adjustedSaturation = config.saturation
 
         composeRule.onNodeWithTag("video_slider_saturation").performTouchInput { up() }
@@ -494,7 +505,7 @@ class AdvancedPlayerFeaturesRobolectricTest {
 
         val enhancement = featuresById["video_enhancement"]
         assertTrue(enhancement != null)
-        assertTrue(enhancement!!.whatItDoes.contains("vertical slider", ignoreCase = true))
+        assertTrue(enhancement!!.whatItDoes.contains("horizontal slider", ignoreCase = true))
 
         val stats = featuresById["playback_stats"]
         assertTrue(stats != null)
