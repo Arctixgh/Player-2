@@ -544,22 +544,19 @@ class EqualizerAndWalkthroughRobolectricTest {
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("player_portrait_mode_badge", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("player_portrait_header_card", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("player_portrait_mode_badge", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("player_portrait_header_card", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("player_title_text", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("player_filename_text", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("player_meta_text", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("player_status_indicators_row", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("player_status_playback_pill", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("player_status_eq_pill", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("player_status_night_pill", useUnmergedTree = true).assertIsDisplayed()
 
         composeRule.onNodeWithText("20 S04 Phineas And Ferb.mkv", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("● Playing", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("EQ • Rock • Bass 30%", useUnmergedTree = true).assertIsDisplayed()
 
         val rootBounds = composeRule.onNodeWithTag("portrait_header_test_root", useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot
-        val cardBounds = composeRule.onNodeWithTag("player_portrait_header_card", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
         val titleBounds = composeRule.onNodeWithTag("player_title_text", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
@@ -572,13 +569,11 @@ class EqualizerAndWalkthroughRobolectricTest {
         val backBounds = composeRule.onNodeWithTag("player_back_button", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
 
-        assertTrue("Header card must sit cleanly below top bar buttons", cardBounds.top > backBounds.bottom)
-        assertTrue("Header card must have non-zero outer horizontal padding", cardBounds.left > rootBounds.left + 8f && cardBounds.right < rootBounds.right - 8f)
-        assertTrue("Title must have non-zero internal card padding", titleBounds.left > cardBounds.left + 8f && titleBounds.right < cardBounds.right - 8f)
-        assertTrue("File name must sit below title inside padded card", fileBounds.top >= titleBounds.bottom)
-        assertTrue("Metadata must sit below file name", metaBounds.top >= fileBounds.bottom)
-        assertTrue("Status indicator row must sit below metadata", statusRowBounds.top >= metaBounds.bottom)
-        assertTrue("Status indicator row must remain inside card bounds", statusRowBounds.bottom <= cardBounds.bottom - 6f)
+        assertTrue("Title must sit cleanly below top bar buttons", titleBounds.top >= backBounds.bottom)
+        assertTrue("Title must have proper horizontal padding from screen edges", titleBounds.left > rootBounds.left + 12f && titleBounds.right < rootBounds.right - 12f)
+        assertTrue("File name must sit cleanly below title", fileBounds.top >= titleBounds.bottom)
+        assertTrue("Metadata must sit cleanly below file name", metaBounds.top >= fileBounds.bottom)
+        assertTrue("Active status pills must sit below metadata", statusRowBounds.top >= metaBounds.bottom)
     }
 
     @Test

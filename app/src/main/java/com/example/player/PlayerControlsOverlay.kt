@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -37,11 +36,9 @@ import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.HighQuality
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
@@ -255,13 +252,7 @@ fun PlayerControlsOverlay(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .fillMaxHeight(
-                        when {
-                            isCompactHeight -> 0.30f
-                            !isWideBounds -> 0.28f
-                            else -> 0.22f
-                        }
-                    )
+                    .fillMaxHeight(if (isCompactHeight) 0.30f else 0.22f)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(PlayerPalette.scrimTop, Color.Transparent)
@@ -288,9 +279,9 @@ fun PlayerControlsOverlay(
                     .padding(horizontal = horizontalPadding, vertical = verticalPadding),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // 1. TOP BAR: Adaptive Cinema Header
-                // Portrait pairs the landscape-style circular button strip with a padded translucent
-                // cinema header card so file name, media title, metadata, and status indicators stay crisp.
+                // 1. TOP BAR: Adaptive Minimal Cinema Header
+                // Portrait uses a minimal 2-tier floating layout (circular buttons + full-width title/file/meta)
+                // matching fullscreen landscape's clean floating-on-scrim aesthetic without bulky boxes or cards.
                 // Landscape/Wide keeps a compact single-row header to maximize vertical video space.
                 val topIconSize = if (isCompactHeight) 40.dp else 44.dp
                 val topGlyphSize = if (isCompactHeight) 19.dp else 20.dp
@@ -314,11 +305,10 @@ fun PlayerControlsOverlay(
                         listOfNotNull(
                             state.stats.mediaSource.takeIf { it != "--" }
                                 ?: when {
-                                    state.isAudioOnlyMode -> "Audio Engine"
-                                    state.isStream -> "Network Stream"
-                                    else -> "Local Media"
+                                    state.isAudioOnlyMode -> "Audio Only"
+                                    state.isStream -> "Stream"
+                                    else -> "Local Video"
                                 },
-                            "Ready",
                             if (state.playbackSpeed != 1.0f) "${state.playbackSpeed}x" else null
                         ).joinToString(" • ")
                     }
@@ -436,32 +426,8 @@ fun PlayerControlsOverlay(
                                     .testTag("player_more_button")
                             )
                         }
-
-                        if (hasActiveBadges) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                ActiveFeatureStatusPills(
-                                    state = state,
-                                    sleepRemainingMs = sleepRemainingMs,
-                                    pillContainerColor = PlayerPalette.overlayPill,
-                                    onSeekToLiveEdge = onSeekToLiveEdge,
-                                    onOpenEqualizerSheet = onOpenEqualizerSheet,
-                                    onOpenAudioSheet = onOpenAudioSheet,
-                                    onToggleNightMode = onToggleNightMode,
-                                    onToggleRotationLock = onToggleRotationLock,
-                                    onOpenToolsSheet = onOpenToolsSheet,
-                                    onUserInteraction = onUserInteraction,
-                                    onRegisterTargetBounds = onRegisterTargetBounds,
-                                    onClearTargetBounds = onClearTargetBounds
-                                )
-                            }
-                        }
                     } else {
-                        // Portrait Row 1: Back + compact mode badge on the left, circular action pills on the right
+                        // Portrait Row 1: Minimal circular buttons matching landscape
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -475,49 +441,6 @@ fun PlayerControlsOverlay(
                                 onClick = onBack,
                                 modifier = Modifier.testTag("player_back_button")
                             )
-
-                            val modeBadgeText = when {
-                                state.isLiveStream -> "LIVE"
-                                state.isAudioOnlyMode -> "AUDIO"
-                                state.isStream -> "STREAM"
-                                else -> "PLAYER"
-                            }
-                            val modeBadgeDotColor = when {
-                                state.isLiveStream -> if (state.isAtLiveEdge) PlayerPalette.danger else PlayerPalette.warning
-                                state.isPlaying -> PlayerPalette.success
-                                state.isBuffering -> PlayerPalette.warning
-                                else -> PlayerPalette.accent
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = PlayerPalette.overlayPill,
-                                border = BorderStroke(1.dp, PlayerPalette.border),
-                                modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .testTag("player_portrait_mode_badge")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(modeBadgeDotColor)
-                                    )
-                                    Text(
-                                        text = modeBadgeText,
-                                        color = PlayerPalette.textSecondary,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
 
                             Spacer(modifier = Modifier.weight(1f))
 
@@ -581,185 +504,77 @@ fun PlayerControlsOverlay(
                             )
                         }
 
-                        // Portrait Row 2: Padded Cinema Header Card matching Landscape pills & bottom dock
-                        Surface(
+                        // Portrait Row 2: Clean floating title, distinct file name, and metadata directly on scrim
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("player_portrait_header_card"),
-                            shape = RoundedCornerShape(16.dp),
-                            color = PlayerPalette.overlayPill,
-                            border = BorderStroke(1.dp, PlayerPalette.border)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Column(
+                            Text(
+                                text = displayTitle,
+                                color = PlayerPalette.textPrimary,
+                                fontSize = 16.sp,
+                                lineHeight = 21.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = OutfitFontFamily,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
+                                    .testTag("player_title_text")
+                            )
+                            if (!displayFileName.equals(displayTitle, ignoreCase = true) && displayFileName != "Direct Media") {
                                 Text(
-                                    text = displayTitle,
-                                    color = PlayerPalette.textPrimary,
-                                    fontSize = 16.sp,
-                                    lineHeight = 21.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = OutfitFontFamily,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("player_title_text")
-                                )
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = when {
-                                            state.isAudioOnlyMode -> Icons.Default.Audiotrack
-                                            state.isStream -> Icons.Default.Link
-                                            else -> Icons.Default.Movie
-                                        },
-                                        contentDescription = "Media file name",
-                                        tint = PlayerPalette.accent,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = displayFileName,
-                                        color = PlayerPalette.textSecondary,
-                                        fontSize = 11.sp,
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("player_filename_text")
-                                    )
-                                }
-
-                                Text(
-                                    text = portraitMetaLine,
-                                    color = PlayerPalette.textMuted,
+                                    text = displayFileName,
+                                    color = PlayerPalette.textSecondary,
                                     fontSize = 11.sp,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .testTag("player_meta_text")
+                                        .testTag("player_filename_text")
                                 )
-
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 2.dp)
-                                        .height(1.dp)
-                                        .background(PlayerPalette.border.copy(alpha = 0.55f))
-                                )
-
-                                val inCardPillBg = PlayerPalette.surfaceElevated.copy(alpha = 0.78f)
-                                val selectedSubtitle = state.subtitleTracks.firstOrNull { it.isSelected }
-                                val primarySpecChip = when {
-                                    state.isAudioOnlyMode -> "Audio Only"
-                                    state.stats.resolution != "--" -> state.stats.resolution
-                                    state.stats.detectedFormat != "--" && state.stats.detectedFormat != "Auto-Detect" ->
-                                        state.stats.detectedFormat
-                                    state.isStream -> "Stream"
-                                    else -> "Video"
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
-                                        .padding(top = 2.dp)
-                                        .testTag("player_status_indicators_row"),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (!state.isLiveStream) {
-                                        val (playbackText, playbackTint) = when {
-                                            state.isBuffering -> "◌ Buffering" to PlayerPalette.warning
-                                            state.isPlaying -> "● Playing" to PlayerPalette.success
-                                            else -> "❚❚ Paused" to PlayerPalette.textSecondary
-                                        }
-                                        PlayerStatusPill(
-                                            text = playbackText,
-                                            tint = playbackTint,
-                                            containerColor = inCardPillBg,
-                                            onClick = {
-                                                onPlayPause()
-                                                onUserInteraction()
-                                            },
-                                            modifier = Modifier.testTag("player_status_playback_pill")
-                                        )
-                                    }
-
-                                    ActiveFeatureStatusPills(
-                                        state = state,
-                                        sleepRemainingMs = sleepRemainingMs,
-                                        pillContainerColor = inCardPillBg,
-                                        onSeekToLiveEdge = onSeekToLiveEdge,
-                                        onOpenEqualizerSheet = onOpenEqualizerSheet,
-                                        onOpenAudioSheet = onOpenAudioSheet,
-                                        onToggleNightMode = onToggleNightMode,
-                                        onToggleRotationLock = onToggleRotationLock,
-                                        onOpenToolsSheet = onOpenToolsSheet,
-                                        onUserInteraction = onUserInteraction,
-                                        onRegisterTargetBounds = onRegisterTargetBounds,
-                                        onClearTargetBounds = onClearTargetBounds
-                                    )
-
-                                    PlayerStatusPill(
-                                        text = primarySpecChip,
-                                        tint = if (state.stats.resolution != "--" || state.isAudioOnlyMode) {
-                                            PlayerPalette.accent
-                                        } else {
-                                            PlayerPalette.textSecondary
-                                        },
-                                        containerColor = inCardPillBg,
-                                        onClick = {
-                                            if (state.isAudioOnlyMode) onOpenAudioSheet() else onOpenQualitySheet()
-                                            onUserInteraction()
-                                        },
-                                        modifier = Modifier.testTag("player_status_quality_pill")
-                                    )
-
-                                    PlayerStatusPill(
-                                        text = formatCompactSpeedLabel(state.playbackSpeed),
-                                        tint = if (state.playbackSpeed != 1.0f) {
-                                            PlayerPalette.accent
-                                        } else {
-                                            PlayerPalette.textSecondary
-                                        },
-                                        containerColor = inCardPillBg,
-                                        onClick = {
-                                            onOpenSpeedSheet()
-                                            onUserInteraction()
-                                        },
-                                        modifier = Modifier.testTag("player_status_speed_pill")
-                                    )
-
-                                    PlayerStatusPill(
-                                        text = if (selectedSubtitle != null) {
-                                            "CC • ${selectedSubtitle.name.ifBlank { "On" }}"
-                                        } else {
-                                            "CC • Off"
-                                        },
-                                        tint = if (selectedSubtitle != null) {
-                                            PlayerPalette.accent
-                                        } else {
-                                            PlayerPalette.textSecondary
-                                        },
-                                        containerColor = inCardPillBg,
-                                        onClick = {
-                                            onOpenSubtitleSheet()
-                                            onUserInteraction()
-                                        },
-                                        modifier = Modifier.testTag("player_status_subtitles_pill")
-                                    )
-                                }
                             }
+                            Text(
+                                text = portraitMetaLine,
+                                color = PlayerPalette.textSecondary,
+                                fontSize = 11.sp,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("player_meta_text")
+                            )
+                        }
+                    }
+
+                    // Active Status Pills (clean minimal floating pills shared across Portrait and Landscape)
+                    if (hasActiveBadges) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = if (isWideBounds) 0.dp else 4.dp)
+                                .horizontalScroll(rememberScrollState())
+                                .testTag("player_status_indicators_row"),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ActiveFeatureStatusPills(
+                                state = state,
+                                sleepRemainingMs = sleepRemainingMs,
+                                pillContainerColor = PlayerPalette.overlayPill,
+                                onSeekToLiveEdge = onSeekToLiveEdge,
+                                onOpenEqualizerSheet = onOpenEqualizerSheet,
+                                onOpenAudioSheet = onOpenAudioSheet,
+                                onToggleNightMode = onToggleNightMode,
+                                onToggleRotationLock = onToggleRotationLock,
+                                onOpenToolsSheet = onOpenToolsSheet,
+                                onUserInteraction = onUserInteraction,
+                                onRegisterTargetBounds = onRegisterTargetBounds,
+                                onClearTargetBounds = onClearTargetBounds
+                            )
                         }
                     }
                 }
