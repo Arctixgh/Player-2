@@ -38,11 +38,22 @@ import com.example.diagnostics.DiagnosticLogEntry
 import com.example.diagnostics.LogCategory
 import com.example.diagnostics.LogViewerFilter
 import com.example.player.ApexPlayerManager
+import com.example.player.CustomizationCategory
+import com.example.player.DecoderPreference
+import com.example.player.DefaultAudioTrackMode
+import com.example.player.DefaultOrientationMode
 import com.example.player.EqualizerPreset
 import com.example.player.EqualizerState
+import com.example.player.GestureAction
+import com.example.player.GestureSlot
+import com.example.player.HudControlId
+import com.example.player.LockUnlockMode
 import com.example.player.PlayerUiState
+import com.example.player.PreferredZoomMode
 import com.example.player.PrismMediaSessionBridge
 import com.example.player.PrismQueueNavigator
+import com.example.player.VideoEnhancementConfig
+import com.example.player.VideoEnhancementPreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -83,6 +94,7 @@ enum class AppDestination(val id: String, val label: String) {
     NAV_BAR_STYLE("NAV_BAR_STYLE", "Bar Style"),
     MAIN_SUBTITLE_SETTINGS("MAIN_SUBTITLE_SETTINGS", "Main Subtitles"),
     PIP_SUBTITLE_SETTINGS("PIP_SUBTITLE_SETTINGS", "PiP Subtitles"),
+    PLAYER_CUSTOMIZATION("PLAYER_CUSTOMIZATION", "Customization"),
     ABOUT("ABOUT", "About"),
     DIAGNOSTICS("DIAGNOSTICS", "Diagnostics"),
     PLAYER("PLAYER", "Player")
@@ -323,6 +335,44 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         playerManager.onEqualizerStateChanged = { eq ->
             persistEqualizerState(eq)
         }
+        playerManager.onAudioLanguageSelected = { langCode ->
+            updateLastSelectedAudioLanguage(langCode)
+        }
+
+        playerManager.setDecoderPreference(initialSettings.resolvedDecoderPreference())
+        playerManager.applyTrackLanguageDefaults(
+            audioTrackMode = initialSettings.resolvedDefaultAudioTrackMode(),
+            preferredAudioLanguage = initialSettings.preferredAudioLanguage,
+            lastSelectedAudioLanguage = initialSettings.lastSelectedAudioLanguage,
+            subtitlesEnabledByDefault = initialSettings.defaultSubtitlesEnabled,
+            preferredSubtitleLanguage = initialSettings.preferredSubtitleLanguage
+        )
+
+        viewModelScope.launch {
+            settings
+                .map { s ->
+                    listOf(
+                        s.decoderPreference,
+                        s.defaultAudioTrackMode,
+                        s.preferredAudioLanguage,
+                        s.lastSelectedAudioLanguage,
+                        s.defaultSubtitlesEnabled,
+                        s.preferredSubtitleLanguage
+                    )
+                }
+                .distinctUntilChanged()
+                .collect {
+                    val s = settings.value
+                    playerManager.setDecoderPreference(s.resolvedDecoderPreference())
+                    playerManager.applyTrackLanguageDefaults(
+                        audioTrackMode = s.resolvedDefaultAudioTrackMode(),
+                        preferredAudioLanguage = s.preferredAudioLanguage,
+                        lastSelectedAudioLanguage = s.lastSelectedAudioLanguage,
+                        subtitlesEnabledByDefault = s.defaultSubtitlesEnabled,
+                        preferredSubtitleLanguage = s.preferredSubtitleLanguage
+                    )
+                }
+        }
 
         viewModelScope.launch {
             combine(
@@ -523,7 +573,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 _currentDestination.value == AppDestination.COLOR_THEME ||
                 _currentDestination.value == AppDestination.NAV_BAR_STYLE ||
                 _currentDestination.value == AppDestination.MAIN_SUBTITLE_SETTINGS ||
-                _currentDestination.value == AppDestination.PIP_SUBTITLE_SETTINGS -> {
+                _currentDestination.value == AppDestination.PIP_SUBTITLE_SETTINGS ||
+                _currentDestination.value == AppDestination.PLAYER_CUSTOMIZATION -> {
                 _currentDestination.value = AppDestination.SETTINGS
                 true
             }
@@ -698,8 +749,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 historyEntry?.durationMs ?: 0L
             }
 
-            playerManager.setStreamingQualityLimit(settings.value.streamingQualityLimit)
-            playerManager.setStreamBufferMode(settings.value.streamBufferMode)
+            val currentSettings = settings.value
+            playerManager.setStreamingQualityLimit(currentSettings.streamingQualityLimit)
+            playerManager.setStreamBufferMode(currentSettings.streamBufferMode)
+            playerManager.setDecoderPreference(currentSettings.resolvedDecoderPreference())
+            playerManager.applyTrackLanguageDefaults(
+                audioTrackMode = currentSettings.resolvedDefaultAudioTrackMode(),
+                preferredAudioLanguage = currentSettings.preferredAudioLanguage,
+                lastSelectedAudioLanguage = currentSettings.lastSelectedAudioLanguage,
+                subtitlesEnabledByDefault = currentSettings.defaultSubtitlesEnabled,
+                preferredSubtitleLanguage = currentSettings.preferredSubtitleLanguage
+            )
             playerManager.playMedia(
                 uriString = uri,
                 title = title,
@@ -712,13 +772,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 externalSubtitleMime = effectiveSubMime ?: androidx.media3.common.MimeTypes.APPLICATION_SUBRIP,
                 explicitMimeType = explicitMimeType,
                 resolvedPlan = resolvedPlan,
-                drmLicenseHeaders = drmLicenseHeaders
+                drmLicenseHeaders = drmLicenseHeaders,
+                autoPlay = currentSettings.autoResumeOnReopen
             )
 
-            playerManager.setPlaybackSpeed(settings.value.defaultSpeed)
-            playerManager.setTemporarySpeedValue(settings.value.temporarySpeed)
-            playerManager.setSubtitleFontSize(settings.value.subtitleFontSize)
-            val mappedRatio = when (settings.value.defaultAspectRatio) {
+            playerManager.setPlaybackSpeed(currentSettings.defaultSpeed)
+            playerManager.setTemporarySpeedValue(currentSettings.temporarySpeed)
+            playerManager.setSubtitleFontSize(currentSettings.subtitleFontSize)
+            playerManager.setSubtitleDelayMs(currentSettings.defaultSubtitleDelayMs)
+            val mappedRatio = when (currentSettings.defaultAspectRatio) {
                 "BEST_FIT", "FIT" -> com.example.player.AspectRatioMode.BEST_FIT
                 "FIT_SCREEN", "STRETCH" -> com.example.player.AspectRatioMode.FIT_SCREEN
                 "FILL" -> com.example.player.AspectRatioMode.FILL
@@ -1381,8 +1443,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             repository.applyImportedSettings(decoded)
             playerManager.setTemporarySpeedValue(decoded.temporarySpeed)
             playerManager.setSubtitleFontSize(decoded.subtitleFontSize)
+            playerManager.setSubtitleDelayMs(decoded.defaultSubtitleDelayMs)
             playerManager.setStreamingQualityLimit(decoded.streamingQualityLimit)
             playerManager.setStreamBufferMode(decoded.streamBufferMode)
+            playerManager.setDecoderPreference(decoded.resolvedDecoderPreference())
+            playerManager.applyTrackLanguageDefaults(
+                audioTrackMode = decoded.resolvedDefaultAudioTrackMode(),
+                preferredAudioLanguage = decoded.preferredAudioLanguage,
+                lastSelectedAudioLanguage = decoded.lastSelectedAudioLanguage,
+                subtitlesEnabledByDefault = decoded.defaultSubtitlesEnabled,
+                preferredSubtitleLanguage = decoded.preferredSubtitleLanguage
+            )
             playerManager.syncEqualizerSettings(
                 enabled = decoded.eqEnabled,
                 presetId = decoded.eqPreset,
@@ -1445,6 +1516,165 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         onResult: (Boolean, String) -> Unit
     ) {
         iptv.importM3uLinksFromUri(context, uri, onResult)
+    }
+
+    // ==========================================
+    // Advanced Features & Player Customization Center
+    // ==========================================
+
+    fun toggleStatsOverlayField(fieldId: String) = viewModelScope.launch {
+        val current = settings.value.statsVisibleFields.toMutableSet()
+        if (fieldId in current) current.remove(fieldId) else current.add(fieldId)
+        repository.setStatsVisibleFields(current)
+    }
+
+    fun updateVideoEnhancement(config: VideoEnhancementConfig) = viewModelScope.launch {
+        repository.setVideoEnhancement(config.clamped())
+    }
+
+    fun selectVideoEnhancementPreset(preset: VideoEnhancementPreset) = viewModelScope.launch {
+        repository.setVideoEnhancement(VideoEnhancementConfig.fromPreset(preset))
+    }
+
+    fun resetVideoEnhancement() = viewModelScope.launch {
+        repository.setVideoEnhancement(VideoEnhancementConfig.NORMAL)
+    }
+
+    fun updateRememberVideoAdjustments(remember: Boolean) = viewModelScope.launch {
+        repository.setRememberVideoAdjustments(remember)
+    }
+
+    fun updateLockUnlockMode(mode: LockUnlockMode) = viewModelScope.launch {
+        repository.setLockUnlockMode(mode)
+    }
+
+    fun updateLockRequireConfirmation(require: Boolean) = viewModelScope.launch {
+        repository.setLockRequireConfirmation(require)
+    }
+
+    fun toggleLockAllowedControl(controlId: String) = viewModelScope.launch {
+        val current = settings.value.lockAllowedControls.toMutableSet()
+        if (controlId in current) current.remove(controlId) else current.add(controlId)
+        repository.setLockAllowedControls(current)
+    }
+
+    fun moveHudDockControl(controlId: String, direction: Int) = viewModelScope.launch {
+        val current = HudControlId.sanitizeDockOrder(settings.value.hudDockOrder).toMutableList()
+        val index = current.indexOf(controlId)
+        val target = index + direction
+        if (index >= 0 && target in current.indices) {
+            val item = current.removeAt(index)
+            current.add(target, item)
+            repository.setHudDockOrder(current)
+        }
+    }
+
+    fun toggleHudControlVisibility(controlId: String) = viewModelScope.launch {
+        val current = settings.value.hudHiddenControls.toMutableSet()
+        if (controlId in current) current.remove(controlId) else current.add(controlId)
+        repository.setHudHiddenControls(current)
+    }
+
+    fun toggleQuickMenuControlVisibility(controlId: String) = viewModelScope.launch {
+        val current = settings.value.quickMenuHiddenControls.toMutableSet()
+        if (controlId in current) current.remove(controlId) else current.add(controlId)
+        repository.setQuickMenuHiddenControls(current)
+    }
+
+    fun updateDoubleTapGesture(enabled: Boolean) = viewModelScope.launch {
+        repository.setGestureDoubleTap(enabled)
+    }
+
+    fun updatePinchZoomGesture(enabled: Boolean) = viewModelScope.launch {
+        repository.setGesturePinchZoom(enabled)
+    }
+
+    fun updateLongPressGesture(enabled: Boolean) = viewModelScope.launch {
+        repository.setGestureLongPress(enabled)
+    }
+
+    fun updateGestureSlotAction(slot: GestureSlot, action: GestureAction) = viewModelScope.launch {
+        if (action !in slot.supportedActions) return@launch
+        val updated = settings.value.gestureActionMap.toMutableMap()
+        updated[slot.id] = action.id
+        repository.setGestureActionMap(updated)
+    }
+
+    fun updateGestureSensitivity(sensitivity: Float) = viewModelScope.launch {
+        repository.setGestureSensitivity(sensitivity.coerceIn(0.5f, 2.0f))
+    }
+
+    fun updateDefaultPlayerBrightness(brightness: Float) = viewModelScope.launch {
+        repository.setDefaultPlayerBrightness(brightness)
+    }
+
+    fun updatePreferredZoomMode(mode: PreferredZoomMode) = viewModelScope.launch {
+        repository.setPreferredZoomMode(mode)
+    }
+
+    fun updateLastVideoZoomScale(scale: Float) = viewModelScope.launch {
+        repository.setLastVideoZoomScale(scale)
+    }
+
+    fun updateDefaultOrientationMode(mode: DefaultOrientationMode) = viewModelScope.launch {
+        repository.setDefaultOrientationMode(mode)
+    }
+
+    fun updateDefaultAudioTrackMode(mode: DefaultAudioTrackMode) = viewModelScope.launch {
+        repository.setDefaultAudioTrackMode(mode)
+    }
+
+    fun updatePreferredAudioLanguage(langCode: String) = viewModelScope.launch {
+        repository.setPreferredAudioLanguage(langCode)
+    }
+
+    fun updateLastSelectedAudioLanguage(langCode: String) = viewModelScope.launch {
+        repository.setLastSelectedAudioLanguage(langCode)
+    }
+
+    fun updateDefaultSubtitlesEnabled(enabled: Boolean) = viewModelScope.launch {
+        repository.setDefaultSubtitlesEnabled(enabled)
+    }
+
+    fun updatePreferredSubtitleLanguage(langCode: String) = viewModelScope.launch {
+        repository.setPreferredSubtitleLanguage(langCode)
+    }
+
+    fun updateDefaultSubtitleDelayMs(delayMs: Long) = viewModelScope.launch {
+        repository.setDefaultSubtitleDelayMs(delayMs)
+        playerManager.setSubtitleDelayMs(delayMs)
+    }
+
+    fun updateAutoResumeOnReopen(enabled: Boolean) = viewModelScope.launch {
+        repository.setAutoResumeOnReopen(enabled)
+    }
+
+    fun updateDecoderPreference(pref: DecoderPreference) = viewModelScope.launch {
+        repository.setDecoderPreference(pref)
+        playerManager.setDecoderPreference(pref)
+    }
+
+    fun resetCustomizationCategory(category: CustomizationCategory) = viewModelScope.launch {
+        repository.resetCustomizationCategory(category, settings.value)
+        if (category == CustomizationCategory.AUDIO) {
+            playerManager.resetEqualizer()
+        }
+        if (category == CustomizationCategory.PLAYBACK) {
+            playerManager.setDecoderPreference(DecoderPreference.AUTO)
+        }
+        if (category == CustomizationCategory.SUBTITLES) {
+            playerManager.setSubtitleFontSize(PlayerSettings().subtitleFontSize)
+            playerManager.setSubtitleDelayMs(0L)
+        }
+    }
+
+    fun resetAllCustomizationDefaults() = viewModelScope.launch {
+        repository.resetAllCustomizationDefaults(settings.value)
+        playerManager.resetEqualizer()
+        playerManager.setDecoderPreference(DecoderPreference.AUTO)
+        playerManager.setSubtitleFontSize(PlayerSettings().subtitleFontSize)
+        playerManager.setSubtitleDelayMs(0L)
+        playerManager.setTemporarySpeedValue(PlayerSettings().temporarySpeed)
     }
 
     override fun onCleared() {

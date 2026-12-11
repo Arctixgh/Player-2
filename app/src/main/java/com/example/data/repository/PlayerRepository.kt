@@ -208,6 +208,39 @@ class PlayerRepository(
     )
     suspend fun applyImportedSettings(imported: PlayerSettings) = preferences.applySettings(imported)
 
+    // Advanced Player Customization delegates
+    suspend fun setStatsVisibleFields(fields: Set<String>) = preferences.updateStatsVisibleFields(fields)
+    suspend fun setStatsOverlayCompact(compact: Boolean) = preferences.updateStatsOverlayCompact(compact)
+    suspend fun setVideoEnhancement(config: com.example.player.VideoEnhancementConfig) = preferences.updateVideoEnhancement(config)
+    suspend fun setRememberVideoAdjustments(remember: Boolean) = preferences.updateRememberVideoAdjustments(remember)
+    suspend fun setLockUnlockMode(mode: com.example.player.LockUnlockMode) = preferences.updateLockUnlockMode(mode)
+    suspend fun setLockRequireConfirmation(requireConfirmation: Boolean) = preferences.updateLockRequireConfirmation(requireConfirmation)
+    suspend fun setLockAllowedControls(allowed: Set<String>) = preferences.updateLockAllowedControls(allowed)
+    suspend fun setHudDockOrder(order: List<String>) = preferences.updateHudDockOrder(order)
+    suspend fun setHudHiddenControls(hidden: Set<String>) = preferences.updateHudHiddenControls(hidden)
+    suspend fun setQuickMenuHiddenControls(hidden: Set<String>) = preferences.updateQuickMenuHiddenControls(hidden)
+    suspend fun setGestureActionMap(map: Map<String, String>) = preferences.updateGestureActionMap(map)
+    suspend fun setGestureSensitivity(sensitivity: Float) = preferences.updateGestureSensitivity(sensitivity)
+    suspend fun setGesturePinchZoom(enabled: Boolean) = preferences.updateGesturePinchZoom(enabled)
+    suspend fun setGestureLongPress(enabled: Boolean) = preferences.updateGestureLongPress(enabled)
+    suspend fun setGestureDoubleTap(enabled: Boolean) = preferences.updateGestureDoubleTap(enabled)
+    suspend fun setDefaultAudioTrackMode(mode: com.example.player.DefaultAudioTrackMode) = preferences.updateDefaultAudioTrackMode(mode)
+    suspend fun setPreferredAudioLanguage(lang: String) = preferences.updatePreferredAudioLanguage(lang)
+    suspend fun setLastSelectedAudioLanguage(lang: String) = preferences.updateLastSelectedAudioLanguage(lang)
+    suspend fun setDefaultSubtitlesEnabled(enabled: Boolean) = preferences.updateDefaultSubtitlesEnabled(enabled)
+    suspend fun setPreferredSubtitleLanguage(lang: String) = preferences.updatePreferredSubtitleLanguage(lang)
+    suspend fun setDefaultSubtitleDelayMs(delayMs: Long) = preferences.updateDefaultSubtitleDelayMs(delayMs)
+    suspend fun setDefaultPlayerBrightness(brightnessFraction: Float) = preferences.updateDefaultPlayerBrightness(brightnessFraction)
+    suspend fun setPreferredZoomMode(mode: com.example.player.PreferredZoomMode) = preferences.updatePreferredZoomMode(mode)
+    suspend fun setLastVideoZoomScale(scale: Float) = preferences.updateLastVideoZoomScale(scale)
+    suspend fun setDefaultOrientationMode(mode: com.example.player.DefaultOrientationMode) = preferences.updateDefaultOrientationMode(mode)
+    suspend fun setAutoResumeOnReopen(enabled: Boolean) = preferences.updateAutoResumeOnReopen(enabled)
+    suspend fun setDecoderPreference(pref: com.example.player.DecoderPreference) = preferences.updateDecoderPreference(pref)
+    suspend fun resetCustomizationCategory(category: com.example.player.CustomizationCategory, current: PlayerSettings) =
+        preferences.resetCustomizationCategory(category, current)
+    suspend fun resetAllCustomizationDefaults(current: PlayerSettings) =
+        preferences.resetAllCustomizationDefaults(current)
+
     /**
      * Curated high-performance test streams for immediate out-of-the-box streaming testing.
      */

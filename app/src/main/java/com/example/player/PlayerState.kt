@@ -73,21 +73,58 @@ data class ABRepeatState(
  * Real-time video playback statistics.
  */
 data class PlaybackStats(
-    val resolution: String = "--",
-    val codec: String = "--",
+    val resolution: String = "N/A",
+    val codec: String = "N/A",
     val bitrateKbps: Int = 0,
-    val audioFormat: String = "--",
+    val videoBitrateKbps: Int = 0,
+    val audioCodec: String = "N/A",
+    val audioBitrateKbps: Int = 0,
+    val audioSampleRateHz: Int = 0,
+    val audioChannelCount: Int = 0,
+    val audioChannelConfig: String = "N/A",
+    val audioFormat: String = "N/A",
+    val videoDecoderName: String = "",
+    val isHardwareVideoDecoder: Boolean? = null,
+    val audioDecoderName: String = "",
     val bufferedDurationMs: Long = 0L,
+    val bufferedPercent: Int = -1,
     val droppedFrames: Int = 0,
-    val fps: String = "--",
-    val detectedFormat: String = "--",
-    val mediaSource: String = "--",
+    val fps: String = "N/A",
+    val detectedFormat: String = "N/A",
+    val mediaSource: String = "N/A",
+    val streamProtocol: String = "",
     val sanitizedResolvedUrl: String = "",
     val redirectCount: Int = 0,
     val drmStatus: String = "None",
     val audioTrackCount: Int = 0,
     val subtitleTrackCount: Int = 0
-)
+) {
+    fun formattedVideoDecoder(): String {
+        if (videoDecoderName.isBlank()) return "N/A"
+        val modeTag = when (isHardwareVideoDecoder) {
+            true -> "HW"
+            false -> "SW"
+            null -> ""
+        }
+        return if (modeTag.isNotEmpty()) "$modeTag · $videoDecoderName" else videoDecoderName
+    }
+
+    fun formattedAudioSampleAndChannels(): String {
+        val samplePart = if (audioSampleRateHz > 0) {
+            if (audioSampleRateHz % 1000 == 0) "${audioSampleRateHz / 1000} kHz"
+            else String.format(java.util.Locale.US, "%.1f kHz", audioSampleRateHz / 1000f)
+        } else null
+        val chPart = audioChannelConfig.takeIf {
+            it.isNotBlank() && it != "N/A" && it != "--" && it != "Auto"
+        }
+        return when {
+            samplePart != null && chPart != null -> "$samplePart · $chPart"
+            samplePart != null -> samplePart
+            chPart != null -> chPart
+            else -> "N/A"
+        }
+    }
+}
 
 /**
  * Comprehensive UI state for the video player.
@@ -155,8 +192,34 @@ fun formatSleepTimerCountdown(remainingSec: Long): String {
     }
 }
 
+fun formatVideoCodecLabel(mimeType: String?, codecs: String? = null): String {
+    return when (mimeType?.lowercase(java.util.Locale.US)) {
+        "video/avc" -> "H.264 (AVC)"
+        "video/hevc" -> "H.265 (HEVC)"
+        "video/av01" -> "AV1"
+        "video/x-vnd.on2.vp9" -> "VP9"
+        "video/x-vnd.on2.vp8" -> "VP8"
+        "video/dolby-vision" -> "Dolby Vision"
+        "video/mp4v-es" -> "MPEG-4"
+        "video/mpeg2" -> "MPEG-2"
+        "video/3gpp" -> "H.263"
+        null, "" -> {
+            val c = codecs?.lowercase(java.util.Locale.US).orEmpty()
+            when {
+                c.startsWith("avc1") || c.startsWith("h264") -> "H.264 (AVC)"
+                c.startsWith("hvc1") || c.startsWith("hev1") -> "H.265 (HEVC)"
+                c.startsWith("av01") -> "AV1"
+                c.startsWith("vp09") || c.startsWith("vp9") -> "VP9"
+                c.startsWith("vp08") || c.startsWith("vp8") -> "VP8"
+                else -> "N/A"
+            }
+        }
+        else -> mimeType.substringAfter("/").uppercase(java.util.Locale.US)
+    }
+}
+
 fun formatAudioCodecLabel(mimeType: String?): String {
-    return when (mimeType?.lowercase()) {
+    return when (mimeType?.lowercase(java.util.Locale.US)) {
         "audio/eac3" -> "E-AC-3"
         "audio/eac3-joc" -> "E-AC-3 JOC"
         "audio/ac3" -> "AC-3"
@@ -170,18 +233,38 @@ fun formatAudioCodecLabel(mimeType: String?): String {
         "audio/opus" -> "Opus"
         "audio/vorbis" -> "Vorbis"
         "audio/raw" -> "PCM"
-        null, "" -> "--"
-        else -> mimeType.substringAfter("/").uppercase()
+        null, "" -> "N/A"
+        else -> mimeType.substringAfter("/").uppercase(java.util.Locale.US)
     }
 }
 
 fun formatChannelLayout(channelCount: Int): String {
     return when {
-        channelCount == 1 -> "Mono"
-        channelCount == 2 -> "Stereo"
+        channelCount == 1 -> "Mono (1.0)"
+        channelCount == 2 -> "Stereo (2.0)"
         channelCount == 6 -> "5.1"
         channelCount == 8 -> "7.1"
         channelCount > 0 -> "${channelCount}ch"
-        else -> "Auto"
+        else -> "N/A"
     }
+}
+
+/**
+ * Classifies an Android MediaCodec / FFmpeg decoder name as Hardware (true) or Software (false).
+ */
+fun isLikelyHardwareDecoder(decoderName: String?): Boolean? {
+    if (decoderName.isNullOrBlank()) return null
+    val lower = decoderName.lowercase(java.util.Locale.US)
+    val softwareHints = listOf(
+        "omx.google.",
+        "c2.android.",
+        "c2.google.",
+        "ffmpeg",
+        ".sw.",
+        "software",
+        "libdav1d",
+        "libvpx",
+        "gav1"
+    )
+    return softwareHints.none { lower.contains(it) }
 }

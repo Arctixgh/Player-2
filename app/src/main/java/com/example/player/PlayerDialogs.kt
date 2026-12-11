@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.CameraAlt
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PictureInPicture
 import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
@@ -1038,6 +1040,12 @@ private data class SheetToolAction(
 fun PlaybackToolsSheet(
     state: PlayerUiState,
     videoUnderNotch: Boolean,
+    quickMenuHiddenControls: Set<String> = emptySet(),
+    isStatsOverlayVisible: Boolean = false,
+    isVideoEnhancementActive: Boolean = false,
+    onToggleStatsOverlay: () -> Unit = {},
+    onOpenVideoEnhancementSheet: () -> Unit = {},
+    onOpenCustomizationCenter: () -> Unit = {},
     onRotateScreen: () -> Unit,
     onToggleRotationLock: () -> Unit,
     onToggleNightMode: () -> Unit,
@@ -1076,84 +1084,155 @@ fun PlaybackToolsSheet(
         scrollable = true
     ) {
         val isWide = LocalSheetWideLayout.current
-        val quickTools = listOf(
-            SheetToolAction(
-                label = if (state.isNightMode) "Night: On" else "Night Mode",
-                icon = Icons.Default.Bedtime,
-                active = state.isNightMode,
-                activeTint = PlayerPalette.warning,
-                onClick = {
-                    onToggleNightMode()
-                    onDismiss()
-                }
-            ),
-            SheetToolAction(
-                label = if (state.isAudioOnlyMode) "Video Mode" else "Audio Only",
-                icon = Icons.Default.Headphones,
-                active = state.isAudioOnlyMode,
-                onClick = {
-                    onToggleAudioOnly()
-                    onDismiss()
-                }
-            ),
-            SheetToolAction(
-                label = "Screenshot",
-                icon = Icons.Default.CameraAlt,
-                active = false,
-                onClick = {
-                    onDismiss()
-                    onTakeScreenshot()
-                }
-            ),
-            SheetToolAction(
-                label = if (videoUnderNotch) "Notch: Full" else "Notch: Safe",
-                icon = Icons.Default.Smartphone,
-                active = videoUnderNotch,
-                onClick = { onToggleVideoUnderNotch(!videoUnderNotch) }
-            ),
-            SheetToolAction(
-                label = "Rotate",
-                icon = Icons.Default.ScreenRotation,
-                active = false,
-                onClick = onRotateScreen
-            ),
-            SheetToolAction(
-                label = if (state.isRotationLocked) "Rotate Locked" else "Rotate Lock",
-                icon = Icons.Default.ScreenLockRotation,
-                active = state.isRotationLocked,
-                onClick = onToggleRotationLock
-            ),
-            SheetToolAction(
-                label = if (state.equalizer.enabled) "EQ: ${state.equalizer.preset.label}" else "Equalizer",
-                icon = Icons.Default.Equalizer,
-                active = state.equalizer.enabled,
-                activeTint = PlayerPalette.accent,
-                testTag = "tools_open_eq_tile",
-                onClick = {
-                    onDismiss()
-                    onOpenEqualizerSheet()
-                }
-            ),
-            SheetToolAction(
-                label = "Boost ${state.audioBoostPercent}%",
-                icon = Icons.Default.GraphicEq,
-                active = state.audioBoostPercent > 100,
-                activeTint = PlayerPalette.warning,
-                onClick = {
-                    onDismiss()
-                    onOpenAudioSheet()
-                }
-            ),
-            SheetToolAction(
-                label = "Ratio • ${state.aspectRatio.shortLabel}",
-                icon = Icons.Default.AspectRatio,
-                active = state.aspectRatio != AspectRatioMode.BEST_FIT,
-                onClick = {
-                    onDismiss()
-                    onOpenDisplaySheet()
-                }
+        fun isQuickVisible(item: QuickMenuControlId): Boolean = item.id !in quickMenuHiddenControls
+        val quickTools = buildList {
+            if (isQuickVisible(QuickMenuControlId.PLAYBACK_STATS)) {
+                add(
+                    SheetToolAction(
+                        label = if (isStatsOverlayVisible) "Stats: On" else "Playback Stats",
+                        icon = Icons.Default.QueryStats,
+                        active = isStatsOverlayVisible,
+                        activeTint = PlayerPalette.accent,
+                        testTag = "tools_toggle_stats_tile",
+                        onClick = {
+                            onToggleStatsOverlay()
+                            onDismiss()
+                        }
+                    )
+                )
+            }
+            if (isQuickVisible(QuickMenuControlId.VIDEO_ENHANCEMENT)) {
+                add(
+                    SheetToolAction(
+                        label = if (isVideoEnhancementActive) "Enhance: On" else "Video Enhance",
+                        icon = Icons.Default.AutoFixHigh,
+                        active = isVideoEnhancementActive,
+                        activeTint = PlayerPalette.accent,
+                        testTag = "tools_open_enhance_tile",
+                        onClick = {
+                            onDismiss()
+                            onOpenVideoEnhancementSheet()
+                        }
+                    )
+                )
+            }
+            if (isQuickVisible(QuickMenuControlId.NIGHT_MODE)) {
+                add(
+                    SheetToolAction(
+                        label = if (state.isNightMode) "Night: On" else "Night Mode",
+                        icon = Icons.Default.Bedtime,
+                        active = state.isNightMode,
+                        activeTint = PlayerPalette.warning,
+                        onClick = {
+                            onToggleNightMode()
+                            onDismiss()
+                        }
+                    )
+                )
+            }
+            if (isQuickVisible(QuickMenuControlId.AUDIO_ONLY)) {
+                add(
+                    SheetToolAction(
+                        label = if (state.isAudioOnlyMode) "Video Mode" else "Audio Only",
+                        icon = Icons.Default.Headphones,
+                        active = state.isAudioOnlyMode,
+                        onClick = {
+                            onToggleAudioOnly()
+                            onDismiss()
+                        }
+                    )
+                )
+            }
+            if (isQuickVisible(QuickMenuControlId.SCREENSHOT)) {
+                add(
+                    SheetToolAction(
+                        label = "Screenshot",
+                        icon = Icons.Default.CameraAlt,
+                        active = false,
+                        onClick = {
+                            onDismiss()
+                            onTakeScreenshot()
+                        }
+                    )
+                )
+            }
+            add(
+                SheetToolAction(
+                    label = if (videoUnderNotch) "Notch: Full" else "Notch: Safe",
+                    icon = Icons.Default.Smartphone,
+                    active = videoUnderNotch,
+                    onClick = { onToggleVideoUnderNotch(!videoUnderNotch) }
+                )
             )
-        )
+            add(
+                SheetToolAction(
+                    label = "Rotate",
+                    icon = Icons.Default.ScreenRotation,
+                    active = false,
+                    onClick = onRotateScreen
+                )
+            )
+            add(
+                SheetToolAction(
+                    label = if (state.isRotationLocked) "Rotate Locked" else "Rotate Lock",
+                    icon = Icons.Default.ScreenLockRotation,
+                    active = state.isRotationLocked,
+                    onClick = onToggleRotationLock
+                )
+            )
+            if (isQuickVisible(QuickMenuControlId.AUDIO_EQUALIZER)) {
+                add(
+                    SheetToolAction(
+                        label = if (state.equalizer.enabled) "EQ: ${state.equalizer.preset.label}" else "Equalizer",
+                        icon = Icons.Default.Equalizer,
+                        active = state.equalizer.enabled,
+                        activeTint = PlayerPalette.accent,
+                        testTag = "tools_open_eq_tile",
+                        onClick = {
+                            onDismiss()
+                            onOpenEqualizerSheet()
+                        }
+                    )
+                )
+            }
+            add(
+                SheetToolAction(
+                    label = "Boost ${state.audioBoostPercent}%",
+                    icon = Icons.Default.GraphicEq,
+                    active = state.audioBoostPercent > 100,
+                    activeTint = PlayerPalette.warning,
+                    onClick = {
+                        onDismiss()
+                        onOpenAudioSheet()
+                    }
+                )
+            )
+            add(
+                SheetToolAction(
+                    label = "Ratio • ${state.aspectRatio.shortLabel}",
+                    icon = Icons.Default.AspectRatio,
+                    active = state.aspectRatio != AspectRatioMode.BEST_FIT,
+                    onClick = {
+                        onDismiss()
+                        onOpenDisplaySheet()
+                    }
+                )
+            )
+            if (isQuickVisible(QuickMenuControlId.CUSTOMIZATION_CENTER)) {
+                add(
+                    SheetToolAction(
+                        label = "Customize HUD",
+                        icon = Icons.Default.Tune,
+                        active = false,
+                        testTag = "tools_open_customization_tile",
+                        onClick = {
+                            onDismiss()
+                            onOpenCustomizationCenter()
+                        }
+                    )
+                )
+            }
+        }
 
         PlayerAdaptiveTwoPane(
             isWide = isWide,
@@ -1174,7 +1253,7 @@ fun PlaybackToolsSheet(
                             active = tool.active,
                             activeTint = tool.activeTint ?: PlayerPalette.accent,
                             onClick = tool.onClick,
-                            modifier = cellModifier
+                            modifier = if (tool.testTag != null) cellModifier.testTag(tool.testTag) else cellModifier
                         )
                     }
                 }
@@ -1430,6 +1509,12 @@ fun PlaybackToolsSheet(
 fun PlayerOptionsSheet(
     state: PlayerUiState,
     videoUnderNotch: Boolean,
+    quickMenuHiddenControls: Set<String> = emptySet(),
+    isStatsOverlayVisible: Boolean = false,
+    isVideoEnhancementActive: Boolean = false,
+    onToggleStatsOverlay: () -> Unit = {},
+    onOpenVideoEnhancementSheet: () -> Unit = {},
+    onOpenCustomizationCenter: () -> Unit = {},
     onCopyUrl: () -> Unit,
     onOpenGuide: () -> Unit,
     onOpenEqualizerSheet: () -> Unit = {},
@@ -1450,71 +1535,138 @@ fun PlayerOptionsSheet(
         scrollable = true
     ) {
         val isWide = LocalSheetWideLayout.current
-        val playbackActions = listOf(
-            SheetToolAction(
-                label = if (state.equalizer.enabled) "EQ: ${state.equalizer.preset.label}" else "Equalizer",
-                icon = Icons.Default.Equalizer,
-                active = state.equalizer.enabled,
-                activeTint = PlayerPalette.accent,
-                testTag = "player_option_equalizer",
-                onClick = {
-                    onDismiss()
-                    onOpenEqualizerSheet()
-                }
-            ),
-            SheetToolAction(
-                label = if (state.isAudioOnlyMode) "Switch to Video" else "Play as Audio",
-                icon = Icons.Default.Headphones,
-                active = state.isAudioOnlyMode,
-                testTag = "player_option_audio_only",
-                onClick = {
-                    onToggleAudioOnly()
-                    onDismiss()
-                }
-            ),
-            SheetToolAction(
-                label = if (state.isNightMode) "Night: On" else "Night Mode",
-                icon = Icons.Default.Bedtime,
-                active = state.isNightMode,
-                activeTint = PlayerPalette.warning,
-                testTag = "player_option_night_mode",
-                onClick = {
-                    onToggleNightMode()
-                    onDismiss()
-                }
-            ),
-            SheetToolAction(
-                label = "Screenshot",
-                icon = Icons.Default.CameraAlt,
-                active = false,
-                testTag = "player_option_screenshot",
-                onClick = {
-                    onDismiss()
-                    onTakeScreenshot()
-                }
-            ),
-            SheetToolAction(
-                label = "Repeat: ${state.repeatOption.label}",
-                icon = if (state.repeatOption == RepeatOption.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                active = state.repeatOption != RepeatOption.OFF,
-                testTag = "player_option_repeat",
-                onClick = { onToggleRepeat() }
-            ),
-            SheetToolAction(
-                label = if (state.isRotationLocked) "Unlock Rotation" else "Lock Rotation",
-                icon = Icons.Default.ScreenLockRotation,
-                active = state.isRotationLocked,
-                testTag = "player_option_rotation_lock",
-                onClick = { onToggleRotationLock() }
-            ),
-            SheetToolAction(
-                label = if (videoUnderNotch) "Notch: Full" else "Notch: Safe",
-                icon = Icons.Default.Smartphone,
-                active = videoUnderNotch,
-                testTag = "player_option_notch",
-                onClick = { onToggleVideoUnderNotch() }
+        fun isQuickVisible(item: QuickMenuControlId): Boolean = item.id !in quickMenuHiddenControls
+        val playbackActions = buildList {
+            if (isQuickVisible(QuickMenuControlId.PLAYBACK_STATS)) {
+                add(
+                    SheetToolAction(
+                        label = if (isStatsOverlayVisible) "Stats: On" else "Playback Stats",
+                        icon = Icons.Default.QueryStats,
+                        active = isStatsOverlayVisible,
+                        activeTint = PlayerPalette.accent,
+                        testTag = "player_option_stats",
+                        onClick = {
+                            onToggleStatsOverlay()
+                            onDismiss()
+                        }
+                    )
+                )
+            }
+            if (isQuickVisible(QuickMenuControlId.VIDEO_ENHANCEMENT)) {
+                add(
+                    SheetToolAction(
+                        label = if (isVideoEnhancementActive) "Enhance: On" else "Video Enhance",
+                        icon = Icons.Default.AutoFixHigh,
+                        active = isVideoEnhancementActive,
+                        activeTint = PlayerPalette.accent,
+                        testTag = "player_option_video_enhance",
+                        onClick = {
+                            onDismiss()
+                            onOpenVideoEnhancementSheet()
+                        }
+                    )
+                )
+            }
+            if (isQuickVisible(QuickMenuControlId.CUSTOMIZATION_CENTER)) {
+                add(
+                    SheetToolAction(
+                        label = "Customize Player",
+                        icon = Icons.Default.Tune,
+                        active = false,
+                        testTag = "player_option_customize",
+                        onClick = {
+                            onDismiss()
+                            onOpenCustomizationCenter()
+                        }
+                    )
+                )
+            }
+            if (isQuickVisible(QuickMenuControlId.AUDIO_EQUALIZER)) {
+                add(
+                    SheetToolAction(
+                        label = if (state.equalizer.enabled) "EQ: ${state.equalizer.preset.label}" else "Equalizer",
+                        icon = Icons.Default.Equalizer,
+                        active = state.equalizer.enabled,
+                        activeTint = PlayerPalette.accent,
+                        testTag = "player_option_equalizer",
+                        onClick = {
+                            onDismiss()
+                            onOpenEqualizerSheet()
+                        }
+                    )
+                )
+            }
+            if (isQuickVisible(QuickMenuControlId.AUDIO_ONLY)) {
+                add(
+                    SheetToolAction(
+                        label = if (state.isAudioOnlyMode) "Switch to Video" else "Play as Audio",
+                        icon = Icons.Default.Headphones,
+                        active = state.isAudioOnlyMode,
+                        testTag = "player_option_audio_only",
+                        onClick = {
+                            onToggleAudioOnly()
+                            onDismiss()
+                        }
+                    )
+                )
+            }
+            if (isQuickVisible(QuickMenuControlId.NIGHT_MODE)) {
+                add(
+                    SheetToolAction(
+                        label = if (state.isNightMode) "Night: On" else "Night Mode",
+                        icon = Icons.Default.Bedtime,
+                        active = state.isNightMode,
+                        activeTint = PlayerPalette.warning,
+                        testTag = "player_option_night_mode",
+                        onClick = {
+                            onToggleNightMode()
+                            onDismiss()
+                        }
+                    )
+                )
+            }
+            if (isQuickVisible(QuickMenuControlId.SCREENSHOT)) {
+                add(
+                    SheetToolAction(
+                        label = "Screenshot",
+                        icon = Icons.Default.CameraAlt,
+                        active = false,
+                        testTag = "player_option_screenshot",
+                        onClick = {
+                            onDismiss()
+                            onTakeScreenshot()
+                        }
+                    )
+                )
+            }
+            add(
+                SheetToolAction(
+                    label = "Repeat: ${state.repeatOption.label}",
+                    icon = if (state.repeatOption == RepeatOption.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                    active = state.repeatOption != RepeatOption.OFF,
+                    testTag = "player_option_repeat",
+                    onClick = { onToggleRepeat() }
+                )
             )
-        )
+            add(
+                SheetToolAction(
+                    label = if (state.isRotationLocked) "Unlock Rotation" else "Lock Rotation",
+                    icon = Icons.Default.ScreenLockRotation,
+                    active = state.isRotationLocked,
+                    testTag = "player_option_rotation_lock",
+                    onClick = { onToggleRotationLock() }
+                )
+            )
+            add(
+                SheetToolAction(
+                    label = if (videoUnderNotch) "Notch: Full" else "Notch: Safe",
+                    icon = Icons.Default.Smartphone,
+                    active = videoUnderNotch,
+                    testTag = "player_option_notch",
+                    onClick = { onToggleVideoUnderNotch() }
+                )
+            )
+        }
 
         Column(
             modifier = Modifier

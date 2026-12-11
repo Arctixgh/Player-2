@@ -111,6 +111,8 @@ import com.example.ui.screens.MainSubtitleSettingsScreen
 import com.example.ui.screens.NavBarStyleScreen
 import com.example.ui.screens.OnlineStreamScreen
 import com.example.ui.screens.PipSubtitleSettingsScreen
+import com.example.ui.screens.PlayerCustomizationCallbacks
+import com.example.ui.screens.PlayerCustomizationScreen
 import com.example.ui.screens.PlaylistsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VideoLibraryScreen
@@ -934,6 +936,7 @@ fun MainContent(
             currentDestination != AppDestination.NAV_BAR_STYLE &&
             currentDestination != AppDestination.MAIN_SUBTITLE_SETTINGS &&
             currentDestination != AppDestination.PIP_SUBTITLE_SETTINGS &&
+            currentDestination != AppDestination.PLAYER_CUSTOMIZATION &&
             !isInPiP
 
     val navBarHeight = prismNavClearance(
@@ -1258,6 +1261,9 @@ fun MainContent(
                             onOpenNavBarStyles = {
                                 viewModel.navigateTo(AppDestination.NAV_BAR_STYLE)
                             },
+                            onOpenPlayerCustomization = {
+                                viewModel.navigateTo(AppDestination.PLAYER_CUSTOMIZATION)
+                            },
                             onUpdateNavStyle = {
                                 viewModel.updateNavStyle(it)
                             },
@@ -1455,6 +1461,15 @@ fun MainContent(
                             onUpdatePosition = { viewModel.updatePipSubtitlePosition(it) },
                             onUpdateFontWeight = { viewModel.updatePipSubtitleFontWeight(it) },
                             onResetDefaults = { viewModel.resetPipSubtitleDefaults() },
+                            onBack = { viewModel.navigateBack() }
+                        )
+                    }
+
+                    AppDestination.PLAYER_CUSTOMIZATION -> {
+                        PlayerCustomizationScreen(
+                            settings = settings,
+                            callbacks = buildPlayerCustomizationCallbacks(viewModel, context),
+                            bottomNavClearance = bottomNavClearance,
                             onBack = { viewModel.navigateBack() }
                         )
                     }
@@ -1661,9 +1676,69 @@ internal fun navigationTransitionOrder(
         AppDestination.ABOUT -> 24
         AppDestination.MAIN_SUBTITLE_SETTINGS -> 25
         AppDestination.PIP_SUBTITLE_SETTINGS -> 26
+        AppDestination.PLAYER_CUSTOMIZATION -> 27
         AppDestination.PLAYER -> 30
     }
 }
+
+private fun buildPlayerCustomizationCallbacks(
+    viewModel: PlayerViewModel,
+    context: Context
+): PlayerCustomizationCallbacks = PlayerCustomizationCallbacks(
+    onToggleStatsField = { viewModel.toggleStatsOverlayField(it) },
+    onSelectVideoEnhancementPreset = { viewModel.selectVideoEnhancementPreset(it) },
+    onUpdateVideoEnhancementConfig = { viewModel.updateVideoEnhancement(it) },
+    onResetVideoEnhancement = { viewModel.resetVideoEnhancement() },
+    onToggleRememberVideoAdjustments = { viewModel.updateRememberVideoAdjustments(it) },
+    onUpdateLockUnlockMode = { viewModel.updateLockUnlockMode(it) },
+    onUpdateLockRequireConfirmation = { viewModel.updateLockRequireConfirmation(it) },
+    onToggleLockAllowedControl = { viewModel.toggleLockAllowedControl(it) },
+    onMoveHudDockControl = { id, dir -> viewModel.moveHudDockControl(id, dir) },
+    onToggleHudControlVisibility = { viewModel.toggleHudControlVisibility(it) },
+    onToggleQuickMenuControlVisibility = { viewModel.toggleQuickMenuControlVisibility(it) },
+    onUpdateControlsTimeout = { viewModel.updateControlsTimeout(it) },
+    onUpdateBrightnessGesture = { viewModel.updateBrightnessGesture(it) },
+    onUpdateVolumeGesture = { viewModel.updateVolumeGesture(it) },
+    onUpdateSeekGesture = { viewModel.updateSeekGesture(it) },
+    onUpdateDoubleTapGesture = { viewModel.updateDoubleTapGesture(it) },
+    onUpdatePinchZoomGesture = { viewModel.updatePinchZoomGesture(it) },
+    onUpdateLongPressGesture = { viewModel.updateLongPressGesture(it) },
+    onUpdateGestureSlotAction = { slot, action -> viewModel.updateGestureSlotAction(slot, action) },
+    onUpdateGestureSensitivity = { viewModel.updateGestureSensitivity(it) },
+    onUpdateSeekDuration = { viewModel.updateSeekDuration(it) },
+    onUpdateDefaultPlayerBrightness = { viewModel.updateDefaultPlayerBrightness(it) },
+    onUpdateAspectRatio = { viewModel.updateAspectRatio(it) },
+    onUpdatePreferredZoomMode = { viewModel.updatePreferredZoomMode(it) },
+    onUpdateDefaultOrientationMode = { viewModel.updateDefaultOrientationMode(it) },
+    onUpdateVideoUnderNotch = { viewModel.updateVideoUnderNotch(it) },
+    onSetEqualizerEnabled = { viewModel.setEqualizerEnabled(it) },
+    onSelectEqualizerPreset = { viewModel.selectEqualizerPreset(it) },
+    onSetBassBoostPercent = { viewModel.setBassBoostPercent(it) },
+    onUpdateDefaultAudioTrackMode = { viewModel.updateDefaultAudioTrackMode(it) },
+    onUpdatePreferredAudioLanguage = { viewModel.updatePreferredAudioLanguage(it) },
+    onUpdateDefaultSubtitlesEnabled = { viewModel.updateDefaultSubtitlesEnabled(it) },
+    onUpdatePreferredSubtitleLanguage = { viewModel.updatePreferredSubtitleLanguage(it) },
+    onUpdateDefaultSubtitleDelayMs = { viewModel.updateDefaultSubtitleDelayMs(it) },
+    onUpdateSubtitleFont = { viewModel.updateSubtitleFont(it) },
+    onUpdateSubtitleFontSize = { viewModel.updateSubtitleFontSize(it) },
+    onUpdateSubtitleTextColor = { viewModel.updateSubtitleTextColor(it) },
+    onUpdateSubtitleBackgroundOpacity = { viewModel.updateSubtitleBackgroundOpacity(it) },
+    onUpdateSubtitlePosition = { viewModel.updateSubtitlePosition(it) },
+    onUpdateDefaultSpeed = { viewModel.updateDefaultSpeed(it) },
+    onUpdateTempSpeed = { viewModel.updateTempSpeed(it) },
+    onUpdateResumePlayback = { viewModel.updateResumePlayback(it) },
+    onUpdateAutoResumeOnReopen = { viewModel.updateAutoResumeOnReopen(it) },
+    onUpdateKeepAwake = { viewModel.updateKeepAwake(it) },
+    onUpdateDecoderPreference = { viewModel.updateDecoderPreference(it) },
+    onUpdateStreamBufferMode = { viewModel.updateStreamBufferMode(it) },
+    onUpdateStreamingQualityLimit = { viewModel.updateStreamingQualityLimit(it) },
+    onResetCategory = { viewModel.resetCustomizationCategory(it) },
+    onResetAllDefaults = { viewModel.resetAllCustomizationDefaults() },
+    onOpenMainSubtitles = { viewModel.navigateTo(AppDestination.MAIN_SUBTITLE_SETTINGS) },
+    onOpenPipSubtitles = { viewModel.navigateTo(AppDestination.PIP_SUBTITLE_SETTINGS) },
+    onExportSettings = { uri, cb -> viewModel.exportSettingsToUri(context, uri, cb) },
+    onImportSettings = { uri, cb -> viewModel.importSettingsFromUri(context, uri, cb) }
+)
 
 @Composable
 private fun PlayerScreenDestination(
@@ -1676,6 +1751,10 @@ private fun PlayerScreenDestination(
     val playerState by viewModel.playerState.collectAsState()
     val walkthroughLaunchRequest by viewModel.walkthroughLaunchRequest.collectAsState()
     val hasCompletedWalkthrough by viewModel.hasCompletedWalkthrough.collectAsState()
+    val context = LocalContext.current
+    val customizationCallbacks = remember(viewModel, context) {
+        buildPlayerCustomizationCallbacks(viewModel, context)
+    }
     ApexVideoPlayerView(
         playerManager = viewModel.playerManager,
         state = playerState,
@@ -1698,7 +1777,9 @@ private fun PlayerScreenDestination(
         hasCompletedWalkthrough = hasCompletedWalkthrough,
         onWalkthroughLaunched = { viewModel.consumeWalkthroughLaunchRequest() },
         onWalkthroughCompleted = { viewModel.markWalkthroughCompleted() },
-        onWalkthroughExitToCaller = { viewModel.exitWalkthroughSession() }
+        onWalkthroughExitToCaller = { viewModel.exitWalkthroughSession() },
+        customizationCallbacks = customizationCallbacks,
+        onUpdateLastZoomScale = { viewModel.updateLastVideoZoomScale(it) }
     )
 }
 

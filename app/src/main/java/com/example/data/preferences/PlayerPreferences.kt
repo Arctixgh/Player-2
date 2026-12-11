@@ -5,10 +5,26 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.player.AudioEqualizerMath
+import com.example.player.CustomizationCategory
+import com.example.player.DecoderPreference
+import com.example.player.DefaultAudioTrackMode
+import com.example.player.DefaultOrientationMode
 import com.example.player.EqualizerPreset
+import com.example.player.GestureAction
+import com.example.player.GestureSlot
+import com.example.player.HudControlId
+import com.example.player.LockUnlockMode
+import com.example.player.LockedAllowedControl
+import com.example.player.PlayerCustomizationCodecs
+import com.example.player.PreferredZoomMode
+import com.example.player.QuickMenuControlId
+import com.example.player.StatsOverlayField
+import com.example.player.VideoEnhancementConfig
+import com.example.player.VideoEnhancementPreset
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.PrismColorTheme
 import com.example.ui.theme.PrismVisualStyle
@@ -179,7 +195,46 @@ data class PlayerSettings(
     val pipSubtitleBackgroundOpacity: Int = 80,
     val pipSubtitleEdgeType: String = "NONE",
     val pipSubtitlePosition: String = "BOTTOM",
-    val pipSubtitleFontWeight: String = "NORMAL"
+    val pipSubtitleFontWeight: String = "NORMAL",
+    // Playback Statistics Overlay Preferences
+    val statsVisibleFields: Set<String> = StatsOverlayField.DEFAULT_VISIBLE_IDS,
+    val statsOverlayCompact: Boolean = false,
+    // Real-Time Video Enhancement Preferences
+    val videoEnhancementPreset: String = VideoEnhancementPreset.NORMAL.id,
+    val videoBrightness: Float = 0f,
+    val videoContrast: Float = 1.0f,
+    val videoSaturation: Float = 1.0f,
+    val videoGamma: Float = 1.0f,
+    val videoTemperature: Float = 0f,
+    val videoSharpening: Float = 0f,
+    val rememberVideoAdjustments: Boolean = true,
+    // Screen & Control Lock Preferences
+    val lockUnlockMode: String = LockUnlockMode.TAP_BUTTON.id,
+    val lockRequireConfirmation: Boolean = false,
+    val lockAllowedControls: Set<String> = LockedAllowedControl.DEFAULT_ALLOWED_IDS,
+    // Player HUD & Quick Menu Customization
+    val hudDockOrder: List<String> = HudControlId.DEFAULT_DOCK_ORDER,
+    val hudHiddenControls: Set<String> = emptySet(),
+    val quickMenuHiddenControls: Set<String> = emptySet(),
+    // Gesture Customization
+    val gestureActionMap: Map<String, String> = GestureSlot.DEFAULT_ACTION_MAP,
+    val gestureSensitivity: Float = 1.0f,
+    val gesturePinchZoom: Boolean = true,
+    val gestureLongPress: Boolean = true,
+    val gestureDoubleTap: Boolean = true,
+    // Audio, Subtitle, Video & Playback Customization Defaults
+    val defaultAudioTrackMode: String = DefaultAudioTrackMode.AUTO.id,
+    val preferredAudioLanguage: String = "",
+    val lastSelectedAudioLanguage: String = "",
+    val defaultSubtitlesEnabled: Boolean = true,
+    val preferredSubtitleLanguage: String = "",
+    val defaultSubtitleDelayMs: Long = 0L,
+    val defaultPlayerBrightness: Float = -1f,
+    val preferredZoomMode: String = PreferredZoomMode.DEFAULT_1X.id,
+    val lastVideoZoomScale: Float = 1.0f,
+    val defaultOrientationMode: String = DefaultOrientationMode.AUTO.id,
+    val autoResumeOnReopen: Boolean = true,
+    val decoderPreference: String = DecoderPreference.AUTO.id
 ) {
     fun effectiveMainSubtitleFontWeight(): androidx.compose.ui.text.font.FontWeight? =
         when {
@@ -211,6 +266,62 @@ data class PlayerSettings(
         subtitleFontId = pipSubtitleFont,
         fontWeightMode = pipSubtitleFontWeight
     )
+
+    fun toVideoEnhancementConfig(): VideoEnhancementConfig = VideoEnhancementConfig(
+        preset = VideoEnhancementPreset.fromId(videoEnhancementPreset),
+        brightness = videoBrightness,
+        contrast = videoContrast,
+        saturation = videoSaturation,
+        gamma = videoGamma,
+        temperature = videoTemperature,
+        sharpening = videoSharpening
+    ).clamped()
+
+    fun resolvedLockUnlockMode(): LockUnlockMode = LockUnlockMode.fromId(lockUnlockMode)
+
+    fun isLockedControlAllowed(control: LockedAllowedControl): Boolean = control.id in lockAllowedControls
+
+    fun isHudControlVisible(control: HudControlId): Boolean = control.id !in hudHiddenControls
+
+    fun isQuickMenuControlVisible(control: QuickMenuControlId): Boolean = control.id !in quickMenuHiddenControls
+
+    fun resolvedHudDockControls(): List<HudControlId> {
+        val ordered = HudControlId.sanitizeDockOrder(hudDockOrder)
+            .mapNotNull { HudControlId.fromId(it) }
+            .filter { it.isDockControl && isHudControlVisible(it) }
+        return if (ordered.isEmpty()) listOf(HudControlId.LOCK, HudControlId.TOOLS) else ordered
+    }
+
+    fun resolvedGestureAction(slot: GestureSlot): GestureAction {
+        val mapped = GestureAction.fromId(gestureActionMap[slot.id] ?: slot.defaultAction.id)
+        val safeMapped = if (mapped in slot.supportedActions) mapped else slot.defaultAction
+        return when (slot) {
+            GestureSlot.DOUBLE_TAP_LEFT,
+            GestureSlot.DOUBLE_TAP_CENTER,
+            GestureSlot.DOUBLE_TAP_RIGHT -> if (!gestureDoubleTap) GestureAction.NONE else safeMapped
+            GestureSlot.VERTICAL_SWIPE_LEFT -> when (safeMapped) {
+                GestureAction.BRIGHTNESS -> if (gestureBrightness) safeMapped else GestureAction.NONE
+                GestureAction.VOLUME -> if (gestureVolume) safeMapped else GestureAction.NONE
+                else -> safeMapped
+            }
+            GestureSlot.VERTICAL_SWIPE_RIGHT -> when (safeMapped) {
+                GestureAction.VOLUME -> if (gestureVolume) safeMapped else GestureAction.NONE
+                GestureAction.BRIGHTNESS -> if (gestureBrightness) safeMapped else GestureAction.NONE
+                else -> safeMapped
+            }
+            GestureSlot.HORIZONTAL_SWIPE -> if (!gestureSeek) GestureAction.NONE else safeMapped
+            GestureSlot.PINCH_ZOOM -> if (!gesturePinchZoom) GestureAction.NONE else safeMapped
+            GestureSlot.LONG_PRESS -> if (!gestureLongPress) GestureAction.NONE else safeMapped
+        }
+    }
+
+    fun resolvedDecoderPreference(): DecoderPreference = DecoderPreference.fromId(decoderPreference)
+
+    fun resolvedDefaultOrientation(): DefaultOrientationMode = DefaultOrientationMode.fromId(defaultOrientationMode)
+
+    fun resolvedPreferredZoomMode(): PreferredZoomMode = PreferredZoomMode.fromId(preferredZoomMode)
+
+    fun resolvedDefaultAudioTrackMode(): DefaultAudioTrackMode = DefaultAudioTrackMode.fromId(defaultAudioTrackMode)
 }
 
 data class PipSubtitleStyle(
@@ -318,6 +429,40 @@ class PlayerPreferences(private val context: Context) {
         private val KEY_PIP_SUB_POS = stringPreferencesKey("pip_subtitle_position")
         private val KEY_PIP_SUB_WEIGHT = stringPreferencesKey("pip_subtitle_font_weight")
 
+        private val KEY_STATS_VISIBLE_FIELDS = stringPreferencesKey("stats_visible_fields")
+        private val KEY_STATS_COMPACT = booleanPreferencesKey("stats_overlay_compact")
+        private val KEY_VIDEO_ENH_PRESET = stringPreferencesKey("video_enhancement_preset")
+        private val KEY_VIDEO_BRIGHTNESS = floatPreferencesKey("video_brightness")
+        private val KEY_VIDEO_CONTRAST = floatPreferencesKey("video_contrast")
+        private val KEY_VIDEO_SATURATION = floatPreferencesKey("video_saturation")
+        private val KEY_VIDEO_GAMMA = floatPreferencesKey("video_gamma")
+        private val KEY_VIDEO_TEMPERATURE = floatPreferencesKey("video_temperature")
+        private val KEY_VIDEO_SHARPENING = floatPreferencesKey("video_sharpening")
+        private val KEY_REMEMBER_VIDEO_ADJ = booleanPreferencesKey("remember_video_adjustments")
+        private val KEY_LOCK_UNLOCK_MODE = stringPreferencesKey("lock_unlock_mode")
+        private val KEY_LOCK_CONFIRM = booleanPreferencesKey("lock_require_confirmation")
+        private val KEY_LOCK_ALLOWED_CONTROLS = stringPreferencesKey("lock_allowed_controls")
+        private val KEY_HUD_DOCK_ORDER = stringPreferencesKey("hud_dock_order")
+        private val KEY_HUD_HIDDEN_CONTROLS = stringPreferencesKey("hud_hidden_controls")
+        private val KEY_QUICK_MENU_HIDDEN = stringPreferencesKey("quick_menu_hidden_controls")
+        private val KEY_GESTURE_ACTION_MAP = stringPreferencesKey("gesture_action_map")
+        private val KEY_GESTURE_SENSITIVITY = floatPreferencesKey("gesture_sensitivity")
+        private val KEY_GESTURE_PINCH_ZOOM = booleanPreferencesKey("gesture_pinch_zoom")
+        private val KEY_GESTURE_LONG_PRESS = booleanPreferencesKey("gesture_long_press")
+        private val KEY_GESTURE_DOUBLE_TAP = booleanPreferencesKey("gesture_double_tap")
+        private val KEY_DEFAULT_AUDIO_MODE = stringPreferencesKey("default_audio_track_mode")
+        private val KEY_PREFERRED_AUDIO_LANG = stringPreferencesKey("preferred_audio_language")
+        private val KEY_LAST_AUDIO_LANG = stringPreferencesKey("last_selected_audio_language")
+        private val KEY_DEFAULT_SUBS_ENABLED = booleanPreferencesKey("default_subtitles_enabled")
+        private val KEY_PREFERRED_SUB_LANG = stringPreferencesKey("preferred_subtitle_language")
+        private val KEY_DEFAULT_SUB_DELAY_MS = longPreferencesKey("default_subtitle_delay_ms")
+        private val KEY_DEFAULT_PLAYER_BRIGHTNESS = floatPreferencesKey("default_player_brightness")
+        private val KEY_PREFERRED_ZOOM_MODE = stringPreferencesKey("preferred_zoom_mode")
+        private val KEY_LAST_ZOOM_SCALE = floatPreferencesKey("last_video_zoom_scale")
+        private val KEY_DEFAULT_ORIENTATION = stringPreferencesKey("default_orientation_mode")
+        private val KEY_AUTO_RESUME = booleanPreferencesKey("auto_resume_on_reopen")
+        private val KEY_DECODER_PREF = stringPreferencesKey("decoder_preference")
+
         private const val STARTUP_SNAPSHOT_PREFS = "prism_startup_ui_snapshot"
         private const val SNAP_HAS_SNAPSHOT = "has_snapshot"
         private const val SNAP_THEME_MODE = "theme_mode"
@@ -363,6 +508,40 @@ class PlayerPreferences(private val context: Context) {
         private const val SNAP_PIP_SUB_EDGE = "pip_subtitle_edge_type"
         private const val SNAP_PIP_SUB_POS = "pip_subtitle_position"
         private const val SNAP_PIP_SUB_WEIGHT = "pip_subtitle_font_weight"
+
+        private const val SNAP_STATS_VISIBLE_FIELDS = "stats_visible_fields"
+        private const val SNAP_STATS_COMPACT = "stats_overlay_compact"
+        private const val SNAP_VIDEO_ENH_PRESET = "video_enhancement_preset"
+        private const val SNAP_VIDEO_BRIGHTNESS = "video_brightness"
+        private const val SNAP_VIDEO_CONTRAST = "video_contrast"
+        private const val SNAP_VIDEO_SATURATION = "video_saturation"
+        private const val SNAP_VIDEO_GAMMA = "video_gamma"
+        private const val SNAP_VIDEO_TEMPERATURE = "video_temperature"
+        private const val SNAP_VIDEO_SHARPENING = "video_sharpening"
+        private const val SNAP_REMEMBER_VIDEO_ADJ = "remember_video_adjustments"
+        private const val SNAP_LOCK_UNLOCK_MODE = "lock_unlock_mode"
+        private const val SNAP_LOCK_CONFIRM = "lock_require_confirmation"
+        private const val SNAP_LOCK_ALLOWED_CONTROLS = "lock_allowed_controls"
+        private const val SNAP_HUD_DOCK_ORDER = "hud_dock_order"
+        private const val SNAP_HUD_HIDDEN_CONTROLS = "hud_hidden_controls"
+        private const val SNAP_QUICK_MENU_HIDDEN = "quick_menu_hidden_controls"
+        private const val SNAP_GESTURE_ACTION_MAP = "gesture_action_map"
+        private const val SNAP_GESTURE_SENSITIVITY = "gesture_sensitivity"
+        private const val SNAP_GESTURE_PINCH_ZOOM = "gesture_pinch_zoom"
+        private const val SNAP_GESTURE_LONG_PRESS = "gesture_long_press"
+        private const val SNAP_GESTURE_DOUBLE_TAP = "gesture_double_tap"
+        private const val SNAP_DEFAULT_AUDIO_MODE = "default_audio_track_mode"
+        private const val SNAP_PREFERRED_AUDIO_LANG = "preferred_audio_language"
+        private const val SNAP_LAST_AUDIO_LANG = "last_selected_audio_language"
+        private const val SNAP_DEFAULT_SUBS_ENABLED = "default_subtitles_enabled"
+        private const val SNAP_PREFERRED_SUB_LANG = "preferred_subtitle_language"
+        private const val SNAP_DEFAULT_SUB_DELAY_MS = "default_subtitle_delay_ms"
+        private const val SNAP_DEFAULT_PLAYER_BRIGHTNESS = "default_player_brightness"
+        private const val SNAP_PREFERRED_ZOOM_MODE = "preferred_zoom_mode"
+        private const val SNAP_LAST_ZOOM_SCALE = "last_video_zoom_scale"
+        private const val SNAP_DEFAULT_ORIENTATION = "default_orientation_mode"
+        private const val SNAP_AUTO_RESUME = "auto_resume_on_reopen"
+        private const val SNAP_DECODER_PREF = "decoder_preference"
 
         private const val HINT_CONTINUE_WATCHING_COUNT = "hint_continue_watching_count"
         private const val HINT_HISTORY_COUNT = "hint_history_count"
@@ -445,6 +624,39 @@ class PlayerPreferences(private val context: Context) {
             .putString(SNAP_PIP_SUB_EDGE, settings.pipSubtitleEdgeType)
             .putString(SNAP_PIP_SUB_POS, settings.pipSubtitlePosition)
             .putString(SNAP_PIP_SUB_WEIGHT, settings.pipSubtitleFontWeight)
+            .putString(SNAP_STATS_VISIBLE_FIELDS, PlayerCustomizationCodecs.encodeCsvSet(settings.statsVisibleFields))
+            .putBoolean(SNAP_STATS_COMPACT, settings.statsOverlayCompact)
+            .putString(SNAP_VIDEO_ENH_PRESET, VideoEnhancementPreset.fromId(settings.videoEnhancementPreset).id)
+            .putFloat(SNAP_VIDEO_BRIGHTNESS, settings.videoBrightness)
+            .putFloat(SNAP_VIDEO_CONTRAST, settings.videoContrast)
+            .putFloat(SNAP_VIDEO_SATURATION, settings.videoSaturation)
+            .putFloat(SNAP_VIDEO_GAMMA, settings.videoGamma)
+            .putFloat(SNAP_VIDEO_TEMPERATURE, settings.videoTemperature)
+            .putFloat(SNAP_VIDEO_SHARPENING, settings.videoSharpening)
+            .putBoolean(SNAP_REMEMBER_VIDEO_ADJ, settings.rememberVideoAdjustments)
+            .putString(SNAP_LOCK_UNLOCK_MODE, LockUnlockMode.fromId(settings.lockUnlockMode).id)
+            .putBoolean(SNAP_LOCK_CONFIRM, settings.lockRequireConfirmation)
+            .putString(SNAP_LOCK_ALLOWED_CONTROLS, PlayerCustomizationCodecs.encodeCsvSet(settings.lockAllowedControls))
+            .putString(SNAP_HUD_DOCK_ORDER, PlayerCustomizationCodecs.encodeCsvList(HudControlId.sanitizeDockOrder(settings.hudDockOrder)))
+            .putString(SNAP_HUD_HIDDEN_CONTROLS, PlayerCustomizationCodecs.encodeCsvSet(settings.hudHiddenControls))
+            .putString(SNAP_QUICK_MENU_HIDDEN, PlayerCustomizationCodecs.encodeCsvSet(settings.quickMenuHiddenControls))
+            .putString(SNAP_GESTURE_ACTION_MAP, PlayerCustomizationCodecs.encodeGestureMap(settings.gestureActionMap))
+            .putFloat(SNAP_GESTURE_SENSITIVITY, settings.gestureSensitivity.coerceIn(0.5f, 2.0f))
+            .putBoolean(SNAP_GESTURE_PINCH_ZOOM, settings.gesturePinchZoom)
+            .putBoolean(SNAP_GESTURE_LONG_PRESS, settings.gestureLongPress)
+            .putBoolean(SNAP_GESTURE_DOUBLE_TAP, settings.gestureDoubleTap)
+            .putString(SNAP_DEFAULT_AUDIO_MODE, DefaultAudioTrackMode.fromId(settings.defaultAudioTrackMode).id)
+            .putString(SNAP_PREFERRED_AUDIO_LANG, settings.preferredAudioLanguage)
+            .putString(SNAP_LAST_AUDIO_LANG, settings.lastSelectedAudioLanguage)
+            .putBoolean(SNAP_DEFAULT_SUBS_ENABLED, settings.defaultSubtitlesEnabled)
+            .putString(SNAP_PREFERRED_SUB_LANG, settings.preferredSubtitleLanguage)
+            .putLong(SNAP_DEFAULT_SUB_DELAY_MS, settings.defaultSubtitleDelayMs)
+            .putFloat(SNAP_DEFAULT_PLAYER_BRIGHTNESS, settings.defaultPlayerBrightness)
+            .putString(SNAP_PREFERRED_ZOOM_MODE, PreferredZoomMode.fromId(settings.preferredZoomMode).id)
+            .putFloat(SNAP_LAST_ZOOM_SCALE, settings.lastVideoZoomScale.coerceIn(1f, 3f))
+            .putString(SNAP_DEFAULT_ORIENTATION, DefaultOrientationMode.fromId(settings.defaultOrientationMode).id)
+            .putBoolean(SNAP_AUTO_RESUME, settings.autoResumeOnReopen)
+            .putString(SNAP_DECODER_PREF, DecoderPreference.fromId(settings.decoderPreference).id)
             .apply()
     }
 
@@ -568,7 +780,63 @@ class PlayerPreferences(private val context: Context) {
             pipSubtitleBackgroundOpacity = startupSnapshotPrefs.getInt(SNAP_PIP_SUB_BG_OPACITY, 80).coerceIn(0, 100),
             pipSubtitleEdgeType = startupSnapshotPrefs.getString(SNAP_PIP_SUB_EDGE, null) ?: "NONE",
             pipSubtitlePosition = startupSnapshotPrefs.getString(SNAP_PIP_SUB_POS, null) ?: "BOTTOM",
-            pipSubtitleFontWeight = startupSnapshotPrefs.getString(SNAP_PIP_SUB_WEIGHT, null) ?: "NORMAL"
+            pipSubtitleFontWeight = startupSnapshotPrefs.getString(SNAP_PIP_SUB_WEIGHT, null) ?: "NORMAL",
+            statsVisibleFields = PlayerCustomizationCodecs.decodeCsvSet(
+                startupSnapshotPrefs.getString(SNAP_STATS_VISIBLE_FIELDS, null),
+                StatsOverlayField.DEFAULT_VISIBLE_IDS,
+                StatsOverlayField.ALL_IDS
+            ),
+            statsOverlayCompact = startupSnapshotPrefs.getBoolean(SNAP_STATS_COMPACT, false),
+            videoEnhancementPreset = VideoEnhancementPreset.fromId(startupSnapshotPrefs.getString(SNAP_VIDEO_ENH_PRESET, null)).id,
+            videoBrightness = startupSnapshotPrefs.getFloat(SNAP_VIDEO_BRIGHTNESS, 0f).coerceIn(-0.5f, 0.5f),
+            videoContrast = startupSnapshotPrefs.getFloat(SNAP_VIDEO_CONTRAST, 1f).coerceIn(0.5f, 1.75f),
+            videoSaturation = startupSnapshotPrefs.getFloat(SNAP_VIDEO_SATURATION, 1f).coerceIn(0f, 2f),
+            videoGamma = startupSnapshotPrefs.getFloat(SNAP_VIDEO_GAMMA, 1f).coerceIn(0.5f, 2f),
+            videoTemperature = startupSnapshotPrefs.getFloat(SNAP_VIDEO_TEMPERATURE, 0f).coerceIn(-1f, 1f),
+            videoSharpening = startupSnapshotPrefs.getFloat(SNAP_VIDEO_SHARPENING, 0f).coerceIn(0f, 1f),
+            rememberVideoAdjustments = startupSnapshotPrefs.getBoolean(SNAP_REMEMBER_VIDEO_ADJ, true),
+            lockUnlockMode = LockUnlockMode.fromId(startupSnapshotPrefs.getString(SNAP_LOCK_UNLOCK_MODE, null)).id,
+            lockRequireConfirmation = startupSnapshotPrefs.getBoolean(SNAP_LOCK_CONFIRM, false),
+            lockAllowedControls = PlayerCustomizationCodecs.decodeCsvSet(
+                startupSnapshotPrefs.getString(SNAP_LOCK_ALLOWED_CONTROLS, null),
+                LockedAllowedControl.DEFAULT_ALLOWED_IDS,
+                LockedAllowedControl.ALL_IDS
+            ),
+            hudDockOrder = HudControlId.sanitizeDockOrder(
+                PlayerCustomizationCodecs.decodeCsvList(
+                    startupSnapshotPrefs.getString(SNAP_HUD_DOCK_ORDER, null),
+                    HudControlId.DEFAULT_DOCK_ORDER
+                )
+            ),
+            hudHiddenControls = PlayerCustomizationCodecs.decodeCsvSet(
+                startupSnapshotPrefs.getString(SNAP_HUD_HIDDEN_CONTROLS, null),
+                emptySet(),
+                HudControlId.ALL_IDS
+            ),
+            quickMenuHiddenControls = PlayerCustomizationCodecs.decodeCsvSet(
+                startupSnapshotPrefs.getString(SNAP_QUICK_MENU_HIDDEN, null),
+                emptySet(),
+                QuickMenuControlId.ALL_IDS
+            ),
+            gestureActionMap = PlayerCustomizationCodecs.decodeGestureMap(
+                startupSnapshotPrefs.getString(SNAP_GESTURE_ACTION_MAP, null)
+            ),
+            gestureSensitivity = startupSnapshotPrefs.getFloat(SNAP_GESTURE_SENSITIVITY, 1f).coerceIn(0.5f, 2f),
+            gesturePinchZoom = startupSnapshotPrefs.getBoolean(SNAP_GESTURE_PINCH_ZOOM, true),
+            gestureLongPress = startupSnapshotPrefs.getBoolean(SNAP_GESTURE_LONG_PRESS, true),
+            gestureDoubleTap = startupSnapshotPrefs.getBoolean(SNAP_GESTURE_DOUBLE_TAP, true),
+            defaultAudioTrackMode = DefaultAudioTrackMode.fromId(startupSnapshotPrefs.getString(SNAP_DEFAULT_AUDIO_MODE, null)).id,
+            preferredAudioLanguage = startupSnapshotPrefs.getString(SNAP_PREFERRED_AUDIO_LANG, null) ?: "",
+            lastSelectedAudioLanguage = startupSnapshotPrefs.getString(SNAP_LAST_AUDIO_LANG, null) ?: "",
+            defaultSubtitlesEnabled = startupSnapshotPrefs.getBoolean(SNAP_DEFAULT_SUBS_ENABLED, true),
+            preferredSubtitleLanguage = startupSnapshotPrefs.getString(SNAP_PREFERRED_SUB_LANG, null) ?: "",
+            defaultSubtitleDelayMs = startupSnapshotPrefs.getLong(SNAP_DEFAULT_SUB_DELAY_MS, 0L),
+            defaultPlayerBrightness = startupSnapshotPrefs.getFloat(SNAP_DEFAULT_PLAYER_BRIGHTNESS, -1f),
+            preferredZoomMode = PreferredZoomMode.fromId(startupSnapshotPrefs.getString(SNAP_PREFERRED_ZOOM_MODE, null)).id,
+            lastVideoZoomScale = startupSnapshotPrefs.getFloat(SNAP_LAST_ZOOM_SCALE, 1f).coerceIn(1f, 3f),
+            defaultOrientationMode = DefaultOrientationMode.fromId(startupSnapshotPrefs.getString(SNAP_DEFAULT_ORIENTATION, null)).id,
+            autoResumeOnReopen = startupSnapshotPrefs.getBoolean(SNAP_AUTO_RESUME, true),
+            decoderPreference = DecoderPreference.fromId(startupSnapshotPrefs.getString(SNAP_DECODER_PREF, null)).id
         )
     }
 
@@ -642,7 +910,61 @@ class PlayerPreferences(private val context: Context) {
             pipSubtitleBackgroundOpacity = (prefs[KEY_PIP_SUB_BG_OPACITY] ?: 80).coerceIn(0, 100),
             pipSubtitleEdgeType = prefs[KEY_PIP_SUB_EDGE] ?: "NONE",
             pipSubtitlePosition = prefs[KEY_PIP_SUB_POS] ?: "BOTTOM",
-            pipSubtitleFontWeight = prefs[KEY_PIP_SUB_WEIGHT] ?: "NORMAL"
+            pipSubtitleFontWeight = prefs[KEY_PIP_SUB_WEIGHT] ?: "NORMAL",
+            statsVisibleFields = PlayerCustomizationCodecs.decodeCsvSet(
+                prefs[KEY_STATS_VISIBLE_FIELDS],
+                StatsOverlayField.DEFAULT_VISIBLE_IDS,
+                StatsOverlayField.ALL_IDS
+            ),
+            statsOverlayCompact = prefs[KEY_STATS_COMPACT] ?: false,
+            videoEnhancementPreset = VideoEnhancementPreset.fromId(prefs[KEY_VIDEO_ENH_PRESET]).id,
+            videoBrightness = (prefs[KEY_VIDEO_BRIGHTNESS] ?: 0f).coerceIn(-0.5f, 0.5f),
+            videoContrast = (prefs[KEY_VIDEO_CONTRAST] ?: 1f).coerceIn(0.5f, 1.75f),
+            videoSaturation = (prefs[KEY_VIDEO_SATURATION] ?: 1f).coerceIn(0f, 2f),
+            videoGamma = (prefs[KEY_VIDEO_GAMMA] ?: 1f).coerceIn(0.5f, 2f),
+            videoTemperature = (prefs[KEY_VIDEO_TEMPERATURE] ?: 0f).coerceIn(-1f, 1f),
+            videoSharpening = (prefs[KEY_VIDEO_SHARPENING] ?: 0f).coerceIn(0f, 1f),
+            rememberVideoAdjustments = prefs[KEY_REMEMBER_VIDEO_ADJ] ?: true,
+            lockUnlockMode = LockUnlockMode.fromId(prefs[KEY_LOCK_UNLOCK_MODE]).id,
+            lockRequireConfirmation = prefs[KEY_LOCK_CONFIRM] ?: false,
+            lockAllowedControls = PlayerCustomizationCodecs.decodeCsvSet(
+                prefs[KEY_LOCK_ALLOWED_CONTROLS],
+                LockedAllowedControl.DEFAULT_ALLOWED_IDS,
+                LockedAllowedControl.ALL_IDS
+            ),
+            hudDockOrder = HudControlId.sanitizeDockOrder(
+                PlayerCustomizationCodecs.decodeCsvList(
+                    prefs[KEY_HUD_DOCK_ORDER],
+                    HudControlId.DEFAULT_DOCK_ORDER
+                )
+            ),
+            hudHiddenControls = PlayerCustomizationCodecs.decodeCsvSet(
+                prefs[KEY_HUD_HIDDEN_CONTROLS],
+                emptySet(),
+                HudControlId.ALL_IDS
+            ),
+            quickMenuHiddenControls = PlayerCustomizationCodecs.decodeCsvSet(
+                prefs[KEY_QUICK_MENU_HIDDEN],
+                emptySet(),
+                QuickMenuControlId.ALL_IDS
+            ),
+            gestureActionMap = PlayerCustomizationCodecs.decodeGestureMap(prefs[KEY_GESTURE_ACTION_MAP]),
+            gestureSensitivity = (prefs[KEY_GESTURE_SENSITIVITY] ?: 1f).coerceIn(0.5f, 2f),
+            gesturePinchZoom = prefs[KEY_GESTURE_PINCH_ZOOM] ?: true,
+            gestureLongPress = prefs[KEY_GESTURE_LONG_PRESS] ?: true,
+            gestureDoubleTap = prefs[KEY_GESTURE_DOUBLE_TAP] ?: true,
+            defaultAudioTrackMode = DefaultAudioTrackMode.fromId(prefs[KEY_DEFAULT_AUDIO_MODE]).id,
+            preferredAudioLanguage = prefs[KEY_PREFERRED_AUDIO_LANG] ?: "",
+            lastSelectedAudioLanguage = prefs[KEY_LAST_AUDIO_LANG] ?: "",
+            defaultSubtitlesEnabled = prefs[KEY_DEFAULT_SUBS_ENABLED] ?: true,
+            preferredSubtitleLanguage = prefs[KEY_PREFERRED_SUB_LANG] ?: "",
+            defaultSubtitleDelayMs = prefs[KEY_DEFAULT_SUB_DELAY_MS] ?: 0L,
+            defaultPlayerBrightness = prefs[KEY_DEFAULT_PLAYER_BRIGHTNESS] ?: -1f,
+            preferredZoomMode = PreferredZoomMode.fromId(prefs[KEY_PREFERRED_ZOOM_MODE]).id,
+            lastVideoZoomScale = (prefs[KEY_LAST_ZOOM_SCALE] ?: 1f).coerceIn(1f, 3f),
+            defaultOrientationMode = DefaultOrientationMode.fromId(prefs[KEY_DEFAULT_ORIENTATION]).id,
+            autoResumeOnReopen = prefs[KEY_AUTO_RESUME] ?: true,
+            decoderPreference = DecoderPreference.fromId(prefs[KEY_DECODER_PREF]).id
         )
 
         // Backfill startup snapshot automatically for upgrades or out-of-band DataStore writes
@@ -1044,6 +1366,326 @@ class PlayerPreferences(private val context: Context) {
             prefs[KEY_PIP_SUB_EDGE] = imported.pipSubtitleEdgeType
             prefs[KEY_PIP_SUB_POS] = imported.pipSubtitlePosition
             prefs[KEY_PIP_SUB_WEIGHT] = safePipWeight
+            prefs[KEY_STATS_VISIBLE_FIELDS] = PlayerCustomizationCodecs.encodeCsvSet(
+                imported.statsVisibleFields.filter { it in StatsOverlayField.ALL_IDS }.toSet()
+            )
+            prefs[KEY_STATS_COMPACT] = imported.statsOverlayCompact
+            prefs[KEY_VIDEO_ENH_PRESET] = VideoEnhancementPreset.fromId(imported.videoEnhancementPreset).id
+            prefs[KEY_VIDEO_BRIGHTNESS] = imported.videoBrightness.coerceIn(-0.5f, 0.5f)
+            prefs[KEY_VIDEO_CONTRAST] = imported.videoContrast.coerceIn(0.5f, 1.75f)
+            prefs[KEY_VIDEO_SATURATION] = imported.videoSaturation.coerceIn(0f, 2f)
+            prefs[KEY_VIDEO_GAMMA] = imported.videoGamma.coerceIn(0.5f, 2f)
+            prefs[KEY_VIDEO_TEMPERATURE] = imported.videoTemperature.coerceIn(-1f, 1f)
+            prefs[KEY_VIDEO_SHARPENING] = imported.videoSharpening.coerceIn(0f, 1f)
+            prefs[KEY_REMEMBER_VIDEO_ADJ] = imported.rememberVideoAdjustments
+            prefs[KEY_LOCK_UNLOCK_MODE] = LockUnlockMode.fromId(imported.lockUnlockMode).id
+            prefs[KEY_LOCK_CONFIRM] = imported.lockRequireConfirmation
+            prefs[KEY_LOCK_ALLOWED_CONTROLS] = PlayerCustomizationCodecs.encodeCsvSet(
+                imported.lockAllowedControls.filter { it in LockedAllowedControl.ALL_IDS }.toSet()
+            )
+            prefs[KEY_HUD_DOCK_ORDER] = PlayerCustomizationCodecs.encodeCsvList(HudControlId.sanitizeDockOrder(imported.hudDockOrder))
+            prefs[KEY_HUD_HIDDEN_CONTROLS] = PlayerCustomizationCodecs.encodeCsvSet(
+                imported.hudHiddenControls.filter { it in HudControlId.ALL_IDS }.toSet()
+            )
+            prefs[KEY_QUICK_MENU_HIDDEN] = PlayerCustomizationCodecs.encodeCsvSet(
+                imported.quickMenuHiddenControls.filter { it in QuickMenuControlId.ALL_IDS }.toSet()
+            )
+            prefs[KEY_GESTURE_ACTION_MAP] = PlayerCustomizationCodecs.encodeGestureMap(imported.gestureActionMap)
+            prefs[KEY_GESTURE_SENSITIVITY] = imported.gestureSensitivity.coerceIn(0.5f, 2f)
+            prefs[KEY_GESTURE_PINCH_ZOOM] = imported.gesturePinchZoom
+            prefs[KEY_GESTURE_LONG_PRESS] = imported.gestureLongPress
+            prefs[KEY_GESTURE_DOUBLE_TAP] = imported.gestureDoubleTap
+            prefs[KEY_DEFAULT_AUDIO_MODE] = DefaultAudioTrackMode.fromId(imported.defaultAudioTrackMode).id
+            prefs[KEY_PREFERRED_AUDIO_LANG] = imported.preferredAudioLanguage
+            prefs[KEY_LAST_AUDIO_LANG] = imported.lastSelectedAudioLanguage
+            prefs[KEY_DEFAULT_SUBS_ENABLED] = imported.defaultSubtitlesEnabled
+            prefs[KEY_PREFERRED_SUB_LANG] = imported.preferredSubtitleLanguage
+            prefs[KEY_DEFAULT_SUB_DELAY_MS] = imported.defaultSubtitleDelayMs.coerceIn(-10_000L, 10_000L)
+            prefs[KEY_DEFAULT_PLAYER_BRIGHTNESS] = if (imported.defaultPlayerBrightness < 0f) -1f else imported.defaultPlayerBrightness.coerceIn(0.05f, 1f)
+            prefs[KEY_PREFERRED_ZOOM_MODE] = PreferredZoomMode.fromId(imported.preferredZoomMode).id
+            prefs[KEY_LAST_ZOOM_SCALE] = imported.lastVideoZoomScale.coerceIn(1f, 3f)
+            prefs[KEY_DEFAULT_ORIENTATION] = DefaultOrientationMode.fromId(imported.defaultOrientationMode).id
+            prefs[KEY_AUTO_RESUME] = imported.autoResumeOnReopen
+            prefs[KEY_DECODER_PREF] = DecoderPreference.fromId(imported.decoderPreference).id
         }
+    }
+
+    // --- Playback Statistics Overlay ---
+
+    suspend fun updateStatsVisibleFields(fields: Set<String>) {
+        val safe = fields.filter { it in StatsOverlayField.ALL_IDS }.toSet()
+        val encoded = PlayerCustomizationCodecs.encodeCsvSet(safe)
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_STATS_VISIBLE_FIELDS, encoded).apply()
+        appContext.dataStore.edit { it[KEY_STATS_VISIBLE_FIELDS] = encoded }
+    }
+
+    suspend fun updateStatsOverlayCompact(compact: Boolean) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_STATS_COMPACT, compact).apply()
+        appContext.dataStore.edit { it[KEY_STATS_COMPACT] = compact }
+    }
+
+    // --- Real-Time Video Enhancement ---
+
+    suspend fun updateVideoEnhancement(config: VideoEnhancementConfig) {
+        val safe = config.clamped()
+        startupSnapshotPrefs.edit()
+            .putBoolean(SNAP_HAS_SNAPSHOT, true)
+            .putString(SNAP_VIDEO_ENH_PRESET, safe.preset.id)
+            .putFloat(SNAP_VIDEO_BRIGHTNESS, safe.brightness)
+            .putFloat(SNAP_VIDEO_CONTRAST, safe.contrast)
+            .putFloat(SNAP_VIDEO_SATURATION, safe.saturation)
+            .putFloat(SNAP_VIDEO_GAMMA, safe.gamma)
+            .putFloat(SNAP_VIDEO_TEMPERATURE, safe.temperature)
+            .putFloat(SNAP_VIDEO_SHARPENING, safe.sharpening)
+            .apply()
+        appContext.dataStore.edit { prefs ->
+            prefs[KEY_VIDEO_ENH_PRESET] = safe.preset.id
+            prefs[KEY_VIDEO_BRIGHTNESS] = safe.brightness
+            prefs[KEY_VIDEO_CONTRAST] = safe.contrast
+            prefs[KEY_VIDEO_SATURATION] = safe.saturation
+            prefs[KEY_VIDEO_GAMMA] = safe.gamma
+            prefs[KEY_VIDEO_TEMPERATURE] = safe.temperature
+            prefs[KEY_VIDEO_SHARPENING] = safe.sharpening
+        }
+    }
+
+    suspend fun updateRememberVideoAdjustments(remember: Boolean) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_REMEMBER_VIDEO_ADJ, remember).apply()
+        appContext.dataStore.edit { it[KEY_REMEMBER_VIDEO_ADJ] = remember }
+    }
+
+    // --- Screen & Control Lock ---
+
+    suspend fun updateLockUnlockMode(mode: LockUnlockMode) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_LOCK_UNLOCK_MODE, mode.id).apply()
+        appContext.dataStore.edit { it[KEY_LOCK_UNLOCK_MODE] = mode.id }
+    }
+
+    suspend fun updateLockRequireConfirmation(requireConfirmation: Boolean) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_LOCK_CONFIRM, requireConfirmation).apply()
+        appContext.dataStore.edit { it[KEY_LOCK_CONFIRM] = requireConfirmation }
+    }
+
+    suspend fun updateLockAllowedControls(allowed: Set<String>) {
+        val safe = allowed.filter { it in LockedAllowedControl.ALL_IDS }.toSet()
+        val encoded = PlayerCustomizationCodecs.encodeCsvSet(safe)
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_LOCK_ALLOWED_CONTROLS, encoded).apply()
+        appContext.dataStore.edit { it[KEY_LOCK_ALLOWED_CONTROLS] = encoded }
+    }
+
+    // --- Player HUD & Quick Menu Customization ---
+
+    suspend fun updateHudDockOrder(order: List<String>) {
+        val safe = HudControlId.sanitizeDockOrder(order)
+        val encoded = PlayerCustomizationCodecs.encodeCsvList(safe)
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_HUD_DOCK_ORDER, encoded).apply()
+        appContext.dataStore.edit { it[KEY_HUD_DOCK_ORDER] = encoded }
+    }
+
+    suspend fun updateHudHiddenControls(hidden: Set<String>) {
+        val safe = hidden.filter { it in HudControlId.ALL_IDS }.toSet()
+        val encoded = PlayerCustomizationCodecs.encodeCsvSet(safe)
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_HUD_HIDDEN_CONTROLS, encoded).apply()
+        appContext.dataStore.edit { it[KEY_HUD_HIDDEN_CONTROLS] = encoded }
+    }
+
+    suspend fun updateQuickMenuHiddenControls(hidden: Set<String>) {
+        val safe = hidden.filter { it in QuickMenuControlId.ALL_IDS }.toSet()
+        val encoded = PlayerCustomizationCodecs.encodeCsvSet(safe)
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_QUICK_MENU_HIDDEN, encoded).apply()
+        appContext.dataStore.edit { it[KEY_QUICK_MENU_HIDDEN] = encoded }
+    }
+
+    // --- Gesture Customization ---
+
+    suspend fun updateGestureActionMap(map: Map<String, String>) {
+        val encoded = PlayerCustomizationCodecs.encodeGestureMap(map)
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_GESTURE_ACTION_MAP, encoded).apply()
+        appContext.dataStore.edit { it[KEY_GESTURE_ACTION_MAP] = encoded }
+    }
+
+    suspend fun updateGestureSensitivity(sensitivity: Float) {
+        val clamped = sensitivity.coerceIn(0.5f, 2.0f)
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putFloat(SNAP_GESTURE_SENSITIVITY, clamped).apply()
+        appContext.dataStore.edit { it[KEY_GESTURE_SENSITIVITY] = clamped }
+    }
+
+    suspend fun updateGesturePinchZoom(enabled: Boolean) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_GESTURE_PINCH_ZOOM, enabled).apply()
+        appContext.dataStore.edit { it[KEY_GESTURE_PINCH_ZOOM] = enabled }
+    }
+
+    suspend fun updateGestureLongPress(enabled: Boolean) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_GESTURE_LONG_PRESS, enabled).apply()
+        appContext.dataStore.edit { it[KEY_GESTURE_LONG_PRESS] = enabled }
+    }
+
+    suspend fun updateGestureDoubleTap(enabled: Boolean) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_GESTURE_DOUBLE_TAP, enabled).apply()
+        appContext.dataStore.edit { it[KEY_GESTURE_DOUBLE_TAP] = enabled }
+    }
+
+    // --- Audio, Subtitle, Video & Playback Customization Defaults ---
+
+    suspend fun updateDefaultAudioTrackMode(mode: DefaultAudioTrackMode) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_DEFAULT_AUDIO_MODE, mode.id).apply()
+        appContext.dataStore.edit { it[KEY_DEFAULT_AUDIO_MODE] = mode.id }
+    }
+
+    suspend fun updatePreferredAudioLanguage(languageCode: String) {
+        val clean = languageCode.trim().lowercase()
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_PREFERRED_AUDIO_LANG, clean).apply()
+        appContext.dataStore.edit { it[KEY_PREFERRED_AUDIO_LANG] = clean }
+    }
+
+    suspend fun updateLastSelectedAudioLanguage(languageCode: String) {
+        val clean = languageCode.trim().lowercase()
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_LAST_AUDIO_LANG, clean).apply()
+        appContext.dataStore.edit { it[KEY_LAST_AUDIO_LANG] = clean }
+    }
+
+    suspend fun updateDefaultSubtitlesEnabled(enabled: Boolean) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_DEFAULT_SUBS_ENABLED, enabled).apply()
+        appContext.dataStore.edit { it[KEY_DEFAULT_SUBS_ENABLED] = enabled }
+    }
+
+    suspend fun updatePreferredSubtitleLanguage(languageCode: String) {
+        val clean = languageCode.trim().lowercase()
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_PREFERRED_SUB_LANG, clean).apply()
+        appContext.dataStore.edit { it[KEY_PREFERRED_SUB_LANG] = clean }
+    }
+
+    suspend fun updateDefaultSubtitleDelayMs(delayMs: Long) {
+        val clamped = delayMs.coerceIn(-10_000L, 10_000L)
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putLong(SNAP_DEFAULT_SUB_DELAY_MS, clamped).apply()
+        appContext.dataStore.edit { it[KEY_DEFAULT_SUB_DELAY_MS] = clamped }
+    }
+
+    suspend fun updateDefaultPlayerBrightness(brightnessFraction: Float) {
+        val safe = if (brightnessFraction < 0f) -1f else brightnessFraction.coerceIn(0.05f, 1f)
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putFloat(SNAP_DEFAULT_PLAYER_BRIGHTNESS, safe).apply()
+        appContext.dataStore.edit { it[KEY_DEFAULT_PLAYER_BRIGHTNESS] = safe }
+    }
+
+    suspend fun updatePreferredZoomMode(mode: PreferredZoomMode) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_PREFERRED_ZOOM_MODE, mode.id).apply()
+        appContext.dataStore.edit { it[KEY_PREFERRED_ZOOM_MODE] = mode.id }
+    }
+
+    suspend fun updateLastVideoZoomScale(scale: Float) {
+        val safe = scale.coerceIn(1f, 3f)
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putFloat(SNAP_LAST_ZOOM_SCALE, safe).apply()
+        appContext.dataStore.edit { it[KEY_LAST_ZOOM_SCALE] = safe }
+    }
+
+    suspend fun updateDefaultOrientationMode(mode: DefaultOrientationMode) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_DEFAULT_ORIENTATION, mode.id).apply()
+        appContext.dataStore.edit { it[KEY_DEFAULT_ORIENTATION] = mode.id }
+    }
+
+    suspend fun updateAutoResumeOnReopen(enabled: Boolean) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_AUTO_RESUME, enabled).apply()
+        appContext.dataStore.edit { it[KEY_AUTO_RESUME] = enabled }
+    }
+
+    suspend fun updateDecoderPreference(preference: DecoderPreference) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_DECODER_PREF, preference.id).apply()
+        appContext.dataStore.edit { it[KEY_DECODER_PREF] = preference.id }
+    }
+
+    suspend fun resetCustomizationCategory(category: CustomizationCategory, current: PlayerSettings) {
+        val defaults = PlayerSettings()
+        val next = when (category) {
+            CustomizationCategory.HUD -> current.copy(
+                hudDockOrder = defaults.hudDockOrder,
+                hudHiddenControls = defaults.hudHiddenControls,
+                quickMenuHiddenControls = defaults.quickMenuHiddenControls,
+                statsVisibleFields = defaults.statsVisibleFields,
+                statsOverlayCompact = defaults.statsOverlayCompact,
+                controlsTimeoutSec = defaults.controlsTimeoutSec
+            )
+            CustomizationCategory.GESTURES -> current.copy(
+                gestureBrightness = defaults.gestureBrightness,
+                gestureVolume = defaults.gestureVolume,
+                gestureSeek = defaults.gestureSeek,
+                gestureActionMap = defaults.gestureActionMap,
+                gestureSensitivity = defaults.gestureSensitivity,
+                gesturePinchZoom = defaults.gesturePinchZoom,
+                gestureLongPress = defaults.gestureLongPress,
+                gestureDoubleTap = defaults.gestureDoubleTap,
+                seekDurationSec = defaults.seekDurationSec,
+                temporarySpeed = defaults.temporarySpeed
+            )
+            CustomizationCategory.LOCK -> current.copy(
+                lockUnlockMode = defaults.lockUnlockMode,
+                lockRequireConfirmation = defaults.lockRequireConfirmation,
+                lockAllowedControls = defaults.lockAllowedControls
+            )
+            CustomizationCategory.VIDEO -> current.copy(
+                defaultPlayerBrightness = defaults.defaultPlayerBrightness,
+                defaultAspectRatio = defaults.defaultAspectRatio,
+                preferredZoomMode = defaults.preferredZoomMode,
+                lastVideoZoomScale = defaults.lastVideoZoomScale,
+                videoEnhancementPreset = defaults.videoEnhancementPreset,
+                videoBrightness = defaults.videoBrightness,
+                videoContrast = defaults.videoContrast,
+                videoSaturation = defaults.videoSaturation,
+                videoGamma = defaults.videoGamma,
+                videoTemperature = defaults.videoTemperature,
+                videoSharpening = defaults.videoSharpening,
+                defaultOrientationMode = defaults.defaultOrientationMode,
+                rememberVideoAdjustments = defaults.rememberVideoAdjustments,
+                videoUnderNotch = defaults.videoUnderNotch
+            )
+            CustomizationCategory.AUDIO -> current.copy(
+                eqEnabled = defaults.eqEnabled,
+                eqPreset = defaults.eqPreset,
+                eqBandLevelsDb = defaults.eqBandLevelsDb,
+                eqCustomBandLevelsDb = defaults.eqCustomBandLevelsDb,
+                eqBassBoostPercent = defaults.eqBassBoostPercent,
+                defaultAudioTrackMode = defaults.defaultAudioTrackMode,
+                preferredAudioLanguage = defaults.preferredAudioLanguage,
+                lastSelectedAudioLanguage = defaults.lastSelectedAudioLanguage
+            )
+            CustomizationCategory.SUBTITLES -> current.copy(
+                defaultSubtitlesEnabled = defaults.defaultSubtitlesEnabled,
+                preferredSubtitleLanguage = defaults.preferredSubtitleLanguage,
+                defaultSubtitleDelayMs = defaults.defaultSubtitleDelayMs,
+                subtitleFontSize = defaults.subtitleFontSize,
+                subtitleTextColor = defaults.subtitleTextColor,
+                subtitleBackgroundColor = defaults.subtitleBackgroundColor,
+                subtitlePosition = defaults.subtitlePosition,
+                subtitleEdgeType = defaults.subtitleEdgeType,
+                subtitleFont = defaults.subtitleFont,
+                subtitleFontWeight = defaults.subtitleFontWeight,
+                subtitleBackgroundOpacity = defaults.subtitleBackgroundOpacity
+            )
+            CustomizationCategory.PLAYBACK -> current.copy(
+                defaultSpeed = defaults.defaultSpeed,
+                seekDurationSec = defaults.seekDurationSec,
+                resumePlayback = defaults.resumePlayback,
+                autoResumeOnReopen = defaults.autoResumeOnReopen,
+                keepScreenAwake = defaults.keepScreenAwake,
+                decoderPreference = defaults.decoderPreference,
+                streamBufferMode = defaults.streamBufferMode,
+                streamingQualityLimit = defaults.streamingQualityLimit
+            )
+            CustomizationCategory.BACKUP -> defaults.copy(
+                themeMode = current.themeMode,
+                colorTheme = current.colorTheme,
+                visualStyle = current.visualStyle,
+                navStyle = current.navStyle,
+                navPosition = current.navPosition,
+                navCompactMode = current.navCompactMode,
+                navShowLabels = current.navShowLabels,
+                navOrder = current.navOrder,
+                navHiddenItems = current.navHiddenItems
+            )
+        }
+        applySettings(next)
+    }
+
+    suspend fun resetAllCustomizationDefaults(current: PlayerSettings) {
+        resetCustomizationCategory(CustomizationCategory.BACKUP, current)
     }
 }

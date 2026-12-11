@@ -35,6 +35,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
@@ -182,6 +183,10 @@ class ApexPlayerManager(private val context: Context) {
     private var isReleased = false
     private var currentBufferMode: StreamBufferMode = StreamBufferMode.BALANCED
     private var currentQualityLimit: StreamingQualityLimit = StreamingQualityLimit.CAP_480P
+    private var currentDecoderPreference: DecoderPreference = DecoderPreference.AUTO
+    private var defaultSubtitlesEnabled: Boolean = true
+    private var preferredAudioLanguageCode: String = ""
+    private var preferredSubtitleLanguageCode: String = ""
     private var forceDecoderStepDown480p: Boolean = false
     private var activeHeaders: Map<String, String> = emptyMap()
     private var activeDrmLicenseType: String? = null
@@ -197,6 +202,11 @@ class ApexPlayerManager(private val context: Context) {
     private var bufferingStartedAtMs: Long = 0L
     private var lastLoggedResolution: String = ""
     private var droppedFramesTotal: Int = 0
+    private var activeVideoDecoderName: String = ""
+    private var activeAudioDecoderName: String = ""
+    private var lastFpsSampleTimeMs: Long = 0L
+    private var lastRenderedFrameCount: Int = 0
+    private var measuredFpsValue: Float = 0f
     private var recoveryAttemptsForUri: Int = 0
     private var liveRecoveryJob: Job? = null
     private var awaitingNetworkRecovery: Boolean = false
@@ -233,6 +243,7 @@ class ApexPlayerManager(private val context: Context) {
     var onMediaCompleted: (() -> Unit)? = null
     var onExternalPlaybackClosed: (() -> Unit)? = null
     var onEqualizerStateChanged: ((EqualizerState) -> Unit)? = null
+    var onAudioLanguageSelected: ((String) -> Unit)? = null
 
     init {
         AppLogger.init(context)
@@ -394,9 +405,28 @@ class ApexPlayerManager(private val context: Context) {
             mediaSourceFactory.setDrmSessionManagerProvider(drmProvider)
         }
 
+        val extensionMode = when (currentDecoderPreference) {
+            DecoderPreference.HARDWARE_PREFERRED -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
+            DecoderPreference.SOFTWARE_PREFERRED -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
+            DecoderPreference.AUTO -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
+        }
+        val codecSelector = when (currentDecoderPreference) {
+            DecoderPreference.HARDWARE_PREFERRED -> MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+                val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
+                val hw = all.filter { !it.softwareOnly }
+                if (hw.isNotEmpty()) hw + all.filter { it.softwareOnly } else all
+            }
+            DecoderPreference.SOFTWARE_PREFERRED -> MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+                val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
+                val sw = all.filter { it.softwareOnly }
+                if (sw.isNotEmpty()) sw + all.filter { !it.softwareOnly } else all
+            }
+            DecoderPreference.AUTO -> MediaCodecSelector.DEFAULT
+        }
         val renderersFactory = DefaultRenderersFactory(context)
             .setEnableDecoderFallback(true)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+            .setExtensionRendererMode(extensionMode)
+            .setMediaCodecSelector(codecSelector)
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -598,10 +628,20 @@ class ApexPlayerManager(private val context: Context) {
                 initializedTimestampMs: Long,
                 initializationDurationMs: Long
             ) {
+                activeVideoDecoderName = decoderName
+                val isHw = isLikelyHardwareDecoder(decoderName)
+                _uiState.update { current ->
+                    current.copy(
+                        stats = current.stats.copy(
+                            videoDecoderName = decoderName,
+                            isHardwareVideoDecoder = isHw
+                        )
+                    )
+                }
                 AppLogger.info(
                     category = LogCategory.DECODER,
                     component = "VideoDecoder",
-                    message = "Initialized $decoderName (${initializationDurationMs}ms)"
+                    message = "Initialized $decoderName (${initializationDurationMs}ms, hw=$isHw)"
                 )
             }
 
@@ -611,6 +651,12 @@ class ApexPlayerManager(private val context: Context) {
                 initializedTimestampMs: Long,
                 initializationDurationMs: Long
             ) {
+                activeAudioDecoderName = decoderName
+                _uiState.update { current ->
+                    current.copy(
+                        stats = current.stats.copy(audioDecoderName = decoderName)
+                    )
+                }
                 AppLogger.info(
                     category = LogCategory.DECODER,
                     component = "AudioDecoder",
@@ -1226,6 +1272,95 @@ class ApexPlayerManager(private val context: Context) {
         syncDiagnosticSnapshot()
     }
 
+    fun setDecoderPreference(preference: DecoderPreference) {
+        if (isReleased) return
+        if (preference == currentDecoderPreference) return
+        currentDecoderPreference = preference
+        AppLogger.info(
+            category = LogCategory.DECODER,
+            component = "DecoderPreference",
+            message = "Switched decoder preference -> ${preference.label}"
+        )
+        val activeUri = _uiState.value.uri
+        if (activeUri.isBlank()) {
+            recreatePlayerPreservingAudioType(
+                isAudioContent = _uiState.value.isAudioOnlyMode,
+                headers = activeHeaders,
+                drmLicenseType = activeDrmLicenseType,
+                drmLicenseKey = activeDrmLicenseKey
+            )
+            return
+        }
+        val resumePos = try {
+            player.currentPosition.takeIf { it > 0L } ?: _uiState.value.currentPositionMs
+        } catch (_: Throwable) {
+            _uiState.value.currentPositionMs
+        }
+        val wasPlaying = try { player.playWhenReady } catch (_: Throwable) { false }
+        val currentRepeat = try { player.repeatMode } catch (_: Throwable) { Player.REPEAT_MODE_OFF }
+        val isMuted = _uiState.value.isMuted
+
+        recreatePlayerPreservingAudioType(
+            isAudioContent = _uiState.value.isAudioOnlyMode,
+            headers = activeHeaders,
+            drmLicenseType = activeDrmLicenseType,
+            drmLicenseKey = activeDrmLicenseKey
+        )
+        player.repeatMode = currentRepeat
+        player.volume = if (isMuted) 0f else 1f
+        player.playbackParameters = PlaybackParameters(_uiState.value.playbackSpeed)
+        player.setSeekParameters(if (_uiState.value.isStream) SeekParameters.CLOSEST_SYNC else SeekParameters.DEFAULT)
+
+        val mediaItem = buildMediaItem(
+            uriString = activeUri,
+            title = _uiState.value.title,
+            isStream = _uiState.value.isStream,
+            isAudio = _uiState.value.isAudioOnlyMode,
+            externalSubtitleUri = lastExternalSubtitleUri,
+            externalSubtitleMime = lastExternalSubtitleMime,
+            drmLicenseType = activeDrmLicenseType,
+            drmLicenseKey = activeDrmLicenseKey,
+            headers = activeHeaders
+        )
+        if (resumePos > 0L) player.setMediaItem(mediaItem, resumePos) else player.setMediaItem(mediaItem)
+        player.prepare()
+        player.playWhenReady = wasPlaying
+        if (!isAppInBackground) startProgressPolling()
+        syncDiagnosticSnapshot()
+    }
+
+    fun applyTrackLanguageDefaults(
+        audioTrackMode: DefaultAudioTrackMode,
+        preferredAudioLanguage: String,
+        lastSelectedAudioLanguage: String,
+        subtitlesEnabledByDefault: Boolean,
+        preferredSubtitleLanguage: String
+    ) {
+        defaultSubtitlesEnabled = subtitlesEnabledByDefault
+        preferredAudioLanguageCode = when (audioTrackMode) {
+            DefaultAudioTrackMode.PREFERRED_LANGUAGE -> preferredAudioLanguage.trim().lowercase(Locale.US)
+            DefaultAudioTrackMode.REMEMBER_LAST -> lastSelectedAudioLanguage.trim().lowercase(Locale.US)
+            DefaultAudioTrackMode.AUTO -> ""
+        }
+        preferredSubtitleLanguageCode = preferredSubtitleLanguage.trim().lowercase(Locale.US)
+        if (isReleased) return
+        try {
+            val builder = trackSelector.parameters.buildUpon()
+            if (preferredAudioLanguageCode.isNotBlank()) {
+                builder.setPreferredAudioLanguage(preferredAudioLanguageCode)
+            } else {
+                builder.setPreferredAudioLanguage(null)
+            }
+            if (preferredSubtitleLanguageCode.isNotBlank()) {
+                builder.setPreferredTextLanguage(preferredSubtitleLanguageCode)
+            } else {
+                builder.setPreferredTextLanguage(null)
+            }
+            trackSelector.parameters = builder.build()
+        } catch (_: Throwable) {
+        }
+    }
+
     /**
      * Switch anti-buffering strategy (Balanced, Low Internet, or Instant Start).
      * Avoids redundant player tear-down when the mode hasn't changed.
@@ -1321,7 +1456,8 @@ class ApexPlayerManager(private val context: Context) {
         knownDurationMs: Long = 0L,
         explicitMimeType: String? = null,
         resolvedPlan: ResolvedStreamPlan? = null,
-        drmLicenseHeaders: Map<String, String> = emptyMap()
+        drmLicenseHeaders: Map<String, String> = emptyMap(),
+        autoPlay: Boolean = true
     ) {
         if (isReleased) return
         liveRecoveryJob?.cancel()
@@ -1467,19 +1603,35 @@ class ApexPlayerManager(private val context: Context) {
                 stats = PlaybackStats(
                     detectedFormat = detectedFormat.displayLabel,
                     mediaSource = resolvedPlan?.mediaSourceName ?: detectedFormat.mediaSourceName,
+                    streamProtocol = protocol,
                     sanitizedResolvedUrl = sanitized,
                     redirectCount = resolvedPlan?.redirectChain?.size ?: 0,
                     drmStatus = drmLabel
                 )
             )
         }
+        activeVideoDecoderName = ""
+        activeAudioDecoderName = ""
+        lastFpsSampleTimeMs = 0L
+        lastRenderedFrameCount = 0
+        measuredFpsValue = 0f
 
         try {
-            trackSelector.parameters = trackSelector.parameters.buildUpon()
+            val paramsBuilder = trackSelector.parameters.buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !defaultSubtitlesEnabled && externalSubtitleUri == null)
                 .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                .build()
+            if (preferredAudioLanguageCode.isNotBlank()) {
+                paramsBuilder.setPreferredAudioLanguage(preferredAudioLanguageCode)
+            } else {
+                paramsBuilder.setPreferredAudioLanguage(null)
+            }
+            if (preferredSubtitleLanguageCode.isNotBlank()) {
+                paramsBuilder.setPreferredTextLanguage(preferredSubtitleLanguageCode)
+            } else {
+                paramsBuilder.setPreferredTextLanguage(null)
+            }
+            trackSelector.parameters = paramsBuilder.build()
             applyAdaptiveTrackConstraints()
 
             val oldOriginHost = activeOriginUrl.toHttpUrlOrNull()?.host
@@ -1526,7 +1678,7 @@ class ApexPlayerManager(private val context: Context) {
                 player.setMediaItem(mediaItem)
             }
             player.prepare()
-            player.playWhenReady = true
+            player.playWhenReady = autoPlay
             if (!isAppInBackground) startProgressPolling()
             PrismMediaSessionBridge.startPlaybackService(context)
             refreshNotificationArtworkAsync(
@@ -2189,6 +2341,9 @@ class ApexPlayerManager(private val context: Context) {
                             trackSelector.parameters = trackSelector.parameters.buildUpon()
                                 .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i))
                                 .build()
+                            format.language?.takeIf { it.isNotBlank() }?.let { lang ->
+                                onAudioLanguageSelected?.invoke(lang)
+                            }
                             AppLogger.info(
                                 category = LogCategory.TRACK,
                                 component = "AudioTrack",
@@ -2342,7 +2497,11 @@ class ApexPlayerManager(private val context: Context) {
     }
 
     fun adjustSubtitleDelay(deltaMs: Long) {
-        _uiState.update { it.copy(subtitleDelayMs = it.subtitleDelayMs + deltaMs) }
+        _uiState.update { it.copy(subtitleDelayMs = (it.subtitleDelayMs + deltaMs).coerceIn(-10_000L, 10_000L)) }
+    }
+
+    fun setSubtitleDelayMs(delayMs: Long) {
+        _uiState.update { it.copy(subtitleDelayMs = delayMs.coerceIn(-10_000L, 10_000L)) }
     }
 
     fun setSleepTimer(durationMinutes: Int) {
@@ -2599,36 +2758,81 @@ class ApexPlayerManager(private val context: Context) {
 
         val videoFormat = try { player.videoFormat } catch (_: Throwable) { null }
         val audioFormat = try { player.audioFormat } catch (_: Throwable) { null }
-        val audioCodec = formatAudioCodecLabel(audioFormat?.sampleMimeType)
-        val sampleRateLabel = if (audioFormat != null && audioFormat.sampleRate > 0) {
-            " • ${audioFormat.sampleRate / 1000}kHz"
+        val videoCodecLabel = if (hasVideo && videoFormat != null) {
+            formatVideoCodecLabel(videoFormat.sampleMimeType, videoFormat.codecs)
+        } else "N/A"
+        val audioCodecLabel = formatAudioCodecLabel(audioFormat?.sampleMimeType)
+        val audioSampleRate = audioFormat?.sampleRate?.takeIf { it > 0 } ?: 0
+        val audioChannelCount = audioFormat?.channelCount?.takeIf { it > 0 } ?: 0
+        val audioChannelConfig = formatChannelLayout(audioChannelCount)
+        val sampleRateLabel = if (audioSampleRate > 0) {
+            " • ${audioSampleRate / 1000}kHz"
         } else ""
-        val effectiveBitrate = when {
-            videoFormat != null && videoFormat.bitrate > 0 -> videoFormat.bitrate / 1000
-            audioFormat != null && audioFormat.bitrate > 0 -> audioFormat.bitrate / 1000
+        val rawVideoBitrate = when {
+            videoFormat == null -> 0
+            videoFormat.bitrate > 0 -> videoFormat.bitrate / 1000
+            videoFormat.averageBitrate > 0 -> videoFormat.averageBitrate / 1000
+            videoFormat.peakBitrate > 0 -> videoFormat.peakBitrate / 1000
             else -> 0
         }
+        val rawAudioBitrate = when {
+            audioFormat == null -> 0
+            audioFormat.bitrate > 0 -> audioFormat.bitrate / 1000
+            audioFormat.averageBitrate > 0 -> audioFormat.averageBitrate / 1000
+            audioFormat.peakBitrate > 0 -> audioFormat.peakBitrate / 1000
+            else -> 0
+        }
+        val effectiveBitrate = if (rawVideoBitrate > 0) rawVideoBitrate else rawAudioBitrate
         val bufferedLead = try {
             (player.bufferedPosition - player.currentPosition).coerceAtLeast(0L)
         } catch (_: Throwable) {
             0L
         }
-        val fpsLabel = if (videoFormat != null && videoFormat.frameRate > 0f) {
-            val f = videoFormat.frameRate
-            if (kotlin.math.abs(f - f.roundToInt()) < 0.05f) {
-                "${f.roundToInt()} fps"
+        val bufferedPct = try {
+            player.bufferedPercentage.coerceIn(0, 100)
+        } catch (_: Throwable) {
+            -1
+        }
+        val fpsNumeric = when {
+            videoFormat != null && videoFormat.frameRate > 0f && !videoFormat.frameRate.isNaN() -> videoFormat.frameRate
+            measuredFpsValue > 0.5f -> measuredFpsValue
+            else -> 0f
+        }
+        val fpsLabel = if (fpsNumeric > 0f) {
+            if (kotlin.math.abs(fpsNumeric - fpsNumeric.roundToInt()) < 0.05f) {
+                "${fpsNumeric.roundToInt()} fps"
             } else {
-                String.format(Locale.US, "%.2f fps", f)
+                String.format(Locale.US, "%.2f fps", fpsNumeric)
             }
-        } else "--"
+        } else "N/A"
 
         val currentStats = _uiState.value.stats
+        val resolutionLabel = when {
+            videoFormat != null && videoFormat.width > 0 && videoFormat.height > 0 ->
+                "${videoFormat.width}×${videoFormat.height}"
+            _uiState.value.videoWidthPx > 0 && _uiState.value.videoHeightPx > 0 ->
+                "${_uiState.value.videoWidthPx}×${_uiState.value.videoHeightPx}"
+            !hasVideo && audioList.isNotEmpty() -> "Audio Only"
+            else -> "N/A"
+        }
         val stats = currentStats.copy(
-            resolution = if (videoFormat != null && videoFormat.width > 0) "${videoFormat.width}x${videoFormat.height}" else if (!hasVideo && audioList.isNotEmpty()) "AUDIO" else "--",
-            codec = videoFormat?.sampleMimeType?.substringAfter("/")?.uppercase(Locale.US) ?: audioCodec,
+            resolution = resolutionLabel,
+            codec = videoCodecLabel,
             bitrateKbps = effectiveBitrate,
-            audioFormat = "$audioCodec$sampleRateLabel",
+            videoBitrateKbps = rawVideoBitrate,
+            audioCodec = audioCodecLabel,
+            audioBitrateKbps = rawAudioBitrate,
+            audioSampleRateHz = audioSampleRate,
+            audioChannelCount = audioChannelCount,
+            audioChannelConfig = audioChannelConfig,
+            audioFormat = if (audioCodecLabel == "N/A") "N/A" else "$audioCodecLabel$sampleRateLabel",
+            videoDecoderName = activeVideoDecoderName.ifBlank { currentStats.videoDecoderName },
+            isHardwareVideoDecoder = if (activeVideoDecoderName.isNotBlank()) {
+                isLikelyHardwareDecoder(activeVideoDecoderName)
+            } else currentStats.isHardwareVideoDecoder,
+            audioDecoderName = activeAudioDecoderName.ifBlank { currentStats.audioDecoderName },
             bufferedDurationMs = bufferedLead,
+            bufferedPercent = bufferedPct,
             droppedFrames = droppedFramesTotal,
             fps = fpsLabel,
             audioTrackCount = audioList.size,
@@ -2719,6 +2923,53 @@ class ApexPlayerManager(private val context: Context) {
                     }
                 }
 
+                val bufferedPctNow = try {
+                    player.bufferedPercentage.coerceIn(0, 100)
+                } catch (_: Throwable) {
+                    -1
+                }
+
+                // Measure live rendered FPS from real ExoPlayer DecoderCounters (minimum overhead, sampled every >=1s)
+                val nowMs = System.currentTimeMillis()
+                val counters = try { player.videoDecoderCounters } catch (_: Throwable) { null }
+                if (counters != null) {
+                    counters.ensureUpdated()
+                    val rendered = counters.renderedOutputBufferCount
+                    val droppedFromCounters = counters.droppedBufferCount
+                    if (droppedFromCounters > droppedFramesTotal) {
+                        droppedFramesTotal = droppedFromCounters
+                    }
+                    if (lastFpsSampleTimeMs == 0L) {
+                        lastFpsSampleTimeMs = nowMs
+                        lastRenderedFrameCount = rendered
+                    } else {
+                        val elapsed = nowMs - lastFpsSampleTimeMs
+                        if (elapsed >= 1000L && isPlayingNow) {
+                            val deltaFrames = (rendered - lastRenderedFrameCount).coerceAtLeast(0)
+                            if (deltaFrames > 0) {
+                                measuredFpsValue = (deltaFrames * 1000f) / elapsed.toFloat()
+                            }
+                            lastFpsSampleTimeMs = nowMs
+                            lastRenderedFrameCount = rendered
+                        }
+                    }
+                }
+                val liveVideoFmt = try { player.videoFormat } catch (_: Throwable) { null }
+                val liveFpsNumeric = when {
+                    measuredFpsValue > 0.5f -> measuredFpsValue
+                    liveVideoFmt != null && liveVideoFmt.frameRate > 0f && !liveVideoFmt.frameRate.isNaN() -> liveVideoFmt.frameRate
+                    else -> 0f
+                }
+                val liveFpsLabel = if (liveFpsNumeric > 0f) {
+                    if (kotlin.math.abs(liveFpsNumeric - liveFpsNumeric.roundToInt()) < 0.05f) {
+                        "${liveFpsNumeric.roundToInt()} fps"
+                    } else {
+                        String.format(Locale.US, "%.1f fps", liveFpsNumeric)
+                    }
+                } else {
+                    _uiState.value.stats.fps
+                }
+
                 _uiState.update {
                     it.copy(
                         currentPositionMs = current,
@@ -2729,7 +2980,9 @@ class ApexPlayerManager(private val context: Context) {
                         isAtLiveEdge = atLiveEdge,
                         stats = it.stats.copy(
                             bufferedDurationMs = (buffered - current).coerceAtLeast(0L),
-                            droppedFrames = droppedFramesTotal
+                            bufferedPercent = bufferedPctNow,
+                            droppedFrames = droppedFramesTotal,
+                            fps = liveFpsLabel
                         )
                     )
                 }

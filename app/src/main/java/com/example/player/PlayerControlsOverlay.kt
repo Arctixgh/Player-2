@@ -1,12 +1,17 @@
 package com.example.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,9 +33,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Forward10
@@ -53,21 +62,28 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -106,6 +122,16 @@ fun PlayerControlsOverlay(
     onEnterPiP: () -> Unit,
     onUserInteraction: () -> Unit,
     onSeekToLiveEdge: () -> Unit = {},
+    lockUnlockMode: LockUnlockMode = LockUnlockMode.TAP_BUTTON,
+    lockRequireConfirmation: Boolean = false,
+    lockAllowedControls: Set<String> = LockedAllowedControl.DEFAULT_ALLOWED_IDS,
+    onAdjustLockedVolume: (Float) -> Unit = {},
+    isStatsOverlayVisible: Boolean = false,
+    onToggleStatsOverlay: () -> Unit = {},
+    isVideoEnhancementActive: Boolean = false,
+    onOpenVideoEnhancementSheet: () -> Unit = {},
+    hudDockOrder: List<String> = HudControlId.DEFAULT_DOCK_ORDER,
+    hudHiddenControls: Set<String> = emptySet(),
     onRegisterTargetBounds: (WalkthroughTargetId, Rect) -> Unit = { _, _ -> },
     onClearTargetBounds: (WalkthroughTargetId) -> Unit = {},
     modifier: Modifier = Modifier
@@ -151,53 +177,204 @@ fun PlayerControlsOverlay(
                 val fastSpeedTarget = state.temporarySpeedValue.coerceAtLeast(1.5f)
                 val isFastSpeedOn = state.isTemporarySpeedActive || state.isTemporarySpeedLocked || state.playbackSpeed >= fastSpeedTarget - 0.01f
                 val compactSpeedLabel = formatCompactSpeedLabel(fastSpeedTarget)
+                val coroutineScope = rememberCoroutineScope()
+                var awaitingConfirmUnlock by remember(state.isLocked, lockUnlockMode, lockRequireConfirmation) {
+                    mutableStateOf(false)
+                }
+                var lastUnlockTapMs by remember(state.isLocked, lockUnlockMode) { mutableLongStateOf(0L) }
+                var doubleTapPromptActive by remember(state.isLocked, lockUnlockMode) { mutableStateOf(false) }
+                var longPressProgress by remember(state.isLocked, lockUnlockMode) { mutableFloatStateOf(0f) }
+
+                LaunchedEffect(awaitingConfirmUnlock) {
+                    if (awaitingConfirmUnlock) {
+                        delay(3500L)
+                        awaitingConfirmUnlock = false
+                    }
+                }
+                LaunchedEffect(doubleTapPromptActive) {
+                    if (doubleTapPromptActive) {
+                        delay(900L)
+                        doubleTapPromptActive = false
+                    }
+                }
+
+                val triggerUnlockStep = {
+                    if (lockRequireConfirmation && !awaitingConfirmUnlock) {
+                        awaitingConfirmUnlock = true
+                        onUserInteraction()
+                    } else {
+                        awaitingConfirmUnlock = false
+                        onToggleLock()
+                        onUserInteraction()
+                    }
+                }
+
+                val pulseTransition = rememberInfiniteTransition(label = "lock_badge_pulse")
+                val badgeAlpha by pulseTransition.animateFloat(
+                    initialValue = 0.68f,
+                    targetValue = 1.0f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(1300),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "lock_badge_alpha"
+                )
 
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .safeDrawingPadding()
-                        .padding(horizontal = horizontalPadding, vertical = if (isCompactHeight) 12.dp else 20.dp),
+                        .padding(horizontal = horizontalPadding, vertical = if (isCompactHeight) 10.dp else 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    // Subtle minimal top lock indicator
+                    Surface(
+                        shape = CircleShape,
+                        color = PlayerPalette.overlayPill.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, PlayerPalette.border),
+                        modifier = Modifier
+                            .alpha(badgeAlpha)
+                            .testTag("locked_indicator_badge")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = "Screen locked",
+                                tint = PlayerPalette.accent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Screen Locked",
+                                color = PlayerPalette.textPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = PlusJakartaFontFamily
+                            )
+                        }
+                    }
+
                     Spacer(modifier = Modifier.weight(1f))
 
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(max = 320.dp),
+                            .widthIn(max = 420.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Text(
+                            text = when {
+                                awaitingConfirmUnlock -> "Tap Confirm Unlock to restore controls"
+                                doubleTapPromptActive -> "Tap once more to unlock"
+                                else -> lockUnlockMode.instruction
+                            },
+                            color = PlayerPalette.textSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = PlusJakartaFontFamily,
+                            modifier = Modifier.testTag("locked_unlock_instruction")
+                        )
+
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
                         ) {
-                            Surface(
-                                onClick = {
-                                    onToggleLock()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier
+                            val unlockLabel = when {
+                                awaitingConfirmUnlock -> "Confirm Unlock"
+                                lockUnlockMode == LockUnlockMode.LONG_PRESS -> "Hold to Unlock"
+                                lockUnlockMode == LockUnlockMode.DOUBLE_TAP -> "2x Tap Unlock"
+                                else -> "Unlock"
+                            }
+
+                            val unlockModifier = when (lockUnlockMode) {
+                                LockUnlockMode.LONG_PRESS -> Modifier
                                     .heightIn(min = 48.dp)
-                                    .testTag("unlock_screen_button"),
+                                    .pointerInput(lockRequireConfirmation, awaitingConfirmUnlock) {
+                                        detectTapGestures(
+                                            onPress = {
+                                                onUserInteraction()
+                                                val holdJob = coroutineScope.launch {
+                                                    val steps = 25
+                                                    val totalMs = 750L
+                                                    for (i in 1..steps) {
+                                                        delay(totalMs / steps)
+                                                        longPressProgress = i / steps.toFloat()
+                                                    }
+                                                    longPressProgress = 0f
+                                                    triggerUnlockStep()
+                                                }
+                                                tryAwaitRelease()
+                                                holdJob.cancel()
+                                                longPressProgress = 0f
+                                            }
+                                        )
+                                    }
+                                    .testTag("unlock_screen_button")
+                                LockUnlockMode.DOUBLE_TAP -> Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clickable {
+                                        val now = System.currentTimeMillis()
+                                        if (awaitingConfirmUnlock) {
+                                            triggerUnlockStep()
+                                        } else if (now - lastUnlockTapMs <= 420L) {
+                                            lastUnlockTapMs = 0L
+                                            doubleTapPromptActive = false
+                                            triggerUnlockStep()
+                                        } else {
+                                            lastUnlockTapMs = now
+                                            doubleTapPromptActive = true
+                                            onUserInteraction()
+                                        }
+                                    }
+                                    .testTag("unlock_screen_button")
+                                LockUnlockMode.TAP_BUTTON -> Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clickable { triggerUnlockStep() }
+                                    .testTag("unlock_screen_button")
+                            }
+
+                            Surface(
+                                modifier = unlockModifier,
                                 shape = CircleShape,
-                                color = PlayerPalette.overlayPill,
-                                border = BorderStroke(1.dp, PlayerPalette.borderStrong)
+                                color = if (awaitingConfirmUnlock) {
+                                    PlayerPalette.accent.copy(alpha = 0.25f)
+                                } else {
+                                    PlayerPalette.overlayPill
+                                },
+                                border = BorderStroke(
+                                    1.2.dp,
+                                    if (awaitingConfirmUnlock || longPressProgress > 0f) PlayerPalette.accent else PlayerPalette.borderStrong
+                                )
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.LockOpen,
-                                        contentDescription = "Unlock screen",
-                                        tint = PlayerPalette.accent,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    Box(contentAlignment = Alignment.Center) {
+                                        if (longPressProgress > 0f) {
+                                            CircularProgressIndicator(
+                                                progress = { longPressProgress },
+                                                modifier = Modifier.size(22.dp),
+                                                color = PlayerPalette.accent,
+                                                strokeWidth = 2.dp
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.Default.LockOpen,
+                                            contentDescription = "Unlock screen",
+                                            tint = PlayerPalette.accent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                     Spacer(modifier = Modifier.size(8.dp))
                                     Text(
-                                        text = "Unlock",
+                                        text = unlockLabel,
                                         color = PlayerPalette.textPrimary,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -208,38 +385,108 @@ fun PlayerControlsOverlay(
                                 }
                             }
 
-                            Surface(
-                                onClick = {
-                                    onToggleLockedFastSpeed()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("locked_speed_toggle_button"),
-                                shape = CircleShape,
-                                color = if (isFastSpeedOn) {
-                                    PlayerPalette.accent.copy(alpha = 0.24f)
-                                } else {
-                                    PlayerPalette.overlayPill
-                                },
-                                border = BorderStroke(
-                                    1.2.dp,
-                                    if (isFastSpeedOn) PlayerPalette.accent else PlayerPalette.borderStrong
-                                )
-                            ) {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = compactSpeedLabel,
-                                        color = if (isFastSpeedOn) PlayerPalette.accent else PlayerPalette.textPrimary,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = OutfitFontFamily,
-                                        maxLines = 1
+                            if (LockedAllowedControl.FAST_SPEED.id in lockAllowedControls) {
+                                Surface(
+                                    onClick = {
+                                        onToggleLockedFastSpeed()
+                                        onUserInteraction()
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("locked_speed_toggle_button"),
+                                    shape = CircleShape,
+                                    color = if (isFastSpeedOn) {
+                                        PlayerPalette.accent.copy(alpha = 0.24f)
+                                    } else {
+                                        PlayerPalette.overlayPill
+                                    },
+                                    border = BorderStroke(
+                                        1.2.dp,
+                                        if (isFastSpeedOn) PlayerPalette.accent else PlayerPalette.borderStrong
                                     )
+                                ) {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = compactSpeedLabel,
+                                            color = if (isFastSpeedOn) PlayerPalette.accent else PlayerPalette.textPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = OutfitFontFamily,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
+                            }
+
+                            if (LockedAllowedControl.PLAY_PAUSE.id in lockAllowedControls) {
+                                PlayerCircleIconButton(
+                                    icon = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = if (state.isPlaying) "Pause" else "Play",
+                                    size = 48.dp,
+                                    iconSize = 22.dp,
+                                    onClick = {
+                                        onPlayPause()
+                                        onUserInteraction()
+                                    },
+                                    modifier = Modifier.testTag("locked_play_pause_button")
+                                )
+                            }
+
+                            if (LockedAllowedControl.VOLUME_CONTROLS.id in lockAllowedControls) {
+                                PlayerCircleIconButton(
+                                    icon = Icons.AutoMirrored.Filled.VolumeDown,
+                                    contentDescription = "Volume down",
+                                    size = 44.dp,
+                                    iconSize = 20.dp,
+                                    onClick = {
+                                        onAdjustLockedVolume((state.volumePercent - 0.1f).coerceIn(0f, 1f))
+                                        onUserInteraction()
+                                    },
+                                    modifier = Modifier.testTag("locked_vol_down_button")
+                                )
+                                PlayerCircleIconButton(
+                                    icon = Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = "Volume up",
+                                    size = 44.dp,
+                                    iconSize = 20.dp,
+                                    onClick = {
+                                        onAdjustLockedVolume((state.volumePercent + 0.1f).coerceIn(0f, 1f))
+                                        onUserInteraction()
+                                    },
+                                    modifier = Modifier.testTag("locked_vol_up_button")
+                                )
+                            }
+
+                            if (LockedAllowedControl.ROTATION.id in lockAllowedControls) {
+                                PlayerCircleIconButton(
+                                    icon = Icons.Default.ScreenRotation,
+                                    contentDescription = "Rotate screen",
+                                    size = 44.dp,
+                                    iconSize = 19.dp,
+                                    onClick = {
+                                        onToggleOrientation()
+                                        onUserInteraction()
+                                    },
+                                    modifier = Modifier.testTag("locked_rotate_button")
+                                )
+                            }
+
+                            if (LockedAllowedControl.STATS_BADGE.id in lockAllowedControls) {
+                                PlayerCircleIconButton(
+                                    icon = Icons.Default.Analytics,
+                                    contentDescription = "Toggle playback stats",
+                                    size = 44.dp,
+                                    iconSize = 19.dp,
+                                    active = isStatsOverlayVisible,
+                                    onClick = {
+                                        onToggleStatsOverlay()
+                                        onUserInteraction()
+                                    },
+                                    modifier = Modifier.testTag("locked_stats_button")
+                                )
                             }
                         }
                     }
@@ -373,21 +620,23 @@ fun PlayerControlsOverlay(
                                 }
                             }
 
-                            PlayerCircleIconButton(
-                                icon = Icons.Default.Lock,
-                                contentDescription = "Lock controls",
-                                size = topIconSize,
-                                iconSize = topGlyphSize,
-                                onClick = {
-                                    onToggleLock()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier
-                                    .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.LOCK_BUTTON, it.boundsInWindow()) }
-                                    .testTag("player_lock_button")
-                            )
+                            if (HudControlId.LOCK.id !in hudHiddenControls) {
+                                PlayerCircleIconButton(
+                                    icon = Icons.Default.Lock,
+                                    contentDescription = "Lock controls",
+                                    size = topIconSize,
+                                    iconSize = topGlyphSize,
+                                    onClick = {
+                                        onToggleLock()
+                                        onUserInteraction()
+                                    },
+                                    modifier = Modifier
+                                        .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.LOCK_BUTTON, it.boundsInWindow()) }
+                                        .testTag("player_lock_button")
+                                )
+                            }
 
-                            if (state.hasVideoTrack && !state.isAudioOnlyMode) {
+                            if (state.hasVideoTrack && !state.isAudioOnlyMode && HudControlId.PIP.id !in hudHiddenControls) {
                                 DisposableEffect(Unit) {
                                     onDispose { onClearTargetBounds(WalkthroughTargetId.PIP_BUTTON) }
                                 }
@@ -418,19 +667,21 @@ fun PlayerControlsOverlay(
                                 modifier = Modifier.testTag("player_guide_button")
                             )
 
-                            PlayerCircleIconButton(
-                                icon = Icons.Default.MoreVert,
-                                contentDescription = "More options",
-                                size = topIconSize,
-                                iconSize = topGlyphSize,
-                                onClick = {
-                                    onOpenOptionsSheet()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier
-                                    .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.MORE_OPTIONS_BUTTON, it.boundsInWindow()) }
-                                    .testTag("player_more_button")
-                            )
+                            if (HudControlId.TOP_OPTIONS.id !in hudHiddenControls) {
+                                PlayerCircleIconButton(
+                                    icon = Icons.Default.MoreVert,
+                                    contentDescription = "More options",
+                                    size = topIconSize,
+                                    iconSize = topGlyphSize,
+                                    onClick = {
+                                        onOpenOptionsSheet()
+                                        onUserInteraction()
+                                    },
+                                    modifier = Modifier
+                                        .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.MORE_OPTIONS_BUTTON, it.boundsInWindow()) }
+                                        .testTag("player_more_button")
+                                )
+                            }
                         }
                     } else {
                         // Portrait Row 1: Minimal circular buttons matching landscape
@@ -450,21 +701,23 @@ fun PlayerControlsOverlay(
 
                             Spacer(modifier = Modifier.weight(1f))
 
-                            PlayerCircleIconButton(
-                                icon = Icons.Default.Lock,
-                                contentDescription = "Lock controls",
-                                size = topIconSize,
-                                iconSize = topGlyphSize,
-                                onClick = {
-                                    onToggleLock()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier
-                                    .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.LOCK_BUTTON, it.boundsInWindow()) }
-                                    .testTag("player_lock_button")
-                            )
+                            if (HudControlId.LOCK.id !in hudHiddenControls) {
+                                PlayerCircleIconButton(
+                                    icon = Icons.Default.Lock,
+                                    contentDescription = "Lock controls",
+                                    size = topIconSize,
+                                    iconSize = topGlyphSize,
+                                    onClick = {
+                                        onToggleLock()
+                                        onUserInteraction()
+                                    },
+                                    modifier = Modifier
+                                        .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.LOCK_BUTTON, it.boundsInWindow()) }
+                                        .testTag("player_lock_button")
+                                )
+                            }
 
-                            if (state.hasVideoTrack && !state.isAudioOnlyMode) {
+                            if (state.hasVideoTrack && !state.isAudioOnlyMode && HudControlId.PIP.id !in hudHiddenControls) {
                                 DisposableEffect(Unit) {
                                     onDispose { onClearTargetBounds(WalkthroughTargetId.PIP_BUTTON) }
                                 }
@@ -495,19 +748,21 @@ fun PlayerControlsOverlay(
                                 modifier = Modifier.testTag("player_guide_button")
                             )
 
-                            PlayerCircleIconButton(
-                                icon = Icons.Default.MoreVert,
-                                contentDescription = "More options",
-                                size = topIconSize,
-                                iconSize = topGlyphSize,
-                                onClick = {
-                                    onOpenOptionsSheet()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier
-                                    .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.MORE_OPTIONS_BUTTON, it.boundsInWindow()) }
-                                    .testTag("player_more_button")
-                            )
+                            if (HudControlId.TOP_OPTIONS.id !in hudHiddenControls) {
+                                PlayerCircleIconButton(
+                                    icon = Icons.Default.MoreVert,
+                                    contentDescription = "More options",
+                                    size = topIconSize,
+                                    iconSize = topGlyphSize,
+                                    onClick = {
+                                        onOpenOptionsSheet()
+                                        onUserInteraction()
+                                    },
+                                    modifier = Modifier
+                                        .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.MORE_OPTIONS_BUTTON, it.boundsInWindow()) }
+                                        .testTag("player_more_button")
+                                )
+                            }
                         }
 
                         // Portrait Row 2: Clean floating title, distinct file name, and metadata directly on scrim
@@ -740,25 +995,34 @@ fun PlayerControlsOverlay(
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                         )
 
-                        PlayerCircleIconButton(
-                            icon = Icons.Default.ScreenRotation,
-                            contentDescription = "Rotate screen",
-                            size = if (isCompactHeight) 38.dp else 40.dp,
-                            iconSize = 18.dp,
-                            onClick = {
-                                onToggleOrientation()
-                                onUserInteraction()
-                            },
-                            modifier = Modifier
-                                .onGloballyPositioned {
-                                    onRegisterTargetBounds(WalkthroughTargetId.ROTATE_BUTTON, it.boundsInWindow())
-                                }
-                                .testTag("btn_rotate_screen")
-                        )
+                        if (HudControlId.ROTATE.id !in hudHiddenControls) {
+                            PlayerCircleIconButton(
+                                icon = Icons.Default.ScreenRotation,
+                                contentDescription = "Rotate screen",
+                                size = if (isCompactHeight) 38.dp else 40.dp,
+                                iconSize = 18.dp,
+                                onClick = {
+                                    onToggleOrientation()
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier
+                                    .onGloballyPositioned {
+                                        onRegisterTargetBounds(WalkthroughTargetId.ROTATE_BUTTON, it.boundsInWindow())
+                                    }
+                                    .testTag("btn_rotate_screen")
+                            )
+                        }
                     }
 
-                    // Unified 6-Item Control Dock: Horizontal pills in wide/landscape, vertical tiles in portrait
+                    // Customizable Adaptive Control Dock (respects HUD ordering & visibility)
+                    val visibleDockControls = remember(hudDockOrder, hudHiddenControls) {
+                        val ordered = HudControlId.sanitizeDockOrder(hudDockOrder)
+                            .mapNotNull { HudControlId.fromId(it) }
+                            .filter { it.isDockControl && it.id !in hudHiddenControls }
+                        if (ordered.isEmpty()) listOf(HudControlId.TOOLS) else ordered
+                    }
                     val useHorizontalDockItem = isWideBounds && isCompactHeight
+                    val useScrollableDock = !isWideBounds && visibleDockControls.size > 6
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(if (useHorizontalDockItem) 14.dp else 16.dp),
@@ -768,120 +1032,143 @@ fun PlayerControlsOverlay(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .then(if (useScrollableDock) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
                                 .padding(
                                     horizontal = if (useHorizontalDockItem) 6.dp else 4.dp,
                                     vertical = if (useHorizontalDockItem) 4.dp else 6.dp
-                                ),
+                                )
+                                .testTag("player_bottom_dock"),
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val hasSub = state.subtitleTracks.any { it.isSelected }
-                            PlayerDockAction(
-                                icon = when {
-                                    state.isMuted -> Icons.AutoMirrored.Filled.VolumeOff
-                                    state.audioBoostPercent > 100 -> Icons.Default.GraphicEq
-                                    else -> Icons.Default.Audiotrack
-                                },
-                                label = if (state.audioBoostPercent > 100) "${state.audioBoostPercent}%" else "Audio",
-                                active = state.isMuted || state.audioBoostPercent > 100,
-                                activeTint = if (state.audioBoostPercent > 100) PlayerPalette.warning else PlayerPalette.accent,
-                                horizontal = useHorizontalDockItem,
-                                onClick = {
-                                    onOpenAudioSheet()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .onGloballyPositioned {
-                                        onRegisterTargetBounds(WalkthroughTargetId.AUDIO_DOCK_BUTTON, it.boundsInWindow())
-                                    }
-                                    .testTag("player_dock_audio")
-                            )
-
-                            PlayerDockAction(
-                                icon = Icons.Default.Subtitles,
-                                label = "Subs",
-                                active = hasSub,
-                                horizontal = useHorizontalDockItem,
-                                onClick = {
-                                    onOpenSubtitleSheet()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .onGloballyPositioned {
-                                        onRegisterTargetBounds(WalkthroughTargetId.SUBTITLES_DOCK_BUTTON, it.boundsInWindow())
-                                    }
-                                    .testTag("player_dock_subtitles")
-                            )
-
-                            PlayerDockAction(
-                                icon = Icons.Default.Speed,
-                                label = if (state.playbackSpeed == 1.0f) "Speed" else "${state.playbackSpeed}x",
-                                active = state.playbackSpeed != 1.0f,
-                                horizontal = useHorizontalDockItem,
-                                onClick = {
-                                    onOpenSpeedSheet()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .onGloballyPositioned {
-                                        onRegisterTargetBounds(WalkthroughTargetId.SPEED_DOCK_BUTTON, it.boundsInWindow())
-                                    }
-                                    .testTag("player_dock_speed")
-                            )
-
-                            PlayerDockAction(
-                                icon = Icons.Default.HighQuality,
-                                label = if (state.isAutoQuality) "Quality" else state.videoTracks.firstOrNull { it.isSelected }?.let { "${it.height}p" } ?: "Quality",
-                                active = !state.isAutoQuality,
-                                horizontal = useHorizontalDockItem,
-                                onClick = {
-                                    onOpenQualitySheet()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .onGloballyPositioned {
-                                        onRegisterTargetBounds(WalkthroughTargetId.QUALITY_DOCK_BUTTON, it.boundsInWindow())
-                                    }
-                                    .testTag("player_dock_quality")
-                            )
-
-                            PlayerDockAction(
-                                icon = Icons.Default.AspectRatio,
-                                label = state.aspectRatio.shortLabel,
-                                active = state.aspectRatio != AspectRatioMode.BEST_FIT,
-                                horizontal = useHorizontalDockItem,
-                                onClick = {
-                                    onOpenDisplaySheet()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .onGloballyPositioned {
-                                        onRegisterTargetBounds(WalkthroughTargetId.DISPLAY_DOCK_BUTTON, it.boundsInWindow())
-                                    }
-                                    .testTag("player_dock_display")
-                            )
-
-                            PlayerDockAction(
-                                icon = Icons.Default.Tune,
-                                label = "Tools",
-                                active = state.isNightMode || state.abRepeat.enabled || (state.sleepTimerRemainingSec ?: 0L) > 0L,
-                                horizontal = useHorizontalDockItem,
-                                onClick = {
-                                    onOpenToolsSheet()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .onGloballyPositioned {
-                                        onRegisterTargetBounds(WalkthroughTargetId.TOOLS_DOCK_BUTTON, it.boundsInWindow())
-                                    }
-                                    .testTag("player_dock_tools")
-                            )
+                            visibleDockControls.forEach { control ->
+                                val itemModifier = if (useScrollableDock) {
+                                    Modifier.widthIn(min = 56.dp)
+                                } else {
+                                    Modifier.weight(1f)
+                                }
+                                when (control) {
+                                    HudControlId.AUDIO -> PlayerDockAction(
+                                        icon = when {
+                                            state.isMuted -> Icons.AutoMirrored.Filled.VolumeOff
+                                            state.audioBoostPercent > 100 -> Icons.Default.GraphicEq
+                                            else -> Icons.Default.Audiotrack
+                                        },
+                                        label = if (state.audioBoostPercent > 100) "${state.audioBoostPercent}%" else "Audio",
+                                        active = state.isMuted || state.audioBoostPercent > 100,
+                                        activeTint = if (state.audioBoostPercent > 100) PlayerPalette.warning else PlayerPalette.accent,
+                                        horizontal = useHorizontalDockItem,
+                                        onClick = {
+                                            onOpenAudioSheet()
+                                            onUserInteraction()
+                                        },
+                                        modifier = itemModifier
+                                            .onGloballyPositioned {
+                                                onRegisterTargetBounds(WalkthroughTargetId.AUDIO_DOCK_BUTTON, it.boundsInWindow())
+                                            }
+                                            .testTag("player_dock_audio")
+                                    )
+                                    HudControlId.SUBTITLES -> PlayerDockAction(
+                                        icon = Icons.Default.Subtitles,
+                                        label = "Subs",
+                                        active = hasSub,
+                                        horizontal = useHorizontalDockItem,
+                                        onClick = {
+                                            onOpenSubtitleSheet()
+                                            onUserInteraction()
+                                        },
+                                        modifier = itemModifier
+                                            .onGloballyPositioned {
+                                                onRegisterTargetBounds(WalkthroughTargetId.SUBTITLES_DOCK_BUTTON, it.boundsInWindow())
+                                            }
+                                            .testTag("player_dock_subtitles")
+                                    )
+                                    HudControlId.SPEED -> PlayerDockAction(
+                                        icon = Icons.Default.Speed,
+                                        label = if (state.playbackSpeed == 1.0f) "Speed" else "${state.playbackSpeed}x",
+                                        active = state.playbackSpeed != 1.0f,
+                                        horizontal = useHorizontalDockItem,
+                                        onClick = {
+                                            onOpenSpeedSheet()
+                                            onUserInteraction()
+                                        },
+                                        modifier = itemModifier
+                                            .onGloballyPositioned {
+                                                onRegisterTargetBounds(WalkthroughTargetId.SPEED_DOCK_BUTTON, it.boundsInWindow())
+                                            }
+                                            .testTag("player_dock_speed")
+                                    )
+                                    HudControlId.QUALITY -> PlayerDockAction(
+                                        icon = Icons.Default.HighQuality,
+                                        label = if (state.isAutoQuality) "Quality" else state.videoTracks.firstOrNull { it.isSelected }?.let { "${it.height}p" } ?: "Quality",
+                                        active = !state.isAutoQuality,
+                                        horizontal = useHorizontalDockItem,
+                                        onClick = {
+                                            onOpenQualitySheet()
+                                            onUserInteraction()
+                                        },
+                                        modifier = itemModifier
+                                            .onGloballyPositioned {
+                                                onRegisterTargetBounds(WalkthroughTargetId.QUALITY_DOCK_BUTTON, it.boundsInWindow())
+                                            }
+                                            .testTag("player_dock_quality")
+                                    )
+                                    HudControlId.ASPECT_RATIO -> PlayerDockAction(
+                                        icon = Icons.Default.AspectRatio,
+                                        label = state.aspectRatio.shortLabel,
+                                        active = state.aspectRatio != AspectRatioMode.BEST_FIT,
+                                        horizontal = useHorizontalDockItem,
+                                        onClick = {
+                                            onOpenDisplaySheet()
+                                            onUserInteraction()
+                                        },
+                                        modifier = itemModifier
+                                            .onGloballyPositioned {
+                                                onRegisterTargetBounds(WalkthroughTargetId.DISPLAY_DOCK_BUTTON, it.boundsInWindow())
+                                            }
+                                            .testTag("player_dock_display")
+                                    )
+                                    HudControlId.VIDEO_ENHANCEMENT -> PlayerDockAction(
+                                        icon = Icons.Default.AutoFixHigh,
+                                        label = "Enhance",
+                                        active = isVideoEnhancementActive,
+                                        horizontal = useHorizontalDockItem,
+                                        onClick = {
+                                            onOpenVideoEnhancementSheet()
+                                            onUserInteraction()
+                                        },
+                                        modifier = itemModifier.testTag("player_dock_enhance")
+                                    )
+                                    HudControlId.PLAYBACK_STATS -> PlayerDockAction(
+                                        icon = Icons.Default.Analytics,
+                                        label = "Stats",
+                                        active = isStatsOverlayVisible,
+                                        horizontal = useHorizontalDockItem,
+                                        onClick = {
+                                            onToggleStatsOverlay()
+                                            onUserInteraction()
+                                        },
+                                        modifier = itemModifier.testTag("player_dock_stats")
+                                    )
+                                    HudControlId.TOOLS -> PlayerDockAction(
+                                        icon = Icons.Default.Tune,
+                                        label = "Tools",
+                                        active = state.isNightMode || state.abRepeat.enabled || (state.sleepTimerRemainingSec ?: 0L) > 0L,
+                                        horizontal = useHorizontalDockItem,
+                                        onClick = {
+                                            onOpenToolsSheet()
+                                            onUserInteraction()
+                                        },
+                                        modifier = itemModifier
+                                            .onGloballyPositioned {
+                                                onRegisterTargetBounds(WalkthroughTargetId.TOOLS_DOCK_BUTTON, it.boundsInWindow())
+                                            }
+                                            .testTag("player_dock_tools")
+                                    )
+                                    else -> Unit
+                                }
+                            }
                         }
                     }
                 }

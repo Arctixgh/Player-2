@@ -18,6 +18,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
+import android.view.LayoutInflater
 import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.TextureView
@@ -75,6 +76,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -121,6 +123,8 @@ import com.example.ui.components.LocalUseInWindowSheetOverlay
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
 import com.example.ui.components.PrismDialog
+import com.example.ui.screens.PlayerCustomizationCallbacks
+import com.example.ui.screens.PlayerCustomizationSheet
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlayerPalette
@@ -160,6 +164,8 @@ fun ApexVideoPlayerView(
     onWalkthroughLaunched: () -> Unit = {},
     onWalkthroughCompleted: () -> Unit = {},
     onWalkthroughExitToCaller: () -> Unit = {},
+    customizationCallbacks: PlayerCustomizationCallbacks = PlayerCustomizationCallbacks(),
+    onUpdateLastZoomScale: (Float) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -180,6 +186,25 @@ fun ApexVideoPlayerView(
     var showToolsSheet by remember { mutableStateOf(false) }
     var showOptionsSheet by remember { mutableStateOf(false) }
     var showGuideSheet by remember { mutableStateOf(false) }
+    var showVideoEnhancementSheet by remember { mutableStateOf(false) }
+    var showCustomizationSheet by remember { mutableStateOf(false) }
+    var showStatsOverlay by remember { mutableStateOf(false) }
+
+    val isDrmProtected = state.stats.drmStatus != "None" &&
+        state.stats.drmStatus.isNotBlank() &&
+        state.stats.drmStatus != "N/A"
+    var sessionEnhancementConfig by remember(state.uri) { mutableStateOf(VideoEnhancementConfig.NORMAL) }
+    val activeEnhancementConfig = if (settings.rememberVideoAdjustments) {
+        settings.toVideoEnhancementConfig()
+    } else {
+        sessionEnhancementConfig
+    }
+    val enhancementCapability = remember(isDrmProtected, state.isAudioOnlyMode) {
+        VideoEnhancementEngine.detectCapability(
+            isDrmProtected = isDrmProtected,
+            isAudioOnly = state.isAudioOnlyMode
+        )
+    }
 
     val anySheetOpen = showAudioSheet ||
         showEqualizerSheet ||
@@ -189,7 +214,9 @@ fun ApexVideoPlayerView(
         showDisplaySheet ||
         showToolsSheet ||
         showOptionsSheet ||
-        showGuideSheet
+        showGuideSheet ||
+        showVideoEnhancementSheet ||
+        showCustomizationSheet
 
     var walkthroughController by remember { mutableStateOf<WalkthroughSessionController?>(null) }
     var walkthroughSnapshot by remember { mutableStateOf<WalkthroughPlayerSnapshot?>(null) }
@@ -289,6 +316,8 @@ fun ApexVideoPlayerView(
         showToolsSheet = false
         showOptionsSheet = false
         showGuideSheet = false
+        showVideoEnhancementSheet = false
+        showCustomizationSheet = false
     }
 
     fun startWalkthrough(startFeatureId: String? = null, fromExternalCaller: Boolean = false) {
@@ -371,8 +400,16 @@ fun ApexVideoPlayerView(
         }
     }
 
-    BackHandler(enabled = isWalkthroughActive || showEqualizerSheet || showGuideSheet) {
+    BackHandler(
+        enabled = isWalkthroughActive ||
+            showEqualizerSheet ||
+            showGuideSheet ||
+            showVideoEnhancementSheet ||
+            showCustomizationSheet
+    ) {
         when {
+            showCustomizationSheet -> showCustomizationSheet = false
+            showVideoEnhancementSheet -> showVideoEnhancementSheet = false
             showEqualizerSheet -> showEqualizerSheet = false
             showGuideSheet -> showGuideSheet = false
             isWalkthroughActive -> endWalkthroughAndRestore()
@@ -399,9 +436,38 @@ fun ApexVideoPlayerView(
         )
     }
 
-    // Requirement 9: Automatically reset zoom when switching to another channel or video
-    LaunchedEffect(state.uri) {
-        resetZoomImmediate()
+    // Apply preferred zoom mode when switching videos or updating preferred zoom setting
+    LaunchedEffect(state.uri, settings.preferredZoomMode) {
+        if (isInPiP || state.isAudioOnlyMode) {
+            resetZoomImmediate()
+        } else {
+            val targetScale = when (settings.resolvedPreferredZoomMode()) {
+                PreferredZoomMode.DEFAULT_1X -> VideoZoomState.MIN_ZOOM_SCALE
+                PreferredZoomMode.ZOOM_115 -> 1.15f
+                PreferredZoomMode.ZOOM_135 -> 1.35f
+                PreferredZoomMode.REMEMBER_LAST -> settings.lastVideoZoomScale.coerceIn(
+                    VideoZoomState.MIN_ZOOM_SCALE,
+                    VideoZoomState.MAX_ZOOM_SCALE
+                )
+            }
+            if (targetScale > VideoZoomState.ZOOM_ACTIVE_THRESHOLD) {
+                applyZoomImmediate(VideoZoomState(scale = targetScale))
+            } else {
+                resetZoomImmediate()
+            }
+        }
+    }
+
+    // Apply GPU video enhancement whenever view, config, DRM status, or audio-only changes
+    LaunchedEffect(playerViewRef, activeEnhancementConfig, isDrmProtected, state.isAudioOnlyMode) {
+        playerViewRef?.let { pv ->
+            VideoEnhancementEngine.applyToPlayerView(
+                playerView = pv,
+                config = activeEnhancementConfig,
+                isDrmProtected = isDrmProtected,
+                isAudioOnly = state.isAudioOnlyMode
+            )
+        }
     }
 
     // Reset zoom cleanly when entering PiP, switching to audio-only, or changing aspect ratio
@@ -436,28 +502,16 @@ fun ApexVideoPlayerView(
 
     val triggerPiP = {
         controlsVisible = false
-        showAudioSheet = false
-        showSubtitleSheet = false
-        showQualitySheet = false
-        showSpeedSheet = false
-        showDisplaySheet = false
-        showToolsSheet = false
-        showOptionsSheet = false
-        showGuideSheet = false
+        closeAllPlayerSheets()
+        showStatsOverlay = false
         onEnterPiP()
     }
 
     LaunchedEffect(isInPiP) {
         if (isInPiP) {
             controlsVisible = false
-            showAudioSheet = false
-            showSubtitleSheet = false
-            showQualitySheet = false
-            showSpeedSheet = false
-            showDisplaySheet = false
-            showToolsSheet = false
-            showOptionsSheet = false
-            showGuideSheet = false
+            closeAllPlayerSheets()
+            showStatsOverlay = false
         }
     }
 
@@ -544,14 +598,28 @@ fun ApexVideoPlayerView(
     }
 
     LaunchedEffect(Unit) {
-        try {
-            val sysRaw = Settings.System.getInt(
-                context.contentResolver,
-                Settings.System.SCREEN_BRIGHTNESS,
-                128
-            )
-            playerManager.syncInitialSystemBrightnessIfUnset((sysRaw / 255f).coerceIn(0.01f, 1f))
-        } catch (_: Throwable) {
+        if (settings.defaultPlayerBrightness >= 0f) {
+            val targetBrightness = settings.defaultPlayerBrightness.coerceIn(0.05f, 1f)
+            playerManager.setBrightnessPercent(targetBrightness)
+            activity?.window?.attributes = activity?.window?.attributes?.apply {
+                screenBrightness = targetBrightness
+            }
+        } else {
+            try {
+                val sysRaw = Settings.System.getInt(
+                    context.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS,
+                    128
+                )
+                playerManager.syncInitialSystemBrightnessIfUnset((sysRaw / 255f).coerceIn(0.01f, 1f))
+            } catch (_: Throwable) {
+            }
+        }
+        when (settings.resolvedDefaultOrientation()) {
+            DefaultOrientationMode.PORTRAIT -> activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            DefaultOrientationMode.LANDSCAPE -> activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            DefaultOrientationMode.SENSOR_LANDSCAPE -> activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            DefaultOrientationMode.AUTO -> Unit
         }
         playerManager.syncSystemVolumeFromHardware()
     }
@@ -737,66 +805,93 @@ fun ApexVideoPlayerView(
                 }
             }
 
-            AndroidView(
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        layoutParams = FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                        clipChildren = true
-                        clipToPadding = true
-                        useController = false
-                        setShutterBackgroundColor(AndroidColor.TRANSPARENT)
-                        player = playerManager.player
+            key(isDrmProtected) {
+                AndroidView(
+                    factory = { ctx ->
+                        val createdView = if (!isDrmProtected) {
+                            runCatching {
+                                LayoutInflater.from(ctx).inflate(
+                                    com.example.R.layout.prism_texture_player_view,
+                                    null,
+                                    false
+                                ) as? PlayerView
+                            }.getOrNull() ?: PlayerView(ctx)
+                        } else {
+                            PlayerView(ctx)
+                        }
+                        createdView.apply {
+                            layoutParams = FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            clipChildren = true
+                            clipToPadding = true
+                            useController = false
+                            setShutterBackgroundColor(AndroidColor.TRANSPARENT)
+                            player = playerManager.player
 
+                            configurePlayerViewSubtitles(
+                                subtitleView = subtitleView,
+                                isInPiP = isInPiP,
+                                hasBitmapOnlyCues = state.hasBitmapSubtitleCues && state.currentSubtitleText.isBlank(),
+                                pipStyle = settings.toPipSubtitleStyle(),
+                                context = ctx,
+                                useComposeOverlayInPiP = state.currentSubtitleText.isNotBlank()
+                            )
+                            VideoEnhancementEngine.applyToPlayerView(
+                                playerView = this,
+                                config = activeEnhancementConfig,
+                                isDrmProtected = isDrmProtected,
+                                isAudioOnly = state.isAudioOnlyMode
+                            )
+                            playerViewRef = this
+                        }
+                    },
+                    update = { playerView ->
+                        playerViewRef = playerView
+                        if (playerView.player != playerManager.player) {
+                            playerView.player = playerManager.player
+                        }
+                        playerView.resizeMode = when (state.aspectRatio) {
+                            AspectRatioMode.BEST_FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            AspectRatioMode.FIT_SCREEN -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                            AspectRatioMode.FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            AspectRatioMode.RATIO_16_9 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                            AspectRatioMode.RATIO_4_3 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                            AspectRatioMode.CENTER -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        }
                         configurePlayerViewSubtitles(
-                            subtitleView = subtitleView,
+                            subtitleView = playerView.subtitleView,
                             isInPiP = isInPiP,
                             hasBitmapOnlyCues = state.hasBitmapSubtitleCues && state.currentSubtitleText.isBlank(),
                             pipStyle = settings.toPipSubtitleStyle(),
-                            context = ctx,
+                            context = playerView.context,
                             useComposeOverlayInPiP = state.currentSubtitleText.isNotBlank()
                         )
-                        playerViewRef = this
-                    }
-                },
-                update = { playerView ->
-                    playerViewRef = playerView
-                    playerView.player = playerManager.player
-                    playerView.resizeMode = when (state.aspectRatio) {
-                        AspectRatioMode.BEST_FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        AspectRatioMode.FIT_SCREEN -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                        AspectRatioMode.FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                        AspectRatioMode.RATIO_16_9 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                        AspectRatioMode.RATIO_4_3 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                        AspectRatioMode.CENTER -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    }
-                    configurePlayerViewSubtitles(
-                        subtitleView = playerView.subtitleView,
-                        isInPiP = isInPiP,
-                        hasBitmapOnlyCues = state.hasBitmapSubtitleCues && state.currentSubtitleText.isBlank(),
-                        pipStyle = settings.toPipSubtitleStyle(),
-                        context = playerView.context,
-                        useComposeOverlayInPiP = state.currentSubtitleText.isNotBlank()
-                    )
-                },
-                modifier = videoSurfaceModifier.onGloballyPositioned { coords ->
-                    if (!isInPiP && onVideoBoundsChanged != null) {
-                        val b = coords.boundsInWindow()
-                        if (b.width > 0f && b.height > 0f) {
-                            onVideoBoundsChanged(
-                                android.graphics.Rect(
-                                    b.left.roundToInt(),
-                                    b.top.roundToInt(),
-                                    b.right.roundToInt(),
-                                    b.bottom.roundToInt()
+                        VideoEnhancementEngine.applyToPlayerView(
+                            playerView = playerView,
+                            config = activeEnhancementConfig,
+                            isDrmProtected = isDrmProtected,
+                            isAudioOnly = state.isAudioOnlyMode
+                        )
+                    },
+                    modifier = videoSurfaceModifier.onGloballyPositioned { coords ->
+                        if (!isInPiP && onVideoBoundsChanged != null) {
+                            val b = coords.boundsInWindow()
+                            if (b.width > 0f && b.height > 0f) {
+                                onVideoBoundsChanged(
+                                    android.graphics.Rect(
+                                        b.left.roundToInt(),
+                                        b.top.roundToInt(),
+                                        b.right.roundToInt(),
+                                        b.bottom.roundToInt()
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
-                }
-            )
+                )
+            }
 
             // NIGHT MODE: Dynamic software video dimming independent of system brightness (video surface only)
             val targetNightDim = if (state.isNightMode && !state.isAudioOnlyMode) {
@@ -851,7 +946,7 @@ fun ApexVideoPlayerView(
                 enableBrightnessGesture = settings.gestureBrightness,
                 enableVolumeGesture = settings.gestureVolume,
                 enableSeekGesture = settings.gestureSeek,
-                enableZoomGesture = !state.isAudioOnlyMode && !isInPiP,
+                enableZoomGesture = settings.gesturePinchZoom && !state.isAudioOnlyMode && !isInPiP,
                 zoomScale = zoomScaleAnim.value,
                 controlsVisible = controlsVisible,
                 controlsTimeoutSec = settings.controlsTimeoutSec,
@@ -909,6 +1004,7 @@ fun ApexVideoPlayerView(
                     if (finalized != current) {
                         animateZoomTo(finalized)
                     }
+                    onUpdateLastZoomScale(finalized.scale)
                     userInteractedTime = System.currentTimeMillis()
                 },
                 onPanZoom = { panDx, panDy ->
@@ -939,14 +1035,35 @@ fun ApexVideoPlayerView(
                             aspectRatioMode = state.aspectRatio
                         )
                         animateZoomTo(next)
+                        onUpdateLastZoomScale(next.scale)
                         userInteractedTime = System.currentTimeMillis()
                     }
                 },
                 onResetZoom = {
                     animateZoomTo(VideoZoomState.DEFAULT)
+                    onUpdateLastZoomScale(VideoZoomState.MIN_ZOOM_SCALE)
                     userInteractedTime = System.currentTimeMillis()
                 },
                 onGestureInteraction = {
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                gestureSensitivity = settings.gestureSensitivity,
+                allowLockedFastSpeed = settings.isLockedControlAllowed(LockedAllowedControl.FAST_SPEED),
+                doubleTapLeftAction = if (settings.gestureDoubleTap) settings.resolvedGestureAction(GestureSlot.DOUBLE_TAP_LEFT) else GestureAction.NONE,
+                doubleTapCenterAction = if (settings.gestureDoubleTap) settings.resolvedGestureAction(GestureSlot.DOUBLE_TAP_CENTER) else GestureAction.NONE,
+                doubleTapRightAction = if (settings.gestureDoubleTap) settings.resolvedGestureAction(GestureSlot.DOUBLE_TAP_RIGHT) else GestureAction.NONE,
+                verticalLeftAction = settings.resolvedGestureAction(GestureSlot.VERTICAL_SWIPE_LEFT),
+                verticalRightAction = settings.resolvedGestureAction(GestureSlot.VERTICAL_SWIPE_RIGHT),
+                longPressAction = if (settings.gestureLongPress) settings.resolvedGestureAction(GestureSlot.LONG_PRESS) else GestureAction.NONE,
+                showSideBrightnessPill = settings.isHudControlVisible(HudControlId.SIDE_BRIGHTNESS),
+                showSideVolumePill = settings.isHudControlVisible(HudControlId.SIDE_VOLUME),
+                onToggleMute = {
+                    playerManager.toggleMute()
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onToggleLock = {
+                    playerManager.setLocked(!state.isLocked)
+                    controlsVisible = true
                     userInteractedTime = System.currentTimeMillis()
                 },
                 activeWalkthroughTargetId = walkthroughController?.takeIf { !anySheetOpen && !it.isCompleted }?.currentFeature?.targetId,
@@ -1062,8 +1179,45 @@ fun ApexVideoPlayerView(
                     playerManager.seekToLiveEdge()
                     userInteractedTime = System.currentTimeMillis()
                 },
+                lockUnlockMode = settings.resolvedLockUnlockMode(),
+                lockRequireConfirmation = settings.lockRequireConfirmation,
+                lockAllowedControls = settings.lockAllowedControls,
+                onAdjustLockedVolume = { delta ->
+                    val currentVol = if (state.audioBoostPercent > 100) {
+                        1f + ((state.audioBoostPercent - 100) / 100f)
+                    } else {
+                        state.volumePercent
+                    }
+                    playerManager.setVolumePercent((currentVol + delta).coerceIn(0f, 2f))
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                isStatsOverlayVisible = showStatsOverlay,
+                onToggleStatsOverlay = {
+                    showStatsOverlay = !showStatsOverlay
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                isVideoEnhancementActive = !activeEnhancementConfig.isNeutral(),
+                onOpenVideoEnhancementSheet = {
+                    showVideoEnhancementSheet = true
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                hudDockOrder = settings.hudDockOrder,
+                hudHiddenControls = settings.hudHiddenControls,
                 onRegisterTargetBounds = { id, rect -> registerTargetBounds(id, rect) },
                 onClearTargetBounds = { id -> clearTargetBounds(id) }
+            )
+
+            // Real-Time Playback Statistics Overlay (compact HUD card avoiding notches & system bars)
+            PlaybackStatsOverlay(
+                visible = showStatsOverlay,
+                state = state,
+                visibleFieldIds = settings.statsVisibleFields,
+                onToggleField = { field -> customizationCallbacks.onToggleStatsField(field.id) },
+                onClose = { showStatsOverlay = false },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .safeDrawingPadding()
+                    .padding(top = 60.dp, end = 12.dp, start = 12.dp)
             )
 
             // Screenshot Saved Toast Pill
@@ -1300,6 +1454,21 @@ fun ApexVideoPlayerView(
                     PlaybackToolsSheet(
                         state = state,
                         videoUnderNotch = settings.videoUnderNotch,
+                        quickMenuHiddenControls = settings.quickMenuHiddenControls,
+                        isStatsOverlayVisible = showStatsOverlay,
+                        isVideoEnhancementActive = !activeEnhancementConfig.isNeutral(),
+                        onToggleStatsOverlay = {
+                            showStatsOverlay = !showStatsOverlay
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onOpenVideoEnhancementSheet = {
+                            showVideoEnhancementSheet = true
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onOpenCustomizationCenter = {
+                            showCustomizationSheet = true
+                            userInteractedTime = System.currentTimeMillis()
+                        },
                         onRotateScreen = { rotateScreen() },
                         onToggleRotationLock = { playerManager.toggleRotationLocked() },
                         onToggleNightMode = { playerManager.toggleNightMode() },
@@ -1326,6 +1495,21 @@ fun ApexVideoPlayerView(
                     PlayerOptionsSheet(
                         state = state,
                         videoUnderNotch = settings.videoUnderNotch,
+                        quickMenuHiddenControls = settings.quickMenuHiddenControls,
+                        isStatsOverlayVisible = showStatsOverlay,
+                        isVideoEnhancementActive = !activeEnhancementConfig.isNeutral(),
+                        onToggleStatsOverlay = {
+                            showStatsOverlay = !showStatsOverlay
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onOpenVideoEnhancementSheet = {
+                            showVideoEnhancementSheet = true
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onOpenCustomizationCenter = {
+                            showCustomizationSheet = true
+                            userInteractedTime = System.currentTimeMillis()
+                        },
                         onCopyUrl = {
                             copyCurrentUrlToClipboard()
                             userInteractedTime = System.currentTimeMillis()
@@ -1370,6 +1554,70 @@ fun ApexVideoPlayerView(
                         },
                         onDismiss = {
                             showOptionsSheet = false
+                            userInteractedTime = System.currentTimeMillis()
+                        }
+                    )
+                }
+
+                if (showVideoEnhancementSheet) {
+                    VideoEnhancementSheet(
+                        config = activeEnhancementConfig,
+                        capability = enhancementCapability,
+                        rememberAdjustments = settings.rememberVideoAdjustments,
+                        onSelectPreset = { preset ->
+                            val next = VideoEnhancementConfig.fromPreset(preset)
+                            if (settings.rememberVideoAdjustments) {
+                                customizationCallbacks.onSelectVideoEnhancementPreset(preset)
+                            } else {
+                                sessionEnhancementConfig = next
+                            }
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onUpdateConfig = { next ->
+                            val clamped = next.clamped()
+                            if (settings.rememberVideoAdjustments) {
+                                customizationCallbacks.onUpdateVideoEnhancementConfig(clamped)
+                            } else {
+                                sessionEnhancementConfig = clamped
+                            }
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onReset = {
+                            sessionEnhancementConfig = VideoEnhancementConfig.NORMAL
+                            customizationCallbacks.onResetVideoEnhancement()
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onToggleRememberAdjustments = { rememberAdj ->
+                            if (rememberAdj && !settings.rememberVideoAdjustments) {
+                                customizationCallbacks.onUpdateVideoEnhancementConfig(sessionEnhancementConfig)
+                            } else if (!rememberAdj && settings.rememberVideoAdjustments) {
+                                sessionEnhancementConfig = settings.toVideoEnhancementConfig()
+                            }
+                            customizationCallbacks.onToggleRememberVideoAdjustments(rememberAdj)
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onDismiss = {
+                            showVideoEnhancementSheet = false
+                            userInteractedTime = System.currentTimeMillis()
+                        }
+                    )
+                }
+
+                if (showCustomizationSheet) {
+                    PlayerCustomizationSheet(
+                        settings = settings,
+                        callbacks = customizationCallbacks.copy(
+                            onOpenVideoEnhancementSheet = {
+                                showCustomizationSheet = false
+                                showVideoEnhancementSheet = true
+                            },
+                            onOpenAudioEqualizerSheet = {
+                                showCustomizationSheet = false
+                                showEqualizerSheet = true
+                            }
+                        ),
+                        onDismiss = {
+                            showCustomizationSheet = false
                             userInteractedTime = System.currentTimeMillis()
                         }
                     )

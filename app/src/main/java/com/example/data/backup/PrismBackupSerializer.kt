@@ -13,7 +13,18 @@ import com.example.data.preferences.StreamBufferMode
 import com.example.data.preferences.StreamingQualityLimit
 import com.example.iptv.IptvM3uParser
 import com.example.player.AudioEqualizerMath
+import com.example.player.DecoderPreference
+import com.example.player.DefaultAudioTrackMode
+import com.example.player.DefaultOrientationMode
 import com.example.player.EqualizerPreset
+import com.example.player.HudControlId
+import com.example.player.LockUnlockMode
+import com.example.player.LockedAllowedControl
+import com.example.player.PlayerCustomizationCodecs
+import com.example.player.PreferredZoomMode
+import com.example.player.QuickMenuControlId
+import com.example.player.StatsOverlayField
+import com.example.player.VideoEnhancementPreset
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.PrismColorTheme
 import com.example.ui.theme.PrismVisualStyle
@@ -104,6 +115,39 @@ object PrismBackupSerializer {
             put("pipSubtitleEdgeType", settings.pipSubtitleEdgeType)
             put("pipSubtitlePosition", settings.pipSubtitlePosition)
             put("pipSubtitleFontWeight", settings.pipSubtitleFontWeight)
+            put("statsVisibleFields", JSONArray(settings.statsVisibleFields.sorted()))
+            put("statsOverlayCompact", settings.statsOverlayCompact)
+            put("videoEnhancementPreset", VideoEnhancementPreset.fromId(settings.videoEnhancementPreset).id)
+            put("videoBrightness", settings.videoBrightness.toDouble())
+            put("videoContrast", settings.videoContrast.toDouble())
+            put("videoSaturation", settings.videoSaturation.toDouble())
+            put("videoGamma", settings.videoGamma.toDouble())
+            put("videoTemperature", settings.videoTemperature.toDouble())
+            put("videoSharpening", settings.videoSharpening.toDouble())
+            put("rememberVideoAdjustments", settings.rememberVideoAdjustments)
+            put("lockUnlockMode", LockUnlockMode.fromId(settings.lockUnlockMode).id)
+            put("lockRequireConfirmation", settings.lockRequireConfirmation)
+            put("lockAllowedControls", JSONArray(settings.lockAllowedControls.sorted()))
+            put("hudDockOrder", JSONArray(HudControlId.sanitizeDockOrder(settings.hudDockOrder)))
+            put("hudHiddenControls", JSONArray(settings.hudHiddenControls.sorted()))
+            put("quickMenuHiddenControls", JSONArray(settings.quickMenuHiddenControls.sorted()))
+            put("gestureActionMap", PlayerCustomizationCodecs.encodeGestureMap(settings.gestureActionMap))
+            put("gestureSensitivity", settings.gestureSensitivity.toDouble())
+            put("gesturePinchZoom", settings.gesturePinchZoom)
+            put("gestureLongPress", settings.gestureLongPress)
+            put("gestureDoubleTap", settings.gestureDoubleTap)
+            put("defaultAudioTrackMode", DefaultAudioTrackMode.fromId(settings.defaultAudioTrackMode).id)
+            put("preferredAudioLanguage", settings.preferredAudioLanguage)
+            put("lastSelectedAudioLanguage", settings.lastSelectedAudioLanguage)
+            put("defaultSubtitlesEnabled", settings.defaultSubtitlesEnabled)
+            put("preferredSubtitleLanguage", settings.preferredSubtitleLanguage)
+            put("defaultSubtitleDelayMs", settings.defaultSubtitleDelayMs)
+            put("defaultPlayerBrightness", settings.defaultPlayerBrightness.toDouble())
+            put("preferredZoomMode", PreferredZoomMode.fromId(settings.preferredZoomMode).id)
+            put("lastVideoZoomScale", settings.lastVideoZoomScale.toDouble())
+            put("defaultOrientationMode", DefaultOrientationMode.fromId(settings.defaultOrientationMode).id)
+            put("autoResumeOnReopen", settings.autoResumeOnReopen)
+            put("decoderPreference", DecoderPreference.fromId(settings.decoderPreference).id)
         }
 
         val root = JSONObject().apply {
@@ -274,7 +318,66 @@ object PrismBackupSerializer {
                     .ifBlank { fallback.pipSubtitleEdgeType },
                 pipSubtitlePosition = s.optString("pipSubtitlePosition", fallback.pipSubtitlePosition)
                     .ifBlank { fallback.pipSubtitlePosition },
-                pipSubtitleFontWeight = pipSubtitleFontWeight
+                pipSubtitleFontWeight = pipSubtitleFontWeight,
+                statsVisibleFields = if (s.has("statsVisibleFields")) {
+                    parseStringArray(s.optJSONArray("statsVisibleFields"))
+                        .filter { it in StatsOverlayField.ALL_IDS }
+                        .toSet()
+                } else fallback.statsVisibleFields,
+                statsOverlayCompact = s.optBoolean("statsOverlayCompact", fallback.statsOverlayCompact),
+                videoEnhancementPreset = s.optString("videoEnhancementPreset", "").takeIf { it.isNotBlank() }
+                    ?.let { VideoEnhancementPreset.fromId(it).id } ?: fallback.videoEnhancementPreset,
+                videoBrightness = s.optDouble("videoBrightness", fallback.videoBrightness.toDouble()).toFloat().coerceIn(-0.5f, 0.5f),
+                videoContrast = s.optDouble("videoContrast", fallback.videoContrast.toDouble()).toFloat().coerceIn(0.5f, 1.75f),
+                videoSaturation = s.optDouble("videoSaturation", fallback.videoSaturation.toDouble()).toFloat().coerceIn(0f, 2f),
+                videoGamma = s.optDouble("videoGamma", fallback.videoGamma.toDouble()).toFloat().coerceIn(0.5f, 2f),
+                videoTemperature = s.optDouble("videoTemperature", fallback.videoTemperature.toDouble()).toFloat().coerceIn(-1f, 1f),
+                videoSharpening = s.optDouble("videoSharpening", fallback.videoSharpening.toDouble()).toFloat().coerceIn(0f, 1f),
+                rememberVideoAdjustments = s.optBoolean("rememberVideoAdjustments", fallback.rememberVideoAdjustments),
+                lockUnlockMode = s.optString("lockUnlockMode", "").takeIf { it.isNotBlank() }
+                    ?.let { LockUnlockMode.fromId(it).id } ?: fallback.lockUnlockMode,
+                lockRequireConfirmation = s.optBoolean("lockRequireConfirmation", fallback.lockRequireConfirmation),
+                lockAllowedControls = if (s.has("lockAllowedControls")) {
+                    parseStringArray(s.optJSONArray("lockAllowedControls"))
+                        .filter { it in LockedAllowedControl.ALL_IDS }
+                        .toSet()
+                } else fallback.lockAllowedControls,
+                hudDockOrder = if (s.has("hudDockOrder")) {
+                    HudControlId.sanitizeDockOrder(parseStringArray(s.optJSONArray("hudDockOrder")))
+                } else fallback.hudDockOrder,
+                hudHiddenControls = if (s.has("hudHiddenControls")) {
+                    parseStringArray(s.optJSONArray("hudHiddenControls"))
+                        .filter { it in HudControlId.ALL_IDS }
+                        .toSet()
+                } else fallback.hudHiddenControls,
+                quickMenuHiddenControls = if (s.has("quickMenuHiddenControls")) {
+                    parseStringArray(s.optJSONArray("quickMenuHiddenControls"))
+                        .filter { it in QuickMenuControlId.ALL_IDS }
+                        .toSet()
+                } else fallback.quickMenuHiddenControls,
+                gestureActionMap = s.optString("gestureActionMap", "").takeIf { it.isNotBlank() }
+                    ?.let { PlayerCustomizationCodecs.decodeGestureMap(it) } ?: fallback.gestureActionMap,
+                gestureSensitivity = s.optDouble("gestureSensitivity", fallback.gestureSensitivity.toDouble()).toFloat().coerceIn(0.5f, 2f),
+                gesturePinchZoom = s.optBoolean("gesturePinchZoom", fallback.gesturePinchZoom),
+                gestureLongPress = s.optBoolean("gestureLongPress", fallback.gestureLongPress),
+                gestureDoubleTap = s.optBoolean("gestureDoubleTap", fallback.gestureDoubleTap),
+                defaultAudioTrackMode = s.optString("defaultAudioTrackMode", "").takeIf { it.isNotBlank() }
+                    ?.let { DefaultAudioTrackMode.fromId(it).id } ?: fallback.defaultAudioTrackMode,
+                preferredAudioLanguage = s.optString("preferredAudioLanguage", fallback.preferredAudioLanguage).trim().lowercase(),
+                lastSelectedAudioLanguage = s.optString("lastSelectedAudioLanguage", fallback.lastSelectedAudioLanguage).trim().lowercase(),
+                defaultSubtitlesEnabled = s.optBoolean("defaultSubtitlesEnabled", fallback.defaultSubtitlesEnabled),
+                preferredSubtitleLanguage = s.optString("preferredSubtitleLanguage", fallback.preferredSubtitleLanguage).trim().lowercase(),
+                defaultSubtitleDelayMs = s.optLong("defaultSubtitleDelayMs", fallback.defaultSubtitleDelayMs).coerceIn(-10_000L, 10_000L),
+                defaultPlayerBrightness = s.optDouble("defaultPlayerBrightness", fallback.defaultPlayerBrightness.toDouble()).toFloat()
+                    .let { if (it < 0f) -1f else it.coerceIn(0.05f, 1f) },
+                preferredZoomMode = s.optString("preferredZoomMode", "").takeIf { it.isNotBlank() }
+                    ?.let { PreferredZoomMode.fromId(it).id } ?: fallback.preferredZoomMode,
+                lastVideoZoomScale = s.optDouble("lastVideoZoomScale", fallback.lastVideoZoomScale.toDouble()).toFloat().coerceIn(1f, 3f),
+                defaultOrientationMode = s.optString("defaultOrientationMode", "").takeIf { it.isNotBlank() }
+                    ?.let { DefaultOrientationMode.fromId(it).id } ?: fallback.defaultOrientationMode,
+                autoResumeOnReopen = s.optBoolean("autoResumeOnReopen", fallback.autoResumeOnReopen),
+                decoderPreference = s.optString("decoderPreference", "").takeIf { it.isNotBlank() }
+                    ?.let { DecoderPreference.fromId(it).id } ?: fallback.decoderPreference
             )
             Result.success(imported)
         } catch (e: Exception) {

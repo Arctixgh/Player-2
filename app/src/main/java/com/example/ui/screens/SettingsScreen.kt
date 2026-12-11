@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -108,6 +109,7 @@ fun SettingsScreen(
     bottomNavClearance: Dp,
     onOpenColorThemes: () -> Unit,
     onOpenNavBarStyles: () -> Unit = {},
+    onOpenPlayerCustomization: () -> Unit = {},
     onUpdateNavStyle: (NavigationStyle) -> Unit,
     onUpdateNavCompactMode: (Boolean) -> Unit,
     onUpdateNavShowLabels: (Boolean) -> Unit,
@@ -297,6 +299,21 @@ fun SettingsScreen(
                         tint = colors.textSecondary
                     )
                 }
+            }
+        }
+
+        // 1B. PLAYER CUSTOMIZATION CENTER
+        item {
+            SettingsGroup(title = "Player Customization Center") {
+                SettingsActionRow(
+                    title = "Customize Player",
+                    subtitle = "HUD layout, gestures, screen lock, video enhance, audio EQ & playback",
+                    icon = Icons.Default.Tune,
+                    accent = colors.accent,
+                    accentSoft = colors.accentSoft,
+                    onClick = onOpenPlayerCustomization,
+                    testTag = "settings_player_customization_row"
+                )
             }
         }
 

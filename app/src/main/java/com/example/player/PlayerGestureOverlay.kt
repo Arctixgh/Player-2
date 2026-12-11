@@ -266,6 +266,18 @@ fun PlayerGestureOverlay(
     onDoubleTapZoomToggle: (tapX: Float, tapY: Float) -> Unit = { _, _ -> },
     onResetZoom: () -> Unit = {},
     onGestureInteraction: () -> Unit = {},
+    gestureSensitivity: Float = 1.0f,
+    allowLockedFastSpeed: Boolean = true,
+    doubleTapLeftAction: GestureAction = GestureAction.SEEK_BACKWARD,
+    doubleTapCenterAction: GestureAction = GestureAction.PLAY_PAUSE,
+    doubleTapRightAction: GestureAction = GestureAction.SEEK_FORWARD,
+    verticalLeftAction: GestureAction = GestureAction.BRIGHTNESS,
+    verticalRightAction: GestureAction = GestureAction.VOLUME,
+    longPressAction: GestureAction = GestureAction.TEMP_SPEED,
+    showSideBrightnessPill: Boolean = true,
+    showSideVolumePill: Boolean = true,
+    onToggleMute: () -> Unit = {},
+    onToggleLock: () -> Unit = {},
     activeWalkthroughTargetId: WalkthroughTargetId? = null,
     activeWalkthroughFeatureId: String? = null,
     onRegisterTargetBounds: (WalkthroughTargetId, Rect) -> Unit = { _, _ -> },
@@ -392,6 +404,16 @@ fun PlayerGestureOverlay(
     val latestOnDoubleTapZoomToggle by rememberUpdatedState(onDoubleTapZoomToggle)
     val latestOnResetZoom by rememberUpdatedState(onResetZoom)
     val latestOnGestureInteraction by rememberUpdatedState(onGestureInteraction)
+    val latestGestureSensitivity by rememberUpdatedState(gestureSensitivity.coerceIn(0.5f, 2.0f))
+    val latestAllowLockedFastSpeed by rememberUpdatedState(allowLockedFastSpeed)
+    val latestDoubleTapLeftAction by rememberUpdatedState(doubleTapLeftAction)
+    val latestDoubleTapCenterAction by rememberUpdatedState(doubleTapCenterAction)
+    val latestDoubleTapRightAction by rememberUpdatedState(doubleTapRightAction)
+    val latestVerticalLeftAction by rememberUpdatedState(verticalLeftAction)
+    val latestVerticalRightAction by rememberUpdatedState(verticalRightAction)
+    val latestLongPressAction by rememberUpdatedState(longPressAction)
+    val latestOnToggleMute by rememberUpdatedState(onToggleMute)
+    val latestOnToggleLock by rememberUpdatedState(onToggleLock)
 
     var layoutWidth by remember { mutableFloatStateOf(1000f) }
     var layoutHeight by remember { mutableFloatStateOf(1000f) }
@@ -538,6 +560,22 @@ fun PlayerGestureOverlay(
                 .testTag("gesture_overlay")
                 .pointerInteropFilter { motionEvent ->
                     if (latestIsLocked) {
+                        if (!latestAllowLockedFastSpeed) {
+                            when (motionEvent.actionMasked) {
+                                MotionEvent.ACTION_DOWN -> {
+                                    startX = motionEvent.x
+                                    startY = motionEvent.y
+                                }
+                                MotionEvent.ACTION_UP -> {
+                                    val dx = abs(motionEvent.x - startX)
+                                    val dy = abs(motionEvent.y - startY)
+                                    if (dx < 28f && dy < 28f) {
+                                        latestOnToggleControls()
+                                    }
+                                }
+                            }
+                            return@pointerInteropFilter true
+                        }
                         when (motionEvent.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
                             startX = motionEvent.x
@@ -564,7 +602,6 @@ fun PlayerGestureOverlay(
                                     minUpYDuringHold = currentTouchY
                                     speedActivityToken++
                                     latestOnTemporarySpeed(true)
-                                    // If user already moved downward before the 200ms timer elapsed, lock 2x immediately
                                     if (currentTouchY - startY >= downwardLockSlopPx) {
                                         speedLockedInThisGesture = true
                                         latestOnLockTemporarySpeed(true)
@@ -578,7 +615,6 @@ fun PlayerGestureOverlay(
                             val dx = motionEvent.x - startX
                             val dy = motionEvent.y - startY
 
-                            // If 2x speed was already locked and user swipes upward, unlock and restore previous speed
                             if (
                                 wasSpeedLockedAtTouchDown &&
                                 !speedHoldSessionActive &&
@@ -616,7 +652,6 @@ fun PlayerGestureOverlay(
                                     if (motionEvent.y > maxDownYDuringHold) {
                                         maxDownYDuringHold = motionEvent.y
                                     }
-                                    // Downward swipe during hold locks 2x speed
                                     if (
                                         !speedLockedInThisGesture &&
                                         shouldLock2xSpeedOnDownwardSwipe(
@@ -630,7 +665,6 @@ fun PlayerGestureOverlay(
                                         speedActivityToken++
                                         latestOnLockTemporarySpeed(true)
                                     }
-                                    // Upward swipe during hold unlocks and releases 2x speed
                                     if (
                                         shouldRelease2xSpeedOnUpwardSwipe(
                                             upwardDelta = maxDownYDuringHold - motionEvent.y,
@@ -666,11 +700,9 @@ fun PlayerGestureOverlay(
                             longPressJob?.cancel()
                             if (speedHoldSessionActive || longPressTriggered) {
                                 if (speedLockedInThisGesture && !speedReleasedByUpwardGesture) {
-                                    // Keep 2x speed LOCKED after finger is lifted!
                                     latestOnLockTemporarySpeed(true)
                                     speedActivityToken++
                                 } else {
-                                    // Not locked (or released by upward swipe) -> restore previous speed
                                     latestOnLockTemporarySpeed(false)
                                     latestOnTemporarySpeed(false)
                                 }
@@ -729,23 +761,36 @@ fun PlayerGestureOverlay(
                             latestZoomScale > VideoZoomState.ZOOM_ACTIVE_THRESHOLD
                         val inCenterZoneAtDown = motionEvent.x in (width * 0.32f)..(width * 0.68f)
                         longPressJob?.cancel()
-                        if (inCenterZoneAtDown && !isCurrentlyZoomed) {
+                        if (inCenterZoneAtDown && !isCurrentlyZoomed && latestLongPressAction != GestureAction.NONE) {
                             longPressJob = coroutineScope.launch {
-                                delay(200L)
+                                delay(if (latestLongPressAction == GestureAction.TEMP_SPEED) 200L else 420L)
                                 if (!isDragging && !isPinching && !isPanningZoomed && !speedHoldSessionActive && !speedReleasedByUpwardGesture) {
                                     longPressTriggered = true
-                                    speedHoldSessionActive = true
-                                    holdOriginY = currentTouchY
-                                    maxDownYDuringHold = currentTouchY
-                                    minUpYDuringHold = currentTouchY
                                     pendingSingleTap = false
-                                    activeHud = GestureHudType.NONE
-                                    speedActivityToken++
-                                    latestOnTemporarySpeed(true)
-                                    // If the user already slid downward while holding, lock 2x speed immediately
-                                    if (currentTouchY - startY >= downwardLockSlopPx) {
-                                        speedLockedInThisGesture = true
-                                        latestOnLockTemporarySpeed(true)
+                                    when (latestLongPressAction) {
+                                        GestureAction.TEMP_SPEED -> {
+                                            speedHoldSessionActive = true
+                                            holdOriginY = currentTouchY
+                                            maxDownYDuringHold = currentTouchY
+                                            minUpYDuringHold = currentTouchY
+                                            activeHud = GestureHudType.NONE
+                                            speedActivityToken++
+                                            latestOnTemporarySpeed(true)
+                                            if (currentTouchY - startY >= downwardLockSlopPx) {
+                                                speedLockedInThisGesture = true
+                                                latestOnLockTemporarySpeed(true)
+                                            }
+                                        }
+                                        GestureAction.PLAY_PAUSE -> {
+                                            latestOnDoubleTapPlayPause()
+                                            activeHud = GestureHudType.DOUBLE_TAP_PLAY_PAUSE
+                                            hudText = if (latestIsPlaying) "Paused" else "Playing"
+                                            hudDismissToken++
+                                        }
+                                        GestureAction.TOGGLE_LOCK -> {
+                                            latestOnToggleLock()
+                                        }
+                                        else -> Unit
                                     }
                                 }
                             }
@@ -929,8 +974,9 @@ fun PlayerGestureOverlay(
                             return@pointerInteropFilter true
                         }
 
-                        // Tap & hold with a downward gesture engages AND locks 2x playback speed reliably
+                        // Tap & hold with a downward gesture engages AND locks 2x playback speed reliably (when long-press is TEMP_SPEED)
                         if (
+                            latestLongPressAction == GestureAction.TEMP_SPEED &&
                             !speedHoldSessionActive &&
                             !isDragging &&
                             shouldEngage2xDownwardHoldGesture(
@@ -1019,7 +1065,7 @@ fun PlayerGestureOverlay(
                         }
 
                         if (!longPressTriggered && !isDragging && !speedHoldSessionActive) {
-                            val touchSlop = 24f
+                            val touchSlop = (24f / latestGestureSensitivity).coerceIn(12f, 40f)
                             if (abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.25f) {
                                 if (latestEnableSeek) {
                                     isDragging = true
@@ -1028,12 +1074,17 @@ fun PlayerGestureOverlay(
                                     longPressJob?.cancel()
                                 }
                             } else if (abs(dy) > touchSlop && abs(dy) > abs(dx) * 1.15f) {
-                                if (isLeftBrightnessZone && latestEnableBrightness) {
+                                val resolvedVerticalAction = when {
+                                    isLeftBrightnessZone -> latestVerticalLeftAction
+                                    isRightVolumeZone -> latestVerticalRightAction
+                                    else -> GestureAction.NONE
+                                }
+                                if (resolvedVerticalAction == GestureAction.BRIGHTNESS && latestEnableBrightness) {
                                     isDragging = true
                                     pendingSingleTap = false
                                     longPressJob?.cancel()
                                     dragDirection = 2
-                                } else if (isRightVolumeZone && latestEnableVolume) {
+                                } else if (resolvedVerticalAction == GestureAction.VOLUME && latestEnableVolume) {
                                     isDragging = true
                                     pendingSingleTap = false
                                     longPressJob?.cancel()
@@ -1045,7 +1096,7 @@ fun PlayerGestureOverlay(
                         if (isDragging) {
                             when (dragDirection) {
                                 1 -> {
-                                    val delta = ((dx / width) * 90_000f).toLong()
+                                    val delta = ((dx / width) * 90_000f * latestGestureSensitivity).toLong()
                                     seekDeltaMs = delta
                                     val dur = latestDurationMs
                                     val target = if (dur > 0L) {
@@ -1062,7 +1113,7 @@ fun PlayerGestureOverlay(
                                 }
 
                                 2 -> {
-                                    val deltaY = motionEvent.y - lastVerticalDragY
+                                    val deltaY = (motionEvent.y - lastVerticalDragY) * latestGestureSensitivity
                                     lastVerticalDragY = motionEvent.y
                                     val prevBrightness = liveDragBrightness
                                     val newBrightness = applyIncrementalBrightnessDelta(
@@ -1090,7 +1141,7 @@ fun PlayerGestureOverlay(
                                 }
 
                                 3 -> {
-                                    val deltaY = motionEvent.y - lastVerticalDragY
+                                    val deltaY = (motionEvent.y - lastVerticalDragY) * latestGestureSensitivity
                                     lastVerticalDragY = motionEvent.y
                                     val prevVol = liveDragVolume
                                     val newVol = applyIncrementalVolumeDelta(
@@ -1209,42 +1260,59 @@ fun PlayerGestureOverlay(
                             if (timeSinceLast < 280L && distSinceLast < 140f) {
                                 pendingSingleTap = false
                                 val seekMs = stepSec * 1000L
-
-                                if (tapX < width * 0.35f) {
-                                    accumulatedSeekSec = stepSec
-                                    lastDoubleTapSide = 1
-                                    lastDoubleTapTime = now
-                                    latestOnDoubleTapSeek(-seekMs)
-                                    activeHud = GestureHudType.DOUBLE_TAP_REWIND
-                                    hudText = "$accumulatedSeekSec seconds"
-                                    hudDismissToken++
-                                } else if (tapX > width * 0.65f) {
-                                    accumulatedSeekSec = stepSec
-                                    lastDoubleTapSide = 2
-                                    lastDoubleTapTime = now
-                                    latestOnDoubleTapSeek(seekMs)
-                                    activeHud = GestureHudType.DOUBLE_TAP_FORWARD
-                                    hudText = "$accumulatedSeekSec seconds"
-                                    hudDismissToken++
-                                } else {
-                                    lastDoubleTapSide = 0
-                                    accumulatedSeekSec = 0
-                                    if (latestEnableZoom) {
-                                        val willReset = latestZoomScale > VideoZoomState.ZOOM_ACTIVE_THRESHOLD
-                                        latestOnDoubleTapZoomToggle(tapX, tapY)
-                                        activeHud = GestureHudType.ZOOM
-                                        hudText = if (willReset) {
-                                            "1.0x"
-                                        } else {
-                                            VideoZoomMath.formatZoomLabel(VideoZoomState.DOUBLE_TAP_ZOOM_SCALE)
-                                        }
-                                        hudSubText = if (willReset) "Fit to Screen" else "Zoomed View"
-                                        zoomHudPulseToken++
-                                    } else {
-                                        latestOnDoubleTapPlayPause()
-                                        activeHud = GestureHudType.DOUBLE_TAP_PLAY_PAUSE
-                                        hudText = if (latestIsPlaying) "Paused" else "Playing"
+                                val action = when {
+                                    tapX < width * 0.35f -> latestDoubleTapLeftAction
+                                    tapX > width * 0.65f -> latestDoubleTapRightAction
+                                    else -> latestDoubleTapCenterAction
+                                }
+                                when (action) {
+                                    GestureAction.SEEK_BACKWARD -> {
+                                        accumulatedSeekSec = stepSec
+                                        lastDoubleTapSide = if (tapX < width * 0.35f) 1 else 0
+                                        lastDoubleTapTime = now
+                                        latestOnDoubleTapSeek(-seekMs)
+                                        activeHud = GestureHudType.DOUBLE_TAP_REWIND
+                                        hudText = "$accumulatedSeekSec seconds"
                                         hudDismissToken++
+                                    }
+                                    GestureAction.SEEK_FORWARD -> {
+                                        accumulatedSeekSec = stepSec
+                                        lastDoubleTapSide = if (tapX > width * 0.65f) 2 else 0
+                                        lastDoubleTapTime = now
+                                        latestOnDoubleTapSeek(seekMs)
+                                        activeHud = GestureHudType.DOUBLE_TAP_FORWARD
+                                        hudText = "$accumulatedSeekSec seconds"
+                                        hudDismissToken++
+                                    }
+                                    GestureAction.PLAY_PAUSE -> {
+                                        lastDoubleTapSide = 0
+                                        accumulatedSeekSec = 0
+                                        if (tapX in (width * 0.35f)..(width * 0.65f) && latestEnableZoom && latestZoomScale > VideoZoomState.ZOOM_ACTIVE_THRESHOLD) {
+                                            latestOnDoubleTapZoomToggle(tapX, tapY)
+                                            activeHud = GestureHudType.ZOOM
+                                            hudText = "1.0x"
+                                            hudSubText = "Fit to Screen"
+                                            zoomHudPulseToken++
+                                        } else {
+                                            latestOnDoubleTapPlayPause()
+                                            activeHud = GestureHudType.DOUBLE_TAP_PLAY_PAUSE
+                                            hudText = if (latestIsPlaying) "Paused" else "Playing"
+                                            hudDismissToken++
+                                        }
+                                    }
+                                    GestureAction.TOGGLE_MUTE -> {
+                                        lastDoubleTapSide = 0
+                                        accumulatedSeekSec = 0
+                                        latestOnToggleMute()
+                                    }
+                                    GestureAction.TOGGLE_LOCK -> {
+                                        lastDoubleTapSide = 0
+                                        accumulatedSeekSec = 0
+                                        latestOnToggleLock()
+                                    }
+                                    else -> {
+                                        lastDoubleTapSide = 0
+                                        accumulatedSeekSec = 0
                                     }
                                 }
                                 lastTapTime = 0L
@@ -1389,7 +1457,7 @@ fun PlayerGestureOverlay(
         }
 
         // 2b. Interactive On-Overlay Edge Vertical Sliders when player controls are visible
-        val showBrightnessRail = showEdgeSliders && enableBrightnessGesture && !isAudioOnlyMode && activeHud != GestureHudType.BRIGHTNESS
+        val showBrightnessRail = showEdgeSliders && showSideBrightnessPill && enableBrightnessGesture && !isAudioOnlyMode && activeHud != GestureHudType.BRIGHTNESS
         if (showBrightnessRail) {
             DisposableEffect(Unit) {
                 onDispose { onClearTargetBounds(WalkthroughTargetId.BRIGHTNESS_EDGE_SLIDER) }
@@ -1439,7 +1507,7 @@ fun PlayerGestureOverlay(
             )
         }
 
-        val showVolumeRail = showEdgeSliders && enableVolumeGesture && activeHud != GestureHudType.VOLUME
+        val showVolumeRail = showEdgeSliders && showSideVolumePill && enableVolumeGesture && activeHud != GestureHudType.VOLUME
         if (showVolumeRail) {
             DisposableEffect(Unit) {
                 onDispose { onClearTargetBounds(WalkthroughTargetId.VOLUME_EDGE_SLIDER) }
