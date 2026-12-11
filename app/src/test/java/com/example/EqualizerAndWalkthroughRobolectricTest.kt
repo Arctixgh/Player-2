@@ -574,6 +574,7 @@ class EqualizerAndWalkthroughRobolectricTest {
         assertTrue("File name must sit cleanly below title", fileBounds.top >= titleBounds.bottom)
         assertTrue("Metadata must sit cleanly below file name", metaBounds.top >= fileBounds.bottom)
         assertTrue("Active status pills must sit below metadata", statusRowBounds.top >= metaBounds.bottom)
+        assertTrue("Active status pills must align with title horizontal padding", statusRowBounds.left >= titleBounds.left - 1f)
     }
 
     @Test

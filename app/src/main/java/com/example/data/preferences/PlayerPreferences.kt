@@ -168,8 +168,72 @@ data class PlayerSettings(
     val eqPreset: String = EqualizerPreset.NORMAL.id,
     val eqBandLevelsDb: List<Float> = EqualizerPreset.NORMAL.defaultBandsDb,
     val eqCustomBandLevelsDb: List<Float> = EqualizerPreset.NORMAL.defaultBandsDb,
-    val eqBassBoostPercent: Int = 0
-)
+    val eqBassBoostPercent: Int = 0,
+    // Independent Picture-in-Picture (PiP) Subtitle Customization (preserves classic compact white-on-black defaults)
+    val pipSubtitleFont: String = SubtitleFontOption.ROBOTO.id,
+    val pipSubtitleFontSize: Int = 11,
+    val pipSubtitleTextColor: String = "#FFFFFF",
+    val pipSubtitleBackgroundColor: String = "#000000",
+    val pipSubtitleBackgroundOpacity: Int = 80,
+    val pipSubtitleEdgeType: String = "NONE",
+    val pipSubtitlePosition: String = "BOTTOM",
+    val pipSubtitleFontWeight: String = "NORMAL"
+) {
+    fun toPipSubtitleStyle(): PipSubtitleStyle = PipSubtitleStyle(
+        fontSizeSp = pipSubtitleFontSize.coerceIn(9, 20),
+        textColorHex = pipSubtitleTextColor,
+        backgroundColorHex = pipSubtitleBackgroundColor,
+        backgroundOpacityPercent = pipSubtitleBackgroundOpacity.coerceIn(0, 100),
+        edgeType = pipSubtitleEdgeType,
+        position = pipSubtitlePosition,
+        subtitleFontId = pipSubtitleFont,
+        fontWeightMode = pipSubtitleFontWeight
+    )
+}
+
+data class PipSubtitleStyle(
+    val fontSizeSp: Int = 11,
+    val textColorHex: String = "#FFFFFF",
+    val backgroundColorHex: String = "#000000",
+    val backgroundOpacityPercent: Int = 80,
+    val edgeType: String = "NONE",
+    val position: String = "BOTTOM",
+    val subtitleFontId: String = SubtitleFontOption.ROBOTO.id,
+    val fontWeightMode: String = "NORMAL"
+) {
+    val isBoldWeight: Boolean get() = fontWeightMode.equals("BOLD", ignoreCase = true)
+
+    fun effectiveComposeFontWeight(): androidx.compose.ui.text.font.FontWeight =
+        if (isBoldWeight) androidx.compose.ui.text.font.FontWeight.Bold
+        else androidx.compose.ui.text.font.FontWeight.Normal
+
+    fun resolvedBackgroundColorInt(): Int {
+        val baseColor = try {
+            android.graphics.Color.parseColor(backgroundColorHex)
+        } catch (_: Exception) {
+            android.graphics.Color.BLACK
+        }
+        val alpha = ((backgroundOpacityPercent.coerceIn(0, 100) / 100f) * 255f).toInt().coerceIn(0, 255)
+        return android.graphics.Color.argb(
+            alpha,
+            android.graphics.Color.red(baseColor),
+            android.graphics.Color.green(baseColor),
+            android.graphics.Color.blue(baseColor)
+        )
+    }
+
+    fun resolvedTextColorInt(): Int {
+        return try {
+            android.graphics.Color.parseColor(textColorHex)
+        } catch (_: Exception) {
+            android.graphics.Color.WHITE
+        }
+    }
+
+    companion object {
+        val DEFAULT = PipSubtitleStyle()
+    }
+}
 
 data class StartupUiHints(
     val continueWatchingCount: Int = 0,
@@ -221,6 +285,15 @@ class PlayerPreferences(private val context: Context) {
         private val KEY_EQ_CUSTOM_BANDS = stringPreferencesKey("eq_custom_bands_db")
         private val KEY_EQ_BASS_BOOST = intPreferencesKey("eq_bass_boost_percent")
 
+        private val KEY_PIP_SUB_FONT = stringPreferencesKey("pip_subtitle_font_family")
+        private val KEY_PIP_SUB_SIZE = intPreferencesKey("pip_subtitle_font_size")
+        private val KEY_PIP_SUB_COLOR = stringPreferencesKey("pip_subtitle_text_color")
+        private val KEY_PIP_SUB_BG = stringPreferencesKey("pip_subtitle_bg_color")
+        private val KEY_PIP_SUB_BG_OPACITY = intPreferencesKey("pip_subtitle_bg_opacity")
+        private val KEY_PIP_SUB_EDGE = stringPreferencesKey("pip_subtitle_edge_type")
+        private val KEY_PIP_SUB_POS = stringPreferencesKey("pip_subtitle_position")
+        private val KEY_PIP_SUB_WEIGHT = stringPreferencesKey("pip_subtitle_font_weight")
+
         private const val STARTUP_SNAPSHOT_PREFS = "prism_startup_ui_snapshot"
         private const val SNAP_HAS_SNAPSHOT = "has_snapshot"
         private const val SNAP_THEME_MODE = "theme_mode"
@@ -256,6 +329,14 @@ class PlayerPreferences(private val context: Context) {
         private const val SNAP_EQ_BANDS = "eq_bands_db"
         private const val SNAP_EQ_CUSTOM_BANDS = "eq_custom_bands_db"
         private const val SNAP_EQ_BASS_BOOST = "eq_bass_boost_percent"
+        private const val SNAP_PIP_SUB_FONT = "pip_subtitle_font_family"
+        private const val SNAP_PIP_SUB_SIZE = "pip_subtitle_font_size"
+        private const val SNAP_PIP_SUB_COLOR = "pip_subtitle_text_color"
+        private const val SNAP_PIP_SUB_BG = "pip_subtitle_bg_color"
+        private const val SNAP_PIP_SUB_BG_OPACITY = "pip_subtitle_bg_opacity"
+        private const val SNAP_PIP_SUB_EDGE = "pip_subtitle_edge_type"
+        private const val SNAP_PIP_SUB_POS = "pip_subtitle_position"
+        private const val SNAP_PIP_SUB_WEIGHT = "pip_subtitle_font_weight"
 
         private const val HINT_CONTINUE_WATCHING_COUNT = "hint_continue_watching_count"
         private const val HINT_HISTORY_COUNT = "hint_history_count"
@@ -328,6 +409,14 @@ class PlayerPreferences(private val context: Context) {
             .putString(SNAP_EQ_BANDS, AudioEqualizerMath.serializeBandLevels(settings.eqBandLevelsDb))
             .putString(SNAP_EQ_CUSTOM_BANDS, AudioEqualizerMath.serializeBandLevels(settings.eqCustomBandLevelsDb))
             .putInt(SNAP_EQ_BASS_BOOST, settings.eqBassBoostPercent.coerceIn(0, 100))
+            .putString(SNAP_PIP_SUB_FONT, SubtitleFontOption.fromId(settings.pipSubtitleFont).id)
+            .putInt(SNAP_PIP_SUB_SIZE, settings.pipSubtitleFontSize.coerceIn(9, 20))
+            .putString(SNAP_PIP_SUB_COLOR, settings.pipSubtitleTextColor)
+            .putString(SNAP_PIP_SUB_BG, settings.pipSubtitleBackgroundColor)
+            .putInt(SNAP_PIP_SUB_BG_OPACITY, settings.pipSubtitleBackgroundOpacity.coerceIn(0, 100))
+            .putString(SNAP_PIP_SUB_EDGE, settings.pipSubtitleEdgeType)
+            .putString(SNAP_PIP_SUB_POS, settings.pipSubtitlePosition)
+            .putString(SNAP_PIP_SUB_WEIGHT, settings.pipSubtitleFontWeight)
             .apply()
     }
 
@@ -441,7 +530,15 @@ class PlayerPreferences(private val context: Context) {
             eqPreset = EqualizerPreset.fromId(startupSnapshotPrefs.getString(SNAP_EQ_PRESET, null)).id,
             eqBandLevelsDb = AudioEqualizerMath.parseBandLevelsString(startupSnapshotPrefs.getString(SNAP_EQ_BANDS, null)),
             eqCustomBandLevelsDb = AudioEqualizerMath.parseBandLevelsString(startupSnapshotPrefs.getString(SNAP_EQ_CUSTOM_BANDS, null)),
-            eqBassBoostPercent = startupSnapshotPrefs.getInt(SNAP_EQ_BASS_BOOST, 0).coerceIn(0, 100)
+            eqBassBoostPercent = startupSnapshotPrefs.getInt(SNAP_EQ_BASS_BOOST, 0).coerceIn(0, 100),
+            pipSubtitleFont = startupSnapshotPrefs.getString(SNAP_PIP_SUB_FONT, null) ?: SubtitleFontOption.ROBOTO.id,
+            pipSubtitleFontSize = startupSnapshotPrefs.getInt(SNAP_PIP_SUB_SIZE, 11).coerceIn(9, 20),
+            pipSubtitleTextColor = startupSnapshotPrefs.getString(SNAP_PIP_SUB_COLOR, null) ?: "#FFFFFF",
+            pipSubtitleBackgroundColor = startupSnapshotPrefs.getString(SNAP_PIP_SUB_BG, null) ?: "#000000",
+            pipSubtitleBackgroundOpacity = startupSnapshotPrefs.getInt(SNAP_PIP_SUB_BG_OPACITY, 80).coerceIn(0, 100),
+            pipSubtitleEdgeType = startupSnapshotPrefs.getString(SNAP_PIP_SUB_EDGE, null) ?: "NONE",
+            pipSubtitlePosition = startupSnapshotPrefs.getString(SNAP_PIP_SUB_POS, null) ?: "BOTTOM",
+            pipSubtitleFontWeight = startupSnapshotPrefs.getString(SNAP_PIP_SUB_WEIGHT, null) ?: "NORMAL"
         )
     }
 
@@ -505,7 +602,15 @@ class PlayerPreferences(private val context: Context) {
             eqPreset = eqPreset,
             eqBandLevelsDb = eqBands,
             eqCustomBandLevelsDb = eqCustomBands,
-            eqBassBoostPercent = (prefs[KEY_EQ_BASS_BOOST] ?: 0).coerceIn(0, 100)
+            eqBassBoostPercent = (prefs[KEY_EQ_BASS_BOOST] ?: 0).coerceIn(0, 100),
+            pipSubtitleFont = prefs[KEY_PIP_SUB_FONT] ?: SubtitleFontOption.ROBOTO.id,
+            pipSubtitleFontSize = (prefs[KEY_PIP_SUB_SIZE] ?: 11).coerceIn(9, 20),
+            pipSubtitleTextColor = prefs[KEY_PIP_SUB_COLOR] ?: "#FFFFFF",
+            pipSubtitleBackgroundColor = prefs[KEY_PIP_SUB_BG] ?: "#000000",
+            pipSubtitleBackgroundOpacity = (prefs[KEY_PIP_SUB_BG_OPACITY] ?: 80).coerceIn(0, 100),
+            pipSubtitleEdgeType = prefs[KEY_PIP_SUB_EDGE] ?: "NONE",
+            pipSubtitlePosition = prefs[KEY_PIP_SUB_POS] ?: "BOTTOM",
+            pipSubtitleFontWeight = prefs[KEY_PIP_SUB_WEIGHT] ?: "NORMAL"
         )
 
         // Backfill startup snapshot automatically for upgrades or out-of-band DataStore writes
@@ -641,6 +746,75 @@ class PlayerPreferences(private val context: Context) {
         appContext.dataStore.edit { it[KEY_SUB_FONT] = fontId }
     }
 
+    suspend fun updatePipSubtitleFont(fontId: String) {
+        val safeFontId = SubtitleFontOption.fromId(fontId).id
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_PIP_SUB_FONT, safeFontId).apply()
+        appContext.dataStore.edit { it[KEY_PIP_SUB_FONT] = safeFontId }
+    }
+
+    suspend fun updatePipSubtitleFontSize(sizeSp: Int) {
+        val clamped = sizeSp.coerceIn(9, 20)
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putInt(SNAP_PIP_SUB_SIZE, clamped).apply()
+        appContext.dataStore.edit { it[KEY_PIP_SUB_SIZE] = clamped }
+    }
+
+    suspend fun updatePipSubtitleTextColor(color: String) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_PIP_SUB_COLOR, color).apply()
+        appContext.dataStore.edit { it[KEY_PIP_SUB_COLOR] = color }
+    }
+
+    suspend fun updatePipSubtitleBackgroundColor(bgColor: String) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_PIP_SUB_BG, bgColor).apply()
+        appContext.dataStore.edit { it[KEY_PIP_SUB_BG] = bgColor }
+    }
+
+    suspend fun updatePipSubtitleBackgroundOpacity(opacityPercent: Int) {
+        val clamped = opacityPercent.coerceIn(0, 100)
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putInt(SNAP_PIP_SUB_BG_OPACITY, clamped).apply()
+        appContext.dataStore.edit { it[KEY_PIP_SUB_BG_OPACITY] = clamped }
+    }
+
+    suspend fun updatePipSubtitleEdgeType(edgeType: String) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_PIP_SUB_EDGE, edgeType).apply()
+        appContext.dataStore.edit { it[KEY_PIP_SUB_EDGE] = edgeType }
+    }
+
+    suspend fun updatePipSubtitlePosition(position: String) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_PIP_SUB_POS, position).apply()
+        appContext.dataStore.edit { it[KEY_PIP_SUB_POS] = position }
+    }
+
+    suspend fun updatePipSubtitleFontWeight(weightMode: String) {
+        val safeWeight = if (weightMode.equals("BOLD", ignoreCase = true)) "BOLD" else "NORMAL"
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_PIP_SUB_WEIGHT, safeWeight).apply()
+        appContext.dataStore.edit { it[KEY_PIP_SUB_WEIGHT] = safeWeight }
+    }
+
+    suspend fun resetPipSubtitleDefaults() {
+        val defaults = PipSubtitleStyle.DEFAULT
+        startupSnapshotPrefs.edit()
+            .putBoolean(SNAP_HAS_SNAPSHOT, true)
+            .putString(SNAP_PIP_SUB_FONT, defaults.subtitleFontId)
+            .putInt(SNAP_PIP_SUB_SIZE, defaults.fontSizeSp)
+            .putString(SNAP_PIP_SUB_COLOR, defaults.textColorHex)
+            .putString(SNAP_PIP_SUB_BG, defaults.backgroundColorHex)
+            .putInt(SNAP_PIP_SUB_BG_OPACITY, defaults.backgroundOpacityPercent)
+            .putString(SNAP_PIP_SUB_EDGE, defaults.edgeType)
+            .putString(SNAP_PIP_SUB_POS, defaults.position)
+            .putString(SNAP_PIP_SUB_WEIGHT, defaults.fontWeightMode)
+            .apply()
+        appContext.dataStore.edit { prefs ->
+            prefs[KEY_PIP_SUB_FONT] = defaults.subtitleFontId
+            prefs[KEY_PIP_SUB_SIZE] = defaults.fontSizeSp
+            prefs[KEY_PIP_SUB_COLOR] = defaults.textColorHex
+            prefs[KEY_PIP_SUB_BG] = defaults.backgroundColorHex
+            prefs[KEY_PIP_SUB_BG_OPACITY] = defaults.backgroundOpacityPercent
+            prefs[KEY_PIP_SUB_EDGE] = defaults.edgeType
+            prefs[KEY_PIP_SUB_POS] = defaults.position
+            prefs[KEY_PIP_SUB_WEIGHT] = defaults.fontWeightMode
+        }
+    }
+
     suspend fun updateNavStyle(style: NavigationStyle) {
         startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_NAV_STYLE, style.name).apply()
         appContext.dataStore.edit { it[KEY_NAV_STYLE] = style.name }
@@ -709,6 +883,10 @@ class PlayerPreferences(private val context: Context) {
         val safeEqBands = AudioEqualizerMath.sanitizeBandLevels(imported.eqBandLevelsDb)
         val safeCustomEqBands = AudioEqualizerMath.sanitizeBandLevels(imported.eqCustomBandLevelsDb)
         val safeBassBoost = imported.eqBassBoostPercent.coerceIn(0, 100)
+        val safePipFont = SubtitleFontOption.fromId(imported.pipSubtitleFont).id
+        val safePipSize = imported.pipSubtitleFontSize.coerceIn(9, 20)
+        val safePipOpacity = imported.pipSubtitleBackgroundOpacity.coerceIn(0, 100)
+        val safePipWeight = if (imported.pipSubtitleFontWeight.equals("BOLD", ignoreCase = true)) "BOLD" else "NORMAL"
         writeStartupSnapshot(
             imported.copy(
                 navOrder = safeOrder,
@@ -716,7 +894,11 @@ class PlayerPreferences(private val context: Context) {
                 eqPreset = safePresetId,
                 eqBandLevelsDb = safeEqBands,
                 eqCustomBandLevelsDb = safeCustomEqBands,
-                eqBassBoostPercent = safeBassBoost
+                eqBassBoostPercent = safeBassBoost,
+                pipSubtitleFont = safePipFont,
+                pipSubtitleFontSize = safePipSize,
+                pipSubtitleBackgroundOpacity = safePipOpacity,
+                pipSubtitleFontWeight = safePipWeight
             )
         )
 
@@ -754,6 +936,14 @@ class PlayerPreferences(private val context: Context) {
             prefs[KEY_EQ_BANDS] = AudioEqualizerMath.serializeBandLevels(safeEqBands)
             prefs[KEY_EQ_CUSTOM_BANDS] = AudioEqualizerMath.serializeBandLevels(safeCustomEqBands)
             prefs[KEY_EQ_BASS_BOOST] = safeBassBoost
+            prefs[KEY_PIP_SUB_FONT] = safePipFont
+            prefs[KEY_PIP_SUB_SIZE] = safePipSize
+            prefs[KEY_PIP_SUB_COLOR] = imported.pipSubtitleTextColor
+            prefs[KEY_PIP_SUB_BG] = imported.pipSubtitleBackgroundColor
+            prefs[KEY_PIP_SUB_BG_OPACITY] = safePipOpacity
+            prefs[KEY_PIP_SUB_EDGE] = imported.pipSubtitleEdgeType
+            prefs[KEY_PIP_SUB_POS] = imported.pipSubtitlePosition
+            prefs[KEY_PIP_SUB_WEIGHT] = safePipWeight
         }
     }
 }

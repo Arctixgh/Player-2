@@ -916,6 +916,7 @@ fun MainContent(
     if (isInPiP) {
         NativePipVideoView(
             playerManager = viewModel.playerManager,
+            pipSubtitleStyle = settings.toPipSubtitleStyle(),
             modifier = Modifier.fillMaxSize()
         )
         return
@@ -1316,6 +1317,33 @@ fun MainContent(
                             onUpdateSubtitleFont = {
                                 viewModel.updateSubtitleFont(it)
                             },
+                            onUpdatePipSubtitleFont = {
+                                viewModel.updatePipSubtitleFont(it)
+                            },
+                            onUpdatePipSubtitleFontSize = {
+                                viewModel.updatePipSubtitleFontSize(it)
+                            },
+                            onUpdatePipSubtitleTextColor = {
+                                viewModel.updatePipSubtitleTextColor(it)
+                            },
+                            onUpdatePipSubtitleBackgroundColor = {
+                                viewModel.updatePipSubtitleBackgroundColor(it)
+                            },
+                            onUpdatePipSubtitleBackgroundOpacity = {
+                                viewModel.updatePipSubtitleBackgroundOpacity(it)
+                            },
+                            onUpdatePipSubtitleEdgeType = {
+                                viewModel.updatePipSubtitleEdgeType(it)
+                            },
+                            onUpdatePipSubtitlePosition = {
+                                viewModel.updatePipSubtitlePosition(it)
+                            },
+                            onUpdatePipSubtitleFontWeight = {
+                                viewModel.updatePipSubtitleFontWeight(it)
+                            },
+                            onResetPipSubtitleDefaults = {
+                                viewModel.resetPipSubtitleDefaults()
+                            },
                             onUpdateAspectRatio = {
                                 viewModel.updateAspectRatio(it)
                             },
@@ -1478,6 +1506,7 @@ fun MainContent(
         if (isInAppPip && currentDestination != AppDestination.PLAYER) {
             InAppFloatingPipHost(
                 viewModel = viewModel,
+                pipSubtitleStyle = settings.toPipSubtitleStyle(),
                 bottomClearance = bottomNavClearance,
                 onVideoBoundsChanged = onVideoBoundsChanged
             )
@@ -1541,15 +1570,17 @@ fun MainContent(
 /**
  * Dedicated full-bleed video surface used exclusively while the Activity is in
  * Android's native OS Picture-in-Picture mode.
- * Ensures the native PiP window displays 100% video fitted with the correct aspect ratio,
- * without any residual app bars, branding text, floating window cards, or background screen artifacts.
+ * Ensures the native PiP window displays 100% video fitted with the correct aspect ratio
+ * and renders independent PiP subtitles synchronized across resizing and orientation changes.
  */
 @OptIn(UnstableApi::class)
 @Composable
 fun NativePipVideoView(
     playerManager: ApexPlayerManager,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pipSubtitleStyle: com.example.data.preferences.PipSubtitleStyle = com.example.data.preferences.PipSubtitleStyle.DEFAULT
 ) {
+    val playerState by playerManager.uiState.collectAsState()
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -1568,6 +1599,14 @@ fun NativePipVideoView(
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     setShutterBackgroundColor(AndroidColor.BLACK)
                     player = playerManager.player
+                    com.example.player.configurePlayerViewSubtitles(
+                        subtitleView = subtitleView,
+                        isInPiP = true,
+                        hasBitmapOnlyCues = playerState.hasBitmapSubtitleCues && playerState.currentSubtitleText.isBlank(),
+                        pipStyle = pipSubtitleStyle,
+                        context = ctx,
+                        useComposeOverlayInPiP = playerState.currentSubtitleText.isNotBlank()
+                    )
                 }
             },
             update = { pv ->
@@ -1575,8 +1614,31 @@ fun NativePipVideoView(
                     pv.player = playerManager.player
                 }
                 pv.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                com.example.player.configurePlayerViewSubtitles(
+                    subtitleView = pv.subtitleView,
+                    isInPiP = true,
+                    hasBitmapOnlyCues = playerState.hasBitmapSubtitleCues && playerState.currentSubtitleText.isBlank(),
+                    pipStyle = pipSubtitleStyle,
+                    context = pv.context,
+                    useComposeOverlayInPiP = playerState.currentSubtitleText.isNotBlank()
+                )
             },
             modifier = Modifier.fillMaxSize()
+        )
+
+        if (playerState.currentSubtitleText.isNotBlank()) {
+            com.example.player.PipSubtitleOverlayHost(
+                text = playerState.currentSubtitleText,
+                styledText = playerState.currentSubtitleStyledText,
+                pipStyle = pipSubtitleStyle
+            )
+        }
+
+        com.example.player.PipPlaybackProgressIndicator(
+            positionMs = playerState.currentPositionMs,
+            durationMs = playerState.durationMs,
+            isLiveStream = playerState.isLiveStream,
+            modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
 }
@@ -1642,6 +1704,7 @@ private fun PlayerScreenDestination(
 @Composable
 private fun InAppFloatingPipHost(
     viewModel: PlayerViewModel,
+    pipSubtitleStyle: com.example.data.preferences.PipSubtitleStyle,
     bottomClearance: Dp,
     onVideoBoundsChanged: (Rect) -> Unit
 ) {
@@ -1653,6 +1716,7 @@ private fun InAppFloatingPipHost(
             bottomClearance = bottomClearance,
             onExpand = { viewModel.expandFromInAppPip() },
             onClose = { viewModel.closeInAppPip() },
+            pipSubtitleStyle = pipSubtitleStyle,
             onVideoBoundsChanged = onVideoBoundsChanged
         )
     }

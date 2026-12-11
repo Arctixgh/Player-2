@@ -753,7 +753,10 @@ fun ApexVideoPlayerView(
                         configurePlayerViewSubtitles(
                             subtitleView = subtitleView,
                             isInPiP = isInPiP,
-                            hasBitmapOnlyCues = state.hasBitmapSubtitleCues && state.currentSubtitleText.isBlank()
+                            hasBitmapOnlyCues = state.hasBitmapSubtitleCues && state.currentSubtitleText.isBlank(),
+                            pipStyle = settings.toPipSubtitleStyle(),
+                            context = ctx,
+                            useComposeOverlayInPiP = state.currentSubtitleText.isNotBlank()
                         )
                         playerViewRef = this
                     }
@@ -772,7 +775,10 @@ fun ApexVideoPlayerView(
                     configurePlayerViewSubtitles(
                         subtitleView = playerView.subtitleView,
                         isInPiP = isInPiP,
-                        hasBitmapOnlyCues = state.hasBitmapSubtitleCues && state.currentSubtitleText.isBlank()
+                        hasBitmapOnlyCues = state.hasBitmapSubtitleCues && state.currentSubtitleText.isBlank(),
+                        pipStyle = settings.toPipSubtitleStyle(),
+                        context = playerView.context,
+                        useComposeOverlayInPiP = state.currentSubtitleText.isNotBlank()
                     )
                 },
                 modifier = videoSurfaceModifier.onGloballyPositioned { coords ->
@@ -949,23 +955,41 @@ fun ApexVideoPlayerView(
                 onClearTargetBounds = { id -> clearTargetBounds(id) }
             )
 
-            // UNIFIED SUBTITLES (Portrait & Fullscreen Landscape): Preserves identical custom typography,
-            // color, backdrop, outline/shadow & position across orientations; PiP keeps native compact captions.
-            if (!isInPiP && state.currentSubtitleText.isNotBlank()) {
-                PlayerSubtitleOverlay(
-                    text = state.currentSubtitleText,
-                    styledText = state.currentSubtitleStyledText,
-                    fontSizeSp = settings.subtitleFontSize,
-                    textColorHex = settings.subtitleTextColor,
-                    backgroundColorHex = settings.subtitleBackgroundColor,
-                    edgeType = settings.subtitleEdgeType,
-                    position = settings.subtitlePosition,
-                    subtitleFontId = settings.subtitleFont,
-                    controlsVisible = controlsVisible,
-                    isLandscape = isLandscape,
+            // UNIFIED SUBTITLES (Portrait & Fullscreen Landscape, plus independent PiP style when in PiP)
+            if (state.currentSubtitleText.isNotBlank()) {
+                if (isInPiP) {
+                    PipSubtitleOverlayHost(
+                        text = state.currentSubtitleText,
+                        styledText = state.currentSubtitleStyledText,
+                        pipStyle = settings.toPipSubtitleStyle()
+                    )
+                } else {
+                    PlayerSubtitleOverlay(
+                        text = state.currentSubtitleText,
+                        styledText = state.currentSubtitleStyledText,
+                        fontSizeSp = settings.subtitleFontSize,
+                        textColorHex = settings.subtitleTextColor,
+                        backgroundColorHex = settings.subtitleBackgroundColor,
+                        edgeType = settings.subtitleEdgeType,
+                        position = settings.subtitlePosition,
+                        subtitleFontId = settings.subtitleFont,
+                        controlsVisible = controlsVisible,
+                        isLandscape = isLandscape,
+                        modifier = Modifier
+                            .navigationBarsPadding()
+                            .displayCutoutPadding()
+                    )
+                }
+            }
+
+            if (isInPiP) {
+                PipPlaybackProgressIndicator(
+                    positionMs = state.currentPositionMs,
+                    durationMs = state.durationMs,
+                    isLiveStream = state.isLiveStream,
                     modifier = Modifier
-                        .navigationBarsPadding()
-                        .displayCutoutPadding()
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
                 )
             }
 

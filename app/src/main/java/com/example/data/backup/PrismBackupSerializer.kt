@@ -94,6 +94,14 @@ object PrismBackupSerializer {
             put("eqBandLevelsDb", AudioEqualizerMath.serializeBandLevels(settings.eqBandLevelsDb))
             put("eqCustomBandLevelsDb", AudioEqualizerMath.serializeBandLevels(settings.eqCustomBandLevelsDb))
             put("eqBassBoostPercent", settings.eqBassBoostPercent.coerceIn(0, 100))
+            put("pipSubtitleFont", SubtitleFontOption.fromId(settings.pipSubtitleFont).id)
+            put("pipSubtitleFontSize", settings.pipSubtitleFontSize.coerceIn(9, 20))
+            put("pipSubtitleTextColor", settings.pipSubtitleTextColor)
+            put("pipSubtitleBackgroundColor", settings.pipSubtitleBackgroundColor)
+            put("pipSubtitleBackgroundOpacity", settings.pipSubtitleBackgroundOpacity.coerceIn(0, 100))
+            put("pipSubtitleEdgeType", settings.pipSubtitleEdgeType)
+            put("pipSubtitlePosition", settings.pipSubtitlePosition)
+            put("pipSubtitleFontWeight", settings.pipSubtitleFontWeight)
         }
 
         val root = JSONObject().apply {
@@ -194,6 +202,14 @@ object PrismBackupSerializer {
                 AudioEqualizerMath.parseBandLevelsString(raw)
             } ?: fallback.eqCustomBandLevelsDb
 
+            val pipSubtitleFont = s.optString("pipSubtitleFont", "").takeIf { it.isNotBlank() }?.let { id ->
+                SubtitleFontOption.fromId(id).id
+            } ?: fallback.pipSubtitleFont
+            val pipSubtitleFontSize = s.optInt("pipSubtitleFontSize", fallback.pipSubtitleFontSize).coerceIn(9, 20)
+            val pipSubtitleBackgroundOpacity = s.optInt("pipSubtitleBackgroundOpacity", fallback.pipSubtitleBackgroundOpacity).coerceIn(0, 100)
+            val pipSubtitleFontWeight = s.optString("pipSubtitleFontWeight", fallback.pipSubtitleFontWeight)
+                .let { if (it.equals("BOLD", ignoreCase = true)) "BOLD" else "NORMAL" }
+
             val imported = PlayerSettings(
                 themeMode = themeMode,
                 colorTheme = colorTheme,
@@ -232,7 +248,19 @@ object PrismBackupSerializer {
                 eqPreset = eqPresetId,
                 eqBandLevelsDb = eqBands,
                 eqCustomBandLevelsDb = eqCustomBands,
-                eqBassBoostPercent = s.optInt("eqBassBoostPercent", fallback.eqBassBoostPercent).coerceIn(0, 100)
+                eqBassBoostPercent = s.optInt("eqBassBoostPercent", fallback.eqBassBoostPercent).coerceIn(0, 100),
+                pipSubtitleFont = pipSubtitleFont,
+                pipSubtitleFontSize = pipSubtitleFontSize,
+                pipSubtitleTextColor = s.optString("pipSubtitleTextColor", fallback.pipSubtitleTextColor)
+                    .ifBlank { fallback.pipSubtitleTextColor },
+                pipSubtitleBackgroundColor = s.optString("pipSubtitleBackgroundColor", fallback.pipSubtitleBackgroundColor)
+                    .ifBlank { fallback.pipSubtitleBackgroundColor },
+                pipSubtitleBackgroundOpacity = pipSubtitleBackgroundOpacity,
+                pipSubtitleEdgeType = s.optString("pipSubtitleEdgeType", fallback.pipSubtitleEdgeType)
+                    .ifBlank { fallback.pipSubtitleEdgeType },
+                pipSubtitlePosition = s.optString("pipSubtitlePosition", fallback.pipSubtitlePosition)
+                    .ifBlank { fallback.pipSubtitlePosition },
+                pipSubtitleFontWeight = pipSubtitleFontWeight
             )
             Result.success(imported)
         } catch (e: Exception) {

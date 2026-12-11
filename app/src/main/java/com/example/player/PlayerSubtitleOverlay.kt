@@ -1,5 +1,6 @@
 package com.example.player
 
+import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.graphics.Typeface
 import android.text.Spanned
@@ -12,6 +13,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -34,12 +36,15 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
+import com.example.data.preferences.PipSubtitleStyle
 import com.example.ui.theme.SubtitleFontOption
+import com.example.ui.theme.resolveSubtitleTypeface
 
 /**
  * Parses a subtitle hex color string (supports `#RRGGBB` and `#AARRGGBB`).
@@ -49,6 +54,22 @@ internal fun parseSubtitleColor(hex: String, fallback: Color): Color {
         Color(AndroidColor.parseColor(hex))
     } catch (_: Exception) {
         fallback
+    }
+}
+
+/**
+ * Parses a subtitle hex color string and optionally applies an explicit [opacityPercent] (0..100).
+ */
+internal fun parseSubtitleColorWithOpacity(
+    hex: String,
+    opacityPercent: Int?,
+    fallback: Color
+): Color {
+    val base = parseSubtitleColor(hex, fallback)
+    return if (opacityPercent != null) {
+        base.copy(alpha = (opacityPercent.coerceIn(0, 100) / 100f))
+    } else {
+        base
     }
 }
 
@@ -122,8 +143,9 @@ internal fun buildStyledSubtitleText(cues: List<CharSequence>): AnnotatedString 
 }
 
 /**
- * Unified custom subtitle overlay shared by Portrait and Fullscreen Landscape playback modes.
- * Never used inside Picture-in-Picture (which intentionally preserves Media3's compact white-on-black cues).
+ * Unified custom subtitle overlay shared by Portrait, Fullscreen Landscape, and Picture-in-Picture modes.
+ * When [compactPipMode] is enabled, adapts margins, pill padding, and responsive width constraints
+ * for small PiP windows without modifying main-player subtitle styling.
  */
 @Composable
 fun PlayerSubtitleOverlay(
@@ -137,36 +159,46 @@ fun PlayerSubtitleOverlay(
     subtitleFontId: String,
     controlsVisible: Boolean,
     isLandscape: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fontWeightOverride: FontWeight? = null,
+    backgroundOpacityPercent: Int? = null,
+    compactPipMode: Boolean = false
 ) {
     val subFontOption = SubtitleFontOption.fromId(subtitleFontId)
     val fgColor = parseSubtitleColor(textColorHex, Color.White)
-    val bgColor = parseSubtitleColor(backgroundColorHex, Color(0xCC080A10))
+    val bgColor = parseSubtitleColorWithOpacity(
+        hex = backgroundColorHex,
+        opacityPercent = backgroundOpacityPercent,
+        fallback = if (compactPipMode) Color(0xCC000000) else Color(0xCC080A10)
+    )
     val textShadow = resolveSubtitleEdgeShadow(edgeType)
-    val effectiveSizeSp = fontSizeSp.coerceIn(10, 48)
+    val effectiveSizeSp = if (compactPipMode) fontSizeSp.coerceIn(9, 20) else fontSizeSp.coerceIn(10, 48)
+    val effectiveFontWeight = fontWeightOverride ?: subFontOption.fontWeight
 
     val isTop = position.equals("TOP", ignoreCase = true)
     val isCenter = position.equals("CENTER", ignoreCase = true)
 
     val animatedBottomPadding by animateDpAsState(
         targetValue = when {
+            compactPipMode -> if (isTop || isCenter) 6.dp else 10.dp
             isTop || isCenter -> 16.dp
             controlsVisible && isLandscape -> 116.dp
             controlsVisible -> 128.dp
             isLandscape -> 20.dp
             else -> 28.dp
         },
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = tween(durationMillis = if (compactPipMode) 120 else 220),
         label = "playerSubtitleBottomPadding"
     )
 
     val animatedTopPadding by animateDpAsState(
         targetValue = when {
+            compactPipMode -> if (isTop) 8.dp else 6.dp
             !isTop -> 16.dp
             controlsVisible && isLandscape -> 68.dp
             else -> 72.dp
         },
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = tween(durationMillis = if (compactPipMode) 120 else 220),
         label = "playerSubtitleTopPadding"
     )
 
@@ -178,45 +210,121 @@ fun PlayerSubtitleOverlay(
 
     val renderedAnnotated = styledText?.takeIf { it.text == text } ?: AnnotatedString(text)
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(
-                start = if (isLandscape) 24.dp else 20.dp,
-                end = if (isLandscape) 24.dp else 20.dp,
-                bottom = animatedBottomPadding,
-                top = animatedTopPadding
-            )
-            .testTag("player_subtitle_container"),
-        contentAlignment = boxAlignment
-    ) {
-        Box(
-            modifier = Modifier
-                .widthIn(max = if (isLandscape) 680.dp else 560.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(bgColor)
-                .padding(horizontal = 14.dp, vertical = 6.dp)
-                .testTag("player_subtitle_pill")
+    if (compactPipMode) {
+        BoxWithConstraints(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(
+                    start = 8.dp,
+                    end = 8.dp,
+                    bottom = animatedBottomPadding,
+                    top = animatedTopPadding
+                )
+                .testTag("pip_subtitle_container"),
+            contentAlignment = boxAlignment
         ) {
-            Text(
-                text = renderedAnnotated,
-                color = fgColor,
-                fontSize = effectiveSizeSp.sp,
-                lineHeight = (effectiveSizeSp * 1.35f).sp,
-                fontFamily = subFontOption.fontFamily,
-                fontWeight = subFontOption.fontWeight,
-                textAlign = TextAlign.Center,
-                style = textShadow?.let { TextStyle(shadow = it) } ?: TextStyle.Default,
-                modifier = Modifier.testTag("player_subtitle_text")
-            )
+            val availableWidth = (maxWidth - 4.dp).coerceAtLeast(80.dp)
+            val responsiveScale = (maxWidth.value / 240f).coerceIn(0.85f, 1.15f)
+            val scaledSp = (effectiveSizeSp * responsiveScale).coerceIn(8.5f, 22f)
+            val cornerRadius = if (maxWidth < 180.dp) 5.dp else 7.dp
+            val maxLines = if (maxHeight < 120.dp) 2 else 3
+
+            Box(
+                modifier = Modifier
+                    .widthIn(max = availableWidth)
+                    .clip(RoundedCornerShape(cornerRadius))
+                    .background(bgColor)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .testTag("pip_subtitle_pill")
+            ) {
+                Text(
+                    text = renderedAnnotated,
+                    color = fgColor,
+                    fontSize = scaledSp.sp,
+                    lineHeight = (scaledSp * 1.28f).sp,
+                    fontFamily = subFontOption.fontFamily,
+                    fontWeight = effectiveFontWeight,
+                    textAlign = TextAlign.Center,
+                    maxLines = maxLines,
+                    overflow = TextOverflow.Ellipsis,
+                    style = textShadow?.let { TextStyle(shadow = it) } ?: TextStyle.Default,
+                    modifier = Modifier.testTag("pip_subtitle_text")
+                )
+            }
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(
+                    start = if (isLandscape) 24.dp else 20.dp,
+                    end = if (isLandscape) 24.dp else 20.dp,
+                    bottom = animatedBottomPadding,
+                    top = animatedTopPadding
+                )
+                .testTag("player_subtitle_container"),
+            contentAlignment = boxAlignment
+        ) {
+            Box(
+                modifier = Modifier
+                    .widthIn(max = if (isLandscape) 680.dp else 560.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(bgColor)
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .testTag("player_subtitle_pill")
+            ) {
+                Text(
+                    text = renderedAnnotated,
+                    color = fgColor,
+                    fontSize = effectiveSizeSp.sp,
+                    lineHeight = (effectiveSizeSp * 1.35f).sp,
+                    fontFamily = subFontOption.fontFamily,
+                    fontWeight = effectiveFontWeight,
+                    textAlign = TextAlign.Center,
+                    style = textShadow?.let { TextStyle(shadow = it) } ?: TextStyle.Default,
+                    modifier = Modifier.testTag("player_subtitle_text")
+                )
+            }
         }
     }
 }
 
 /**
+ * Shared PiP subtitle overlay driven exclusively by [PipSubtitleStyle] so both system OS PiP
+ * ([NativePipVideoView]) and the draggable in-app floating PiP window render identically and
+ * remain completely isolated from main player subtitle preferences.
+ */
+@Composable
+fun PipSubtitleOverlayHost(
+    text: String,
+    styledText: AnnotatedString? = null,
+    pipStyle: PipSubtitleStyle,
+    modifier: Modifier = Modifier
+) {
+    if (text.isBlank()) return
+    PlayerSubtitleOverlay(
+        text = text,
+        styledText = styledText,
+        fontSizeSp = pipStyle.fontSizeSp,
+        textColorHex = pipStyle.textColorHex,
+        backgroundColorHex = pipStyle.backgroundColorHex,
+        backgroundOpacityPercent = pipStyle.backgroundOpacityPercent,
+        edgeType = pipStyle.edgeType,
+        position = pipStyle.position,
+        subtitleFontId = pipStyle.subtitleFontId,
+        fontWeightOverride = pipStyle.effectiveComposeFontWeight(),
+        controlsVisible = false,
+        isLandscape = false,
+        compactPipMode = true,
+        modifier = modifier
+    )
+}
+
+/**
  * Configures Media3's internal [SubtitleView]:
- * - In Picture-in-Picture (`isInPiP = true`), keeps native compact white text on dark background visible
- *   without applying user's large/colorful Portrait or Fullscreen styles.
+ * - In Picture-in-Picture (`isInPiP = true`), applies [pipStyle] (defaulting to classic compact
+ *   white text on 80%-opacity black background at 11sp Normal weight) and hides native [SubtitleView]
+ *   only when [useComposeOverlayInPiP] is true so text cues are drawn cleanly without duplication.
  * - In Portrait & Fullscreen Landscape (`isInPiP = false`), hides native [SubtitleView] for text cues
  *   so [PlayerSubtitleOverlay] renders identically across orientations (keeping [SubtitleView] visible
  *   only when bitmap-only PGS/DVB/VobSub cues are active).
@@ -225,25 +333,44 @@ fun PlayerSubtitleOverlay(
 internal fun configurePlayerViewSubtitles(
     subtitleView: SubtitleView?,
     isInPiP: Boolean,
-    hasBitmapOnlyCues: Boolean
+    hasBitmapOnlyCues: Boolean,
+    pipStyle: PipSubtitleStyle = PipSubtitleStyle.DEFAULT,
+    context: Context? = subtitleView?.context,
+    useComposeOverlayInPiP: Boolean = false
 ) {
     subtitleView?.apply {
         if (isInPiP) {
-            setApplyEmbeddedStyles(true)
-            setApplyEmbeddedFontSizes(true)
+            val edgeMode = when {
+                pipStyle.edgeType.equals("OUTLINE", ignoreCase = true) ->
+                    CaptionStyleCompat.EDGE_TYPE_OUTLINE
+                pipStyle.edgeType.equals("DROP_SHADOW", ignoreCase = true) ->
+                    CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+                else -> CaptionStyleCompat.EDGE_TYPE_NONE
+            }
+            val resolvedTypeface = if (context != null) {
+                resolveSubtitleTypeface(
+                    context = context,
+                    fontId = pipStyle.subtitleFontId,
+                    isBold = pipStyle.isBoldWeight
+                )
+            } else {
+                if (pipStyle.isBoldWeight) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            }
+            setApplyEmbeddedStyles(false)
+            setApplyEmbeddedFontSizes(false)
             setStyle(
                 CaptionStyleCompat(
-                    AndroidColor.WHITE,
-                    AndroidColor.argb(204, 0, 0, 0),
+                    pipStyle.resolvedTextColorInt(),
+                    pipStyle.resolvedBackgroundColorInt(),
                     AndroidColor.TRANSPARENT,
-                    CaptionStyleCompat.EDGE_TYPE_NONE,
+                    edgeMode,
                     AndroidColor.BLACK,
-                    Typeface.DEFAULT
+                    resolvedTypeface
                 )
             )
-            setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, pipStyle.fontSizeSp.toFloat())
             setPadding(16, 8, 16, 12)
-            visibility = View.VISIBLE
+            visibility = if (useComposeOverlayInPiP && !hasBitmapOnlyCues) View.GONE else View.VISIBLE
         } else {
             setApplyEmbeddedStyles(false)
             setApplyEmbeddedFontSizes(false)
@@ -251,4 +378,3 @@ internal fun configurePlayerViewSubtitles(
         }
     }
 }
-

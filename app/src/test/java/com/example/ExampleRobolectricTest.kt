@@ -158,10 +158,14 @@ class ExampleRobolectricTest {
             assertEquals(style, com.example.ui.theme.PrismVisualStyle.fromId(style.id))
         }
 
-        assertTrue(SubtitleFontOption.entries.size >= 6)
+        assertTrue(SubtitleFontOption.entries.size >= 18)
         SubtitleFontOption.entries.forEach { option ->
             val typeface = resolveSubtitleTypeface(context, option.id)
+            val normalTypeface = resolveSubtitleTypeface(context, option.id, isBold = false)
+            val boldTypeface = resolveSubtitleTypeface(context, option.id, isBold = true)
             assertNotNull(typeface)
+            assertNotNull(normalTypeface)
+            assertNotNull(boldTypeface)
             assertEquals(option, SubtitleFontOption.fromId(option.id))
         }
         assertNotNull(context.getDrawable(R.drawable.img_default_video_thumb_1796633410732))
@@ -226,8 +230,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 53)
-        assertEquals("3.19.5", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 55)
+        assertEquals("3.20.0", BuildConfig.VERSION_NAME)
         assertEquals("4K UHD", com.example.ui.screens.extractChannelQualityBadge("Cinema 4K Live"))
         assertEquals("FHD", com.example.ui.screens.extractChannelQualityBadge("Sports 1080p Stream"))
         assertEquals("HD", com.example.ui.screens.extractChannelQualityBadge("World News HD"))

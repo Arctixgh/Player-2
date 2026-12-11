@@ -1220,6 +1220,42 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         repository.setSubtitleFont(fontId)
     }
 
+    fun updatePipSubtitleFont(fontId: String) = viewModelScope.launch {
+        repository.setPipSubtitleFont(fontId)
+    }
+
+    fun updatePipSubtitleFontSize(sizeSp: Int) = viewModelScope.launch {
+        repository.setPipSubtitleFontSize(sizeSp)
+    }
+
+    fun updatePipSubtitleTextColor(color: String) = viewModelScope.launch {
+        repository.setPipSubtitleTextColor(color)
+    }
+
+    fun updatePipSubtitleBackgroundColor(bgColor: String) = viewModelScope.launch {
+        repository.setPipSubtitleBackgroundColor(bgColor)
+    }
+
+    fun updatePipSubtitleBackgroundOpacity(opacityPercent: Int) = viewModelScope.launch {
+        repository.setPipSubtitleBackgroundOpacity(opacityPercent)
+    }
+
+    fun updatePipSubtitleEdgeType(edge: String) = viewModelScope.launch {
+        repository.setPipSubtitleEdgeType(edge)
+    }
+
+    fun updatePipSubtitlePosition(pos: String) = viewModelScope.launch {
+        repository.setPipSubtitlePosition(pos)
+    }
+
+    fun updatePipSubtitleFontWeight(weightMode: String) = viewModelScope.launch {
+        repository.setPipSubtitleFontWeight(weightMode)
+    }
+
+    fun resetPipSubtitleDefaults() = viewModelScope.launch {
+        repository.resetPipSubtitleDefaults()
+    }
+
     fun updateColorTheme(theme: PrismColorTheme) {
         themeProvider.selectTheme(theme)
     }

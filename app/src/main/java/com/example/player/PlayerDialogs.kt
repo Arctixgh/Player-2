@@ -555,42 +555,36 @@ fun SubtitleSheet(
                         onSelect = { onChangeEdgeType(it.first) }
                     )
 
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Typeface", color = PlayerPalette.textSecondary, fontSize = 12.sp)
-                        PlayerWeightedGrid(
-                            items = SubtitleFontOption.entries,
-                            columns = if (isWide) 3 else 2,
-                            horizontalSpacing = 6.dp,
-                            verticalSpacing = 6.dp
-                        ) { fontOpt, cellModifier ->
-                            val active = subtitleFont.equals(fontOpt.id, ignoreCase = true)
-                            Surface(
-                                onClick = { onChangeSubtitleFont(fontOpt.id) },
-                                modifier = cellModifier
-                                    .heightIn(min = 38.dp)
-                                    .testTag("sheet_subtitle_font_${fontOpt.id.lowercase()}"),
-                                shape = RoundedCornerShape(9.dp),
-                                color = if (active) PlayerPalette.accentSoft else PlayerPalette.surfaceElevated,
-                                border = BorderStroke(1.dp, if (active) PlayerPalette.accent else PlayerPalette.border)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = fontOpt.label,
-                                        color = if (active) PlayerPalette.accent else PlayerPalette.textPrimary,
-                                        fontSize = 11.sp,
-                                        fontFamily = fontOpt.fontFamily,
-                                        fontWeight = fontOpt.fontWeight,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
-                                    )
-                                }
-                            }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        var stagedFontId by remember(subtitleFont) { mutableStateOf(subtitleFont) }
+                        var selectedFontCategory by remember { mutableStateOf("All") }
+                        val fontCategories = remember {
+                            listOf("All", "Bold", "Sans", "Rounded", "Serif", "Cinema", "Mono")
+                        }
+                        val displayedFonts = remember(selectedFontCategory) {
+                            if (selectedFontCategory == "All") SubtitleFontOption.entries
+                            else SubtitleFontOption.entries.filter { it.category == selectedFontCategory }
+                        }
+                        val previewOpt = SubtitleFontOption.fromId(stagedFontId)
+                        val isPendingFontApply = !stagedFontId.equals(subtitleFont, ignoreCase = true)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Typeface (${SubtitleFontOption.entries.size})", color = PlayerPalette.textSecondary, fontSize = 12.sp)
+                            Text(
+                                text = if (isPendingFontApply) "Preview: ${previewOpt.label}" else "Active: ${previewOpt.label}",
+                                color = if (isPendingFontApply) PlayerPalette.warning else PlayerPalette.accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
-                        // Live Subtitle Preview
-                        val previewOpt = SubtitleFontOption.fromId(subtitleFont)
+                        // Live Subtitle Preview (updates immediately on font tap before applying)
                         val previewFg = try { Color(android.graphics.Color.parseColor(textColor)) } catch (_: Exception) { Color.White }
                         val previewBg = try { Color(android.graphics.Color.parseColor(backgroundColor)) } catch (_: Exception) { Color(0x80000000) }
                         val previewShadow = when (subtitleEdgeType) {
@@ -613,14 +607,99 @@ fun SubtitleSheet(
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = "Bold Subtitle Sample",
+                                    text = "Subtitles look crisp & readable 123",
                                     color = previewFg,
-                                    fontSize = fontSize.coerceIn(14, 20).sp,
+                                    fontSize = fontSize.coerceIn(13, 20).sp,
                                     fontFamily = previewOpt.fontFamily,
                                     fontWeight = previewOpt.fontWeight,
                                     textAlign = TextAlign.Center,
-                                    style = previewShadow?.let { TextStyle(shadow = it) } ?: TextStyle.Default
+                                    style = previewShadow?.let { TextStyle(shadow = it) } ?: TextStyle.Default,
+                                    modifier = Modifier.testTag("sheet_subtitle_preview_text")
                                 )
+                            }
+                        }
+
+                        if (isPendingFontApply) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PrismButton(
+                                    text = "Apply ${previewOpt.label}",
+                                    onClick = { onChangeSubtitleFont(stagedFontId) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("sheet_apply_subtitle_font")
+                                )
+                                PrismButton(
+                                    text = "Cancel",
+                                    style = PrismButtonStyle.TONAL,
+                                    onClick = { stagedFontId = subtitleFont },
+                                    modifier = Modifier.testTag("sheet_cancel_subtitle_font")
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            fontCategories.forEach { cat ->
+                                PlayerOptionChip(
+                                    label = cat,
+                                    selected = selectedFontCategory == cat,
+                                    onClick = { selectedFontCategory = cat }
+                                )
+                            }
+                        }
+
+                        PlayerWeightedGrid(
+                            items = displayedFonts,
+                            columns = if (isWide) 3 else 2,
+                            horizontalSpacing = 6.dp,
+                            verticalSpacing = 6.dp
+                        ) { fontOpt, cellModifier ->
+                            val isApplied = subtitleFont.equals(fontOpt.id, ignoreCase = true)
+                            val isPreviewed = stagedFontId.equals(fontOpt.id, ignoreCase = true)
+                            Surface(
+                                onClick = { stagedFontId = fontOpt.id },
+                                modifier = cellModifier
+                                    .heightIn(min = 42.dp)
+                                    .testTag("sheet_subtitle_font_${fontOpt.id.lowercase()}"),
+                                shape = RoundedCornerShape(9.dp),
+                                color = when {
+                                    isApplied -> PlayerPalette.accentSoft
+                                    isPreviewed -> PlayerPalette.warning.copy(alpha = 0.16f)
+                                    else -> PlayerPalette.surfaceElevated
+                                },
+                                border = BorderStroke(
+                                    width = if (isPreviewed) 1.5.dp else 1.dp,
+                                    color = when {
+                                        isApplied -> PlayerPalette.accent
+                                        isPreviewed -> PlayerPalette.warning
+                                        else -> PlayerPalette.border
+                                    }
+                                )
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = fontOpt.label,
+                                        color = when {
+                                            isApplied -> PlayerPalette.accent
+                                            isPreviewed -> PlayerPalette.warning
+                                            else -> PlayerPalette.textPrimary
+                                        },
+                                        fontSize = 11.sp,
+                                        fontFamily = fontOpt.fontFamily,
+                                        fontWeight = fontOpt.fontWeight,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+                                    )
+                                }
                             }
                         }
                     }

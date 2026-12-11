@@ -252,7 +252,13 @@ fun PlayerControlsOverlay(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .fillMaxHeight(if (isCompactHeight) 0.30f else 0.22f)
+                    .fillMaxHeight(
+                        when {
+                            isCompactHeight -> 0.30f
+                            !isWideBounds -> 0.26f
+                            else -> 0.22f
+                        }
+                    )
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(PlayerPalette.scrimTop, Color.Transparent)
@@ -509,7 +515,7 @@ fun PlayerControlsOverlay(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
                                 text = displayTitle,
@@ -556,7 +562,7 @@ fun PlayerControlsOverlay(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = if (isWideBounds) 0.dp else 4.dp)
+                                .padding(horizontal = if (isWideBounds) 0.dp else 6.dp)
                                 .horizontalScroll(rememberScrollState())
                                 .testTag("player_status_indicators_row"),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)

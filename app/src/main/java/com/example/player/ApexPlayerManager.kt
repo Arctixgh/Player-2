@@ -451,10 +451,17 @@ class ApexPlayerManager(private val context: Context) {
                 } else {
                     _uiState.value.durationMs
                 }
+                val isEnded = playbackState == Player.STATE_ENDED
+                val syncedPos = if (isEnded && validDuration > 0L) {
+                    validDuration
+                } else {
+                    exoPlayer.currentPosition.coerceAtLeast(0L)
+                }
                 _uiState.update {
                     it.copy(
                         isBuffering = isBuffering,
-                        durationMs = validDuration
+                        durationMs = validDuration,
+                        currentPositionMs = if (isEnded) syncedPos else it.currentPositionMs
                     )
                 }
                 if (playbackState == Player.STATE_READY) {
@@ -462,12 +469,12 @@ class ApexPlayerManager(private val context: Context) {
                     awaitingNetworkRecovery = false
                     refreshTrackInformation(exoPlayer.currentTracks)
                     attachOrUpdateAudioBooster(exoPlayer.audioSessionId)
-                } else if (playbackState == Player.STATE_ENDED && exoPlayer.repeatMode == Player.REPEAT_MODE_OFF) {
+                } else if (isEnded && exoPlayer.repeatMode == Player.REPEAT_MODE_OFF) {
                     AppLogger.info(
                         category = LogCategory.PLAYER,
                         component = "ExoPlayer",
                         message = "Media playback completed",
-                        positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                        positionMs = syncedPos
                     )
                     onMediaCompleted?.invoke()
                 }
@@ -496,7 +503,15 @@ class ApexPlayerManager(private val context: Context) {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isReleased) return
-                _uiState.update { it.copy(isPlaying = isPlaying) }
+                val currentPos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                val knownDuration = resolveKnownDurationMs()
+                _uiState.update {
+                    it.copy(
+                        isPlaying = isPlaying,
+                        currentPositionMs = currentPos,
+                        durationMs = knownDuration.takeIf { d -> d > 0L } ?: it.durationMs
+                    )
+                }
                 if (!isAppInBackground && (isPlaying || exoPlayer.playbackState == Player.STATE_BUFFERING)) {
                     startProgressPolling()
                 } else {

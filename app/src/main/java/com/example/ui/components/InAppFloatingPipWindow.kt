@@ -66,8 +66,12 @@ import androidx.media3.ui.PlayerView
 import android.graphics.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import com.example.data.preferences.PipSubtitleStyle
 import com.example.player.ApexPlayerManager
+import com.example.player.PipPlaybackProgressIndicator
+import com.example.player.PipSubtitleOverlayHost
 import com.example.player.PlayerUiState
+import com.example.player.configurePlayerViewSubtitles
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlayerPalette
 import kotlinx.coroutines.delay
@@ -87,6 +91,7 @@ fun InAppFloatingPipWindow(
     onExpand: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    pipSubtitleStyle: PipSubtitleStyle = PipSubtitleStyle.DEFAULT,
     onVideoBoundsChanged: ((Rect) -> Unit)? = null
 ) {
     var showControls by remember { mutableStateOf(true) }
@@ -189,14 +194,49 @@ fun InAppFloatingPipWindow(
                         useController = false
                         setShutterBackgroundColor(AndroidColor.TRANSPARENT)
                         player = playerManager.player
+                        configurePlayerViewSubtitles(
+                            subtitleView = subtitleView,
+                            isInPiP = true,
+                            hasBitmapOnlyCues = state.hasBitmapSubtitleCues && state.currentSubtitleText.isBlank(),
+                            pipStyle = pipSubtitleStyle,
+                            context = ctx,
+                            useComposeOverlayInPiP = state.currentSubtitleText.isNotBlank()
+                        )
                     }
                 },
                 update = { pv ->
                     if (pv.player != playerManager.player) {
                         pv.player = playerManager.player
                     }
+                    configurePlayerViewSubtitles(
+                        subtitleView = pv.subtitleView,
+                        isInPiP = true,
+                        hasBitmapOnlyCues = state.hasBitmapSubtitleCues && state.currentSubtitleText.isBlank(),
+                        pipStyle = pipSubtitleStyle,
+                        context = pv.context,
+                        useComposeOverlayInPiP = state.currentSubtitleText.isNotBlank()
+                    )
                 },
                 modifier = Modifier.fillMaxSize()
+            )
+
+            // Independent PiP Subtitles (active even when floating window controls auto-hide)
+            if (state.currentSubtitleText.isNotBlank()) {
+                PipSubtitleOverlayHost(
+                    text = state.currentSubtitleText,
+                    styledText = state.currentSubtitleStyledText,
+                    pipStyle = pipSubtitleStyle
+                )
+            }
+
+            // Slim non-interactive PiP playback progress indicator
+            PipPlaybackProgressIndicator(
+                positionMs = state.currentPositionMs,
+                durationMs = state.durationMs,
+                isLiveStream = state.isLiveStream,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
             )
 
             // Sleek Outer Border
