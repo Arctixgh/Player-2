@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.player.AudioEqualizerMath
+import com.example.player.EqualizerPreset
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.PrismColorTheme
 import com.example.ui.theme.PrismVisualStyle
@@ -160,7 +162,13 @@ data class PlayerSettings(
     val navCompactMode: Boolean = false,
     val navShowLabels: Boolean = true,
     val navOrder: List<String> = DEFAULT_NAV_ORDER,
-    val navHiddenItems: Set<String> = emptySet()
+    val navHiddenItems: Set<String> = emptySet(),
+    // 10-Band Audio Equalizer & Bass Booster Persistence
+    val eqEnabled: Boolean = false,
+    val eqPreset: String = EqualizerPreset.NORMAL.id,
+    val eqBandLevelsDb: List<Float> = EqualizerPreset.NORMAL.defaultBandsDb,
+    val eqCustomBandLevelsDb: List<Float> = EqualizerPreset.NORMAL.defaultBandsDb,
+    val eqBassBoostPercent: Int = 0
 )
 
 data class StartupUiHints(
@@ -207,6 +215,12 @@ class PlayerPreferences(private val context: Context) {
         private val KEY_NAV_ORDER = stringPreferencesKey("nav_order")
         private val KEY_NAV_HIDDEN = stringPreferencesKey("nav_hidden")
 
+        private val KEY_EQ_ENABLED = booleanPreferencesKey("eq_enabled")
+        private val KEY_EQ_PRESET = stringPreferencesKey("eq_preset")
+        private val KEY_EQ_BANDS = stringPreferencesKey("eq_bands_db")
+        private val KEY_EQ_CUSTOM_BANDS = stringPreferencesKey("eq_custom_bands_db")
+        private val KEY_EQ_BASS_BOOST = intPreferencesKey("eq_bass_boost_percent")
+
         private const val STARTUP_SNAPSHOT_PREFS = "prism_startup_ui_snapshot"
         private const val SNAP_HAS_SNAPSHOT = "has_snapshot"
         private const val SNAP_THEME_MODE = "theme_mode"
@@ -237,6 +251,11 @@ class PlayerPreferences(private val context: Context) {
         private const val SNAP_NAV_SHOW_LABELS = "nav_show_labels"
         private const val SNAP_NAV_ORDER = "nav_order"
         private const val SNAP_NAV_HIDDEN = "nav_hidden"
+        private const val SNAP_EQ_ENABLED = "eq_enabled"
+        private const val SNAP_EQ_PRESET = "eq_preset"
+        private const val SNAP_EQ_BANDS = "eq_bands_db"
+        private const val SNAP_EQ_CUSTOM_BANDS = "eq_custom_bands_db"
+        private const val SNAP_EQ_BASS_BOOST = "eq_bass_boost_percent"
 
         private const val HINT_CONTINUE_WATCHING_COUNT = "hint_continue_watching_count"
         private const val HINT_HISTORY_COUNT = "hint_history_count"
@@ -304,6 +323,11 @@ class PlayerPreferences(private val context: Context) {
             .putBoolean(SNAP_NAV_SHOW_LABELS, settings.navShowLabels)
             .putString(SNAP_NAV_ORDER, settings.navOrder.joinToString(","))
             .putString(SNAP_NAV_HIDDEN, settings.navHiddenItems.joinToString(","))
+            .putBoolean(SNAP_EQ_ENABLED, settings.eqEnabled)
+            .putString(SNAP_EQ_PRESET, EqualizerPreset.fromId(settings.eqPreset).id)
+            .putString(SNAP_EQ_BANDS, AudioEqualizerMath.serializeBandLevels(settings.eqBandLevelsDb))
+            .putString(SNAP_EQ_CUSTOM_BANDS, AudioEqualizerMath.serializeBandLevels(settings.eqCustomBandLevelsDb))
+            .putInt(SNAP_EQ_BASS_BOOST, settings.eqBassBoostPercent.coerceIn(0, 100))
             .apply()
     }
 
@@ -412,7 +436,12 @@ class PlayerPreferences(private val context: Context) {
             navCompactMode = startupSnapshotPrefs.getBoolean(SNAP_NAV_COMPACT, false),
             navShowLabels = startupSnapshotPrefs.getBoolean(SNAP_NAV_SHOW_LABELS, true),
             navOrder = parseNavOrder(startupSnapshotPrefs.getString(SNAP_NAV_ORDER, null)),
-            navHiddenItems = parseNavHidden(startupSnapshotPrefs.getString(SNAP_NAV_HIDDEN, null))
+            navHiddenItems = parseNavHidden(startupSnapshotPrefs.getString(SNAP_NAV_HIDDEN, null)),
+            eqEnabled = startupSnapshotPrefs.getBoolean(SNAP_EQ_ENABLED, false),
+            eqPreset = EqualizerPreset.fromId(startupSnapshotPrefs.getString(SNAP_EQ_PRESET, null)).id,
+            eqBandLevelsDb = AudioEqualizerMath.parseBandLevelsString(startupSnapshotPrefs.getString(SNAP_EQ_BANDS, null)),
+            eqCustomBandLevelsDb = AudioEqualizerMath.parseBandLevelsString(startupSnapshotPrefs.getString(SNAP_EQ_CUSTOM_BANDS, null)),
+            eqBassBoostPercent = startupSnapshotPrefs.getInt(SNAP_EQ_BASS_BOOST, 0).coerceIn(0, 100)
         )
     }
 
@@ -438,6 +467,10 @@ class PlayerPreferences(private val context: Context) {
         val qualityLimitName = prefs[KEY_STREAMING_QUALITY_LIMIT]
         val streamingQualityLimit = StreamingQualityLimit.entries.firstOrNull { it.name == qualityLimitName }
             ?: StreamingQualityLimit.CAP_480P
+
+        val eqPreset = EqualizerPreset.fromId(prefs[KEY_EQ_PRESET]).id
+        val eqBands = AudioEqualizerMath.parseBandLevelsString(prefs[KEY_EQ_BANDS])
+        val eqCustomBands = AudioEqualizerMath.parseBandLevelsString(prefs[KEY_EQ_CUSTOM_BANDS])
 
         val resolved = PlayerSettings(
             themeMode = themeMode,
@@ -467,7 +500,12 @@ class PlayerPreferences(private val context: Context) {
             navCompactMode = prefs[KEY_NAV_COMPACT] ?: false,
             navShowLabels = prefs[KEY_NAV_SHOW_LABELS] ?: true,
             navOrder = parsedOrder,
-            navHiddenItems = parsedHidden
+            navHiddenItems = parsedHidden,
+            eqEnabled = prefs[KEY_EQ_ENABLED] ?: false,
+            eqPreset = eqPreset,
+            eqBandLevelsDb = eqBands,
+            eqCustomBandLevelsDb = eqCustomBands,
+            eqBassBoostPercent = (prefs[KEY_EQ_BASS_BOOST] ?: 0).coerceIn(0, 100)
         )
 
         // Backfill startup snapshot automatically for upgrades or out-of-band DataStore writes
@@ -634,12 +672,53 @@ class PlayerPreferences(private val context: Context) {
         appContext.dataStore.edit { it[KEY_NAV_HIDDEN] = safeHidden.joinToString(",") }
     }
 
+    suspend fun updateEqualizerConfig(
+        enabled: Boolean,
+        presetId: String,
+        bandLevelsDb: List<Float>,
+        customBandLevelsDb: List<Float>,
+        bassBoostPercent: Int
+    ) {
+        val safePresetId = EqualizerPreset.fromId(presetId).id
+        val bandsStr = AudioEqualizerMath.serializeBandLevels(bandLevelsDb)
+        val customBandsStr = AudioEqualizerMath.serializeBandLevels(customBandLevelsDb)
+        val clampedBass = bassBoostPercent.coerceIn(0, 100)
+        startupSnapshotPrefs.edit()
+            .putBoolean(SNAP_HAS_SNAPSHOT, true)
+            .putBoolean(SNAP_EQ_ENABLED, enabled)
+            .putString(SNAP_EQ_PRESET, safePresetId)
+            .putString(SNAP_EQ_BANDS, bandsStr)
+            .putString(SNAP_EQ_CUSTOM_BANDS, customBandsStr)
+            .putInt(SNAP_EQ_BASS_BOOST, clampedBass)
+            .apply()
+        appContext.dataStore.edit { prefs ->
+            prefs[KEY_EQ_ENABLED] = enabled
+            prefs[KEY_EQ_PRESET] = safePresetId
+            prefs[KEY_EQ_BANDS] = bandsStr
+            prefs[KEY_EQ_CUSTOM_BANDS] = customBandsStr
+            prefs[KEY_EQ_BASS_BOOST] = clampedBass
+        }
+    }
+
     suspend fun applySettings(imported: PlayerSettings) {
         val safeOrder = imported.navOrder.filter { it in DEFAULT_NAV_ORDER }.distinct().let { items ->
             if (items.isEmpty()) DEFAULT_NAV_ORDER else items + DEFAULT_NAV_ORDER.filter { it !in items }
         }
         val safeHidden = imported.navHiddenItems.filter { it != "HOME" && it != "SETTINGS" }.toSet()
-        writeStartupSnapshot(imported.copy(navOrder = safeOrder, navHiddenItems = safeHidden))
+        val safePresetId = EqualizerPreset.fromId(imported.eqPreset).id
+        val safeEqBands = AudioEqualizerMath.sanitizeBandLevels(imported.eqBandLevelsDb)
+        val safeCustomEqBands = AudioEqualizerMath.sanitizeBandLevels(imported.eqCustomBandLevelsDb)
+        val safeBassBoost = imported.eqBassBoostPercent.coerceIn(0, 100)
+        writeStartupSnapshot(
+            imported.copy(
+                navOrder = safeOrder,
+                navHiddenItems = safeHidden,
+                eqPreset = safePresetId,
+                eqBandLevelsDb = safeEqBands,
+                eqCustomBandLevelsDb = safeCustomEqBands,
+                eqBassBoostPercent = safeBassBoost
+            )
+        )
 
         appContext.dataStore.edit { prefs ->
             prefs[KEY_THEME_MODE] = imported.themeMode.name
@@ -670,6 +749,11 @@ class PlayerPreferences(private val context: Context) {
             prefs[KEY_NAV_SHOW_LABELS] = imported.navShowLabels
             prefs[KEY_NAV_ORDER] = safeOrder.joinToString(",")
             prefs[KEY_NAV_HIDDEN] = safeHidden.joinToString(",")
+            prefs[KEY_EQ_ENABLED] = imported.eqEnabled
+            prefs[KEY_EQ_PRESET] = safePresetId
+            prefs[KEY_EQ_BANDS] = AudioEqualizerMath.serializeBandLevels(safeEqBands)
+            prefs[KEY_EQ_CUSTOM_BANDS] = AudioEqualizerMath.serializeBandLevels(safeCustomEqBands)
+            prefs[KEY_EQ_BASS_BOOST] = safeBassBoost
         }
     }
 }

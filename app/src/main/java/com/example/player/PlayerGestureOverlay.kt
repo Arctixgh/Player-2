@@ -76,12 +76,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
@@ -263,6 +265,7 @@ fun PlayerGestureOverlay(
     onDoubleTapZoomToggle: (tapX: Float, tapY: Float) -> Unit = { _, _ -> },
     onResetZoom: () -> Unit = {},
     onGestureInteraction: () -> Unit = {},
+    onRegisterTargetBounds: (WalkthroughTargetId, Rect) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -422,6 +425,25 @@ fun PlayerGestureOverlay(
             .onSizeChanged { size ->
                 layoutWidth = size.width.toFloat().coerceAtLeast(1f)
                 layoutHeight = size.height.toFloat().coerceAtLeast(1f)
+            }
+            .onGloballyPositioned { coords ->
+                val b = coords.boundsInRoot()
+                val w = b.width
+                val h = b.height
+                if (w > 10f && h > 10f) {
+                    onRegisterTargetBounds(
+                        WalkthroughTargetId.LEFT_GESTURE_ZONE,
+                        Rect(b.left + w * 0.03f, b.top + h * 0.25f, b.left + w * 0.36f, b.top + h * 0.72f)
+                    )
+                    onRegisterTargetBounds(
+                        WalkthroughTargetId.RIGHT_GESTURE_ZONE,
+                        Rect(b.left + w * 0.64f, b.top + h * 0.25f, b.left + w * 0.97f, b.top + h * 0.72f)
+                    )
+                    onRegisterTargetBounds(
+                        WalkthroughTargetId.CENTER_GESTURE_ZONE,
+                        Rect(b.left + w * 0.24f, b.top + h * 0.28f, b.left + w * 0.76f, b.top + h * 0.68f)
+                    )
+                }
             }
     ) {
         val showEdgeSliders = controlsVisible && !isLocked && maxHeight >= 280.dp
@@ -1292,6 +1314,9 @@ fun PlayerGestureOverlay(
                 .align(Alignment.CenterStart)
                 .safeDrawingPadding()
                 .padding(start = 8.dp)
+                .onGloballyPositioned {
+                    onRegisterTargetBounds(WalkthroughTargetId.BRIGHTNESS_EDGE_SLIDER, it.boundsInRoot())
+                }
         ) {
             val minBrightness = if (isNightMode) 0.05f else 0.01f
             val maxBrightness = if (isNightMode) 0.95f else 1.0f
@@ -1333,6 +1358,9 @@ fun PlayerGestureOverlay(
                 .align(Alignment.CenterEnd)
                 .safeDrawingPadding()
                 .padding(end = 8.dp)
+                .onGloballyPositioned {
+                    onRegisterTargetBounds(WalkthroughTargetId.VOLUME_EDGE_SLIDER, it.boundsInRoot())
+                }
         ) {
             val isBoosted = volumePercent > 1.005f
             val volPct = (volumePercent * 100f).roundToInt().coerceIn(0, 200)

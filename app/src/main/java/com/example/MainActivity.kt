@@ -895,6 +895,8 @@ fun MainContent(
     val deepLinkEvent by viewModel.deepLinkEvent.collectAsState()
     val deepLinkFeedbackBanner by viewModel.deepLinkFeedbackBanner.collectAsState()
     val vaultTabRequest by viewModel.vaultTabRequest.collectAsState()
+    val settingsPlayerState by viewModel.playerState.collectAsState()
+    val hasCompletedWalkthrough by viewModel.hasCompletedWalkthrough.collectAsState()
     val iptvPlaylists by viewModel.iptv.playlists.collectAsState()
     val remoteM3uPlaylistCount = remember(iptvPlaylists) {
         iptvPlaylists.count { it.sourceType == com.example.data.model.IptvSourceType.REMOTE_URL }
@@ -1369,6 +1371,11 @@ fun MainContent(
                             onImportM3uLinks = { uri, callback ->
                                 viewModel.importM3uLinksFromUri(context, uri, callback)
                             },
+                            playerState = settingsPlayerState,
+                            hasCompletedWalkthrough = hasCompletedWalkthrough,
+                            onPlayWalkthrough = { startFeatureId ->
+                                viewModel.launchInteractiveWalkthrough(startFeatureId)
+                            },
                             onBack = {
                                 viewModel.navigateBack()
                             }
@@ -1604,6 +1611,8 @@ private fun PlayerScreenDestination(
     onVideoBoundsChanged: (Rect) -> Unit
 ) {
     val playerState by viewModel.playerState.collectAsState()
+    val walkthroughLaunchRequest by viewModel.walkthroughLaunchRequest.collectAsState()
+    val hasCompletedWalkthrough by viewModel.hasCompletedWalkthrough.collectAsState()
     ApexVideoPlayerView(
         playerManager = viewModel.playerManager,
         state = playerState,
@@ -1620,7 +1629,13 @@ private fun PlayerScreenDestination(
         onUpdateStreamBufferMode = { viewModel.updateStreamBufferMode(it) },
         onBack = { viewModel.navigateBack() },
         onEnterPiP = onEnterPiP,
-        onVideoBoundsChanged = onVideoBoundsChanged
+        onVideoBoundsChanged = onVideoBoundsChanged,
+        externalWalkthroughToken = walkthroughLaunchRequest?.token,
+        externalWalkthroughFeatureId = walkthroughLaunchRequest?.startFeatureId,
+        hasCompletedWalkthrough = hasCompletedWalkthrough,
+        onWalkthroughLaunched = { viewModel.consumeWalkthroughLaunchRequest() },
+        onWalkthroughCompleted = { viewModel.markWalkthroughCompleted() },
+        onWalkthroughExitToCaller = { viewModel.exitWalkthroughSession() }
     )
 }
 

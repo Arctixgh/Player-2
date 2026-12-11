@@ -26,6 +26,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -77,7 +78,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -89,10 +92,12 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -155,6 +160,12 @@ fun ApexVideoPlayerView(
     onBack: () -> Unit,
     onEnterPiP: () -> Unit,
     onVideoBoundsChanged: ((android.graphics.Rect) -> Unit)? = null,
+    externalWalkthroughToken: Long? = null,
+    externalWalkthroughFeatureId: String? = null,
+    hasCompletedWalkthrough: Boolean = false,
+    onWalkthroughLaunched: () -> Unit = {},
+    onWalkthroughCompleted: () -> Unit = {},
+    onWalkthroughExitToCaller: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -167,6 +178,7 @@ fun ApexVideoPlayerView(
     var userInteractedTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     var showAudioSheet by remember { mutableStateOf(false) }
+    var showEqualizerSheet by remember { mutableStateOf(false) }
     var showSubtitleSheet by remember { mutableStateOf(false) }
     var showQualitySheet by remember { mutableStateOf(false) }
     var showSpeedSheet by remember { mutableStateOf(false) }
@@ -176,6 +188,7 @@ fun ApexVideoPlayerView(
     var showGuideSheet by remember { mutableStateOf(false) }
 
     val anySheetOpen = showAudioSheet ||
+        showEqualizerSheet ||
         showSubtitleSheet ||
         showQualitySheet ||
         showSpeedSheet ||
@@ -183,6 +196,25 @@ fun ApexVideoPlayerView(
         showToolsSheet ||
         showOptionsSheet ||
         showGuideSheet
+
+    var walkthroughController by remember { mutableStateOf<WalkthroughSessionController?>(null) }
+    var walkthroughSnapshot by remember { mutableStateOf<WalkthroughPlayerSnapshot?>(null) }
+    var walkthroughUiTick by remember { mutableIntStateOf(0) }
+    var launchedFromExternalCaller by remember { mutableStateOf(false) }
+    val isWalkthroughActive = walkthroughController != null
+
+    val rootTopLeftInRoot = remember { arrayOf(Offset.Zero) }
+    val targetBoundsMap = remember { mutableStateMapOf<WalkthroughTargetId, Rect>() }
+
+    fun registerTargetBounds(targetId: WalkthroughTargetId, rootRect: Rect) {
+        val origin = rootTopLeftInRoot[0]
+        targetBoundsMap[targetId] = Rect(
+            left = rootRect.left - origin.x,
+            top = rootRect.top - origin.y,
+            right = rootRect.right - origin.x,
+            bottom = rootRect.bottom - origin.y
+        )
+    }
 
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     var screenshotMessage by remember { mutableStateOf<String?>(null) }
@@ -251,6 +283,106 @@ fun ApexVideoPlayerView(
                     liveZoomStateRef[0] = liveZoomStateRef[0].copy(offsetY = value)
                 }
             }
+        }
+    }
+
+    fun closeAllPlayerSheets() {
+        showAudioSheet = false
+        showEqualizerSheet = false
+        showSubtitleSheet = false
+        showQualitySheet = false
+        showSpeedSheet = false
+        showDisplaySheet = false
+        showToolsSheet = false
+        showOptionsSheet = false
+        showGuideSheet = false
+    }
+
+    fun startWalkthrough(startFeatureId: String? = null, fromExternalCaller: Boolean = false) {
+        if (walkthroughSnapshot == null) {
+            walkthroughSnapshot = WalkthroughPlayerSnapshot(
+                controlsVisible = controlsVisible,
+                isLocked = state.isLocked,
+                isNightMode = state.isNightMode,
+                playbackSpeed = state.playbackSpeed,
+                isTemporarySpeedActive = state.isTemporarySpeedActive,
+                isTemporarySpeedLocked = state.isTemporarySpeedLocked,
+                brightnessPercent = state.brightnessPercent,
+                nightModeBrightness = state.nightModeBrightness,
+                volumePercent = state.volumePercent,
+                audioBoostPercent = state.audioBoostPercent,
+                aspectRatio = state.aspectRatio,
+                equalizerState = state.equalizer,
+                zoomState = currentVisualZoomState()
+            )
+        }
+        launchedFromExternalCaller = launchedFromExternalCaller || fromExternalCaller
+        closeAllPlayerSheets()
+        if (state.isLocked) {
+            playerManager.setLocked(false)
+        }
+        controlsVisible = true
+        userInteractedTime = System.currentTimeMillis()
+        val auditCtx = FeatureAuditContext.from(
+            context = context,
+            playerState = playerManager.uiState.value,
+            settings = settings,
+            isInteractivePreview = playerManager.uiState.value.uri.isBlank()
+        )
+        val steps = PlayerFeatureRegistry.buildWalkthroughSteps(auditCtx)
+        walkthroughController = WalkthroughSessionController(steps = steps, initialFeatureId = startFeatureId)
+        walkthroughUiTick++
+    }
+
+    fun endWalkthroughAndRestore() {
+        val snap = walkthroughSnapshot
+        val shouldExitCaller = launchedFromExternalCaller
+        walkthroughController = null
+        walkthroughSnapshot = null
+        launchedFromExternalCaller = false
+        walkthroughUiTick++
+        closeAllPlayerSheets()
+
+        if (snap != null) {
+            playerManager.setLocked(snap.isLocked)
+            if (playerManager.uiState.value.isNightMode != snap.isNightMode) {
+                playerManager.toggleNightMode()
+            }
+            if (snap.isNightMode) {
+                playerManager.setBrightnessPercent(snap.nightModeBrightness)
+            } else {
+                playerManager.setBrightnessPercent(snap.brightnessPercent)
+            }
+            playerManager.setVolumePercent(snap.volumePercent)
+            playerManager.setAudioBoostPercent(snap.audioBoostPercent)
+            playerManager.setAspectRatio(snap.aspectRatio)
+            playerManager.setTemporarySpeedLocked(snap.isTemporarySpeedLocked, state.temporarySpeedValue)
+            playerManager.setPlaybackSpeed(snap.playbackSpeed)
+            playerManager.restoreEqualizerState(snap.equalizerState)
+            applyZoomImmediate(snap.zoomState)
+            controlsVisible = snap.controlsVisible
+        }
+        userInteractedTime = System.currentTimeMillis()
+        if (shouldExitCaller) {
+            onWalkthroughExitToCaller()
+        }
+    }
+
+    LaunchedEffect(externalWalkthroughToken) {
+        if (externalWalkthroughToken != null) {
+            startWalkthrough(
+                startFeatureId = externalWalkthroughFeatureId,
+                fromExternalCaller = true
+            )
+            onWalkthroughLaunched()
+        }
+    }
+
+    BackHandler(enabled = isWalkthroughActive || showEqualizerSheet || showGuideSheet) {
+        when {
+            showEqualizerSheet -> showEqualizerSheet = false
+            showGuideSheet -> showGuideSheet = false
+            isWalkthroughActive -> endWalkthroughAndRestore()
         }
     }
 
@@ -357,9 +489,10 @@ fun ApexVideoPlayerView(
         state.isPlaying,
         state.isLocked,
         settings.controlsTimeoutSec,
-        anySheetOpen
+        anySheetOpen,
+        isWalkthroughActive
     ) {
-        if (controlsVisible && !anySheetOpen && (state.isPlaying || state.isLocked)) {
+        if (controlsVisible && !anySheetOpen && !isWalkthroughActive && (state.isPlaying || state.isLocked)) {
             val baseTimeoutMs = settings.controlsTimeoutSec.coerceAtLeast(2) * 1000L
             val effectiveTimeoutMs = if (state.isLocked) minOf(baseTimeoutMs, 2600L) else baseTimeoutMs
             delay(effectiveTimeoutMs)
@@ -529,10 +662,13 @@ fun ApexVideoPlayerView(
         modifier = modifier
             .fillMaxSize()
             .background(PlayerPalette.background)
+            .onGloballyPositioned { coords ->
+                rootTopLeftInRoot[0] = coords.boundsInRoot().topLeft
+            }
             .testTag("player_screen_root")
     ) {
         // Video Thumbnail Preview Overlay when buffering or loading frames
-        if (!state.isAudioOnlyMode && (state.isBuffering || state.videoWidthPx == 0)) {
+        if (state.uri.isNotBlank() && !state.isAudioOnlyMode && (state.isBuffering || state.videoWidthPx == 0)) {
             val cachedThumb = remember(state.uri) { com.example.ui.components.VideoThumbnailLoader.getCached(state.uri, false) }
             Box(
                 modifier = Modifier
@@ -857,7 +993,8 @@ fun ApexVideoPlayerView(
                 },
                 onGestureInteraction = {
                     userInteractedTime = System.currentTimeMillis()
-                }
+                },
+                onRegisterTargetBounds = { id, rect -> registerTargetBounds(id, rect) }
             )
 
             // VERTICAL MODE SUBTITLES: Positioned at the bottom of the screen (not on video)
@@ -882,7 +1019,13 @@ fun ApexVideoPlayerView(
                 state = state,
                 isLandscape = isLandscape,
                 seekStepSec = settings.seekDurationSec,
-                onBack = onBack,
+                onBack = {
+                    if (isWalkthroughActive) {
+                        endWalkthroughAndRestore()
+                    } else {
+                        onBack()
+                    }
+                },
                 onPlayPause = {
                     playerManager.togglePlayPause()
                     userInteractedTime = System.currentTimeMillis()
@@ -922,6 +1065,7 @@ fun ApexVideoPlayerView(
                     userInteractedTime = System.currentTimeMillis()
                 },
                 onOpenAudioSheet = { showAudioSheet = true },
+                onOpenEqualizerSheet = { showEqualizerSheet = true },
                 onOpenSubtitleSheet = { showSubtitleSheet = true },
                 onOpenQualitySheet = { showQualitySheet = true },
                 onOpenSpeedSheet = { showSpeedSheet = true },
@@ -934,7 +1078,8 @@ fun ApexVideoPlayerView(
                 onSeekToLiveEdge = {
                     playerManager.seekToLiveEdge()
                     userInteractedTime = System.currentTimeMillis()
-                }
+                },
+                onRegisterTargetBounds = { id, rect -> registerTargetBounds(id, rect) }
             )
 
             // Screenshot Saved Toast Pill
@@ -1081,11 +1226,26 @@ fun ApexVideoPlayerView(
                         isMuted = state.isMuted,
                         audioDelayMs = state.audioDelayMs,
                         audioBoostPercent = state.audioBoostPercent,
+                        equalizer = state.equalizer,
                         onSelectTrack = { playerManager.selectAudioTrack(it) },
                         onToggleMute = { playerManager.toggleMute() },
                         onAdjustAudioDelay = { playerManager.adjustAudioDelay(it) },
                         onChangeAudioBoost = { playerManager.setAudioBoostPercent(it) },
+                        onOpenEqualizerSheet = { showEqualizerSheet = true },
                         onDismiss = { showAudioSheet = false }
+                    )
+                }
+
+                if (showEqualizerSheet) {
+                    AudioEqualizerSheet(
+                        equalizerState = state.equalizer,
+                        isMuted = state.isMuted,
+                        onToggleEnabled = { playerManager.setEqualizerEnabled(it) },
+                        onSelectPreset = { playerManager.selectEqualizerPreset(it) },
+                        onChangeBandGain = { idx, db -> playerManager.setEqualizerBandGain(idx, db) },
+                        onChangeBassBoost = { playerManager.setBassBoostPercent(it) },
+                        onReset = { playerManager.resetEqualizer() },
+                        onDismiss = { showEqualizerSheet = false }
                     )
                 }
 
@@ -1163,6 +1323,7 @@ fun ApexVideoPlayerView(
                         onTakeScreenshot = { captureAndSaveScreenshot() },
                         onToggleVideoUnderNotch = onUpdateVideoUnderNotch,
                         onOpenAudioSheet = { showAudioSheet = true },
+                        onOpenEqualizerSheet = { showEqualizerSheet = true },
                         onOpenDisplaySheet = { showDisplaySheet = true },
                         onSetPointA = { playerManager.setPointA() },
                         onSetPointB = { playerManager.setPointB() },
@@ -1228,14 +1389,114 @@ fun ApexVideoPlayerView(
 
                 if (showGuideSheet) {
                     PlayerGuideSheet(
-                        seekStepSec = settings.seekDurationSec,
-                        tempSpeedValue = state.temporarySpeedValue,
+                        playerState = state,
+                        settings = settings,
+                        isInteractivePreviewFallback = state.uri.isBlank(),
+                        hasCompletedWalkthrough = hasCompletedWalkthrough,
+                        onPlayWalkthrough = { startFeatureId ->
+                            startWalkthrough(startFeatureId = startFeatureId)
+                        },
                         onDismiss = {
                             showGuideSheet = false
                             userInteractedTime = System.currentTimeMillis()
                         }
                     )
                 }
+            }
+
+            val activeWalkthrough = walkthroughController
+            if (activeWalkthrough != null) {
+                @Suppress("UNUSED_EXPRESSION")
+                walkthroughUiTick
+                InteractiveWalkthroughOverlay(
+                    steps = activeWalkthrough.allSteps,
+                    currentIndex = activeWalkthrough.currentIndex,
+                    isCompleted = activeWalkthrough.isCompleted,
+                    skippedIds = activeWalkthrough.skippedFeatureIds,
+                    completedCount = activeWalkthrough.completedCount,
+                    targetBounds = targetBoundsMap,
+                    isSubSheetOpen = anySheetOpen,
+                    onPrevious = {
+                        activeWalkthrough.previous()
+                        walkthroughUiTick++
+                    },
+                    onNext = {
+                        activeWalkthrough.next()
+                        walkthroughUiTick++
+                    },
+                    onSkip = {
+                        activeWalkthrough.skip()
+                        walkthroughUiTick++
+                    },
+                    onFinish = {
+                        activeWalkthrough.finish()
+                        onWalkthroughCompleted()
+                        walkthroughUiTick++
+                    },
+                    onCancel = {
+                        endWalkthroughAndRestore()
+                    },
+                    onReplay = {
+                        activeWalkthrough.replay()
+                        walkthroughUiTick++
+                    },
+                    onRunFeatureDemo = { feature ->
+                        controlsVisible = true
+                        userInteractedTime = System.currentTimeMillis()
+                        when (feature.demoType) {
+                            FeatureDemoType.BRIGHTNESS_INTERACTIVE -> {
+                                val nextB = if (state.brightnessPercent < 0.7f) {
+                                    (state.brightnessPercent + 0.15f).coerceIn(0.05f, 0.95f)
+                                } else {
+                                    (state.brightnessPercent - 0.15f).coerceIn(0.05f, 0.95f)
+                                }
+                                playerManager.setBrightnessPercent(nextB)
+                            }
+                            FeatureDemoType.VOLUME_INTERACTIVE, FeatureDemoType.OPEN_AUDIO_SHEET -> {
+                                showAudioSheet = true
+                            }
+                            FeatureDemoType.OPEN_EQUALIZER -> {
+                                showEqualizerSheet = true
+                            }
+                            FeatureDemoType.OPEN_SUBTITLE_SHEET -> {
+                                showSubtitleSheet = true
+                            }
+                            FeatureDemoType.OPEN_SPEED_SHEET -> {
+                                showSpeedSheet = true
+                            }
+                            FeatureDemoType.TOGGLE_ROTATION -> {
+                                rotateScreen()
+                            }
+                            FeatureDemoType.OPEN_DISPLAY_SHEET -> {
+                                showDisplaySheet = true
+                            }
+                            FeatureDemoType.ZOOM_PINCH_DEMO -> {
+                                val nextScale = if (currentVisualZoomState().scale > 1.2f) {
+                                    VideoZoomState.DEFAULT
+                                } else {
+                                    VideoZoomState(scale = 1.6f, offsetX = 0f, offsetY = 0f)
+                                }
+                                animateZoomTo(nextScale)
+                            }
+                            FeatureDemoType.OPEN_QUALITY_SHEET -> {
+                                showQualitySheet = true
+                            }
+                            FeatureDemoType.OPEN_TOOLS_SHEET -> {
+                                showToolsSheet = true
+                            }
+                            FeatureDemoType.OPEN_OPTIONS_SHEET -> {
+                                showOptionsSheet = true
+                            }
+                            FeatureDemoType.TRANSPORT_SEEK_DEMO -> {
+                                playerManager.togglePlayPause()
+                            }
+                            FeatureDemoType.LIVE_CATCHUP_DEMO -> {
+                                playerManager.seekToLiveEdge()
+                            }
+                            else -> Unit
+                        }
+                    }
+                )
             }
         }
     }

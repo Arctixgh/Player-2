@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
@@ -108,10 +109,12 @@ fun AudioTrackSheet(
     isMuted: Boolean,
     audioDelayMs: Long,
     audioBoostPercent: Int,
+    equalizer: EqualizerState = EqualizerState(),
     onSelectTrack: (AudioTrackItem) -> Unit,
     onToggleMute: () -> Unit,
     onAdjustAudioDelay: (Long) -> Unit,
     onChangeAudioBoost: (Int) -> Unit,
+    onOpenEqualizerSheet: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     PrismBottomSheet(
@@ -253,6 +256,79 @@ fun AudioTrackSheet(
                                     .testTag("audio_boost_$preset")
                             )
                         }
+                    }
+                }
+
+                // 10-Band Audio Equalizer & Bass Booster Launcher
+                Surface(
+                    onClick = {
+                        onDismiss()
+                        onOpenEqualizerSheet()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("audio_sheet_open_eq_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (equalizer.enabled) PlayerPalette.accentSoft else PlayerPalette.surfaceSubtle,
+                    border = BorderStroke(
+                        1.dp,
+                        if (equalizer.enabled) PlayerPalette.accent else PlayerPalette.border
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (equalizer.enabled) PlayerPalette.accent.copy(alpha = 0.22f)
+                                    else PlayerPalette.surfaceElevated
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Equalizer,
+                                contentDescription = "Open 10-Band Audio Equalizer",
+                                tint = PlayerPalette.accent,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "10-Band Audio Equalizer",
+                                color = PlayerPalette.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = OutfitFontFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (equalizer.enabled) {
+                                    "ON • ${equalizer.preset.label} • Bass ${equalizer.bassBoostPercent}%"
+                                } else {
+                                    "Off • Tap to tune 10 bands, presets & Bass Boost"
+                                },
+                                color = if (equalizer.enabled) PlayerPalette.accent else PlayerPalette.textSecondary,
+                                fontSize = 11.sp,
+                                fontFamily = PlusJakartaFontFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = "Open",
+                            color = PlayerPalette.accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = JetBrainsMonoFontFamily
+                        )
                     }
                 }
             },
@@ -881,6 +957,7 @@ fun PlaybackToolsSheet(
     onTakeScreenshot: () -> Unit,
     onToggleVideoUnderNotch: (Boolean) -> Unit,
     onOpenAudioSheet: () -> Unit,
+    onOpenEqualizerSheet: () -> Unit = {},
     onOpenDisplaySheet: () -> Unit,
     onSetPointA: () -> Unit,
     onSetPointB: () -> Unit,
@@ -957,6 +1034,17 @@ fun PlaybackToolsSheet(
                 icon = Icons.Default.ScreenLockRotation,
                 active = state.isRotationLocked,
                 onClick = onToggleRotationLock
+            ),
+            SheetToolAction(
+                label = if (state.equalizer.enabled) "EQ: ${state.equalizer.preset.label}" else "Equalizer",
+                icon = Icons.Default.Equalizer,
+                active = state.equalizer.enabled,
+                activeTint = PlayerPalette.accent,
+                testTag = "tools_open_eq_tile",
+                onClick = {
+                    onDismiss()
+                    onOpenEqualizerSheet()
+                }
             ),
             SheetToolAction(
                 label = "Boost ${state.audioBoostPercent}%",
@@ -1501,387 +1589,6 @@ fun PlayerOptionsSheet(
 }
 
 // ==========================================
-// 8. Interactive Player Guide Sheet
-// ==========================================
-
-enum class GuideSectionCategory(val id: String, val label: String) {
-    ALL("ALL", "All Features"),
-    WHATS_NEW("WHATS_NEW", "What's New"),
-    GESTURES("GESTURES", "Gestures & 2x Hold"),
-    SLEEP_TIMER("SLEEP_TIMER", "Sleep Timer"),
-    IPTV_DRM("IPTV_DRM", "IPTV & ClearKey DRM"),
-    NAV_BAR("NAV_BAR", "Swipe Navigation"),
-    LOCK_PIP("LOCK_PIP", "Screen Lock & PiP"),
-    AUDIO_SUBS("AUDIO_SUBS", "Audio & Subtitles"),
-    UPDATES("UPDATES", "Auto Updates"),
-    DEEP_LINKS("DEEP_LINKS", "Deep Links")
-}
-
-@Composable
-fun PlayerGuideSheet(
-    seekStepSec: Int,
-    tempSpeedValue: Float,
-    onDismiss: () -> Unit
-) {
-    var selectedCategory by remember { mutableStateOf(GuideSectionCategory.ALL) }
-
-    PrismBottomSheet(
-        title = "PrismPlay Feature Guide",
-        subtitle = "v${BuildConfig.VERSION_NAME} guide for gesture sliders, shimmer UI, IPTV & tools",
-        onDismiss = onDismiss,
-        darkSurface = true,
-        scrollable = true
-    ) {
-        val isWide = LocalSheetWideLayout.current
-        val formattedSpeed = if (tempSpeedValue % 1f == 0f) {
-            "${tempSpeedValue.toInt()}x"
-        } else {
-            "${tempSpeedValue}x"
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("player_guide_sheet"),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // Horizontal Filter Chips
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .testTag("guide_category_filter_row"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                GuideSectionCategory.entries.forEach { category ->
-                    PlayerOptionChip(
-                        label = category.label,
-                        selected = selectedCategory == category,
-                        onClick = { selectedCategory = category },
-                        modifier = Modifier.testTag("guide_chip_${category.id.lowercase()}")
-                    )
-                }
-            }
-
-            // Quick Highlights Banner
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = PlayerPalette.accentSoft,
-                border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.45f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(PlayerPalette.accent.copy(alpha = 0.22f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.HelpOutline,
-                            contentDescription = null,
-                            tint = PlayerPalette.accent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = "Pro Tip: Swipe Down on Any Sheet to Dismiss",
-                            color = PlayerPalette.textPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = OutfitFontFamily
-                        )
-                        Text(
-                            text = "Every bottom sheet inside the player supports smooth downward drag-to-dismiss or tapping the top-right close (✕) button.",
-                            color = PlayerPalette.textSecondary,
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp,
-                            fontFamily = PlusJakartaFontFamily
-                        )
-                    }
-                }
-            }
-
-            val showWhatsNew = selectedCategory == GuideSectionCategory.ALL ||
-                selectedCategory == GuideSectionCategory.WHATS_NEW
-            val showGestures = selectedCategory == GuideSectionCategory.ALL ||
-                selectedCategory == GuideSectionCategory.GESTURES
-            val showSleepTimer = selectedCategory == GuideSectionCategory.ALL ||
-                selectedCategory == GuideSectionCategory.SLEEP_TIMER
-            val showIptv = selectedCategory == GuideSectionCategory.ALL ||
-                selectedCategory == GuideSectionCategory.IPTV_DRM
-            val showNavBar = selectedCategory == GuideSectionCategory.ALL ||
-                selectedCategory == GuideSectionCategory.NAV_BAR
-            val showLockPip = selectedCategory == GuideSectionCategory.ALL ||
-                selectedCategory == GuideSectionCategory.LOCK_PIP
-            val showAudioSubs = selectedCategory == GuideSectionCategory.ALL ||
-                selectedCategory == GuideSectionCategory.AUDIO_SUBS
-            val showUpdates = selectedCategory == GuideSectionCategory.ALL ||
-                selectedCategory == GuideSectionCategory.UPDATES
-            val showDeepLinks = selectedCategory == GuideSectionCategory.ALL ||
-                selectedCategory == GuideSectionCategory.DEEP_LINKS
-
-            if (showWhatsNew) {
-                PlayerSheetSectionLabel("Latest Updates (v${BuildConfig.VERSION_NAME})")
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("guide_whats_new_section"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = PlayerPalette.surfaceSubtle,
-                    border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.55f))
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        GuideItemRow(
-                            icon = Icons.Default.BrightnessMedium,
-                            title = "Interactive Overlay Brightness & Volume Sliders",
-                            description = "When player controls are visible, tap or drag directly along the left Brightness rail (1%–100% or 5%–95% Night Dim) and right Volume rail (0%–100% plus 100%–200% Loudness Booster). A thumb-free readout badge pops beside the slider as you scrub."
-                        )
-                        GuideItemRow(
-                            icon = Icons.AutoMirrored.Filled.VolumeUp,
-                            title = "Zero-Lag Gesture Sliding, Haptics & Hardware Sync",
-                            description = "Vertical slides on the left/right 40% respond instantaneously when reversing at 0%, 100%, or 200%, pulse lightly at threshold boundaries, sync with your device brightness on open and physical volume keys, and linger briefly after lift."
-                        )
-                        GuideItemRow(
-                            icon = Icons.Default.Layers,
-                            title = "Instant Cold-Start Shimmer & Stable Layouts",
-                            description = "Home, Library, Playlists, Online, and IPTV screens now render synchronized shimmer skeleton placeholders during cold starts so cards and rows never shift or flash while loading."
-                        )
-                        GuideItemRow(
-                            icon = Icons.Default.ZoomIn,
-                            title = "Pinch-to-Zoom (4.0x), Pan & Double-Tap Zoom",
-                            description = "Pinch outward anywhere on video to zoom up to 4.0x, pan smoothly with one finger while zoomed, double-tap center to toggle 2.0x Fit, or tap Reset Zoom anytime."
-                        )
-                    }
-                }
-            }
-
-            PlayerAdaptiveTwoPane(
-                isWide = isWide,
-                primaryWeight = 1f,
-                secondaryWeight = 1f,
-                primary = {
-                    if (showGestures) {
-                        PlayerSheetSectionLabel("1. Touch Gestures & 2x Hold Playback")
-                        PlayerSheetCard {
-                            GuideItemRow(
-                                icon = Icons.Default.BrightnessMedium,
-                                title = "Left Side Slide & Edge Slider: Brightness & Night Dim",
-                                description = "Slide vertically anywhere on the left 40% of the video canvas—or drag/tap the interactive left edge slider when controls are visible—to adjust screen brightness from 1% to 100% (initialized to your current screen brightness). In Night Mode, it smoothly adjusts extra-dimming (5%–95%) with a NIGHT badge."
-                            )
-                            GuideItemRow(
-                                icon = Icons.AutoMirrored.Filled.VolumeUp,
-                                title = "Right Side Slide & Edge Slider: Volume & 200% Booster",
-                                description = "Slide vertically anywhere on the right 40% of the video canvas—or drag/tap the interactive right edge slider when controls are visible—to adjust volume from 0% to 100% (synced with hardware volume buttons), and slide past the 100% notch to engage Loudness Booster up to 200%."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.Speed,
-                                title = "Center Area: Hold + Downward Swipe to Lock $formattedSpeed",
-                                description = "Touch and hold the center video area to engage $formattedSpeed speed. Swipe downward while holding to lock $formattedSpeed hands-free (a lock icon appears). Swipe upward or tap the circular indicator to unlock."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.TouchApp,
-                                title = "Single Tap Auto-Hide Controls",
-                                description = "Tap once anywhere on the video canvas to reveal or hide all player overlays. Active overlays and indicators automatically fade out after inactivity."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.FastForward,
-                                title = "Double-Tap Left / Center / Right",
-                                description = "Double-tap the left third to rewind -${seekStepSec}s, the right third to fast-forward +${seekStepSec}s, or the center zone to toggle 2.0x Zoom <-> Fit (or Play / Pause in Audio-Only mode)."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.ZoomIn,
-                                title = "Pinch-to-Zoom, Drag-to-Pan & Reset Zoom",
-                                description = "Pinch outward with two fingers to zoom smoothly up to 4.0x while keeping the exact video aspect ratio, or pinch inward to zoom back out. Drag with one or two fingers while zoomed to pan around the frame, tap the Reset Zoom pill (or Display -> Reset Zoom) to snap back to fit-to-screen, and zoom resets automatically whenever you switch channels or videos."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.Swipe,
-                                title = "Horizontal Timeline Scrub",
-                                description = "Drag horizontally left or right across the video (at 1.0x view) to preview and scrub accurately to any timestamp."
-                            )
-                        }
-                    }
-
-                    if (showSleepTimer) {
-                        PlayerSheetSectionLabel("2. Custom Input Sleep Timer")
-                        PlayerSheetCard {
-                            GuideItemRow(
-                                icon = Icons.Default.Bedtime,
-                                title = "Custom Hours & Minutes + Quick Presets",
-                                description = "Open Tools -> Sleep Timer to pick a quick preset (15m, 30m, 45m, 1h, 1.5h) or type any custom duration in Hours (0–24) and Minutes (0–59), then tap Start Timer."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.Tune,
-                                title = "Pause, Resume, Reset & Live Countdown",
-                                description = "While the timer runs, a live countdown badge appears in the top bar. You can Pause/Resume the countdown, Reset it back to its full duration, Update it with new hours/minutes, or Cancel it anytime. When time expires, playback pauses smoothly even in the background."
-                            )
-                        }
-                    }
-
-                    if (showIptv) {
-                        PlayerSheetSectionLabel("3. IPTV M3U/M3U8, EPG & ClearKey DRM")
-                        PlayerSheetCard {
-                            GuideItemRow(
-                                icon = Icons.Default.Refresh,
-                                title = "Automatic Startup Playlist Refresh & Offline Cache",
-                                description = "Remote M3U/M3U8 playlists automatically check for updates in the background when PrismPlay starts. Duplicate channels are merged cleanly, and your cached channels remain available if offline or if a server fails."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.Security,
-                                title = "ClearKey DRM (#KODIPROP) MPEG-DASH Support",
-                                description = "Parses #KODIPROP inputstream.adaptive.license_type=clearkey and hex/JWK license keys automatically, configuring Media3 ExoPlayer to play authorized DRM-protected DASH streams."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.LiveTv,
-                                title = "XMLTV EPG Guide & Custom HTTP Headers",
-                                description = "Attach an optional XMLTV URL to view Live Now / Up Next schedules matched by tvg-id, and configure custom User-Agent, Referer, Origin, or Authorization headers per playlist or channel."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.Tune,
-                                title = "Update M3U Link & Backup / Transfer",
-                                description = "Tap the link bar, 'Link' button, or overflow menu on any IPTV source card to update its M3U/M3U8 URL without losing favorites or EPG settings. Export or import all app settings and saved M3U playlist links anytime from Settings -> Backup & Transfer or IPTV -> Sources."
-                            )
-                        }
-                    }
-                },
-                secondary = {
-                    if (showNavBar) {
-                        PlayerSheetSectionLabel("4. Swipe Navigation, 18 Bar Styles & 53 Themes")
-                        PlayerSheetCard {
-                            GuideItemRow(
-                                icon = Icons.Default.Swipe,
-                                title = "Interactive Horizontal Swipe Navigation",
-                                description = "Slide your finger horizontally across the navigation bar to move the translucent glassmorphism indicator continuously with your finger. Release to settle smoothly into the highlighted destination."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.ViewCarousel,
-                                title = "18 Bar Styles, 53 Themes & Shimmer Cold Starts",
-                                description = "Customize PrismPlay in Settings with 53 color themes, 3 visual styles (Default, Glassy, Neo Brutalism), and 18 navigation bar styles with compact layout & tab reordering—paired with shimmer placeholders for instant, jitter-free startups."
-                            )
-                        }
-                    }
-
-                    if (showLockPip) {
-                        PlayerSheetSectionLabel("5. Screen Lock, PiP & Media Notification")
-                        PlayerSheetCard {
-                            GuideItemRow(
-                                icon = Icons.Default.PictureInPictureAlt,
-                                title = "In-App Floating PiP Window (Keep Browsing)",
-                                description = "Tap the PiP button while watching a video to minimize playback into a floating, draggable window. You stay inside the app to browse Home, Library, Playlists, Online, IPTV, and Settings without stopping playback! Tap to toggle controls, expand to fullscreen, or close."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.PictureInPicture,
-                                title = "Seamless System Picture-in-Picture (OS PiP)",
-                                description = "Pressing Home, navigating away, or pressing Back on Home while in-app floating PiP is active transitions smoothly into Android's native system PiP window. The video displays full-bleed with the correct aspect ratio, no residual app bars or layout artifacts, and continuous playback with Play/Pause and background audio controls."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.Close,
-                                title = "Media Notification Close (✕) Button",
-                                description = "Every media playback notification includes a direct Close (✕) cross action button alongside Play/Pause and track controls. Tap ✕ at any time from the notification shade or lock screen to immediately stop active streaming and dismiss the notification."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.Lock,
-                                title = "Screen Lock with Auto-Hiding Unlock & 2x",
-                                description = "Tap the Lock icon in the top bar to immediately lock all controls. The Unlock pill and circular $formattedSpeed badge auto-hide after a short delay; tap the screen anytime to reveal Unlock temporarily, or hold + swipe down for $formattedSpeed speed while locked."
-                            )
-                        }
-                    }
-
-                    if (showAudioSubs) {
-                        PlayerSheetSectionLabel("6. Audio, Subtitles, Quality & Frame Tools")
-                        PlayerSheetCard {
-                            GuideItemRow(
-                                icon = Icons.Default.Audiotrack,
-                                title = "Multi-Track Audio, Sync & 200% Booster",
-                                description = "Switch embedded audio tracks, fine-tune audio sync delay in ±50ms steps, or boost quiet dialogue up to 200%."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.Subtitles,
-                                title = "Subtitles, External SRT/VTT & 7 Bold Fonts",
-                                description = "Import local or remote SRT/VTT/ASS captions, shift subtitle timing (±50ms), and customize size, position, colors, edge strokes, and 7 bundled bold fonts."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.HighQuality,
-                                title = "Adaptive Quality, Buffer Profiles & A-B Loop",
-                                description = "Lock specific video resolutions, select Fast Start / Smooth Live / Unstable Wi-Fi buffer profiles, set A-B repeat markers, or step frame-by-frame."
-                            )
-                        }
-                    }
-
-                    if (showUpdates) {
-                        PlayerSheetSectionLabel("7. Automatic In-App Updates (GitHub Releases)")
-                        PlayerSheetCard {
-                            GuideItemRow(
-                                icon = Icons.Default.Refresh,
-                                title = "Automatic Fresh-Launch Check & Semantic Comparison",
-                                description = "Every time you open PrismPlay after closing it, the app silently checks Arctixgh/Player-2 GitHub Releases for a newer semantic version (ignoring draft and prerelease tags) using ETag-conditional requests to respect GitHub API rate limits. You are only prompted when an update is available, and tapping Later hides the prompt for the rest of that session."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.HighQuality,
-                                title = "In-App APK Download & Signature Verification",
-                                description = "Tap Update Now to automatically select the compatible APK asset for your device architecture, stream the download with live percentage progress, and verify the APK archive header, package ID, version progression, and signing certificate before installation."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.Security,
-                                title = "Install Unknown Apps Permission & Official Installer",
-                                description = "If Android requires 'Install unknown apps' permission for PrismPlay, tap 'Allow in Android Settings' to grant permission and return—the verified APK installs immediately via Android's official package installer while preserving all playlists, watch history, and settings."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.Tune,
-                                title = "Manual Check for Updates in Settings",
-                                description = "Open Settings -> Software Updates anytime to view your installed version, latest available release, last checked timestamp, and tap 'Check for Updates' or 'Update Now'."
-                            )
-                        }
-                    }
-
-                    if (showDeepLinks) {
-                        PlayerSheetSectionLabel("8. Universal Deep Links, Open With & External Media")
-                        PlayerSheetCard {
-                            GuideItemRow(
-                                icon = Icons.Default.Link,
-                                title = "Custom Deep Link Scheme (prismplay://)",
-                                description = "Launch PrismPlay directly from other apps, browsers, or shortcuts:\n• prismplay://play?url=VIDEO_URL&t=120\n• prismplay://playlist?url=PLAYLIST_URL\n• prismplay://queue?url=VIDEO_URL\n• prismplay://subtitle?url=SUBTITLE_URL\n• prismplay://history  •  prismplay://settings"
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.LiveTv,
-                                title = "Open With, Android Sharesheet & Smart Queueing",
-                                description = "Open MP4, MKV, WebM, AVI, MOV, audio files, HLS (M3U8), DASH (MPD), M3U playlists, and SRT/VTT/ASS subtitles from file managers, galleries, or browsers. If another video is already playing, PrismPlay lets you choose Play Now or Add to Queue without losing progress."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.Subtitles,
-                                title = "External Subtitles & M3U Playlist Recognition",
-                                description = "Opening an SRT, VTT, or ASS/SSA subtitle attaches it directly to the active video (preserving sync offset) or stages it for your next video. Opening an M3U/M3U8 playlist offers one-tap IPTV import while deduplicating existing playlists."
-                            )
-                            GuideItemRow(
-                                icon = Icons.Default.Security,
-                                title = "Verified HTTPS Android App Links & Security",
-                                description = "Verified HTTPS App Links are live at https://prismplay.arctixapis.workers.dev/open/<route> (backed by https://prismplay.arctixapis.workers.dev/.well-known/assetlinks.json). Supports play, stream, playlist, queue, subtitle, history, and settings routes. Unsafe schemes (javascript:, data:, intent:) and non-media links are rejected safely, and URLs are sanitized in logs."
-                            )
-                        }
-                    }
-                }
-            )
-        }
-    }
-}
-
-// ==========================================
 // Shared Adaptive & Dark-Cinema Sheet Building Blocks
 // ==========================================
 
@@ -1957,53 +1664,6 @@ private fun <T> PlayerWeightedGrid(
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun GuideItemRow(
-    icon: ImageVector,
-    title: String,
-    description: String
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(PlayerPalette.surfaceElevated),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = PlayerPalette.accent,
-                modifier = Modifier.size(17.dp)
-            )
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = title,
-                color = PlayerPalette.textPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = OutfitFontFamily
-            )
-            Text(
-                text = description,
-                color = PlayerPalette.textSecondary,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                fontFamily = PlusJakartaFontFamily
-            )
         }
     }
 }

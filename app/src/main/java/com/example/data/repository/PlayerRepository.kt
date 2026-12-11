@@ -181,6 +181,19 @@ class PlayerRepository(
     suspend fun setNavShowLabels(showLabels: Boolean) = preferences.updateNavShowLabels(showLabels)
     suspend fun setNavOrder(order: List<String>) = preferences.updateNavOrder(order)
     suspend fun setNavHiddenItems(hidden: Set<String>) = preferences.updateNavHiddenItems(hidden)
+    suspend fun setEqualizerConfig(
+        enabled: Boolean,
+        presetId: String,
+        bandLevelsDb: List<Float>,
+        customBandLevelsDb: List<Float>,
+        bassBoostPercent: Int
+    ) = preferences.updateEqualizerConfig(
+        enabled = enabled,
+        presetId = presetId,
+        bandLevelsDb = bandLevelsDb,
+        customBandLevelsDb = customBandLevelsDb,
+        bassBoostPercent = bassBoostPercent
+    )
     suspend fun applyImportedSettings(imported: PlayerSettings) = preferences.applySettings(imported)
 
     /**

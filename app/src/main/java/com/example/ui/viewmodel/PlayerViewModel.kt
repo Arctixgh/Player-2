@@ -38,6 +38,8 @@ import com.example.diagnostics.DiagnosticLogEntry
 import com.example.diagnostics.LogCategory
 import com.example.diagnostics.LogViewerFilter
 import com.example.player.ApexPlayerManager
+import com.example.player.EqualizerPreset
+import com.example.player.EqualizerState
 import com.example.player.PlayerUiState
 import com.example.player.PrismMediaSessionBridge
 import com.example.player.PrismQueueNavigator
@@ -229,6 +231,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _playbackQueue = MutableStateFlow<List<MediaItemModel>>(emptyList())
     val playbackQueue: StateFlow<List<MediaItemModel>> = _playbackQueue.asStateFlow()
 
+    data class WalkthroughLaunchRequest(
+        val startFeatureId: String? = null,
+        val token: Long = System.nanoTime()
+    )
+
+    private val _walkthroughLaunchRequest = MutableStateFlow<WalkthroughLaunchRequest?>(null)
+    val walkthroughLaunchRequest: StateFlow<WalkthroughLaunchRequest?> = _walkthroughLaunchRequest.asStateFlow()
+
+    private val _hasCompletedWalkthrough = MutableStateFlow(false)
+    val hasCompletedWalkthrough: StateFlow<Boolean> = _hasCompletedWalkthrough.asStateFlow()
+
+    private var walkthroughReturnDestination: AppDestination? = null
+
     private var deepLinkResolveJob: Job? = null
     private var feedbackDismissJob: Job? = null
     private var lastRetryableAction: ParsedDeepLinkAction? = null
@@ -268,6 +283,43 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     playerManager.setStreamingQualityLimit(qualityLimit)
                     playerManager.setStreamBufferMode(bufferMode)
                 }
+        }
+
+        val initialSettings = repository.preferences.readStartupSettingsSync()
+        playerManager.syncEqualizerSettings(
+            enabled = initialSettings.eqEnabled,
+            presetId = initialSettings.eqPreset,
+            bandLevelsDb = initialSettings.eqBandLevelsDb,
+            customBandLevelsDb = initialSettings.eqCustomBandLevelsDb,
+            bassBoostPercent = initialSettings.eqBassBoostPercent
+        )
+
+        viewModelScope.launch {
+            settings
+                .map { s ->
+                    listOf(
+                        s.eqEnabled,
+                        s.eqPreset,
+                        s.eqBandLevelsDb,
+                        s.eqCustomBandLevelsDb,
+                        s.eqBassBoostPercent
+                    )
+                }
+                .distinctUntilChanged()
+                .collect {
+                    val s = settings.value
+                    playerManager.syncEqualizerSettings(
+                        enabled = s.eqEnabled,
+                        presetId = s.eqPreset,
+                        bandLevelsDb = s.eqBandLevelsDb,
+                        customBandLevelsDb = s.eqCustomBandLevelsDb,
+                        bassBoostPercent = s.eqBassBoostPercent
+                    )
+                }
+        }
+
+        playerManager.onEqualizerStateChanged = { eq ->
+            persistEqualizerState(eq)
         }
 
         viewModelScope.launch {
@@ -424,9 +476,40 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         playerManager.stopPlaybackAndNotification()
     }
 
+    fun launchInteractiveWalkthrough(startFeatureId: String? = null) {
+        val current = _currentDestination.value
+        walkthroughReturnDestination = if (current != AppDestination.PLAYER) current else null
+        _walkthroughLaunchRequest.value = WalkthroughLaunchRequest(startFeatureId = startFeatureId)
+        if (current != AppDestination.PLAYER) {
+            _currentDestination.value = AppDestination.PLAYER
+        }
+    }
+
+    fun consumeWalkthroughLaunchRequest() {
+        _walkthroughLaunchRequest.value = null
+    }
+
+    fun markWalkthroughCompleted() {
+        _hasCompletedWalkthrough.value = true
+    }
+
+    fun exitWalkthroughSession() {
+        val returnDest = walkthroughReturnDestination
+        walkthroughReturnDestination = null
+        if (returnDest != null && _currentDestination.value == AppDestination.PLAYER) {
+            _currentDestination.value = returnDest
+        }
+    }
+
     fun navigateBack(): Boolean {
         return when {
             _currentDestination.value == AppDestination.PLAYER -> {
+                val returnDest = walkthroughReturnDestination
+                if (returnDest != null) {
+                    walkthroughReturnDestination = null
+                    _currentDestination.value = returnDest
+                    return true
+                }
                 recordCurrentProgress()
                 playerManager.stopPlaybackAndNotification()
                 _isInAppPip.value = false
@@ -1247,6 +1330,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             playerManager.setSubtitleFontSize(decoded.subtitleFontSize)
             playerManager.setStreamingQualityLimit(decoded.streamingQualityLimit)
             playerManager.setStreamBufferMode(decoded.streamBufferMode)
+            playerManager.syncEqualizerSettings(
+                enabled = decoded.eqEnabled,
+                presetId = decoded.eqPreset,
+                bandLevelsDb = decoded.eqBandLevelsDb,
+                customBandLevelsDb = decoded.eqCustomBandLevelsDb,
+                bassBoostPercent = decoded.eqBassBoostPercent
+            )
             AppLogger.info(
                 category = LogCategory.SYSTEM,
                 component = "Backup",
@@ -1254,6 +1344,38 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             )
             onResult(true, "Settings imported and applied")
         }
+    }
+
+    private fun persistEqualizerState(eq: EqualizerState) {
+        viewModelScope.launch {
+            repository.setEqualizerConfig(
+                enabled = eq.enabled,
+                presetId = eq.preset.id,
+                bandLevelsDb = eq.activeBandLevelsDb,
+                customBandLevelsDb = eq.customBandLevelsDb,
+                bassBoostPercent = eq.bassBoostPercent
+            )
+        }
+    }
+
+    fun setEqualizerEnabled(enabled: Boolean) {
+        playerManager.setEqualizerEnabled(enabled)
+    }
+
+    fun selectEqualizerPreset(preset: EqualizerPreset) {
+        playerManager.selectEqualizerPreset(preset)
+    }
+
+    fun setEqualizerBandGain(bandIndex: Int, gainDb: Float) {
+        playerManager.setEqualizerBandGain(bandIndex, gainDb)
+    }
+
+    fun setBassBoostPercent(percent: Int) {
+        playerManager.setBassBoostPercent(percent)
+    }
+
+    fun resetEqualizer() {
+        playerManager.resetEqualizer()
     }
 
     fun exportM3uLinksToUri(

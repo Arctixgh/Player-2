@@ -226,11 +226,13 @@ class ApexPlayerManager(private val context: Context) {
 
     private var savedSpeed: Float = 1.0f
     private var loudnessEnhancer: LoudnessEnhancer? = null
+    private val equalizerDspController = AudioEqualizerDspController()
     private var attachedAudioSessionId: Int = C.AUDIO_SESSION_ID_UNSET
     private var hasExplicitBrightnessOverride: Boolean = false
 
     var onMediaCompleted: (() -> Unit)? = null
     var onExternalPlaybackClosed: (() -> Unit)? = null
+    var onEqualizerStateChanged: ((EqualizerState) -> Unit)? = null
 
     init {
         AppLogger.init(context)
@@ -1162,6 +1164,7 @@ class ApexPlayerManager(private val context: Context) {
         if (isReleased) return
         val oldPlayer = player
         releaseLoudnessEnhancer()
+        equalizerDspController.release()
         PrismMediaSessionBridge.detachPlayer(oldPlayer)
         try {
             oldPlayer.stop()
@@ -1913,6 +1916,7 @@ class ApexPlayerManager(private val context: Context) {
     private fun attachOrUpdateAudioBooster(sessionId: Int = player.audioSessionId) {
         if (sessionId == C.AUDIO_SESSION_ID_UNSET || sessionId <= 0) {
             releaseLoudnessEnhancer()
+            equalizerDspController.release()
             return
         }
         if (attachedAudioSessionId != sessionId || loudnessEnhancer == null) {
@@ -1923,10 +1927,10 @@ class ApexPlayerManager(private val context: Context) {
             } catch (_: Throwable) {
                 loudnessEnhancer = null
                 attachedAudioSessionId = C.AUDIO_SESSION_ID_UNSET
-                return
             }
         }
         applyBoosterGain()
+        applyEqualizerToAudioSession(sessionId)
     }
 
     private fun applyBoosterGain() {
@@ -1950,6 +1954,124 @@ class ApexPlayerManager(private val context: Context) {
         }
         loudnessEnhancer = null
         attachedAudioSessionId = C.AUDIO_SESSION_ID_UNSET
+    }
+
+    private fun applyEqualizerToAudioSession(sessionId: Int = player.audioSessionId) {
+        if (isReleased) return
+        val currentState = _uiState.value
+        val (backendLabel, available) = equalizerDspController.attachAndApply(
+            audioSessionId = if (sessionId == C.AUDIO_SESSION_ID_UNSET) -1 else sessionId,
+            state = currentState.equalizer,
+            isMuted = currentState.isMuted
+        )
+        _uiState.update { ui ->
+            if (ui.equalizer.dspBackendLabel == backendLabel && ui.equalizer.dspAvailable == available) {
+                ui
+            } else {
+                ui.copy(
+                    equalizer = ui.equalizer.copy(
+                        dspBackendLabel = backendLabel,
+                        dspAvailable = available
+                    )
+                )
+            }
+        }
+    }
+
+    private fun updateEqualizerState(transform: (EqualizerState) -> EqualizerState) {
+        if (isReleased) return
+        var latest: EqualizerState? = null
+        _uiState.update { ui ->
+            val next = transform(ui.equalizer)
+            latest = next
+            ui.copy(equalizer = next)
+        }
+        applyEqualizerToAudioSession()
+        latest?.let { updated ->
+            onEqualizerStateChanged?.invoke(_uiState.value.equalizer)
+        }
+    }
+
+    fun setEqualizerEnabled(enabled: Boolean) {
+        updateEqualizerState { it.copy(enabled = enabled) }
+    }
+
+    fun selectEqualizerPreset(preset: EqualizerPreset) {
+        updateEqualizerState { current ->
+            AudioEqualizerMath.applyPreset(current, preset).copy(enabled = true)
+        }
+    }
+
+    fun setEqualizerBandGain(bandIndex: Int, gainDb: Float) {
+        updateEqualizerState { current ->
+            AudioEqualizerMath.updateSingleBand(current, bandIndex, gainDb).copy(enabled = true)
+        }
+    }
+
+    fun setBassBoostPercent(percent: Int) {
+        updateEqualizerState { current ->
+            AudioEqualizerMath.updateBassBoost(current, percent).copy(enabled = true)
+        }
+    }
+
+    fun resetEqualizer() {
+        updateEqualizerState { current ->
+            AudioEqualizerMath.reset().copy(
+                dspBackendLabel = current.dspBackendLabel,
+                dspAvailable = current.dspAvailable
+            )
+        }
+    }
+
+    fun restoreEqualizerState(snapshot: EqualizerState) {
+        if (isReleased) return
+        _uiState.update { ui ->
+            ui.copy(
+                equalizer = snapshot.copy(
+                    bandLevelsDb = AudioEqualizerMath.sanitizeBandLevels(snapshot.bandLevelsDb),
+                    customBandLevelsDb = AudioEqualizerMath.sanitizeBandLevels(snapshot.customBandLevelsDb),
+                    bassBoostPercent = snapshot.bassBoostPercent.coerceIn(0, 100)
+                )
+            )
+        }
+        applyEqualizerToAudioSession()
+        onEqualizerStateChanged?.invoke(_uiState.value.equalizer)
+    }
+
+    fun syncEqualizerSettings(
+        enabled: Boolean,
+        presetId: String,
+        bandLevelsDb: List<Float>,
+        customBandLevelsDb: List<Float>,
+        bassBoostPercent: Int
+    ) {
+        if (isReleased) return
+        val resolvedPreset = EqualizerPreset.fromId(presetId)
+        val sanitizedBands = AudioEqualizerMath.sanitizeBandLevels(bandLevelsDb)
+        val sanitizedCustom = AudioEqualizerMath.sanitizeBandLevels(customBandLevelsDb)
+        val clampedBass = bassBoostPercent.coerceIn(0, 100)
+        _uiState.update { ui ->
+            val current = ui.equalizer
+            if (
+                current.enabled == enabled &&
+                current.preset == resolvedPreset &&
+                current.bandLevelsDb == sanitizedBands &&
+                current.customBandLevelsDb == sanitizedCustom &&
+                current.bassBoostPercent == clampedBass
+            ) {
+                return
+            }
+            ui.copy(
+                equalizer = current.copy(
+                    enabled = enabled,
+                    preset = resolvedPreset,
+                    bandLevelsDb = sanitizedBands,
+                    customBandLevelsDb = sanitizedCustom,
+                    bassBoostPercent = clampedBass
+                )
+            )
+        }
+        applyEqualizerToAudioSession()
     }
 
     fun setBrightnessPercent(percent: Float) {
@@ -2616,6 +2738,7 @@ class ApexPlayerManager(private val context: Context) {
         stopProgressPolling()
         sleepTimerJob?.cancel()
         releaseLoudnessEnhancer()
+        equalizerDspController.release()
         PrismMediaSessionBridge.detachPlayer(player)
         PrismMediaSessionBridge.setExternalStopCallback(null)
         PrismMediaSessionBridge.stopPlaybackService(context)

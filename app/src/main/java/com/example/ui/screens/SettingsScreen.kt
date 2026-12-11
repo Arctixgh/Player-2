@@ -79,6 +79,7 @@ import com.example.data.preferences.StreamingQualityLimit
 import com.example.diagnostics.DiagnosticsShareHelper
 import com.example.player.AspectRatioMode
 import com.example.player.PlayerGuideSheet
+import com.example.player.PlayerUiState
 import com.example.ui.components.ALL_PRISM_NAV_ITEMS
 import com.example.ui.components.PrismBadge
 import com.example.ui.components.PrismButton
@@ -151,6 +152,9 @@ fun SettingsScreen(
     onImportSettings: (Uri, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
     onExportM3uLinks: (Uri, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
     onImportM3uLinks: (Uri, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
+    playerState: PlayerUiState = PlayerUiState(),
+    hasCompletedWalkthrough: Boolean = false,
+    onPlayWalkthrough: (String?) -> Unit = {},
     onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -953,7 +957,7 @@ fun SettingsScreen(
             SettingsGroup(title = "Help & About") {
                 SettingsActionRow(
                     title = "PrismPlay Feature Guide",
-                    subtitle = "What's new, gesture sliders, shimmer UI, 2x hold, sleep timer & IPTV",
+                    subtitle = "Interactive walkthrough, 10-band equalizer, bass booster & live HUD audit",
                     icon = Icons.AutoMirrored.Filled.HelpOutline,
                     accent = colors.accent,
                     accentSoft = colors.accentSoft,
@@ -976,8 +980,14 @@ fun SettingsScreen(
 
     if (showGuideSheet) {
         PlayerGuideSheet(
-            seekStepSec = settings.seekDurationSec,
-            tempSpeedValue = settings.temporarySpeed,
+            playerState = playerState,
+            settings = settings,
+            isInteractivePreviewFallback = playerState.uri.isBlank(),
+            hasCompletedWalkthrough = hasCompletedWalkthrough,
+            onPlayWalkthrough = { startFeatureId ->
+                showGuideSheet = false
+                onPlayWalkthrough(startFeatureId)
+            },
             onDismiss = { showGuideSheet = false }
         )
     }

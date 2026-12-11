@@ -136,7 +136,8 @@ data class PlayerUiState(
     val isLiveStream: Boolean = false,
     val isAtLiveEdge: Boolean = true,
     val liveOffsetMs: Long = 0L,
-    val currentSubtitleText: String = ""
+    val currentSubtitleText: String = "",
+    val equalizer: EqualizerState = EqualizerState()
 )
 
 fun formatSleepTimerCountdown(remainingSec: Long): String {

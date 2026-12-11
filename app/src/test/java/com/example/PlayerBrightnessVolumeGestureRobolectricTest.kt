@@ -14,8 +14,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import com.example.data.preferences.PlayerSettings
 import com.example.player.PlayerGestureOverlay
 import com.example.player.PlayerGuideSheet
+import com.example.player.PlayerUiState
 import com.example.player.applyIncrementalBrightnessDelta
 import com.example.player.applyIncrementalVolumeDelta
 import com.example.player.resolveEdgeSliderValueFromY
@@ -257,14 +259,15 @@ class PlayerBrightnessVolumeGestureRobolectricTest {
     }
 
     @Test
-    fun `player guide sheet displays latest updates section and filters by whats new`() {
+    fun `player guide sheet displays dynamic feature audit and filters by category`() {
         composeRule.setContent {
             ApexPlayerTheme {
                 CompositionLocalProvider(LocalUseInWindowSheetOverlay provides true) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         PlayerGuideSheet(
-                            seekStepSec = 10,
-                            tempSpeedValue = 2.0f,
+                            playerState = PlayerUiState(hasVideoTrack = true),
+                            settings = PlayerSettings(),
+                            onPlayWalkthrough = {},
                             onDismiss = {}
                         )
                     }
@@ -273,18 +276,18 @@ class PlayerBrightnessVolumeGestureRobolectricTest {
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("guide_chip_whats_new", useUnmergedTree = true)
+        composeRule.onNodeWithTag("guide_play_walkthrough_button", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("guide_chip_audio", useUnmergedTree = true)
             .performScrollTo()
             .assertIsDisplayed()
             .performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("guide_whats_new_section", useUnmergedTree = true)
+        composeRule.onNodeWithText("10-Band Audio Equalizer", useUnmergedTree = true)
             .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNodeWithText("Interactive Overlay Brightness & Volume Sliders", useUnmergedTree = true)
-            .performScrollTo()
-            .assertIsDisplayed()
-        composeRule.onNodeWithText("Instant Cold-Start Shimmer & Stable Layouts", useUnmergedTree = true)
+        composeRule.onNodeWithText("Bass Booster", useUnmergedTree = true)
             .performScrollTo()
             .assertIsDisplayed()
     }

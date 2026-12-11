@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.GraphicEq
@@ -59,9 +60,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,6 +94,7 @@ fun PlayerControlsOverlay(
     onToggleRotationLock: () -> Unit,
     onToggleNightMode: () -> Unit,
     onOpenAudioSheet: () -> Unit,
+    onOpenEqualizerSheet: () -> Unit = {},
     onOpenSubtitleSheet: () -> Unit,
     onOpenQualitySheet: () -> Unit,
     onOpenSpeedSheet: () -> Unit,
@@ -100,6 +105,7 @@ fun PlayerControlsOverlay(
     onEnterPiP: () -> Unit,
     onUserInteraction: () -> Unit,
     onSeekToLiveEdge: () -> Unit = {},
+    onRegisterTargetBounds: (WalkthroughTargetId, Rect) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var showRemainingTime by remember { mutableStateOf(false) }
@@ -327,6 +333,21 @@ fun PlayerControlsOverlay(
                         }
 
                         PlayerCircleIconButton(
+                            icon = Icons.Default.Equalizer,
+                            contentDescription = "Audio Equalizer",
+                            size = topIconSize,
+                            iconSize = topGlyphSize,
+                            active = state.equalizer.enabled,
+                            onClick = {
+                                onOpenEqualizerSheet()
+                                onUserInteraction()
+                            },
+                            modifier = Modifier
+                                .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.EQUALIZER_BUTTON, it.boundsInRoot()) }
+                                .testTag("player_equalizer_button")
+                        )
+
+                        PlayerCircleIconButton(
                             icon = Icons.Default.Lock,
                             contentDescription = "Lock controls",
                             size = topIconSize,
@@ -335,7 +356,9 @@ fun PlayerControlsOverlay(
                                 onToggleLock()
                                 onUserInteraction()
                             },
-                            modifier = Modifier.testTag("player_lock_button")
+                            modifier = Modifier
+                                .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.LOCK_BUTTON, it.boundsInRoot()) }
+                                .testTag("player_lock_button")
                         )
 
                         if (state.hasVideoTrack && !state.isAudioOnlyMode) {
@@ -348,7 +371,9 @@ fun PlayerControlsOverlay(
                                     onUserInteraction()
                                     onEnterPiP()
                                 },
-                                modifier = Modifier.testTag("player_pip_button")
+                                modifier = Modifier
+                                    .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.PIP_BUTTON, it.boundsInRoot()) }
+                                    .testTag("player_pip_button")
                             )
                         }
 
@@ -373,13 +398,16 @@ fun PlayerControlsOverlay(
                                 onOpenOptionsSheet()
                                 onUserInteraction()
                             },
-                            modifier = Modifier.testTag("player_more_button")
+                            modifier = Modifier
+                                .onGloballyPositioned { onRegisterTargetBounds(WalkthroughTargetId.MORE_OPTIONS_BUTTON, it.boundsInRoot()) }
+                                .testTag("player_more_button")
                         )
                     }
 
                     // Active Status Chips (only shown when a mode is actively toggled on)
                     val sleepRemainingMs = (state.sleepTimerRemainingSec ?: 0L) * 1000L
                     val hasActiveBadges = state.isLiveStream ||
+                        state.equalizer.enabled ||
                         state.audioBoostPercent > 100 ||
                         state.isNightMode ||
                         state.isRotationLocked ||
@@ -399,6 +427,24 @@ fun PlayerControlsOverlay(
                                     tint = if (state.isAtLiveEdge) PlayerPalette.danger else PlayerPalette.warning,
                                     onClick = {
                                         onSeekToLiveEdge()
+                                        onUserInteraction()
+                                    },
+                                    modifier = Modifier.onGloballyPositioned {
+                                        onRegisterTargetBounds(WalkthroughTargetId.LIVE_EDGE_PILL, it.boundsInRoot())
+                                    }
+                                )
+                            }
+                            if (state.equalizer.enabled) {
+                                val bassSuffix = if (state.equalizer.bassBoostPercent > 0) {
+                                    " • Bass ${state.equalizer.bassBoostPercent}%"
+                                } else {
+                                    ""
+                                }
+                                PlayerStatusPill(
+                                    text = "EQ • ${state.equalizer.preset.label}$bassSuffix",
+                                    tint = PlayerPalette.accent,
+                                    onClick = {
+                                        onOpenEqualizerSheet()
                                         onUserInteraction()
                                     }
                                 )
@@ -456,7 +502,10 @@ fun PlayerControlsOverlay(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(transportSpacing)
+                        horizontalArrangement = Arrangement.spacedBy(transportSpacing),
+                        modifier = Modifier.onGloballyPositioned {
+                            onRegisterTargetBounds(WalkthroughTargetId.TRANSPORT_CENTER, it.boundsInRoot())
+                        }
                     ) {
                         PlayerCircleIconButton(
                             icon = Icons.Default.Replay10,
@@ -569,6 +618,9 @@ fun PlayerControlsOverlay(
                             },
                             modifier = Modifier
                                 .weight(1f)
+                                .onGloballyPositioned {
+                                    onRegisterTargetBounds(WalkthroughTargetId.SEEK_SLIDER, it.boundsInRoot())
+                                }
                                 .testTag("player_seek_slider")
                         )
 
@@ -601,7 +653,11 @@ fun PlayerControlsOverlay(
                                 onToggleOrientation()
                                 onUserInteraction()
                             },
-                            modifier = Modifier.testTag("btn_rotate_screen")
+                            modifier = Modifier
+                                .onGloballyPositioned {
+                                    onRegisterTargetBounds(WalkthroughTargetId.ROTATE_BUTTON, it.boundsInRoot())
+                                }
+                                .testTag("btn_rotate_screen")
                         )
                     }
 
@@ -640,6 +696,9 @@ fun PlayerControlsOverlay(
                                 },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .onGloballyPositioned {
+                                        onRegisterTargetBounds(WalkthroughTargetId.AUDIO_DOCK_BUTTON, it.boundsInRoot())
+                                    }
                                     .testTag("player_dock_audio")
                             )
 
@@ -654,6 +713,9 @@ fun PlayerControlsOverlay(
                                 },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .onGloballyPositioned {
+                                        onRegisterTargetBounds(WalkthroughTargetId.SUBTITLES_DOCK_BUTTON, it.boundsInRoot())
+                                    }
                                     .testTag("player_dock_subtitles")
                             )
 
@@ -668,6 +730,9 @@ fun PlayerControlsOverlay(
                                 },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .onGloballyPositioned {
+                                        onRegisterTargetBounds(WalkthroughTargetId.SPEED_DOCK_BUTTON, it.boundsInRoot())
+                                    }
                                     .testTag("player_dock_speed")
                             )
 
@@ -682,6 +747,9 @@ fun PlayerControlsOverlay(
                                 },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .onGloballyPositioned {
+                                        onRegisterTargetBounds(WalkthroughTargetId.QUALITY_DOCK_BUTTON, it.boundsInRoot())
+                                    }
                                     .testTag("player_dock_quality")
                             )
 
@@ -696,6 +764,9 @@ fun PlayerControlsOverlay(
                                 },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .onGloballyPositioned {
+                                        onRegisterTargetBounds(WalkthroughTargetId.DISPLAY_DOCK_BUTTON, it.boundsInRoot())
+                                    }
                                     .testTag("player_dock_display")
                             )
 
@@ -710,6 +781,9 @@ fun PlayerControlsOverlay(
                                 },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .onGloballyPositioned {
+                                        onRegisterTargetBounds(WalkthroughTargetId.TOOLS_DOCK_BUTTON, it.boundsInRoot())
+                                    }
                                     .testTag("player_dock_tools")
                             )
                         }
@@ -727,20 +801,24 @@ private fun PlayerCircleIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
-    iconSize: Dp = 20.dp
+    iconSize: Dp = 20.dp,
+    active: Boolean = false
 ) {
     Surface(
         onClick = onClick,
         modifier = modifier.size(size),
         shape = CircleShape,
-        color = PlayerPalette.overlayPill,
-        border = BorderStroke(1.dp, PlayerPalette.border)
+        color = if (active) PlayerPalette.accentSoft else PlayerPalette.overlayPill,
+        border = BorderStroke(
+            1.dp,
+            if (active) PlayerPalette.accent.copy(alpha = 0.7f) else PlayerPalette.border
+        )
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = PlayerPalette.textPrimary,
+                tint = if (active) PlayerPalette.accent else PlayerPalette.textPrimary,
                 modifier = Modifier.size(iconSize)
             )
         }
@@ -822,10 +900,12 @@ private fun PlayerDockAction(
 private fun PlayerStatusPill(
     text: String,
     tint: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Surface(
         onClick = onClick,
+        modifier = modifier,
         shape = CircleShape,
         color = PlayerPalette.overlayPill,
         border = BorderStroke(1.dp, tint.copy(alpha = 0.55f))

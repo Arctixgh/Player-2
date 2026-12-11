@@ -12,6 +12,8 @@ import com.example.data.preferences.PlayerSettings
 import com.example.data.preferences.StreamBufferMode
 import com.example.data.preferences.StreamingQualityLimit
 import com.example.iptv.IptvM3uParser
+import com.example.player.AudioEqualizerMath
+import com.example.player.EqualizerPreset
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.PrismColorTheme
 import com.example.ui.theme.PrismVisualStyle
@@ -87,6 +89,11 @@ object PrismBackupSerializer {
             put("navShowLabels", settings.navShowLabels)
             put("navOrder", JSONArray(settings.navOrder))
             put("navHiddenItems", JSONArray(settings.navHiddenItems.toList()))
+            put("eqEnabled", settings.eqEnabled)
+            put("eqPreset", EqualizerPreset.fromId(settings.eqPreset).id)
+            put("eqBandLevelsDb", AudioEqualizerMath.serializeBandLevels(settings.eqBandLevelsDb))
+            put("eqCustomBandLevelsDb", AudioEqualizerMath.serializeBandLevels(settings.eqCustomBandLevelsDb))
+            put("eqBassBoostPercent", settings.eqBassBoostPercent.coerceIn(0, 100))
         }
 
         val root = JSONObject().apply {
@@ -177,6 +184,16 @@ object PrismBackupSerializer {
                 SubtitleFontOption.fromId(id).id
             } ?: fallback.subtitleFont
 
+            val eqPresetId = s.optString("eqPreset", "").takeIf { it.isNotBlank() }?.let { id ->
+                EqualizerPreset.fromId(id).id
+            } ?: fallback.eqPreset
+            val eqBands = s.optString("eqBandLevelsDb", "").takeIf { it.isNotBlank() }?.let { raw ->
+                AudioEqualizerMath.parseBandLevelsString(raw)
+            } ?: fallback.eqBandLevelsDb
+            val eqCustomBands = s.optString("eqCustomBandLevelsDb", "").takeIf { it.isNotBlank() }?.let { raw ->
+                AudioEqualizerMath.parseBandLevelsString(raw)
+            } ?: fallback.eqCustomBandLevelsDb
+
             val imported = PlayerSettings(
                 themeMode = themeMode,
                 colorTheme = colorTheme,
@@ -210,7 +227,12 @@ object PrismBackupSerializer {
                 navCompactMode = s.optBoolean("navCompactMode", fallback.navCompactMode),
                 navShowLabels = s.optBoolean("navShowLabels", fallback.navShowLabels),
                 navOrder = parsedNavOrder,
-                navHiddenItems = parsedNavHidden
+                navHiddenItems = parsedNavHidden,
+                eqEnabled = s.optBoolean("eqEnabled", fallback.eqEnabled),
+                eqPreset = eqPresetId,
+                eqBandLevelsDb = eqBands,
+                eqCustomBandLevelsDb = eqCustomBands,
+                eqBassBoostPercent = s.optInt("eqBassBoostPercent", fallback.eqBassBoostPercent).coerceIn(0, 100)
             )
             Result.success(imported)
         } catch (e: Exception) {
