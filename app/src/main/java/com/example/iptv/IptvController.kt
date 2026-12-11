@@ -15,7 +15,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,13 +40,25 @@ class IptvController(
         queueIndex: Int
     ) -> Unit
 ) {
+    private val _hasLoadedPlaylists = MutableStateFlow(false)
+    private val _hasLoadedChannels = MutableStateFlow(false)
+
+    val isInitialDataLoading: StateFlow<Boolean> = combine(
+        _hasLoadedPlaylists,
+        _hasLoadedChannels
+    ) { playlistsReady, channelsReady ->
+        !(playlistsReady && channelsReady)
+    }.stateIn(scope, SharingStarted.Eagerly, true)
+
     val playlists: StateFlow<List<IptvPlaylistEntity>> = repository.playlists
+        .onEach { _hasLoadedPlaylists.value = true }
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     val favoritePlaylists: StateFlow<List<IptvPlaylistEntity>> = repository.favoritePlaylists
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     val allChannels: StateFlow<List<IptvChannelEntity>> = repository.allChannels
+        .onEach { _hasLoadedChannels.value = true }
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     val favorites: StateFlow<List<IptvFavoriteEntity>> = repository.favorites

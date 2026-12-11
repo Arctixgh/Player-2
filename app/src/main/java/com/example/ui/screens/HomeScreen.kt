@@ -57,13 +57,15 @@ import com.example.R
 import com.example.data.model.FavoriteVideoEntity
 import com.example.data.model.MediaItemModel
 import com.example.data.model.WatchHistoryEntity
+import com.example.data.preferences.StartupUiHints
 import com.example.player.formatDuration
 import com.example.ui.components.PrismCard
 import com.example.ui.components.PrismEmptyState
 import com.example.ui.components.PrismIconButton
 import com.example.ui.components.PrismMediaCard
-import com.example.ui.components.PrismMediaCardSkeleton
+import com.example.ui.components.PrismMediaSectionShimmerRow
 import com.example.ui.components.PrismSectionHeader
+import com.example.ui.components.PrismShimmerBar
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PrismTheme
@@ -89,7 +91,9 @@ fun HomeScreen(
     onNavigateToLibrary: () -> Unit,
     onNavigateToPlaylists: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    isLoadingMedia: Boolean = false
+    isLoadingMedia: Boolean = false,
+    isLoadingLibraryData: Boolean = false,
+    startupHints: StartupUiHints = StartupUiHints()
 ) {
     val context = LocalContext.current
     val colors = PrismTheme.colors
@@ -144,9 +148,13 @@ fun HomeScreen(
                     isLoadingMedia &&
                     localVideos.isEmpty() &&
                     localAudio.isEmpty()
+                val showVaultLoadingPlaceholder = isLoadingLibraryData &&
+                    favorites.isEmpty() &&
+                    history.isEmpty()
                 OverviewMetricCard(
                     title = "Library",
-                    value = if (showMediaLoadingPlaceholder) "..." else "${localVideos.size + localAudio.size}",
+                    value = "${localVideos.size + localAudio.size}",
+                    isLoadingValue = showMediaLoadingPlaceholder,
                     icon = Icons.Default.VideoLibrary,
                     accent = colors.accent,
                     accentSoft = colors.accentSoft,
@@ -169,6 +177,7 @@ fun HomeScreen(
                 OverviewMetricCard(
                     title = "Vault",
                     value = "${favorites.size + history.size}",
+                    isLoadingValue = showVaultLoadingPlaceholder,
                     icon = Icons.Default.Favorite,
                     accent = colors.danger,
                     accentSoft = colors.dangerSoft,
@@ -192,50 +201,62 @@ fun HomeScreen(
         }
 
         // 3. Continue Watching (Resume Playback)
-        if (continueWatching.isNotEmpty()) {
+        val showContinueWatchingShimmer = continueWatching.isEmpty() &&
+            isLoadingLibraryData &&
+            startupHints.continueWatchingCount > 0
+        if (continueWatching.isNotEmpty() || showContinueWatchingShimmer) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrismSectionHeader(
                         title = "Continue Watching",
-                        actionLabel = "History",
-                        onActionClick = onNavigateToPlaylists,
+                        actionLabel = if (continueWatching.isNotEmpty()) "History" else null,
+                        onActionClick = if (continueWatching.isNotEmpty()) onNavigateToPlaylists else null,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(
-                            items = continueWatching.take(10),
-                            key = { it.uri },
-                            contentType = { "home_resume_card" }
-                        ) { entry ->
-                            val progress = if (entry.durationMs > 0L) {
-                                (entry.lastPositionMs.toFloat() / entry.durationMs.toFloat()).coerceIn(0f, 1f)
-                            } else 0f
-                            val remaining = (entry.durationMs - entry.lastPositionMs).coerceAtLeast(0L)
-                            PrismMediaCard(
-                                title = entry.title,
-                                subtitle = if (remaining > 0L) "${formatDuration(remaining)} left" else "Resume",
-                                uriString = entry.uri,
-                                durationMs = entry.durationMs,
-                                isStream = entry.isStream,
-                                progressFraction = progress,
-                                isFavorite = entry.uri in favoriteUris,
-                                onFavoriteClick = {
-                                    onToggleFavorite(
-                                        entry.uri,
-                                        entry.title,
-                                        entry.durationMs,
-                                        "",
-                                        entry.isStream
-                                    )
-                                },
-                                onClick = {
-                                    onPlayMedia(entry.uri, entry.title, entry.lastPositionMs, entry.isStream, entry.durationMs)
-                                },
-                                modifier = Modifier.width(232.dp)
-                            )
+                    if (showContinueWatchingShimmer) {
+                        PrismMediaSectionShimmerRow(
+                            cardWidth = 232.dp,
+                            count = startupHints.continueWatchingCount.coerceIn(1, 3),
+                            keyPrefix = "home_cw_shimmer",
+                            modifier = Modifier.testTag("home_loading_continue_watching")
+                        )
+                    } else {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(
+                                items = continueWatching.take(10),
+                                key = { it.uri },
+                                contentType = { "home_resume_card" }
+                            ) { entry ->
+                                val progress = if (entry.durationMs > 0L) {
+                                    (entry.lastPositionMs.toFloat() / entry.durationMs.toFloat()).coerceIn(0f, 1f)
+                                } else 0f
+                                val remaining = (entry.durationMs - entry.lastPositionMs).coerceAtLeast(0L)
+                                PrismMediaCard(
+                                    title = entry.title,
+                                    subtitle = if (remaining > 0L) "${formatDuration(remaining)} left" else "Resume",
+                                    uriString = entry.uri,
+                                    durationMs = entry.durationMs,
+                                    isStream = entry.isStream,
+                                    progressFraction = progress,
+                                    isFavorite = entry.uri in favoriteUris,
+                                    onFavoriteClick = {
+                                        onToggleFavorite(
+                                            entry.uri,
+                                            entry.title,
+                                            entry.durationMs,
+                                            "",
+                                            entry.isStream
+                                        )
+                                    },
+                                    onClick = {
+                                        onPlayMedia(entry.uri, entry.title, entry.lastPositionMs, entry.isStream, entry.durationMs)
+                                    },
+                                    modifier = Modifier.width(232.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -264,17 +285,12 @@ fun HomeScreen(
                         )
                     }
                 } else if (isLoadingMedia && localVideos.isEmpty()) {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    PrismMediaSectionShimmerRow(
+                        cardWidth = 216.dp,
+                        count = 3,
+                        keyPrefix = "home_skeleton",
                         modifier = Modifier.testTag("home_loading_videos")
-                    ) {
-                        items(count = 3, key = { "home_skeleton_$it" }) {
-                            PrismMediaCardSkeleton(
-                                modifier = Modifier.width(216.dp)
-                            )
-                        }
-                    }
+                    )
                 } else if (localVideos.isEmpty()) {
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         PrismEmptyState(
@@ -329,91 +345,116 @@ fun HomeScreen(
             }
         }
 
-        // 5. Local Audio Tracks (only when device has audio)
-        if (localAudio.isNotEmpty()) {
+        // 5. Local Audio Tracks (only when device has audio or expected audio from startup hints)
+        val showAudioShimmer = localAudio.isEmpty() &&
+            hasMediaPermission &&
+            isLoadingMedia &&
+            startupHints.localAudioCount > 0
+        if (localAudio.isNotEmpty() || showAudioShimmer) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrismSectionHeader(
                         title = "Audio Library",
-                        subtitle = "${localAudio.size} tracks",
-                        actionLabel = "See All",
-                        onActionClick = onNavigateToLibrary,
+                        subtitle = if (localAudio.isNotEmpty()) "${localAudio.size} tracks" else null,
+                        actionLabel = if (localAudio.isNotEmpty()) "See All" else null,
+                        onActionClick = if (localAudio.isNotEmpty()) onNavigateToLibrary else null,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(
-                            items = localAudio.take(10),
-                            key = { it.uri },
-                            contentType = { "home_audio_card" }
-                        ) { audio ->
-                            PrismMediaCard(
-                                title = audio.title,
-                                subtitle = audio.folderName?.takeIf { it.isNotBlank() } ?: audio.format,
-                                uriString = audio.uri,
-                                durationMs = audio.durationMs,
-                                isStream = false,
-                                isAudio = true,
-                                badgeLabel = audio.format,
-                                isFavorite = audio.uri in favoriteUris,
-                                onFavoriteClick = {
-                                    onToggleFavorite(
-                                        audio.uri,
-                                        audio.title,
-                                        audio.durationMs,
-                                        audio.format,
-                                        false
-                                    )
-                                },
-                                onClick = { onPlayMedia(audio.uri, audio.title, 0L, false, audio.durationMs) },
-                                modifier = Modifier.width(196.dp)
-                            )
+                    if (showAudioShimmer) {
+                        PrismMediaSectionShimmerRow(
+                            cardWidth = 196.dp,
+                            count = startupHints.localAudioCount.coerceIn(1, 3),
+                            keyPrefix = "home_audio_shimmer",
+                            modifier = Modifier.testTag("home_loading_audio")
+                        )
+                    } else {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(
+                                items = localAudio.take(10),
+                                key = { it.uri },
+                                contentType = { "home_audio_card" }
+                            ) { audio ->
+                                PrismMediaCard(
+                                    title = audio.title,
+                                    subtitle = audio.folderName?.takeIf { it.isNotBlank() } ?: audio.format,
+                                    uriString = audio.uri,
+                                    durationMs = audio.durationMs,
+                                    isStream = false,
+                                    isAudio = true,
+                                    badgeLabel = audio.format,
+                                    isFavorite = audio.uri in favoriteUris,
+                                    onFavoriteClick = {
+                                        onToggleFavorite(
+                                            audio.uri,
+                                            audio.title,
+                                            audio.durationMs,
+                                            audio.format,
+                                            false
+                                        )
+                                    },
+                                    onClick = { onPlayMedia(audio.uri, audio.title, 0L, false, audio.durationMs) },
+                                    modifier = Modifier.width(196.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // 6. Favorites (only when populated)
-        if (favorites.isNotEmpty()) {
+        // 6. Favorites (only when populated or expected from startup hints)
+        val showFavoritesShimmer = favorites.isEmpty() &&
+            isLoadingLibraryData &&
+            startupHints.favoritesCount > 0
+        if (favorites.isNotEmpty() || showFavoritesShimmer) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrismSectionHeader(
                         title = "Favorites",
-                        actionLabel = "Vault",
-                        onActionClick = onNavigateToPlaylists,
+                        actionLabel = if (favorites.isNotEmpty()) "Vault" else null,
+                        onActionClick = if (favorites.isNotEmpty()) onNavigateToPlaylists else null,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(
-                            items = favorites.take(10),
-                            key = { it.uri },
-                            contentType = { "home_fav_card" }
-                        ) { fav ->
-                            PrismMediaCard(
-                                title = fav.title,
-                                subtitle = if (fav.isStream) "Network Stream" else fav.resolution?.takeIf { it.isNotBlank() } ?: "Saved",
-                                uriString = fav.uri,
-                                durationMs = fav.durationMs,
-                                isStream = fav.isStream,
-                                isFavorite = true,
-                                onFavoriteClick = {
-                                    onToggleFavorite(
-                                        fav.uri,
-                                        fav.title,
-                                        fav.durationMs,
-                                        fav.resolution.orEmpty(),
-                                        fav.isStream
-                                    )
-                                },
-                                onClick = { onPlayMedia(fav.uri, fav.title, 0L, fav.isStream, fav.durationMs) },
-                                modifier = Modifier.width(210.dp)
-                            )
+                    if (showFavoritesShimmer) {
+                        PrismMediaSectionShimmerRow(
+                            cardWidth = 210.dp,
+                            count = startupHints.favoritesCount.coerceIn(1, 3),
+                            keyPrefix = "home_fav_shimmer",
+                            modifier = Modifier.testTag("home_loading_favorites")
+                        )
+                    } else {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(
+                                items = favorites.take(10),
+                                key = { it.uri },
+                                contentType = { "home_fav_card" }
+                            ) { fav ->
+                                PrismMediaCard(
+                                    title = fav.title,
+                                    subtitle = if (fav.isStream) "Network Stream" else fav.resolution?.takeIf { it.isNotBlank() } ?: "Saved",
+                                    uriString = fav.uri,
+                                    durationMs = fav.durationMs,
+                                    isStream = fav.isStream,
+                                    isFavorite = true,
+                                    onFavoriteClick = {
+                                        onToggleFavorite(
+                                            fav.uri,
+                                            fav.title,
+                                            fav.durationMs,
+                                            fav.resolution.orEmpty(),
+                                            fav.isStream
+                                        )
+                                    },
+                                    onClick = { onPlayMedia(fav.uri, fav.title, 0L, fav.isStream, fav.durationMs) },
+                                    modifier = Modifier.width(210.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -476,7 +517,8 @@ private fun OverviewMetricCard(
     accent: Color,
     accentSoft: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isLoadingValue: Boolean = false
 ) {
     val colors = PrismTheme.colors
     PrismCard(
@@ -505,14 +547,30 @@ private fun OverviewMetricCard(
                 )
             }
             Column {
-                Text(
-                    text = value,
-                    color = colors.textPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    maxLines = 1
-                )
+                if (isLoadingValue) {
+                    Box(
+                        modifier = Modifier
+                            .height(24.dp)
+                            .fillMaxWidth(0.55f),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        PrismShimmerBar(
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(18.dp)
+                        )
+                    }
+                } else {
+                    Text(
+                        text = value,
+                        color = colors.textPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        maxLines = 1
+                    )
+                }
                 Text(
                     text = title,
                     color = colors.textSecondary,

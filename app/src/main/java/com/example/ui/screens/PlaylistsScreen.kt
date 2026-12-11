@@ -59,13 +59,16 @@ import com.example.ui.components.PrismBottomSheet
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
 import com.example.ui.components.PrismCard
+import com.example.ui.components.PrismCompactEntryCardSkeleton
 import com.example.ui.components.PrismDialog
 import com.example.ui.components.PrismEmptyState
 import com.example.ui.components.PrismIconButton
 import com.example.ui.components.PrismMediaListRow
+import com.example.ui.components.PrismMediaListRowSkeleton
 import com.example.ui.components.PrismSegmentedControl
 import com.example.ui.components.PrismTextField
 import com.example.ui.components.PrismTopBar
+import com.example.ui.components.rememberPrismShimmerBrush
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PrismTheme
@@ -97,7 +100,8 @@ fun PlaylistsScreen(
     onClearAllHistory: () -> Unit,
     requestedTabIndex: Int? = null,
     onTabRequestConsumed: () -> Unit = {},
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    isLoadingData: Boolean = false
 ) {
     val colors = PrismTheme.colors
     var activeTab by remember { mutableStateOf(VaultTab.PLAYLISTS) }
@@ -155,9 +159,14 @@ fun PlaylistsScreen(
             .padding(top = topNavClearance)
             .testTag("playlists_screen")
     ) {
+        val vaultSubtitle = if (isLoadingData && playlists.isEmpty() && favorites.isEmpty() && history.isEmpty()) {
+            "Syncing media vault..."
+        } else {
+            "${playlists.size} playlists • ${favorites.size} favorites"
+        }
         PrismTopBar(
             title = "Media Vault",
-            subtitle = "${playlists.size} playlists • ${favorites.size} favorites",
+            subtitle = vaultSubtitle,
             applyStatusBarPadding = false,
             leading = {
                 PrismIconButton(
@@ -224,7 +233,13 @@ fun PlaylistsScreen(
         ) {
             when (activeTab) {
                 VaultTab.PLAYLISTS -> {
-                    if (playlists.isEmpty()) {
+                    if (playlists.isEmpty() && isLoadingData) {
+                        items(count = 4, key = { "vault_pl_shimmer_$it" }) { idx ->
+                            PrismCompactEntryCardSkeleton(
+                                modifier = if (idx == 0) Modifier.testTag("playlists_loading_shimmer") else Modifier
+                            )
+                        }
+                    } else if (playlists.isEmpty()) {
                         item {
                             PrismEmptyState(
                                 icon = Icons.AutoMirrored.Filled.QueueMusic,
@@ -306,7 +321,13 @@ fun PlaylistsScreen(
                 }
 
                 VaultTab.FAVORITES -> {
-                    if (favorites.isEmpty()) {
+                    if (favorites.isEmpty() && isLoadingData) {
+                        items(count = 5, key = { "vault_fav_shimmer_$it" }) { idx ->
+                            PrismMediaListRowSkeleton(
+                                modifier = if (idx == 0) Modifier.testTag("favorites_loading_shimmer") else Modifier
+                            )
+                        }
+                    } else if (favorites.isEmpty()) {
                         item {
                             PrismEmptyState(
                                 icon = Icons.Default.Favorite,
@@ -348,7 +369,13 @@ fun PlaylistsScreen(
                 }
 
                 VaultTab.HISTORY -> {
-                    if (history.isEmpty()) {
+                    if (history.isEmpty() && isLoadingData) {
+                        items(count = 5, key = { "vault_hist_shimmer_$it" }) { idx ->
+                            PrismMediaListRowSkeleton(
+                                modifier = if (idx == 0) Modifier.testTag("history_loading_shimmer") else Modifier
+                            )
+                        }
+                    } else if (history.isEmpty()) {
                         item {
                             PrismEmptyState(
                                 icon = Icons.Default.History,

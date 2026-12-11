@@ -2,20 +2,35 @@ package com.example
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.IptvDao
 import com.example.data.local.LocalMediaSnapshotCache
+import com.example.data.model.IptvCategoryCount
+import com.example.data.model.IptvChannelEntity
+import com.example.data.model.IptvEpgProgramEntity
+import com.example.data.model.IptvFavoriteEntity
+import com.example.data.model.IptvPlaylistEntity
+import com.example.data.model.IptvRecentChannelEntity
 import com.example.data.model.MediaItemModel
 import com.example.data.preferences.NavigationPosition
 import com.example.data.preferences.NavigationStyle
 import com.example.data.preferences.PlayerPreferences
 import com.example.data.preferences.PlayerSettings
+import com.example.data.preferences.StartupUiHints
 import com.example.diagnostics.AppLogger
 import com.example.diagnostics.LogCategory
+import com.example.iptv.IptvController
+import com.example.iptv.IptvRepository
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.IptvScreen
+import com.example.ui.screens.OnlineStreamScreen
+import com.example.ui.screens.PlaylistsScreen
 import com.example.ui.screens.VideoLibraryScreen
 import com.example.ui.theme.ApexPlayerTheme
 import com.example.ui.theme.AppThemeMode
@@ -26,8 +41,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -206,4 +225,221 @@ class StartupConsistencyRobolectricTest {
         composeRule.onNodeWithText("Scanning device media...").assertIsDisplayed()
         composeRule.onNodeWithText("Library is Empty").assertDoesNotExist()
     }
+
+    @Test
+    fun `startup ui hints persist counts synchronously across cold launches`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val writer = PlayerPreferences(context)
+        writer.updateStartupUiHints(
+            continueWatchingCount = 4,
+            historyCount = 12,
+            favoritesCount = 6,
+            bookmarksCount = 3,
+            playlistsCount = 2,
+            localVideoCount = 18,
+            localAudioCount = 9,
+            iptvPlaylistsCount = 2,
+            iptvChannelsCount = 140
+        )
+
+        val coldReader = PlayerPreferences(context)
+        val restored = coldReader.readStartupUiHintsSync()
+        assertEquals(4, restored.continueWatchingCount)
+        assertEquals(12, restored.historyCount)
+        assertEquals(6, restored.favoritesCount)
+        assertEquals(3, restored.bookmarksCount)
+        assertEquals(2, restored.playlistsCount)
+        assertEquals(18, restored.localVideoCount)
+        assertEquals(9, restored.localAudioCount)
+        assertEquals(2, restored.iptvPlaylistsCount)
+        assertEquals(140, restored.iptvChannelsCount)
+    }
+
+    @Test
+    fun `home screen renders section shimmers matching startup hints during cold start`() {
+        val hints = StartupUiHints(
+            continueWatchingCount = 3,
+            favoritesCount = 2,
+            localAudioCount = 3
+        )
+        composeRule.setContent {
+            ApexPlayerTheme {
+                HomeScreen(
+                    continueWatching = emptyList(),
+                    history = emptyList(),
+                    localVideos = emptyList(),
+                    localAudio = emptyList(),
+                    favorites = emptyList(),
+                    curatedStreams = emptyList(),
+                    isDarkTheme = true,
+                    topNavClearance = 0.dp,
+                    bottomNavClearance = 80.dp,
+                    hasMediaPermission = true,
+                    onRequestMediaPermission = {},
+                    onToggleTheme = {},
+                    onPlayMedia = { _, _, _, _, _ -> },
+                    onToggleFavorite = { _, _, _, _, _ -> },
+                    onNavigateToOnline = {},
+                    onNavigateToIptv = {},
+                    onNavigateToLibrary = {},
+                    onNavigateToPlaylists = {},
+                    onNavigateToSettings = {},
+                    isLoadingMedia = true,
+                    isLoadingLibraryData = true,
+                    startupHints = hints
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("home_loading_continue_watching").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_screen").performScrollToNode(hasTestTag("home_loading_videos"))
+        composeRule.onNodeWithTag("home_loading_videos").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_screen").performScrollToNode(hasTestTag("home_loading_audio"))
+        composeRule.onNodeWithTag("home_loading_audio").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_screen").performScrollToNode(hasTestTag("home_loading_favorites"))
+        composeRule.onNodeWithTag("home_loading_favorites").assertIsDisplayed()
+        composeRule.onNodeWithText("No Local Videos Found").assertDoesNotExist()
+    }
+
+    @Test
+    fun `online and vault screens render shimmer placeholders instead of flashing empty states`() {
+        composeRule.setContent {
+            ApexPlayerTheme {
+                OnlineStreamScreen(
+                    bookmarks = emptyList(),
+                    history = emptyList(),
+                    topNavClearance = 0.dp,
+                    bottomNavClearance = 80.dp,
+                    onPlayStream = { _, _, _ -> },
+                    onAddBookmark = { _, _, _, _, _ -> },
+                    onDeleteBookmark = {},
+                    onDeleteHistoryItem = {},
+                    isLoadingData = true,
+                    expectedBookmarksCount = 2,
+                    expectedHistoryCount = 2
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("online_stream_screen").performScrollToNode(hasTestTag("online_loading_bookmarks"))
+        composeRule.onNodeWithTag("online_loading_bookmarks").assertIsDisplayed()
+        composeRule.onNodeWithTag("online_stream_screen").performScrollToNode(hasTestTag("online_loading_history"))
+        composeRule.onNodeWithTag("online_loading_history").assertIsDisplayed()
+        composeRule.onNodeWithText("No Saved Bookmarks").assertDoesNotExist()
+    }
+
+    @Test
+    fun `playlists vault renders shimmer placeholders while room data initializes`() {
+        composeRule.setContent {
+            ApexPlayerTheme {
+                PlaylistsScreen(
+                    playlists = emptyList(),
+                    favorites = emptyList(),
+                    history = emptyList(),
+                    localVideos = emptyList(),
+                    curatedStreams = emptyList(),
+                    topNavClearance = 0.dp,
+                    bottomNavClearance = 80.dp,
+                    getPlaylistItems = { emptyFlow() },
+                    onCreatePlaylist = {},
+                    onDeletePlaylist = {},
+                    onAddToPlaylist = { _, _, _, _ -> },
+                    onRemovePlaylistItem = {},
+                    onPlayMedia = { _, _, _, _, _, _ -> },
+                    onToggleFavorite = { _, _, _, _, _ -> },
+                    onDeleteHistoryItem = {},
+                    onClearAllHistory = {},
+                    isLoadingData = true
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Syncing media vault...").assertIsDisplayed()
+        composeRule.onNodeWithTag("playlists_loading_shimmer").assertIsDisplayed()
+        composeRule.onNodeWithText("No Playlists Yet").assertDoesNotExist()
+    }
+
+    @Test
+    fun `iptv screen shows cold start shimmer until initial room snapshots arrive`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val playlistsFlow = MutableSharedFlow<List<IptvPlaylistEntity>>(replay = 1)
+        val channelsFlow = MutableSharedFlow<List<IptvChannelEntity>>(replay = 1)
+        val fakeDao = PendingEmissionIptvDao(playlistsFlow, channelsFlow)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val controller = IptvController(
+                repository = IptvRepository(context = context, iptvDao = fakeDao),
+                scope = scope,
+                onLaunchPlayback = { _, _, _, _, _, _, _ -> }
+            )
+            assertTrue(controller.isInitialDataLoading.value)
+
+            composeRule.setContent {
+                ApexPlayerTheme {
+                    IptvScreen(
+                        controller = controller,
+                        topNavClearance = 0.dp,
+                        bottomNavClearance = 80.dp
+                    )
+                }
+            }
+
+            composeRule.onNodeWithTag("iptv_loading_shimmer").assertIsDisplayed()
+
+            playlistsFlow.emit(emptyList())
+            channelsFlow.emit(emptyList())
+            composeRule.waitForIdle()
+
+            assertFalse(controller.isInitialDataLoading.value)
+        } finally {
+            scope.cancel()
+        }
+    }
+}
+
+private class PendingEmissionIptvDao(
+    private val playlistsFlow: Flow<List<IptvPlaylistEntity>>,
+    private val channelsFlow: Flow<List<IptvChannelEntity>>
+) : IptvDao {
+    override fun getAllPlaylists(): Flow<List<IptvPlaylistEntity>> = playlistsFlow
+    override suspend fun getAllPlaylistsOnce(): List<IptvPlaylistEntity> = emptyList()
+    override suspend fun getPlaylistById(playlistId: Long): IptvPlaylistEntity? = null
+    override suspend fun insertPlaylist(playlist: IptvPlaylistEntity): Long = 0L
+    override fun getFavoritePlaylists(): Flow<List<IptvPlaylistEntity>> = emptyFlow()
+    override suspend fun setPlaylistFavorite(playlistId: Long, isFavorite: Boolean) {}
+    override suspend fun renamePlaylist(playlistId: Long, newName: String) {}
+    override suspend fun updatePlaylistSourceUri(playlistId: Long, newSourceUri: String, sourceType: String) {}
+    override suspend fun updatePlaylistConfig(
+        playlistId: Long,
+        userAgent: String?,
+        referer: String?,
+        authHeader: String?,
+        customHeadersRaw: String?,
+        epgUrl: String?
+    ) {}
+    override suspend fun updatePlaylistEpgUrl(playlistId: Long, epgUrl: String?) {}
+    override suspend fun markPlaylistRefreshed(playlistId: Long, channelCount: Int, refreshedAt: Long) {}
+    override suspend fun markPlaylistError(playlistId: Long, errorMessage: String?) {}
+    override suspend fun markEpgRefreshed(playlistId: Long, refreshedAt: Long) {}
+    override suspend fun markEpgError(playlistId: Long, errorMessage: String?) {}
+    override suspend fun deletePlaylist(playlistId: Long) {}
+    override fun getChannelsForPlaylist(playlistId: Long): Flow<List<IptvChannelEntity>> = emptyFlow()
+    override fun getAllChannels(): Flow<List<IptvChannelEntity>> = channelsFlow
+    override suspend fun getChannelsForPlaylistOnce(playlistId: Long): List<IptvChannelEntity> = emptyList()
+    override suspend fun findChannelByStreamUrl(streamUrl: String): IptvChannelEntity? = null
+    override fun getCategoriesForPlaylist(playlistId: Long): Flow<List<IptvCategoryCount>> = emptyFlow()
+    override suspend fun deleteChannelsForPlaylist(playlistId: Long) {}
+    override suspend fun insertChannels(channels: List<IptvChannelEntity>) {}
+    override fun getAllFavorites(): Flow<List<IptvFavoriteEntity>> = emptyFlow()
+    override suspend fun isFavorite(streamUrl: String): Boolean = false
+    override suspend fun upsertFavorite(favorite: IptvFavoriteEntity) {}
+    override suspend fun deleteFavoriteByUrl(streamUrl: String) {}
+    override fun getRecentChannels(): Flow<List<IptvRecentChannelEntity>> = emptyFlow()
+    override suspend fun upsertRecentChannel(recent: IptvRecentChannelEntity) {}
+    override suspend fun deleteRecentByUrl(streamUrl: String) {}
+    override suspend fun clearRecentChannels() {}
+    override fun getUpcomingEpgPrograms(fromTimeMs: Long): Flow<List<IptvEpgProgramEntity>> = emptyFlow()
+    override fun getUpcomingEpgForPlaylist(playlistId: Long, fromTimeMs: Long): Flow<List<IptvEpgProgramEntity>> = emptyFlow()
+    override suspend fun deleteEpgForPlaylist(playlistId: Long) {}
+    override suspend fun insertEpgPrograms(programs: List<IptvEpgProgramEntity>) {}
 }

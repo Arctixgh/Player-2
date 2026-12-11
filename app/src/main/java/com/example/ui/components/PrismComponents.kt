@@ -8,6 +8,7 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -58,6 +59,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -109,6 +111,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -1924,22 +1927,58 @@ fun PrismMediaListRow(
 }
 
 @Composable
-fun PrismMediaCardSkeleton(
-    modifier: Modifier = Modifier
-) {
+fun rememberPrismShimmerBrush(spanPx: Float = 960f): Brush {
     val colors = PrismTheme.colors
-    val infiniteTransition = rememberInfiniteTransition(label = "media_card_skeleton_pulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.38f,
-        targetValue = 0.72f,
+    val visualStyle = PrismTheme.visualStyle
+    val infiniteTransition = rememberInfiniteTransition(label = "prism_shimmer_transition")
+    val progress by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
+            animation = tween(durationMillis = 1150, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
         ),
-        label = "skeleton_alpha"
+        label = "prism_shimmer_progress"
     )
-    val blockColor = colors.surfaceContainer.copy(alpha = pulseAlpha)
 
+    val baseColor = when (visualStyle) {
+        PrismVisualStyle.GLASSY -> colors.surfaceContainer.copy(alpha = if (colors.isDark) 0.72f else 0.78f)
+        else -> colors.surfaceContainer
+    }
+    val highlightColor = if (colors.isDark) {
+        lerp(colors.surfaceContainer, Color.White, 0.14f)
+    } else {
+        lerp(colors.surfaceContainer, Color.White, 0.68f)
+    }
+
+    val safeSpan = spanPx.coerceAtLeast(320f)
+    val startX = -safeSpan + (progress * safeSpan * 2.4f)
+    val endX = startX + (safeSpan * 0.72f)
+    return Brush.linearGradient(
+        colors = listOf(baseColor, highlightColor, baseColor),
+        start = Offset(startX, 0f),
+        end = Offset(endX, safeSpan * 0.36f)
+    )
+}
+
+@Composable
+fun PrismShimmerBar(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(6.dp),
+    brush: Brush = rememberPrismShimmerBrush()
+) {
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(brush)
+    )
+}
+
+@Composable
+fun PrismMediaCardSkeleton(
+    modifier: Modifier = Modifier,
+    shimmerBrush: Brush = rememberPrismShimmerBrush()
+) {
     PrismCard(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp)
@@ -1949,7 +1988,7 @@ fun PrismMediaCardSkeleton(
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                .background(blockColor)
+                .background(shimmerBrush)
         )
         Column(
             modifier = Modifier
@@ -1957,19 +1996,42 @@ fun PrismMediaCardSkeleton(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Box(
+            PrismShimmerBar(
+                brush = shimmerBrush,
+                shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
                     .fillMaxWidth(0.76f)
                     .height(14.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(blockColor)
             )
-            Box(
+            PrismShimmerBar(
+                brush = shimmerBrush,
+                shape = RoundedCornerShape(5.dp),
                 modifier = Modifier
                     .fillMaxWidth(0.48f)
                     .height(11.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(blockColor)
+            )
+        }
+    }
+}
+
+@Composable
+fun PrismMediaSectionShimmerRow(
+    cardWidth: Dp = 216.dp,
+    count: Int = 3,
+    keyPrefix: String = "media_section_shimmer",
+    modifier: Modifier = Modifier
+) {
+    val shimmerBrush = rememberPrismShimmerBrush()
+    LazyRow(
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        userScrollEnabled = false
+    ) {
+        items(count = count, key = { "${keyPrefix}_$it" }) {
+            PrismMediaCardSkeleton(
+                modifier = Modifier.width(cardWidth),
+                shimmerBrush = shimmerBrush
             )
         }
     }
@@ -1977,21 +2039,9 @@ fun PrismMediaCardSkeleton(
 
 @Composable
 fun PrismMediaListRowSkeleton(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shimmerBrush: Brush = rememberPrismShimmerBrush()
 ) {
-    val colors = PrismTheme.colors
-    val infiniteTransition = rememberInfiniteTransition(label = "media_row_skeleton_pulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.38f,
-        targetValue = 0.72f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "row_skeleton_alpha"
-    )
-    val blockColor = colors.surfaceContainer.copy(alpha = pulseAlpha)
-
     PrismCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp)
@@ -2003,30 +2053,272 @@ fun PrismMediaListRowSkeleton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
+            PrismShimmerBar(
+                brush = shimmerBrush,
+                shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
                     .width(104.dp)
                     .aspectRatio(16f / 10f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(blockColor)
             )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Box(
+                PrismShimmerBar(
+                    brush = shimmerBrush,
+                    shape = RoundedCornerShape(6.dp),
                     modifier = Modifier
                         .fillMaxWidth(0.78f)
                         .height(15.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(blockColor)
                 )
-                Box(
+                PrismShimmerBar(
+                    brush = shimmerBrush,
+                    shape = RoundedCornerShape(5.dp),
                     modifier = Modifier
                         .fillMaxWidth(0.52f)
                         .height(11.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(blockColor)
+                )
+            }
+            PrismShimmerBar(
+                brush = shimmerBrush,
+                shape = CircleShape,
+                modifier = Modifier.size(30.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun PrismCompactEntryCardSkeleton(
+    modifier: Modifier = Modifier,
+    showLeadingSquare: Boolean = true,
+    shimmerBrush: Brush = rememberPrismShimmerBrush()
+) {
+    PrismCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (showLeadingSquare) {
+                PrismShimmerBar(
+                    brush = shimmerBrush,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.size(44.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                PrismShimmerBar(
+                    brush = shimmerBrush,
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth(0.62f)
+                        .height(15.dp)
+                )
+                PrismShimmerBar(
+                    brush = shimmerBrush,
+                    shape = RoundedCornerShape(5.dp),
+                    modifier = Modifier
+                        .fillMaxWidth(0.40f)
+                        .height(11.dp)
+                )
+            }
+            PrismShimmerBar(
+                brush = shimmerBrush,
+                shape = CircleShape,
+                modifier = Modifier.size(32.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun PrismStreamListCardShimmer(
+    rowCount: Int = 2,
+    modifier: Modifier = Modifier,
+    shimmerBrush: Brush = rememberPrismShimmerBrush()
+) {
+    PrismCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        repeat(rowCount.coerceAtLeast(1)) { idx ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PrismShimmerBar(
+                        brush = shimmerBrush,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth(if (idx % 2 == 0) 0.56f else 0.68f)
+                            .height(14.dp)
+                    )
+                    PrismShimmerBar(
+                        brush = shimmerBrush,
+                        shape = RoundedCornerShape(5.dp),
+                        modifier = Modifier
+                            .fillMaxWidth(0.84f)
+                            .height(10.dp)
+                    )
+                }
+                PrismShimmerBar(
+                    brush = shimmerBrush,
+                    shape = CircleShape,
+                    modifier = Modifier.size(30.dp)
+                )
+                PrismShimmerBar(
+                    brush = shimmerBrush,
+                    shape = CircleShape,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+            if (idx < rowCount - 1) {
+                PrismDivider(modifier = Modifier.padding(horizontal = 14.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun PrismIptvChannelListSkeleton(
+    modifier: Modifier = Modifier,
+    shimmerBrush: Brush = rememberPrismShimmerBrush()
+) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val shape = RoundedCornerShape(16.dp)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = shape,
+        color = styledSurfaceColor(colors.surface, visualStyle, colors.isDark),
+        border = styledBorderStroke(colors.borderSubtle, visualStyle, colors.isDark, colors.textPrimary),
+        tonalElevation = 1.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            PrismShimmerBar(
+                brush = shimmerBrush,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .width(88.dp)
+                    .height(62.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                PrismShimmerBar(
+                    brush = shimmerBrush,
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth(0.72f)
+                        .height(15.dp)
+                )
+                PrismShimmerBar(
+                    brush = shimmerBrush,
+                    shape = RoundedCornerShape(5.dp),
+                    modifier = Modifier
+                        .fillMaxWidth(0.50f)
+                        .height(11.dp)
+                )
+                PrismShimmerBar(
+                    brush = shimmerBrush,
+                    shape = RoundedCornerShape(4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth(0.36f)
+                        .height(9.dp)
+                )
+            }
+            PrismShimmerBar(
+                brush = shimmerBrush,
+                shape = CircleShape,
+                modifier = Modifier.size(34.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun PrismIptvChannelGridCardSkeleton(
+    modifier: Modifier = Modifier,
+    shimmerBrush: Brush = rememberPrismShimmerBrush()
+) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        modifier = modifier.height(236.dp),
+        shape = shape,
+        color = styledSurfaceColor(colors.surface, visualStyle, colors.isDark),
+        border = styledBorderStroke(colors.borderSubtle, visualStyle, colors.isDark, colors.textPrimary),
+        tonalElevation = 1.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(10.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            PrismShimmerBar(
+                brush = shimmerBrush,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(112.dp)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                PrismShimmerBar(
+                    brush = shimmerBrush,
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth(0.82f)
+                        .height(14.dp)
+                )
+                PrismShimmerBar(
+                    brush = shimmerBrush,
+                    shape = RoundedCornerShape(5.dp),
+                    modifier = Modifier
+                        .fillMaxWidth(0.58f)
+                        .height(11.dp)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PrismShimmerBar(
+                    brush = shimmerBrush,
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier
+                        .width(64.dp)
+                        .height(16.dp)
+                )
+                PrismShimmerBar(
+                    brush = shimmerBrush,
+                    shape = CircleShape,
+                    modifier = Modifier.size(24.dp)
                 )
             }
         }

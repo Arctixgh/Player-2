@@ -27,6 +27,7 @@ import com.example.data.model.WatchHistoryEntity
 import com.example.data.preferences.NavigationPosition
 import com.example.data.preferences.NavigationStyle
 import com.example.data.preferences.PlayerSettings
+import com.example.data.preferences.StartupUiHints
 import com.example.data.preferences.StreamBufferMode
 import com.example.data.preferences.StreamingQualityLimit
 import com.example.data.repository.PlayerRepository
@@ -48,9 +49,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -119,19 +122,64 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val diagnosticLogs: StateFlow<List<DiagnosticLogEntry>> = AppLogger.logs
     val crashReports: StateFlow<List<CrashReport>> = AppLogger.crashReports
 
+    val startupUiHints: StartupUiHints = repository.preferences.readStartupUiHintsSync()
+
+    private val _isHistoryLoading = MutableStateFlow(true)
+    val isHistoryLoading: StateFlow<Boolean> = _isHistoryLoading.asStateFlow()
+
+    private val _isContinueWatchingLoading = MutableStateFlow(true)
+    val isContinueWatchingLoading: StateFlow<Boolean> = _isContinueWatchingLoading.asStateFlow()
+
+    private val _isBookmarksLoading = MutableStateFlow(true)
+    val isBookmarksLoading: StateFlow<Boolean> = _isBookmarksLoading.asStateFlow()
+
+    private val _isFavoritesLoading = MutableStateFlow(true)
+    val isFavoritesLoading: StateFlow<Boolean> = _isFavoritesLoading.asStateFlow()
+
+    private val _isPlaylistsLoading = MutableStateFlow(true)
+    val isPlaylistsLoading: StateFlow<Boolean> = _isPlaylistsLoading.asStateFlow()
+
+    val isVaultLoading: StateFlow<Boolean> = combine(
+        _isPlaylistsLoading,
+        _isFavoritesLoading,
+        _isHistoryLoading
+    ) { playlistsLoading, favoritesLoading, historyLoading ->
+        playlistsLoading || favoritesLoading || historyLoading
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
     val history: StateFlow<List<WatchHistoryEntity>> = repository.history
+        .onEach { list ->
+            _isHistoryLoading.value = false
+            repository.preferences.updateStartupUiHints(historyCount = list.size)
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val continueWatching: StateFlow<List<WatchHistoryEntity>> = repository.continueWatching
+        .onEach { list ->
+            _isContinueWatchingLoading.value = false
+            repository.preferences.updateStartupUiHints(continueWatchingCount = list.size)
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val bookmarks: StateFlow<List<StreamBookmarkEntity>> = repository.bookmarks
+        .onEach { list ->
+            _isBookmarksLoading.value = false
+            repository.preferences.updateStartupUiHints(bookmarksCount = list.size)
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val favorites: StateFlow<List<FavoriteVideoEntity>> = repository.favorites
+        .onEach { list ->
+            _isFavoritesLoading.value = false
+            repository.preferences.updateStartupUiHints(favoritesCount = list.size)
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val playlists: StateFlow<List<PlaylistEntity>> = repository.playlists
+        .onEach { list ->
+            _isPlaylistsLoading.value = false
+            repository.preferences.updateStartupUiHints(playlistsCount = list.size)
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val settings: StateFlow<PlayerSettings> = repository.settings
@@ -222,6 +270,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
         }
 
+        viewModelScope.launch {
+            combine(
+                iptv.isInitialDataLoading,
+                iptv.playlists,
+                iptv.allChannels
+            ) { loading, pls, chs ->
+                if (!loading) Triple(pls.size, chs.size, true) else Triple(0, 0, false)
+            }
+                .distinctUntilChanged()
+                .collect { (plCount, chCount, ready) ->
+                    if (ready) {
+                        repository.preferences.updateStartupUiHints(
+                            iptvPlaylistsCount = plCount,
+                            iptvChannelsCount = chCount
+                        )
+                    }
+                }
+        }
+
         playerManager.onMediaCompleted = {
             playNextInQueue()
         }
@@ -271,6 +338,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         _localVideos.value = cached.videos
                         _localAudio.value = cached.audio
                         _isLocalMediaLoading.value = false
+                        repository.preferences.updateStartupUiHints(
+                            localVideoCount = cached.videos.size,
+                            localAudioCount = cached.audio.size
+                        )
                     }
                 }
                 val videos = repository.scanLocalVideos()
@@ -282,6 +353,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     _localAudio.value = audio
                 }
                 LocalMediaSnapshotCache.write(app, videos, audio)
+                repository.preferences.updateStartupUiHints(
+                    localVideoCount = videos.size,
+                    localAudioCount = audio.size
+                )
                 lastScanHadPermission = true
                 lastScanTimestampMs = System.currentTimeMillis()
             } finally {

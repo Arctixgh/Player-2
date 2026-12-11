@@ -71,6 +71,7 @@ import com.example.ui.components.PrismSearchField
 import com.example.ui.components.PrismSegmentedControl
 import com.example.ui.components.PrismTextField
 import com.example.ui.components.PrismTopBar
+import com.example.ui.components.rememberPrismShimmerBrush
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PrismTheme
 
@@ -306,6 +307,7 @@ fun VideoLibraryScreen(
                 )
             }
         } else if (isLoadingMedia && filteredItems.isEmpty() && searchQuery.isBlank()) {
+            val shimmerBrush = rememberPrismShimmerBrush()
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -316,10 +318,11 @@ fun VideoLibraryScreen(
                     top = 4.dp,
                     bottom = bottomNavClearance + 24.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                userScrollEnabled = false
             ) {
-                items(count = 5, key = { "library_skeleton_$it" }) {
-                    PrismMediaListRowSkeleton()
+                items(count = 6, key = { "library_skeleton_$it" }) {
+                    PrismMediaListRowSkeleton(shimmerBrush = shimmerBrush)
                 }
             }
         } else if (filteredItems.isEmpty()) {

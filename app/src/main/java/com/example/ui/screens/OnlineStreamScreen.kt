@@ -60,6 +60,7 @@ import com.example.ui.components.PrismCard
 import com.example.ui.components.PrismDivider
 import com.example.ui.components.PrismEmptyState
 import com.example.ui.components.PrismSectionHeader
+import com.example.ui.components.PrismStreamListCardShimmer
 import com.example.ui.components.PrismTextField
 import com.example.ui.components.PrismTopBar
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -105,7 +106,10 @@ fun OnlineStreamScreen(
     onAddBookmark: (String, String, String, String, String) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
     onDeleteHistoryItem: (String) -> Unit,
-    onPlayStreamWithDrm: ((String, String, Map<String, String>, String?, String?) -> Unit)? = null
+    onPlayStreamWithDrm: ((String, String, Map<String, String>, String?, String?) -> Unit)? = null,
+    isLoadingData: Boolean = false,
+    expectedBookmarksCount: Int = 0,
+    expectedHistoryCount: Int = 0
 ) {
     val colors = PrismTheme.colors
     val clipboard = LocalClipboardManager.current
@@ -439,7 +443,12 @@ fun OnlineStreamScreen(
                     subtitle = if (bookmarks.isNotEmpty()) "${bookmarks.size} saved" else null
                 )
 
-                if (bookmarks.isEmpty()) {
+                if (bookmarks.isEmpty() && isLoadingData) {
+                    PrismStreamListCardShimmer(
+                        rowCount = if (expectedBookmarksCount > 0) expectedBookmarksCount.coerceIn(1, 3) else 2,
+                        modifier = Modifier.testTag("online_loading_bookmarks")
+                    )
+                } else if (bookmarks.isEmpty()) {
                     PrismEmptyState(
                         icon = Icons.Default.Public,
                         title = "No Saved Bookmarks",
@@ -479,7 +488,8 @@ fun OnlineStreamScreen(
         }
 
         // 4. Recent Network Streams
-        if (streamHistory.isNotEmpty()) {
+        val showHistoryShimmer = streamHistory.isEmpty() && isLoadingData && expectedHistoryCount > 0
+        if (streamHistory.isNotEmpty() || showHistoryShimmer) {
             item {
                 Column(
                     modifier = Modifier
@@ -488,21 +498,28 @@ fun OnlineStreamScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     PrismSectionHeader(title = "Recent Streams")
-                    PrismCard(shape = RoundedCornerShape(16.dp)) {
-                        streamHistory.take(10).forEachIndexed { idx, entry ->
-                            StreamEntryRow(
-                                title = entry.title,
-                                url = entry.uri,
-                                badge = null,
-                                onPlay = { onPlayStream(entry.uri, entry.title, emptyMap()) },
-                                onCopy = {
-                                    clipboard.setText(AnnotatedString(entry.uri))
-                                    feedbackMessage = "Copied URL to clipboard"
-                                },
-                                onDelete = { onDeleteHistoryItem(entry.uri) }
-                            )
-                            if (idx < streamHistory.take(10).lastIndex) {
-                                PrismDivider(modifier = Modifier.padding(horizontal = 14.dp))
+                    if (showHistoryShimmer) {
+                        PrismStreamListCardShimmer(
+                            rowCount = expectedHistoryCount.coerceIn(1, 3),
+                            modifier = Modifier.testTag("online_loading_history")
+                        )
+                    } else {
+                        PrismCard(shape = RoundedCornerShape(16.dp)) {
+                            streamHistory.take(10).forEachIndexed { idx, entry ->
+                                StreamEntryRow(
+                                    title = entry.title,
+                                    url = entry.uri,
+                                    badge = null,
+                                    onPlay = { onPlayStream(entry.uri, entry.title, emptyMap()) },
+                                    onCopy = {
+                                        clipboard.setText(AnnotatedString(entry.uri))
+                                        feedbackMessage = "Copied URL to clipboard"
+                                    },
+                                    onDelete = { onDeleteHistoryItem(entry.uri) }
+                                )
+                                if (idx < streamHistory.take(10).lastIndex) {
+                                    PrismDivider(modifier = Modifier.padding(horizontal = 14.dp))
+                                }
                             }
                         }
                     }

@@ -879,6 +879,12 @@ fun MainContent(
     val localVideos by viewModel.localVideos.collectAsState()
     val localAudio by viewModel.localAudio.collectAsState()
     val isLocalMediaLoading by viewModel.isLocalMediaLoading.collectAsState()
+    val isContinueWatchingLoading by viewModel.isContinueWatchingLoading.collectAsState()
+    val isHistoryLoading by viewModel.isHistoryLoading.collectAsState()
+    val isBookmarksLoading by viewModel.isBookmarksLoading.collectAsState()
+    val isFavoritesLoading by viewModel.isFavoritesLoading.collectAsState()
+    val isVaultLoading by viewModel.isVaultLoading.collectAsState()
+    val startupHints = remember { viewModel.startupUiHints }
     val selectedColorTheme by viewModel.selectedColorTheme.collectAsState()
     val selectedVisualStyle by viewModel.selectedVisualStyle.collectAsState()
     val diagnosticLogs by viewModel.diagnosticLogs.collectAsState()
@@ -1061,7 +1067,9 @@ fun MainContent(
                             onNavigateToSettings = {
                                 viewModel.navigateTo(AppDestination.SETTINGS)
                             },
-                            isLoadingMedia = isLocalMediaLoading
+                            isLoadingMedia = isLocalMediaLoading,
+                            isLoadingLibraryData = isContinueWatchingLoading || isFavoritesLoading || isHistoryLoading,
+                            startupHints = startupHints
                         )
                     }
 
@@ -1147,7 +1155,10 @@ fun MainContent(
                             },
                             onDeleteHistoryItem = { uri ->
                                 viewModel.deleteHistoryItem(uri)
-                            }
+                            },
+                            isLoadingData = isBookmarksLoading || isHistoryLoading,
+                            expectedBookmarksCount = startupHints.bookmarksCount,
+                            expectedHistoryCount = startupHints.historyCount
                         )
                     }
 
@@ -1222,7 +1233,8 @@ fun MainContent(
                             },
                             onBack = {
                                 viewModel.navigateBack()
-                            }
+                            },
+                            isLoadingData = isVaultLoading
                         )
                     }
 

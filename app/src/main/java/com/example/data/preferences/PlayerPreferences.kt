@@ -163,6 +163,18 @@ data class PlayerSettings(
     val navHiddenItems: Set<String> = emptySet()
 )
 
+data class StartupUiHints(
+    val continueWatchingCount: Int = 0,
+    val historyCount: Int = 0,
+    val favoritesCount: Int = 0,
+    val bookmarksCount: Int = 0,
+    val playlistsCount: Int = 0,
+    val localVideoCount: Int = 0,
+    val localAudioCount: Int = 0,
+    val iptvPlaylistsCount: Int = 0,
+    val iptvChannelsCount: Int = 0
+)
+
 class PlayerPreferences(private val context: Context) {
     companion object {
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
@@ -225,6 +237,16 @@ class PlayerPreferences(private val context: Context) {
         private const val SNAP_NAV_SHOW_LABELS = "nav_show_labels"
         private const val SNAP_NAV_ORDER = "nav_order"
         private const val SNAP_NAV_HIDDEN = "nav_hidden"
+
+        private const val HINT_CONTINUE_WATCHING_COUNT = "hint_continue_watching_count"
+        private const val HINT_HISTORY_COUNT = "hint_history_count"
+        private const val HINT_FAVORITES_COUNT = "hint_favorites_count"
+        private const val HINT_BOOKMARKS_COUNT = "hint_bookmarks_count"
+        private const val HINT_PLAYLISTS_COUNT = "hint_playlists_count"
+        private const val HINT_LOCAL_VIDEO_COUNT = "hint_local_video_count"
+        private const val HINT_LOCAL_AUDIO_COUNT = "hint_local_audio_count"
+        private const val HINT_IPTV_PLAYLISTS_COUNT = "hint_iptv_playlists_count"
+        private const val HINT_IPTV_CHANNELS_COUNT = "hint_iptv_channels_count"
     }
 
     private val appContext: Context = context.applicationContext ?: context
@@ -291,6 +313,57 @@ class PlayerPreferences(private val context: Context) {
 
     fun readStartupVisualStyleSync(): PrismVisualStyle {
         return PrismVisualStyle.fromId(startupSnapshotPrefs.getString(SNAP_VISUAL_STYLE, null))
+    }
+
+    fun readStartupUiHintsSync(): StartupUiHints {
+        return StartupUiHints(
+            continueWatchingCount = startupSnapshotPrefs.getInt(HINT_CONTINUE_WATCHING_COUNT, 0),
+            historyCount = startupSnapshotPrefs.getInt(HINT_HISTORY_COUNT, 0),
+            favoritesCount = startupSnapshotPrefs.getInt(HINT_FAVORITES_COUNT, 0),
+            bookmarksCount = startupSnapshotPrefs.getInt(HINT_BOOKMARKS_COUNT, 0),
+            playlistsCount = startupSnapshotPrefs.getInt(HINT_PLAYLISTS_COUNT, 0),
+            localVideoCount = startupSnapshotPrefs.getInt(HINT_LOCAL_VIDEO_COUNT, 0),
+            localAudioCount = startupSnapshotPrefs.getInt(HINT_LOCAL_AUDIO_COUNT, 0),
+            iptvPlaylistsCount = startupSnapshotPrefs.getInt(HINT_IPTV_PLAYLISTS_COUNT, 0),
+            iptvChannelsCount = startupSnapshotPrefs.getInt(HINT_IPTV_CHANNELS_COUNT, 0)
+        )
+    }
+
+    fun updateStartupUiHints(
+        continueWatchingCount: Int? = null,
+        historyCount: Int? = null,
+        favoritesCount: Int? = null,
+        bookmarksCount: Int? = null,
+        playlistsCount: Int? = null,
+        localVideoCount: Int? = null,
+        localAudioCount: Int? = null,
+        iptvPlaylistsCount: Int? = null,
+        iptvChannelsCount: Int? = null
+    ) {
+        val current = readStartupUiHintsSync()
+        val next = current.copy(
+            continueWatchingCount = continueWatchingCount?.coerceAtLeast(0) ?: current.continueWatchingCount,
+            historyCount = historyCount?.coerceAtLeast(0) ?: current.historyCount,
+            favoritesCount = favoritesCount?.coerceAtLeast(0) ?: current.favoritesCount,
+            bookmarksCount = bookmarksCount?.coerceAtLeast(0) ?: current.bookmarksCount,
+            playlistsCount = playlistsCount?.coerceAtLeast(0) ?: current.playlistsCount,
+            localVideoCount = localVideoCount?.coerceAtLeast(0) ?: current.localVideoCount,
+            localAudioCount = localAudioCount?.coerceAtLeast(0) ?: current.localAudioCount,
+            iptvPlaylistsCount = iptvPlaylistsCount?.coerceAtLeast(0) ?: current.iptvPlaylistsCount,
+            iptvChannelsCount = iptvChannelsCount?.coerceAtLeast(0) ?: current.iptvChannelsCount
+        )
+        if (next == current) return
+        startupSnapshotPrefs.edit()
+            .putInt(HINT_CONTINUE_WATCHING_COUNT, next.continueWatchingCount)
+            .putInt(HINT_HISTORY_COUNT, next.historyCount)
+            .putInt(HINT_FAVORITES_COUNT, next.favoritesCount)
+            .putInt(HINT_BOOKMARKS_COUNT, next.bookmarksCount)
+            .putInt(HINT_PLAYLISTS_COUNT, next.playlistsCount)
+            .putInt(HINT_LOCAL_VIDEO_COUNT, next.localVideoCount)
+            .putInt(HINT_LOCAL_AUDIO_COUNT, next.localAudioCount)
+            .putInt(HINT_IPTV_PLAYLISTS_COUNT, next.iptvPlaylistsCount)
+            .putInt(HINT_IPTV_CHANNELS_COUNT, next.iptvChannelsCount)
+            .apply()
     }
 
     fun readStartupSettingsSync(): PlayerSettings {

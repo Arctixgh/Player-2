@@ -111,8 +111,12 @@ import com.example.ui.components.PrismCard
 import com.example.ui.components.PrismChip
 import com.example.ui.components.PrismEmptyState
 import com.example.ui.components.PrismIconButton
+import com.example.ui.components.PrismIptvChannelGridCardSkeleton
+import com.example.ui.components.PrismIptvChannelListSkeleton
 import com.example.ui.components.PrismSearchField
 import com.example.ui.components.PrismSegmentedControl
+import com.example.ui.components.PrismShimmerBar
+import com.example.ui.components.rememberPrismShimmerBrush
 import com.example.ui.components.styledBorderStroke
 import com.example.ui.components.styledSurfaceColor
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -339,6 +343,7 @@ fun IptvScreen(
 ) {
     val context = LocalContext.current
     val colors = PrismTheme.colors
+    val isInitialDataLoading by controller.isInitialDataLoading.collectAsState()
     val playlists by controller.playlists.collectAsState()
     val allChannels by controller.allChannels.collectAsState()
     val favorites by controller.favorites.collectAsState()
@@ -349,6 +354,10 @@ fun IptvScreen(
     val busyLabel by controller.busyLabel.collectAsState()
     val statusMessage by controller.statusMessage.collectAsState()
     val errorMessage by controller.errorMessage.collectAsState()
+    val showColdStartShimmer = isInitialDataLoading &&
+        playlists.isEmpty() &&
+        allChannels.isEmpty() &&
+        favorites.isEmpty()
 
     var activeView by rememberSaveable { mutableStateOf(IptvPrimaryView.CHANNELS) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -589,7 +598,16 @@ fun IptvScreen(
 
             when (activeView) {
                 IptvPrimaryView.CHANNELS -> {
-                    if (playlists.isEmpty() && favorites.isEmpty()) {
+                    if (showColdStartShimmer) {
+                        item(key = "iptv_initial_shimmer") {
+                            IptvDeckChannelShimmerPlaceholder(
+                                viewMode = viewMode,
+                                gridColumns = gridColumns,
+                                includeToolbarShimmer = true,
+                                modifier = Modifier.testTag("iptv_loading_shimmer")
+                            )
+                        }
+                    } else if (playlists.isEmpty() && favorites.isEmpty()) {
                         item(key = "iptv_empty_landing") {
                             IptvOnboardingHeroDeck(
                                 onAddPlaylist = {
@@ -711,7 +729,7 @@ fun IptvScreen(
                             )
                         }
 
-                        // Background sort / language indexing progress indicator for large playlists
+                        // Background sort / language indexing progress indicator + channel shimmers for large playlists
                         if (isSortingChannels) {
                             item(key = "iptv_sorting_indicator") {
                                 LinearProgressIndicator(
@@ -722,6 +740,16 @@ fun IptvScreen(
                                     color = colors.accent,
                                     trackColor = colors.surfaceContainer
                                 )
+                            }
+                            if (filteredChannels.isEmpty()) {
+                                item(key = "iptv_sorting_shimmer") {
+                                    IptvDeckChannelShimmerPlaceholder(
+                                        viewMode = viewMode,
+                                        gridColumns = gridColumns,
+                                        includeToolbarShimmer = false,
+                                        modifier = Modifier.testTag("iptv_sorting_shimmer")
+                                    )
+                                }
                             }
                         }
 
@@ -901,7 +929,16 @@ fun IptvScreen(
                 }
 
                 IptvPrimaryView.PLAYLISTS -> {
-                    if (playlists.isEmpty()) {
+                    if (showColdStartShimmer) {
+                        item(key = "playlists_initial_shimmer") {
+                            IptvDeckChannelShimmerPlaceholder(
+                                viewMode = IptvViewMode.COMPACT,
+                                gridColumns = gridColumns,
+                                includeToolbarShimmer = false,
+                                modifier = Modifier.testTag("iptv_playlists_loading_shimmer")
+                            )
+                        }
+                    } else if (playlists.isEmpty()) {
                         item(key = "playlists_empty") {
                             IptvOnboardingHeroDeck(
                                 onAddPlaylist = {
@@ -2490,6 +2527,72 @@ private fun LazyListScope.renderChannelCollection(
                 val emptySlots = gridColumns - row.size
                 repeat(emptySlots) {
                     Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IptvDeckChannelShimmerPlaceholder(
+    viewMode: IptvViewMode,
+    gridColumns: Int,
+    includeToolbarShimmer: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val shimmerBrush = rememberPrismShimmerBrush()
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (includeToolbarShimmer) {
+            PrismShimmerBar(
+                brush = shimmerBrush,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+            )
+            PrismShimmerBar(
+                brush = shimmerBrush,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                repeat(3) {
+                    PrismShimmerBar(
+                        brush = shimmerBrush,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(34.dp)
+                    )
+                }
+            }
+        }
+
+        if (viewMode == IptvViewMode.COMPACT) {
+            repeat(5) {
+                PrismIptvChannelListSkeleton(shimmerBrush = shimmerBrush)
+            }
+        } else {
+            val cols = gridColumns.coerceAtLeast(2)
+            repeat(2) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    repeat(cols) {
+                        PrismIptvChannelGridCardSkeleton(
+                            modifier = Modifier.weight(1f),
+                            shimmerBrush = shimmerBrush
+                        )
+                    }
                 }
             }
         }
