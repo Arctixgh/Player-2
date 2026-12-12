@@ -224,7 +224,7 @@ class IptvRepository(
 
     val playlists: Flow<List<IptvPlaylistEntity>> = iptvDao.getAllPlaylists()
     val favoritePlaylists: Flow<List<IptvPlaylistEntity>> = iptvDao.getFavoritePlaylists()
-    val allChannels: Flow<List<IptvChannelEntity>> = iptvDao.getAllChannels()
+    val allChannels: Flow<List<IptvChannelEntity>> = iptvDao.observeAllChannelsSafely()
     val favorites: Flow<List<IptvFavoriteEntity>> = iptvDao.getAllFavorites()
     val recentChannels: Flow<List<IptvRecentChannelEntity>> = iptvDao.getRecentChannels()
 
@@ -233,13 +233,13 @@ class IptvRepository(
     }
 
     fun getChannelsForPlaylist(playlistId: Long): Flow<List<IptvChannelEntity>> =
-        iptvDao.getChannelsForPlaylist(playlistId)
+        iptvDao.observeChannelsForPlaylistSafely(playlistId)
 
     fun getCategoriesForPlaylist(playlistId: Long): Flow<List<IptvCategoryCount>> =
         iptvDao.getCategoriesForPlaylist(playlistId)
 
     fun getUpcomingEpgPrograms(fromTimeMs: Long): Flow<List<IptvEpgProgramEntity>> =
-        iptvDao.getUpcomingEpgPrograms(fromTimeMs)
+        iptvDao.observeUpcomingEpgSafely(fromTimeMs)
 
     suspend fun getPlaylistById(playlistId: Long): IptvPlaylistEntity? =
         iptvDao.getPlaylistById(playlistId)

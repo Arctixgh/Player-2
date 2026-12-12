@@ -11,10 +11,21 @@ import com.example.data.model.IptvEpgProgramEntity
 import com.example.data.model.IptvFavoriteEntity
 import com.example.data.model.IptvPlaylistEntity
 import com.example.data.model.IptvRecentChannelEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.withContext
 
 @Dao
 interface IptvDao {
+
+    companion object {
+        const val SAFE_CURSOR_CHUNK_SIZE = 200
+    }
 
     // ==========================================
     // Playlists
@@ -83,17 +94,86 @@ interface IptvDao {
     suspend fun deletePlaylist(playlistId: Long)
 
     // ==========================================
-    // Channels (chunked replacement preserves favorites & history)
+    // Channels (chunked loading & replacement prevents CursorWindow overflow)
     // ==========================================
 
     @Query("SELECT * FROM iptv_channels WHERE playlistId = :playlistId ORDER BY orderIndex ASC")
     fun getChannelsForPlaylist(playlistId: Long): Flow<List<IptvChannelEntity>>
 
-    @Query("SELECT * FROM iptv_channels ORDER BY playlistId ASC, orderIndex ASC LIMIT 3000")
+    @Query("SELECT * FROM iptv_channels ORDER BY playlistId ASC, orderIndex ASC")
     fun getAllChannels(): Flow<List<IptvChannelEntity>>
 
-    @Query("SELECT * FROM iptv_channels WHERE playlistId = :playlistId ORDER BY orderIndex ASC")
-    suspend fun getChannelsForPlaylistOnce(playlistId: Long): List<IptvChannelEntity>
+    @Query("SELECT CAST(COUNT(*) AS TEXT) || ':' || CAST(COALESCE(MAX(id), 0) AS TEXT) FROM iptv_channels")
+    fun observeChannelsVersion(): Flow<String>
+
+    @Query("SELECT * FROM iptv_channels WHERE id > :afterId ORDER BY id ASC LIMIT :limit")
+    suspend fun getChannelsChunkAfterId(afterId: Long, limit: Int): List<IptvChannelEntity>
+
+    @Query(
+        "SELECT * FROM iptv_channels WHERE playlistId = :playlistId AND id > :afterId " +
+            "ORDER BY id ASC LIMIT :limit"
+    )
+    suspend fun getChannelsForPlaylistChunkAfterId(
+        playlistId: Long,
+        afterId: Long,
+        limit: Int
+    ): List<IptvChannelEntity>
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeAllChannelsSafely(): Flow<List<IptvChannelEntity>> {
+        return observeChannelsVersion()
+            .distinctUntilChanged()
+            .mapLatest {
+                withContext(Dispatchers.IO) {
+                    getAllChannelsChunked()
+                }
+            }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeChannelsForPlaylistSafely(playlistId: Long): Flow<List<IptvChannelEntity>> {
+        return observeChannelsVersion()
+            .distinctUntilChanged()
+            .mapLatest {
+                withContext(Dispatchers.IO) {
+                    getChannelsForPlaylistOnce(playlistId)
+                }
+            }
+    }
+
+    suspend fun getAllChannelsChunked(chunkSize: Int = SAFE_CURSOR_CHUNK_SIZE): List<IptvChannelEntity> {
+        val result = ArrayList<IptvChannelEntity>()
+        var afterId = Long.MIN_VALUE
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val chunk = getChannelsChunkAfterId(afterId = afterId, limit = chunkSize)
+            if (chunk.isEmpty()) break
+            result.addAll(chunk)
+            afterId = chunk.last().id
+            if (chunk.size < chunkSize) break
+        }
+        result.sortWith(compareBy<IptvChannelEntity> { it.playlistId }.thenBy { it.orderIndex })
+        return result
+    }
+
+    suspend fun getChannelsForPlaylistOnce(playlistId: Long): List<IptvChannelEntity> {
+        val result = ArrayList<IptvChannelEntity>()
+        var afterId = Long.MIN_VALUE
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val chunk = getChannelsForPlaylistChunkAfterId(
+                playlistId = playlistId,
+                afterId = afterId,
+                limit = SAFE_CURSOR_CHUNK_SIZE
+            )
+            if (chunk.isEmpty()) break
+            result.addAll(chunk)
+            afterId = chunk.last().id
+            if (chunk.size < SAFE_CURSOR_CHUNK_SIZE) break
+        }
+        result.sortBy { it.orderIndex }
+        return result
+    }
 
     @Query("SELECT * FROM iptv_channels WHERE streamUrl = :streamUrl LIMIT 1")
     suspend fun findChannelByStreamUrl(streamUrl: String): IptvChannelEntity?
@@ -158,9 +238,55 @@ interface IptvDao {
 
     @Query(
         "SELECT * FROM iptv_epg_programs " +
-            "WHERE endTimeMs >= :fromTimeMs ORDER BY startTimeMs ASC LIMIT 1500"
+            "WHERE endTimeMs >= :fromTimeMs ORDER BY startTimeMs ASC"
     )
     fun getUpcomingEpgPrograms(fromTimeMs: Long): Flow<List<IptvEpgProgramEntity>>
+
+    @Query("SELECT CAST(COUNT(*) AS TEXT) || ':' || CAST(COALESCE(MAX(id), 0) AS TEXT) FROM iptv_epg_programs")
+    fun observeEpgVersion(): Flow<String>
+
+    @Query(
+        "SELECT * FROM iptv_epg_programs " +
+            "WHERE endTimeMs >= :fromTimeMs AND id > :afterId ORDER BY id ASC LIMIT :limit"
+    )
+    suspend fun getUpcomingEpgChunkAfterId(
+        fromTimeMs: Long,
+        afterId: Long,
+        limit: Int
+    ): List<IptvEpgProgramEntity>
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeUpcomingEpgSafely(fromTimeMs: Long): Flow<List<IptvEpgProgramEntity>> {
+        return observeEpgVersion()
+            .distinctUntilChanged()
+            .mapLatest {
+                withContext(Dispatchers.IO) {
+                    getUpcomingEpgChunked(fromTimeMs)
+                }
+            }
+    }
+
+    suspend fun getUpcomingEpgChunked(
+        fromTimeMs: Long,
+        chunkSize: Int = SAFE_CURSOR_CHUNK_SIZE
+    ): List<IptvEpgProgramEntity> {
+        val result = ArrayList<IptvEpgProgramEntity>()
+        var afterId = Long.MIN_VALUE
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val chunk = getUpcomingEpgChunkAfterId(
+                fromTimeMs = fromTimeMs,
+                afterId = afterId,
+                limit = chunkSize
+            )
+            if (chunk.isEmpty()) break
+            result.addAll(chunk)
+            afterId = chunk.last().id
+            if (chunk.size < chunkSize) break
+        }
+        result.sortBy { it.startTimeMs }
+        return result
+    }
 
     @Query(
         "SELECT * FROM iptv_epg_programs " +

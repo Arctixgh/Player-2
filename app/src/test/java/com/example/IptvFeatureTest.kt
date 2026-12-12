@@ -624,4 +624,54 @@ class IptvFeatureTest {
         assertEquals(42L, favs.first().playlistId)
         assertEquals("Odisha & India Mega Pack", playlistsById[favs.first().playlistId]?.name)
     }
+
+    @Test
+    fun `loads more than 3000 channels across multiple playlists via chunked queries without truncation`() = runBlocking {
+        val dao = database.iptvDao()
+        val p1Id = dao.insertPlaylist(
+            com.example.data.model.IptvPlaylistEntity(
+                name = "Mega Playlist 1",
+                sourceType = IptvSourceType.REMOTE_URL,
+                sourceUri = "https://iptv.example.com/mega1.m3u"
+            )
+        )
+        val p2Id = dao.insertPlaylist(
+            com.example.data.model.IptvPlaylistEntity(
+                name = "Mega Playlist 2",
+                sourceType = IptvSourceType.REMOTE_URL,
+                sourceUri = "https://iptv.example.com/mega2.m3u"
+            )
+        )
+
+        val p1Channels = (0 until 2100).map { idx ->
+            com.example.data.model.IptvChannelEntity(
+                playlistId = p1Id,
+                channelKey = "p1_$idx",
+                name = "Channel A $idx",
+                streamUrl = "https://cdn1.example.com/live/$idx/master.m3u8",
+                groupTitle = "General",
+                orderIndex = idx
+            )
+        }
+        val p2Channels = (0 until 1500).map { idx ->
+            com.example.data.model.IptvChannelEntity(
+                playlistId = p2Id,
+                channelKey = "p2_$idx",
+                name = "Channel B $idx",
+                streamUrl = "https://cdn2.example.com/live/$idx/master.m3u8",
+                groupTitle = "Sports",
+                orderIndex = idx
+            )
+        }
+
+        dao.replaceChannelsForPlaylist(p1Id, p1Channels)
+        dao.replaceChannelsForPlaylist(p2Id, p2Channels)
+
+        val allLoaded = repository.allChannels.first()
+        assertEquals(3600, allLoaded.size)
+        assertEquals(2100, repository.getChannelsForPlaylist(p1Id).first().size)
+        assertEquals(1500, dao.getChannelsForPlaylistOnce(p2Id).size)
+        assertEquals("Channel A 0", allLoaded.first().name)
+        assertEquals("Channel B 1499", allLoaded.last().name)
+    }
 }

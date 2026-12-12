@@ -511,6 +511,15 @@ private class PendingEmissionIptvDao(
     override suspend fun deletePlaylist(playlistId: Long) {}
     override fun getChannelsForPlaylist(playlistId: Long): Flow<List<IptvChannelEntity>> = emptyFlow()
     override fun getAllChannels(): Flow<List<IptvChannelEntity>> = channelsFlow
+    override fun observeChannelsVersion(): Flow<String> = emptyFlow()
+    override suspend fun getChannelsChunkAfterId(afterId: Long, limit: Int): List<IptvChannelEntity> = emptyList()
+    override suspend fun getChannelsForPlaylistChunkAfterId(
+        playlistId: Long,
+        afterId: Long,
+        limit: Int
+    ): List<IptvChannelEntity> = emptyList()
+    override fun observeAllChannelsSafely(): Flow<List<IptvChannelEntity>> = channelsFlow
+    override fun observeChannelsForPlaylistSafely(playlistId: Long): Flow<List<IptvChannelEntity>> = emptyFlow()
     override suspend fun getChannelsForPlaylistOnce(playlistId: Long): List<IptvChannelEntity> = emptyList()
     override suspend fun findChannelByStreamUrl(streamUrl: String): IptvChannelEntity? = null
     override fun getCategoriesForPlaylist(playlistId: Long): Flow<List<IptvCategoryCount>> = emptyFlow()
@@ -525,6 +534,13 @@ private class PendingEmissionIptvDao(
     override suspend fun deleteRecentByUrl(streamUrl: String) {}
     override suspend fun clearRecentChannels() {}
     override fun getUpcomingEpgPrograms(fromTimeMs: Long): Flow<List<IptvEpgProgramEntity>> = emptyFlow()
+    override fun observeEpgVersion(): Flow<String> = emptyFlow()
+    override suspend fun getUpcomingEpgChunkAfterId(
+        fromTimeMs: Long,
+        afterId: Long,
+        limit: Int
+    ): List<IptvEpgProgramEntity> = emptyList()
+    override fun observeUpcomingEpgSafely(fromTimeMs: Long): Flow<List<IptvEpgProgramEntity>> = emptyFlow()
     override fun getUpcomingEpgForPlaylist(playlistId: Long, fromTimeMs: Long): Flow<List<IptvEpgProgramEntity>> = emptyFlow()
     override suspend fun deleteEpgForPlaylist(playlistId: Long) {}
     override suspend fun insertEpgPrograms(programs: List<IptvEpgProgramEntity>) {}
