@@ -217,6 +217,7 @@ data class PlayerSettings(
     // Player HUD & Quick Menu Customization
     val hudDockOrder: List<String> = HudControlId.DEFAULT_DOCK_ORDER,
     val hudHiddenControls: Set<String> = emptySet(),
+    val hudVisibleOptionalDockControls: Set<String> = emptySet(),
     val quickMenuHiddenControls: Set<String> = emptySet(),
     // Gesture Customization
     val gestureActionMap: Map<String, String> = GestureSlot.DEFAULT_ACTION_MAP,
@@ -285,7 +286,12 @@ data class PlayerSettings(
 
     fun isLockedControlAllowed(control: LockedAllowedControl): Boolean = control.id in lockAllowedControls
 
-    fun isHudControlVisible(control: HudControlId): Boolean = control.id !in hudHiddenControls
+    fun isHudControlVisible(control: HudControlId): Boolean =
+        if (control.defaultVisible) {
+            control.id !in hudHiddenControls
+        } else {
+            control.id in hudVisibleOptionalDockControls
+        }
 
     fun isQuickMenuControlVisible(control: QuickMenuControlId): Boolean = control.id !in quickMenuHiddenControls
 
@@ -293,7 +299,7 @@ data class PlayerSettings(
         val ordered = HudControlId.sanitizeDockOrder(hudDockOrder)
             .mapNotNull { HudControlId.fromId(it) }
             .filter { it.isDockControl && isHudControlVisible(it) }
-        return if (ordered.isEmpty()) listOf(HudControlId.LOCK, HudControlId.TOOLS) else ordered
+        return if (ordered.isEmpty()) listOf(HudControlId.TOOLS) else ordered
     }
 
     fun resolvedGestureAction(slot: GestureSlot): GestureAction {
@@ -451,6 +457,7 @@ class PlayerPreferences(private val context: Context) {
         private val KEY_LOCK_ALLOWED_CONTROLS = stringPreferencesKey("lock_allowed_controls")
         private val KEY_HUD_DOCK_ORDER = stringPreferencesKey("hud_dock_order")
         private val KEY_HUD_HIDDEN_CONTROLS = stringPreferencesKey("hud_hidden_controls")
+        private val KEY_HUD_VISIBLE_OPTIONAL_DOCK = stringPreferencesKey("hud_visible_optional_dock_controls")
         private val KEY_QUICK_MENU_HIDDEN = stringPreferencesKey("quick_menu_hidden_controls")
         private val KEY_GESTURE_ACTION_MAP = stringPreferencesKey("gesture_action_map")
         private val KEY_GESTURE_SENSITIVITY = floatPreferencesKey("gesture_sensitivity")
@@ -534,6 +541,7 @@ class PlayerPreferences(private val context: Context) {
         private const val SNAP_LOCK_ALLOWED_CONTROLS = "lock_allowed_controls"
         private const val SNAP_HUD_DOCK_ORDER = "hud_dock_order"
         private const val SNAP_HUD_HIDDEN_CONTROLS = "hud_hidden_controls"
+        private const val SNAP_HUD_VISIBLE_OPTIONAL_DOCK = "hud_visible_optional_dock_controls"
         private const val SNAP_QUICK_MENU_HIDDEN = "quick_menu_hidden_controls"
         private const val SNAP_GESTURE_ACTION_MAP = "gesture_action_map"
         private const val SNAP_GESTURE_SENSITIVITY = "gesture_sensitivity"
@@ -655,6 +663,7 @@ class PlayerPreferences(private val context: Context) {
             .putString(SNAP_LOCK_ALLOWED_CONTROLS, PlayerCustomizationCodecs.encodeCsvSet(settings.lockAllowedControls))
             .putString(SNAP_HUD_DOCK_ORDER, PlayerCustomizationCodecs.encodeCsvList(HudControlId.sanitizeDockOrder(settings.hudDockOrder)))
             .putString(SNAP_HUD_HIDDEN_CONTROLS, PlayerCustomizationCodecs.encodeCsvSet(settings.hudHiddenControls))
+            .putString(SNAP_HUD_VISIBLE_OPTIONAL_DOCK, PlayerCustomizationCodecs.encodeCsvSet(settings.hudVisibleOptionalDockControls))
             .putString(SNAP_QUICK_MENU_HIDDEN, PlayerCustomizationCodecs.encodeCsvSet(settings.quickMenuHiddenControls))
             .putString(SNAP_GESTURE_ACTION_MAP, PlayerCustomizationCodecs.encodeGestureMap(settings.gestureActionMap))
             .putFloat(SNAP_GESTURE_SENSITIVITY, settings.gestureSensitivity.coerceIn(0.5f, 2.0f))
@@ -845,6 +854,11 @@ class PlayerPreferences(private val context: Context) {
                 emptySet(),
                 HudControlId.ALL_IDS
             ),
+            hudVisibleOptionalDockControls = PlayerCustomizationCodecs.decodeCsvSet(
+                startupSnapshotPrefs.getString(SNAP_HUD_VISIBLE_OPTIONAL_DOCK, null),
+                emptySet(),
+                HudControlId.OPTIONAL_DOCK_IDS
+            ),
             quickMenuHiddenControls = PlayerCustomizationCodecs.decodeCsvSet(
                 startupSnapshotPrefs.getString(SNAP_QUICK_MENU_HIDDEN, null),
                 emptySet(),
@@ -976,6 +990,11 @@ class PlayerPreferences(private val context: Context) {
                 prefs[KEY_HUD_HIDDEN_CONTROLS],
                 emptySet(),
                 HudControlId.ALL_IDS
+            ),
+            hudVisibleOptionalDockControls = PlayerCustomizationCodecs.decodeCsvSet(
+                prefs[KEY_HUD_VISIBLE_OPTIONAL_DOCK],
+                emptySet(),
+                HudControlId.OPTIONAL_DOCK_IDS
             ),
             quickMenuHiddenControls = PlayerCustomizationCodecs.decodeCsvSet(
                 prefs[KEY_QUICK_MENU_HIDDEN],
@@ -1460,6 +1479,9 @@ class PlayerPreferences(private val context: Context) {
             prefs[KEY_HUD_HIDDEN_CONTROLS] = PlayerCustomizationCodecs.encodeCsvSet(
                 imported.hudHiddenControls.filter { it in HudControlId.ALL_IDS }.toSet()
             )
+            prefs[KEY_HUD_VISIBLE_OPTIONAL_DOCK] = PlayerCustomizationCodecs.encodeCsvSet(
+                imported.hudVisibleOptionalDockControls.filter { it in HudControlId.OPTIONAL_DOCK_IDS }.toSet()
+            )
             prefs[KEY_QUICK_MENU_HIDDEN] = PlayerCustomizationCodecs.encodeCsvSet(
                 imported.quickMenuHiddenControls.filter { it in QuickMenuControlId.ALL_IDS }.toSet()
             )
@@ -1564,6 +1586,13 @@ class PlayerPreferences(private val context: Context) {
         val encoded = PlayerCustomizationCodecs.encodeCsvSet(safe)
         startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_HUD_HIDDEN_CONTROLS, encoded).apply()
         appContext.dataStore.edit { it[KEY_HUD_HIDDEN_CONTROLS] = encoded }
+    }
+
+    suspend fun updateHudVisibleOptionalDockControls(visible: Set<String>) {
+        val safe = visible.filter { it in HudControlId.OPTIONAL_DOCK_IDS }.toSet()
+        val encoded = PlayerCustomizationCodecs.encodeCsvSet(safe)
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_HUD_VISIBLE_OPTIONAL_DOCK, encoded).apply()
+        appContext.dataStore.edit { it[KEY_HUD_VISIBLE_OPTIONAL_DOCK] = encoded }
     }
 
     suspend fun updateQuickMenuHiddenControls(hidden: Set<String>) {
@@ -1676,6 +1705,7 @@ class PlayerPreferences(private val context: Context) {
             CustomizationCategory.HUD -> current.copy(
                 hudDockOrder = defaults.hudDockOrder,
                 hudHiddenControls = defaults.hudHiddenControls,
+                hudVisibleOptionalDockControls = defaults.hudVisibleOptionalDockControls,
                 quickMenuHiddenControls = defaults.quickMenuHiddenControls,
                 statsVisibleFields = defaults.statsVisibleFields,
                 statsOverlayCompact = defaults.statsOverlayCompact,

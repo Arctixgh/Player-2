@@ -134,6 +134,7 @@ fun PlayerControlsOverlay(
     onOpenVideoEnhancementSheet: () -> Unit = {},
     hudDockOrder: List<String> = HudControlId.DEFAULT_DOCK_ORDER,
     hudHiddenControls: Set<String> = emptySet(),
+    hudVisibleOptionalDockControls: Set<String> = emptySet(),
     onRegisterTargetBounds: (WalkthroughTargetId, Rect) -> Unit = { _, _ -> },
     onClearTargetBounds: (WalkthroughTargetId) -> Unit = {},
     modifier: Modifier = Modifier
@@ -890,14 +891,24 @@ fun PlayerControlsOverlay(
                     }
 
                     // Customizable Adaptive Control Dock (respects HUD ordering & visibility)
-                    val visibleDockControls = remember(hudDockOrder, hudHiddenControls) {
+                    val visibleDockControls = remember(
+                        hudDockOrder,
+                        hudHiddenControls,
+                        hudVisibleOptionalDockControls
+                    ) {
                         val ordered = HudControlId.sanitizeDockOrder(hudDockOrder)
                             .mapNotNull { HudControlId.fromId(it) }
-                            .filter { it.isDockControl && it.id !in hudHiddenControls }
+                            .filter { control ->
+                                control.isDockControl && (
+                                    if (control.defaultVisible) control.id !in hudHiddenControls
+                                    else control.id in hudVisibleOptionalDockControls
+                                )
+                            }
                         if (ordered.isEmpty()) listOf(HudControlId.TOOLS) else ordered
                     }
                     val useHorizontalDockItem = isWideBounds && isCompactHeight
-                    val useScrollableDock = !isWideBounds && visibleDockControls.size > 6
+                    val useScrollableDock = (!isWideBounds && visibleDockControls.size > 6) ||
+                        (isWideBounds && visibleDockControls.size > 8)
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(if (useHorizontalDockItem) 14.dp else 16.dp),
@@ -919,7 +930,7 @@ fun PlayerControlsOverlay(
                             val hasSub = state.subtitleTracks.any { it.isSelected }
                             visibleDockControls.forEach { control ->
                                 val itemModifier = if (useScrollableDock) {
-                                    Modifier.widthIn(min = 56.dp)
+                                    Modifier.widthIn(min = if (useHorizontalDockItem) 72.dp else 56.dp)
                                 } else {
                                     Modifier.weight(1f)
                                 }
@@ -1018,6 +1029,50 @@ fun PlayerControlsOverlay(
                                                 onRegisterTargetBounds(WalkthroughTargetId.TOOLS_DOCK_BUTTON, it.boundsInWindow())
                                             }
                                             .testTag("player_dock_tools")
+                                    )
+                                    HudControlId.EQUALIZER -> PlayerDockAction(
+                                        icon = Icons.Default.Equalizer,
+                                        label = "EQ",
+                                        active = state.equalizer.enabled,
+                                        horizontal = useHorizontalDockItem,
+                                        onClick = {
+                                            onOpenEqualizerSheet()
+                                            onUserInteraction()
+                                        },
+                                        modifier = itemModifier.testTag("player_dock_equalizer")
+                                    )
+                                    HudControlId.VIDEO_ENHANCEMENT -> PlayerDockAction(
+                                        icon = Icons.Default.AutoFixHigh,
+                                        label = "Enhance",
+                                        active = isVideoEnhancementActive,
+                                        horizontal = useHorizontalDockItem,
+                                        onClick = {
+                                            onOpenVideoEnhancementSheet()
+                                            onUserInteraction()
+                                        },
+                                        modifier = itemModifier.testTag("player_dock_enhance")
+                                    )
+                                    HudControlId.PLAYBACK_STATS -> PlayerDockAction(
+                                        icon = Icons.Default.Analytics,
+                                        label = "Stats",
+                                        active = isStatsOverlayVisible,
+                                        horizontal = useHorizontalDockItem,
+                                        onClick = {
+                                            onToggleStatsOverlay()
+                                            onUserInteraction()
+                                        },
+                                        modifier = itemModifier.testTag("player_dock_stats")
+                                    )
+                                    HudControlId.DOCK_PIP -> PlayerDockAction(
+                                        icon = Icons.Default.PictureInPictureAlt,
+                                        label = "PiP",
+                                        active = false,
+                                        horizontal = useHorizontalDockItem,
+                                        onClick = {
+                                            onUserInteraction()
+                                            onEnterPiP()
+                                        },
+                                        modifier = itemModifier.testTag("player_dock_pip")
                                     )
                                     else -> Unit
                                 }

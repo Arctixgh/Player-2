@@ -218,6 +218,7 @@ class PlayerRepository(
     suspend fun setLockAllowedControls(allowed: Set<String>) = preferences.updateLockAllowedControls(allowed)
     suspend fun setHudDockOrder(order: List<String>) = preferences.updateHudDockOrder(order)
     suspend fun setHudHiddenControls(hidden: Set<String>) = preferences.updateHudHiddenControls(hidden)
+    suspend fun setHudVisibleOptionalDockControls(visible: Set<String>) = preferences.updateHudVisibleOptionalDockControls(visible)
     suspend fun setQuickMenuHiddenControls(hidden: Set<String>) = preferences.updateQuickMenuHiddenControls(hidden)
     suspend fun setGestureActionMap(map: Map<String, String>) = preferences.updateGestureActionMap(map)
     suspend fun setGestureSensitivity(sensitivity: Float) = preferences.updateGestureSensitivity(sensitivity)

@@ -1260,6 +1260,7 @@ fun ApexVideoPlayerView(
                 },
                 hudDockOrder = settings.hudDockOrder,
                 hudHiddenControls = settings.hudHiddenControls,
+                hudVisibleOptionalDockControls = settings.hudVisibleOptionalDockControls,
                 onRegisterTargetBounds = { id, rect -> registerTargetBounds(id, rect) },
                 onClearTargetBounds = { id -> clearTargetBounds(id) }
             )

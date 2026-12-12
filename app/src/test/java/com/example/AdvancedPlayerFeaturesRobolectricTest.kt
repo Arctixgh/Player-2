@@ -806,4 +806,144 @@ class AdvancedPlayerFeaturesRobolectricTest {
         composeRule.onNodeWithTag("custom_lock_require_confirm").performClick()
         assertTrue(settings.lockRequireConfirmation)
     }
+
+    @Test
+    fun `bottom bar invisible options default off and can be manually added to invoke existing features`() {
+        val defaults = PlayerSettings()
+        assertEquals(
+            listOf(
+                HudControlId.AUDIO,
+                HudControlId.SUBTITLES,
+                HudControlId.SPEED,
+                HudControlId.QUALITY,
+                HudControlId.ASPECT_RATIO,
+                HudControlId.TOOLS
+            ),
+            defaults.resolvedHudDockControls()
+        )
+        assertFalse(defaults.isHudControlVisible(HudControlId.EQUALIZER))
+        assertFalse(defaults.isHudControlVisible(HudControlId.VIDEO_ENHANCEMENT))
+        assertFalse(defaults.isHudControlVisible(HudControlId.PLAYBACK_STATS))
+        assertFalse(defaults.isHudControlVisible(HudControlId.DOCK_PIP))
+        assertTrue(defaults.isHudControlVisible(HudControlId.PIP))
+
+        var settings by mutableStateOf(defaults)
+        var eqOpens = 0
+        var enhanceOpens = 0
+        var statsToggles = 0
+        var pipEnters = 0
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                androidx.compose.foundation.layout.Column {
+                    PlayerCustomizationScreen(
+                        settings = settings,
+                        callbacks = PlayerCustomizationCallbacks(
+                            onToggleHudControlVisibility = { id ->
+                                val control = HudControlId.fromId(id)
+                                if (control != null && !control.defaultVisible) {
+                                    val next = settings.hudVisibleOptionalDockControls.toMutableSet()
+                                    if (control.id in next) next.remove(control.id) else next.add(control.id)
+                                    settings = settings.copy(hudVisibleOptionalDockControls = next)
+                                } else {
+                                    val next = settings.hudHiddenControls.toMutableSet()
+                                    if (id in next) next.remove(id) else next.add(id)
+                                    settings = settings.copy(hudHiddenControls = next)
+                                }
+                            }
+                        ),
+                        bottomNavClearance = 0.dp,
+                        onBack = {},
+                    )
+                }
+            }
+        }
+
+        // Invisible Options section exposes all 4 opt-in features without modifying the active bottom bar
+        composeRule.onNodeWithTag("hud_invisible_options_section").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_toggle_vis_${HudControlId.EQUALIZER.id}").performClick()
+        composeRule.onNodeWithTag("hud_toggle_vis_${HudControlId.VIDEO_ENHANCEMENT.id}").performClick()
+        composeRule.onNodeWithTag("hud_toggle_vis_${HudControlId.PLAYBACK_STATS.id}").performClick()
+        composeRule.onNodeWithTag("hud_toggle_vis_${HudControlId.DOCK_PIP.id}").performClick()
+
+        assertTrue(settings.isHudControlVisible(HudControlId.EQUALIZER))
+        assertTrue(settings.isHudControlVisible(HudControlId.VIDEO_ENHANCEMENT))
+        assertTrue(settings.isHudControlVisible(HudControlId.PLAYBACK_STATS))
+        assertTrue(settings.isHudControlVisible(HudControlId.DOCK_PIP))
+
+        // Verify PlayerControlsOverlay shows all 4 added dock controls and invokes existing callbacks
+        composeRule.setContent {
+            ApexPlayerTheme {
+                PlayerControlsOverlay(
+                    visible = true,
+                    state = PlayerUiState(title = "Optional Dock Test", isLocked = false),
+                    isLandscape = true,
+                    seekStepSec = 10,
+                    onBack = {},
+                    onPlayPause = {},
+                    onSeekTo = {},
+                    onSeekBy = {},
+                    onToggleLock = {},
+                    onToggleLockedFastSpeed = {},
+                    onToggleOrientation = {},
+                    onToggleRotationLock = {},
+                    onToggleNightMode = {},
+                    onOpenAudioSheet = {},
+                    onOpenEqualizerSheet = { eqOpens++ },
+                    onOpenSubtitleSheet = {},
+                    onOpenQualitySheet = {},
+                    onOpenSpeedSheet = {},
+                    onOpenDisplaySheet = {},
+                    onOpenToolsSheet = {},
+                    onOpenOptionsSheet = {},
+                    onOpenGuideSheet = {},
+                    onEnterPiP = { pipEnters++ },
+                    onUserInteraction = {},
+                    onToggleStatsOverlay = { statsToggles++ },
+                    onOpenVideoEnhancementSheet = { enhanceOpens++ },
+                    hudDockOrder = settings.hudDockOrder,
+                    hudHiddenControls = settings.hudHiddenControls,
+                    hudVisibleOptionalDockControls = settings.hudVisibleOptionalDockControls
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("player_dock_equalizer").performClick()
+        composeRule.onNodeWithTag("player_dock_enhance").performClick()
+        composeRule.onNodeWithTag("player_dock_stats").performClick()
+        composeRule.onNodeWithTag("player_dock_pip").performClick()
+
+        assertEquals(1, eqOpens)
+        assertEquals(1, enhanceOpens)
+        assertEquals(1, statsToggles)
+        assertEquals(1, pipEnters)
+    }
+
+    @Test
+    fun `optional bottom dock visibility persists and preserves legacy backups`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = PlayerPreferences(context)
+        prefs.resetAllCustomizationDefaults(PlayerSettings())
+
+        prefs.updateHudVisibleOptionalDockControls(
+            setOf(HudControlId.EQUALIZER.id, HudControlId.DOCK_PIP.id)
+        )
+        val loaded = prefs.settings.first()
+        assertTrue(loaded.isHudControlVisible(HudControlId.EQUALIZER))
+        assertTrue(loaded.isHudControlVisible(HudControlId.DOCK_PIP))
+        assertFalse(loaded.isHudControlVisible(HudControlId.VIDEO_ENHANCEMENT))
+        assertFalse(loaded.isHudControlVisible(HudControlId.PLAYBACK_STATS))
+
+        val exportedJson = PrismBackupSerializer.encodeSettingsToJson(loaded)
+        val decoded = PrismBackupSerializer.decodeSettingsFromJson(exportedJson, fallback = PlayerSettings()).getOrThrow()
+        assertEquals(loaded.hudVisibleOptionalDockControls, decoded.hudVisibleOptionalDockControls)
+
+        // Legacy backup without hudVisibleOptionalDockControls keeps optional controls invisible
+        val legacyJson = """{"settings":{"hudHiddenControls":["quality"]}}"""
+        val decodedLegacy = PrismBackupSerializer.decodeSettingsFromJson(legacyJson, fallback = PlayerSettings()).getOrThrow()
+        assertTrue(decodedLegacy.hudVisibleOptionalDockControls.isEmpty())
+        assertFalse(decodedLegacy.isHudControlVisible(HudControlId.EQUALIZER))
+        assertFalse(decodedLegacy.isHudControlVisible(HudControlId.QUALITY))
+        assertTrue(decodedLegacy.isHudControlVisible(HudControlId.PIP))
+    }
 }

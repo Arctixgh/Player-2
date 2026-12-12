@@ -1596,10 +1596,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun moveHudDockControl(controlId: String, direction: Int) = viewModelScope.launch {
-        val current = HudControlId.sanitizeDockOrder(settings.value.hudDockOrder).toMutableList()
+        if (direction == 0) return@launch
+        val currentSettings = settings.value
+        val current = HudControlId.sanitizeDockOrder(currentSettings.hudDockOrder).toMutableList()
         val index = current.indexOf(controlId)
-        val target = index + direction
-        if (index >= 0 && target in current.indices) {
+        if (index < 0) return@launch
+
+        val step = if (direction < 0) -1 else 1
+        var target = index + step
+        while (target in current.indices) {
+            val candidate = HudControlId.fromId(current[target])
+            if (candidate != null && currentSettings.isHudControlVisible(candidate)) {
+                break
+            }
+            target += step
+        }
+        if (target in current.indices) {
             val item = current.removeAt(index)
             current.add(target, item)
             repository.setHudDockOrder(current)
@@ -1607,9 +1619,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleHudControlVisibility(controlId: String) = viewModelScope.launch {
-        val current = settings.value.hudHiddenControls.toMutableSet()
-        if (controlId in current) current.remove(controlId) else current.add(controlId)
-        repository.setHudHiddenControls(current)
+        val control = HudControlId.fromId(controlId)
+        if (control != null && !control.defaultVisible) {
+            val current = settings.value.hudVisibleOptionalDockControls.toMutableSet()
+            if (control.id in current) current.remove(control.id) else current.add(control.id)
+            repository.setHudVisibleOptionalDockControls(current)
+        } else {
+            val current = settings.value.hudHiddenControls.toMutableSet()
+            if (controlId in current) current.remove(controlId) else current.add(controlId)
+            repository.setHudHiddenControls(current)
+        }
     }
 
     fun toggleQuickMenuControlVisibility(controlId: String) = viewModelScope.launch {

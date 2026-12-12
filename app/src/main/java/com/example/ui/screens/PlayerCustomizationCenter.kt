@@ -246,6 +246,12 @@ private fun HudCustomizationTab(
     palette: CustomizationColors
 ) {
     val dockOrder = HudControlId.sanitizeDockOrder(settings.hudDockOrder)
+    val visibleDockControls = dockOrder.mapNotNull { id ->
+        HudControlId.fromId(id)?.takeIf { it.isDockControl && settings.isHudControlVisible(it) }
+    }
+    val invisibleDockControls = dockOrder.mapNotNull { id ->
+        HudControlId.fromId(id)?.takeIf { it.isDockControl && !settings.isHudControlVisible(it) }
+    }
     val nonDockControls = HudControlId.entries.filter { !it.isDockControl && it.isConfigurableHudItem }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -256,9 +262,8 @@ private fun HudCustomizationTab(
                 fontSize = 11.sp,
                 fontFamily = PlusJakartaFontFamily
             )
-            dockOrder.forEachIndexed { idx, id ->
-                val control = HudControlId.fromId(id) ?: return@forEachIndexed
-                val isHidden = id in settings.hudHiddenControls
+            visibleDockControls.forEachIndexed { idx, control ->
+                val id = control.id
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -272,7 +277,7 @@ private fun HudCustomizationTab(
                 ) {
                     Text(
                         text = control.label,
-                        color = if (isHidden) palette.textMuted else palette.textPrimary,
+                        color = palette.textPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         fontFamily = OutfitFontFamily,
@@ -293,21 +298,93 @@ private fun HudCustomizationTab(
                         HudOrderActionButton(
                             icon = Icons.Filled.ArrowDownward,
                             contentDescription = "Move ${control.label} down",
-                            enabled = idx < dockOrder.lastIndex,
+                            enabled = idx < visibleDockControls.lastIndex,
                             tint = palette.textPrimary,
                             palette = palette,
                             testTag = "hud_move_down_$id",
                             onClick = { callbacks.onMoveHudDockControl(id, 1) }
                         )
                         HudOrderActionButton(
-                            icon = if (isHidden) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription = if (isHidden) "Show ${control.label}" else "Hide ${control.label}",
+                            icon = Icons.Filled.Visibility,
+                            contentDescription = "Hide ${control.label}",
                             enabled = true,
-                            tint = if (isHidden) palette.textMuted else palette.accent,
+                            tint = palette.accent,
                             palette = palette,
                             testTag = "hud_toggle_vis_$id",
                             onClick = { callbacks.onToggleHudControlVisibility(id) }
                         )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(palette.border)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp)
+                    .testTag("hud_invisible_options_section"),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Invisible Options",
+                    color = palette.textPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = OutfitFontFamily
+                )
+                Text(
+                    text = "Hidden controls — tap to add them to the bottom bar.",
+                    color = palette.textSecondary,
+                    fontSize = 11.sp,
+                    fontFamily = PlusJakartaFontFamily
+                )
+                if (invisibleDockControls.isEmpty()) {
+                    Text(
+                        text = "All bottom bar options are currently visible.",
+                        color = palette.textMuted,
+                        fontSize = 11.sp,
+                        fontFamily = PlusJakartaFontFamily
+                    )
+                } else {
+                    invisibleDockControls.forEach { control ->
+                        val id = control.id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(palette.surfaceElevated)
+                                .border(1.dp, palette.border, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("custom_hud_dock_row_$id"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = control.label,
+                                color = palette.textMuted,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = OutfitFontFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            HudOrderActionButton(
+                                icon = Icons.Filled.VisibilityOff,
+                                contentDescription = "Show ${control.label}",
+                                enabled = true,
+                                tint = palette.textMuted,
+                                palette = palette,
+                                testTag = "hud_toggle_vis_$id",
+                                onClick = { callbacks.onToggleHudControlVisibility(id) }
+                            )
+                        }
                     }
                 }
             }

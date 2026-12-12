@@ -132,6 +132,7 @@ object PrismBackupSerializer {
             put("lockAllowedControls", JSONArray(settings.lockAllowedControls.sorted()))
             put("hudDockOrder", JSONArray(HudControlId.sanitizeDockOrder(settings.hudDockOrder)))
             put("hudHiddenControls", JSONArray(settings.hudHiddenControls.sorted()))
+            put("hudVisibleOptionalDockControls", JSONArray(settings.hudVisibleOptionalDockControls.sorted()))
             put("quickMenuHiddenControls", JSONArray(settings.quickMenuHiddenControls.sorted()))
             put("gestureActionMap", PlayerCustomizationCodecs.encodeGestureMap(settings.gestureActionMap))
             put("gestureSensitivity", settings.gestureSensitivity.toDouble())
@@ -354,6 +355,11 @@ object PrismBackupSerializer {
                         .filter { it in HudControlId.ALL_IDS }
                         .toSet()
                 } else fallback.hudHiddenControls,
+                hudVisibleOptionalDockControls = if (s.has("hudVisibleOptionalDockControls")) {
+                    parseStringArray(s.optJSONArray("hudVisibleOptionalDockControls"))
+                        .filter { it in HudControlId.OPTIONAL_DOCK_IDS }
+                        .toSet()
+                } else fallback.hudVisibleOptionalDockControls,
                 quickMenuHiddenControls = if (s.has("quickMenuHiddenControls")) {
                     parseStringArray(s.optJSONArray("quickMenuHiddenControls"))
                         .filter { it in QuickMenuControlId.ALL_IDS }

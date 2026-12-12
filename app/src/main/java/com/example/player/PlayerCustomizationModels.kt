@@ -128,8 +128,10 @@ enum class HudControlId(
     QUALITY("quality", "Video Quality", isDockControl = true),
     ASPECT_RATIO("aspect_ratio", "Aspect Ratio", isDockControl = true),
     TOOLS("tools", "Tools Menu", isDockControl = true),
-    VIDEO_ENHANCEMENT("video_enhancement", "Video Enhance", isDockControl = false, defaultVisible = false, isConfigurableHudItem = false),
-    PLAYBACK_STATS("playback_stats", "Stats Overlay", isDockControl = false, defaultVisible = false, isConfigurableHudItem = false),
+    EQUALIZER("equalizer", "Equalizer", isDockControl = true, defaultVisible = false),
+    VIDEO_ENHANCEMENT("video_enhancement", "Video Enhancement", isDockControl = true, defaultVisible = false),
+    PLAYBACK_STATS("playback_stats", "Playback Statistics", isDockControl = true, defaultVisible = false),
+    DOCK_PIP("dock_pip", "Picture-in-Picture (PiP)", isDockControl = true, defaultVisible = false),
     LOCK("lock", "Screen Lock", isDockControl = false),
     PIP("pip", "Picture-in-Picture", isDockControl = false),
     ROTATE("rotate", "Rotate Screen", isDockControl = false),
@@ -141,6 +143,11 @@ enum class HudControlId(
         val DEFAULT_DOCK_ORDER: List<String> = entries
             .filter { it.isDockControl }
             .map { it.id }
+
+        val OPTIONAL_DOCK_IDS: Set<String> = entries
+            .filter { it.isDockControl && !it.defaultVisible }
+            .map { it.id }
+            .toSet()
 
         val ALL_IDS: Set<String> = entries.map { it.id }.toSet()
 
