@@ -59,6 +59,7 @@ import com.example.data.model.FavoriteVideoEntity
 import com.example.data.model.MediaItemModel
 import com.example.data.model.WatchHistoryEntity
 import com.example.data.preferences.StartupUiHints
+import com.example.player.QueueSourceType
 import com.example.player.formatDuration
 import com.example.ui.components.PrismCard
 import com.example.ui.components.PrismEmptyState
@@ -103,7 +104,8 @@ fun HomeScreen(
     userStoreTheme: PrismColorTheme = PrismColorTheme.default,
     isLoadingMedia: Boolean = false,
     isLoadingLibraryData: Boolean = false,
-    startupHints: StartupUiHints = StartupUiHints()
+    startupHints: StartupUiHints = StartupUiHints(),
+    onPlayFromQueue: ((List<MediaItemModel>, Int, QueueSourceType, String, Long) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val colors = PrismTheme.colors
@@ -264,7 +266,23 @@ fun HomeScreen(
                                         )
                                     },
                                     onClick = {
-                                        onPlayMedia(entry.uri, entry.title, entry.lastPositionMs, entry.isStream, entry.durationMs)
+                                        val singleModel = MediaItemModel(
+                                            uri = entry.uri,
+                                            title = entry.title,
+                                            durationMs = entry.durationMs,
+                                            isStream = entry.isStream
+                                        )
+                                        if (onPlayFromQueue != null) {
+                                            onPlayFromQueue(
+                                                listOf(singleModel),
+                                                0,
+                                                QueueSourceType.SINGLE,
+                                                "Continue Watching",
+                                                entry.lastPositionMs
+                                            )
+                                        } else {
+                                            onPlayMedia(entry.uri, entry.title, entry.lastPositionMs, entry.isStream, entry.durationMs)
+                                        }
                                     },
                                     modifier = Modifier.width(232.dp)
                                 )
@@ -314,12 +332,13 @@ fun HomeScreen(
                         )
                     }
                 } else {
+                    val homeVideos = remember(localVideos) { localVideos.take(12) }
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(
-                            items = localVideos.take(12),
+                            items = homeVideos,
                             key = { it.uri },
                             contentType = { "home_video_card" }
                         ) { video ->
@@ -347,7 +366,18 @@ fun HomeScreen(
                                     )
                                 },
                                 onClick = {
-                                    onPlayMedia(video.uri, video.title, 0L, false, video.durationMs)
+                                    val idx = homeVideos.indexOfFirst { it.uri == video.uri }.coerceAtLeast(0)
+                                    if (onPlayFromQueue != null) {
+                                        onPlayFromQueue(
+                                            homeVideos,
+                                            idx,
+                                            QueueSourceType.LOCAL_LIBRARY,
+                                            "On Your Device",
+                                            0L
+                                        )
+                                    } else {
+                                        onPlayMedia(video.uri, video.title, 0L, false, video.durationMs)
+                                    }
                                 },
                                 modifier = Modifier.width(216.dp)
                             )
@@ -380,12 +410,13 @@ fun HomeScreen(
                             modifier = Modifier.testTag("home_loading_audio")
                         )
                     } else {
+                        val homeAudio = remember(localAudio) { localAudio.take(10) }
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             items(
-                                items = localAudio.take(10),
+                                items = homeAudio,
                                 key = { it.uri },
                                 contentType = { "home_audio_card" }
                             ) { audio ->
@@ -407,7 +438,20 @@ fun HomeScreen(
                                             false
                                         )
                                     },
-                                    onClick = { onPlayMedia(audio.uri, audio.title, 0L, false, audio.durationMs) },
+                                    onClick = {
+                                        val idx = homeAudio.indexOfFirst { it.uri == audio.uri }.coerceAtLeast(0)
+                                        if (onPlayFromQueue != null) {
+                                            onPlayFromQueue(
+                                                homeAudio,
+                                                idx,
+                                                QueueSourceType.LOCAL_LIBRARY,
+                                                "Audio Library",
+                                                0L
+                                            )
+                                        } else {
+                                            onPlayMedia(audio.uri, audio.title, 0L, false, audio.durationMs)
+                                        }
+                                    },
                                     modifier = Modifier.width(196.dp)
                                 )
                             }
@@ -438,6 +482,17 @@ fun HomeScreen(
                             modifier = Modifier.testTag("home_loading_favorites")
                         )
                     } else {
+                        val homeFavQueue = remember(favorites) {
+                            favorites.take(10).map { fav ->
+                                MediaItemModel(
+                                    uri = fav.uri,
+                                    title = fav.title,
+                                    durationMs = fav.durationMs,
+                                    resolution = fav.resolution,
+                                    isStream = fav.isStream
+                                )
+                            }
+                        }
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -463,7 +518,20 @@ fun HomeScreen(
                                             fav.isStream
                                         )
                                     },
-                                    onClick = { onPlayMedia(fav.uri, fav.title, 0L, fav.isStream, fav.durationMs) },
+                                    onClick = {
+                                        val idx = homeFavQueue.indexOfFirst { it.uri == fav.uri }.coerceAtLeast(0)
+                                        if (onPlayFromQueue != null) {
+                                            onPlayFromQueue(
+                                                homeFavQueue,
+                                                idx,
+                                                QueueSourceType.FAVORITES,
+                                                "Favorites",
+                                                0L
+                                            )
+                                        } else {
+                                            onPlayMedia(fav.uri, fav.title, 0L, fav.isStream, fav.durationMs)
+                                        }
+                                    },
                                     modifier = Modifier.width(210.dp)
                                 )
                             }
@@ -510,7 +578,20 @@ fun HomeScreen(
                                         true
                                     )
                                 },
-                                onClick = { onPlayMedia(stream.uri, stream.title, 0L, true, stream.durationMs) },
+                                onClick = {
+                                    val idx = curatedStreams.indexOfFirst { it.uri == stream.uri }.coerceAtLeast(0)
+                                    if (onPlayFromQueue != null) {
+                                        onPlayFromQueue(
+                                            curatedStreams,
+                                            idx,
+                                            QueueSourceType.ONLINE_STREAM,
+                                            "Reference Streams",
+                                            0L
+                                        )
+                                    } else {
+                                        onPlayMedia(stream.uri, stream.title, 0L, true, stream.durationMs)
+                                    }
+                                },
                                 modifier = Modifier.width(224.dp)
                             )
                         }

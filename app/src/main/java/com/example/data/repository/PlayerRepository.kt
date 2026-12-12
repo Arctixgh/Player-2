@@ -236,6 +236,7 @@ class PlayerRepository(
     suspend fun setLastVideoZoomScale(scale: Float) = preferences.updateLastVideoZoomScale(scale)
     suspend fun setDefaultOrientationMode(mode: com.example.player.DefaultOrientationMode) = preferences.updateDefaultOrientationMode(mode)
     suspend fun setAutoResumeOnReopen(enabled: Boolean) = preferences.updateAutoResumeOnReopen(enabled)
+    suspend fun setAutoPlayNextEnabled(enabled: Boolean) = preferences.updateAutoPlayNextEnabled(enabled)
     suspend fun setDecoderPreference(pref: com.example.player.DecoderPreference) = preferences.updateDecoderPreference(pref)
     suspend fun resetCustomizationCategory(category: com.example.player.CustomizationCategory, current: PlayerSettings) =
         preferences.resetCustomizationCategory(category, current)

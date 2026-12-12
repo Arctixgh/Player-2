@@ -237,6 +237,7 @@ data class PlayerSettings(
     val lastVideoZoomScale: Float = 1.0f,
     val defaultOrientationMode: String = DefaultOrientationMode.AUTO.id,
     val autoResumeOnReopen: Boolean = true,
+    val autoPlayNextEnabled: Boolean = true,
     val decoderPreference: String = DecoderPreference.AUTO.id
 ) {
     fun effectiveMainSubtitleFontWeight(): androidx.compose.ui.text.font.FontWeight? =
@@ -475,6 +476,7 @@ class PlayerPreferences(private val context: Context) {
         private val KEY_LAST_ZOOM_SCALE = floatPreferencesKey("last_video_zoom_scale")
         private val KEY_DEFAULT_ORIENTATION = stringPreferencesKey("default_orientation_mode")
         private val KEY_AUTO_RESUME = booleanPreferencesKey("auto_resume_on_reopen")
+        private val KEY_AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next_enabled")
         private val KEY_DECODER_PREF = stringPreferencesKey("decoder_preference")
 
         private const val STARTUP_SNAPSHOT_PREFS = "prism_startup_ui_snapshot"
@@ -559,6 +561,7 @@ class PlayerPreferences(private val context: Context) {
         private const val SNAP_LAST_ZOOM_SCALE = "last_video_zoom_scale"
         private const val SNAP_DEFAULT_ORIENTATION = "default_orientation_mode"
         private const val SNAP_AUTO_RESUME = "auto_resume_on_reopen"
+        private const val SNAP_AUTO_PLAY_NEXT = "auto_play_next_enabled"
         private const val SNAP_DECODER_PREF = "decoder_preference"
 
         private const val HINT_CONTINUE_WATCHING_COUNT = "hint_continue_watching_count"
@@ -681,6 +684,7 @@ class PlayerPreferences(private val context: Context) {
             .putFloat(SNAP_LAST_ZOOM_SCALE, settings.lastVideoZoomScale.coerceIn(1f, 3f))
             .putString(SNAP_DEFAULT_ORIENTATION, DefaultOrientationMode.fromId(settings.defaultOrientationMode).id)
             .putBoolean(SNAP_AUTO_RESUME, settings.autoResumeOnReopen)
+            .putBoolean(SNAP_AUTO_PLAY_NEXT, settings.autoPlayNextEnabled)
             .putString(SNAP_DECODER_PREF, DecoderPreference.fromId(settings.decoderPreference).id)
             .apply()
     }
@@ -882,6 +886,7 @@ class PlayerPreferences(private val context: Context) {
             lastVideoZoomScale = startupSnapshotPrefs.getFloat(SNAP_LAST_ZOOM_SCALE, 1f).coerceIn(1f, 3f),
             defaultOrientationMode = DefaultOrientationMode.fromId(startupSnapshotPrefs.getString(SNAP_DEFAULT_ORIENTATION, null)).id,
             autoResumeOnReopen = startupSnapshotPrefs.getBoolean(SNAP_AUTO_RESUME, true),
+            autoPlayNextEnabled = startupSnapshotPrefs.getBoolean(SNAP_AUTO_PLAY_NEXT, true),
             decoderPreference = DecoderPreference.fromId(startupSnapshotPrefs.getString(SNAP_DECODER_PREF, null)).id
         )
     }
@@ -1017,6 +1022,7 @@ class PlayerPreferences(private val context: Context) {
             lastVideoZoomScale = (prefs[KEY_LAST_ZOOM_SCALE] ?: 1f).coerceIn(1f, 3f),
             defaultOrientationMode = DefaultOrientationMode.fromId(prefs[KEY_DEFAULT_ORIENTATION]).id,
             autoResumeOnReopen = prefs[KEY_AUTO_RESUME] ?: true,
+            autoPlayNextEnabled = prefs[KEY_AUTO_PLAY_NEXT] ?: true,
             decoderPreference = DecoderPreference.fromId(prefs[KEY_DECODER_PREF]).id
         )
 
@@ -1501,6 +1507,7 @@ class PlayerPreferences(private val context: Context) {
             prefs[KEY_LAST_ZOOM_SCALE] = imported.lastVideoZoomScale.coerceIn(1f, 3f)
             prefs[KEY_DEFAULT_ORIENTATION] = DefaultOrientationMode.fromId(imported.defaultOrientationMode).id
             prefs[KEY_AUTO_RESUME] = imported.autoResumeOnReopen
+            prefs[KEY_AUTO_PLAY_NEXT] = imported.autoPlayNextEnabled
             prefs[KEY_DECODER_PREF] = DecoderPreference.fromId(imported.decoderPreference).id
         }
     }
@@ -1694,6 +1701,11 @@ class PlayerPreferences(private val context: Context) {
         appContext.dataStore.edit { it[KEY_AUTO_RESUME] = enabled }
     }
 
+    suspend fun updateAutoPlayNextEnabled(enabled: Boolean) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_AUTO_PLAY_NEXT, enabled).apply()
+        appContext.dataStore.edit { it[KEY_AUTO_PLAY_NEXT] = enabled }
+    }
+
     suspend fun updateDecoderPreference(preference: DecoderPreference) {
         startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_DECODER_PREF, preference.id).apply()
         appContext.dataStore.edit { it[KEY_DECODER_PREF] = preference.id }
@@ -1774,6 +1786,7 @@ class PlayerPreferences(private val context: Context) {
                 seekDurationSec = defaults.seekDurationSec,
                 resumePlayback = defaults.resumePlayback,
                 autoResumeOnReopen = defaults.autoResumeOnReopen,
+                autoPlayNextEnabled = defaults.autoPlayNextEnabled,
                 keepScreenAwake = defaults.keepScreenAwake,
                 decoderPreference = defaults.decoderPreference,
                 streamBufferMode = defaults.streamBufferMode,

@@ -30,6 +30,7 @@ import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.SubtitleFontOption
 import com.example.ui.theme.resolveSubtitleTypeface
 import com.example.ui.viewmodel.AppDestination
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -233,8 +234,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 76)
-        assertEquals("3.28.6", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 77)
+        assertEquals("3.29.0", BuildConfig.VERSION_NAME)
         assertEquals("4K UHD", com.example.ui.screens.extractChannelQualityBadge("Cinema 4K Live"))
         assertEquals("FHD", com.example.ui.screens.extractChannelQualityBadge("Sports 1080p Stream"))
         assertEquals("HD", com.example.ui.screens.extractChannelQualityBadge("World News HD"))
@@ -1366,5 +1367,229 @@ class ExampleRobolectricTest {
             manager.release()
         }
     }
+
+    @Test
+    fun `test queue navigation previous 3s rule and edge states`() {
+        val items = listOf(
+            com.example.data.model.MediaItemModel("file:///a.mp4", "Alpha", durationMs = 10_000L),
+            com.example.data.model.MediaItemModel("file:///b.mp4", "Beta", durationMs = 20_000L),
+            com.example.data.model.MediaItemModel("file:///c.mp4", "Gamma", durationMs = 30_000L)
+        )
+        val firstState = com.example.player.PlaybackQueueLogic.createQueueState(
+            items = items,
+            currentIndex = 0,
+            sourceType = com.example.player.QueueSourceType.LOCAL_LIBRARY,
+            sourceLabel = "Local Videos"
+        )
+        assertFalse(firstState.hasPrevious)
+        assertTrue(firstState.hasNext)
+        assertEquals("1 / 3", firstState.positionLabel)
+        assertEquals(
+            com.example.player.PreviousButtonAction.DISABLED,
+            com.example.player.PlaybackQueueLogic.resolvePreviousAction(firstState, 1500L)
+        )
+        assertEquals(
+            com.example.player.PreviousButtonAction.DISABLED,
+            com.example.player.PlaybackQueueLogic.resolvePreviousAction(firstState, 3500L)
+        )
+
+        val midState = com.example.player.PlaybackQueueLogic.createQueueState(
+            items = items,
+            currentIndex = 1,
+            sourceType = com.example.player.QueueSourceType.PLAYLIST,
+            sourceLabel = "Favorites"
+        )
+        assertTrue(midState.hasPrevious)
+        assertTrue(midState.hasNext)
+        assertEquals(
+            com.example.player.PreviousButtonAction.NAVIGATE_PREVIOUS,
+            com.example.player.PlaybackQueueLogic.resolvePreviousAction(midState, 2500L)
+        )
+        assertEquals(
+            com.example.player.PreviousButtonAction.RESTART_CURRENT,
+            com.example.player.PlaybackQueueLogic.resolvePreviousAction(midState, 3001L)
+        )
+
+        val lastState = com.example.player.PlaybackQueueLogic.createQueueState(
+            items = items,
+            currentIndex = 2,
+            sourceType = com.example.player.QueueSourceType.LOCAL_LIBRARY,
+            sourceLabel = "Local Videos"
+        )
+        assertTrue(lastState.hasPrevious)
+        assertFalse(lastState.hasNext)
+    }
+
+    @Test
+    fun `test queue reorder remove clear append and auto play trigger conditions`() {
+        val q = listOf(
+            com.example.data.model.MediaItemModel("https://ex.com/1.mp4", "One", isStream = true),
+            com.example.data.model.MediaItemModel("https://ex.com/2.mp4", "Two", isStream = true),
+            com.example.data.model.MediaItemModel("https://ex.com/3.mp4", "Three", isStream = true),
+            com.example.data.model.MediaItemModel("https://ex.com/4.mp4", "Four", isStream = true)
+        )
+        val initial = com.example.player.PlaybackQueueLogic.createQueueState(
+            items = q,
+            currentIndex = 0,
+            sourceType = com.example.player.QueueSourceType.ONLINE_STREAM,
+            sourceLabel = "Online Streams"
+        )
+        val reordered = com.example.player.PlaybackQueueLogic.reorderUpcomingItem(initial, fromUpcomingIndex = 0, toUpcomingIndex = 2)
+        assertEquals(listOf("One", "Three", "Four", "Two"), reordered.items.map { it.title })
+
+        val afterRemove = com.example.player.PlaybackQueueLogic.removeItemAt(reordered, absoluteIndex = 1)
+        assertEquals(0, afterRemove.currentIndex)
+        assertEquals(listOf("One", "Four", "Two"), afterRemove.items.map { it.title })
+
+        val (appended, added) = com.example.player.PlaybackQueueLogic.appendItems(
+            afterRemove,
+            listOf(
+                com.example.data.model.MediaItemModel("https://ex.com/2.mp4", "Two", isStream = true),
+                com.example.data.model.MediaItemModel("https://ex.com/5.mp4", "Five", isStream = true)
+            )
+        )
+        assertEquals(1, added)
+        assertEquals(4, appended.items.size)
+
+        val cleared = com.example.player.PlaybackQueueLogic.clearUpcoming(appended)
+        assertEquals(1, cleared.items.size)
+        assertEquals("One", cleared.items.single().title)
+
+        // Auto-Play Next eligibility checks
+        assertTrue(
+            com.example.player.PlaybackQueueLogic.shouldTriggerAutoPlayCountdown(
+                queueState = initial,
+                autoPlayEnabled = true,
+                repeatOption = com.example.player.RepeatOption.OFF,
+                isManualStop = false,
+                isPaused = false,
+                hasError = false,
+                isLiveStream = false
+            )
+        )
+        assertFalse(
+            com.example.player.PlaybackQueueLogic.shouldTriggerAutoPlayCountdown(
+                queueState = initial,
+                autoPlayEnabled = false,
+                repeatOption = com.example.player.RepeatOption.OFF,
+                isManualStop = false,
+                isPaused = false,
+                hasError = false,
+                isLiveStream = false
+            )
+        )
+        assertFalse(
+            com.example.player.PlaybackQueueLogic.shouldTriggerAutoPlayCountdown(
+                queueState = initial,
+                autoPlayEnabled = true,
+                repeatOption = com.example.player.RepeatOption.OFF,
+                isManualStop = true,
+                isPaused = false,
+                hasError = false,
+                isLiveStream = false
+            )
+        )
+        assertFalse(
+            com.example.player.PlaybackQueueLogic.shouldTriggerAutoPlayCountdown(
+                queueState = initial,
+                autoPlayEnabled = true,
+                repeatOption = com.example.player.RepeatOption.OFF,
+                isManualStop = false,
+                isPaused = true,
+                hasError = false,
+                isLiveStream = false
+            )
+        )
+        assertFalse(
+            com.example.player.PlaybackQueueLogic.shouldTriggerAutoPlayCountdown(
+                queueState = initial,
+                autoPlayEnabled = true,
+                repeatOption = com.example.player.RepeatOption.OFF,
+                isManualStop = false,
+                isPaused = false,
+                hasError = true,
+                isLiveStream = false
+            )
+        )
+        assertFalse(
+            com.example.player.PlaybackQueueLogic.shouldTriggerAutoPlayCountdown(
+                queueState = initial,
+                autoPlayEnabled = true,
+                repeatOption = com.example.player.RepeatOption.OFF,
+                isManualStop = false,
+                isPaused = false,
+                hasError = false,
+                isLiveStream = true
+            )
+        )
+        assertFalse(
+            com.example.player.PlaybackQueueLogic.shouldTriggerAutoPlayCountdown(
+                queueState = initial,
+                autoPlayEnabled = true,
+                repeatOption = com.example.player.RepeatOption.ONE,
+                isManualStop = false,
+                isPaused = false,
+                hasError = false,
+                isLiveStream = false
+            )
+        )
+        assertFalse(
+            com.example.player.PlaybackQueueLogic.shouldTriggerAutoPlayCountdown(
+                queueState = cleared,
+                autoPlayEnabled = true,
+                repeatOption = com.example.player.RepeatOption.OFF,
+                isManualStop = false,
+                isPaused = false,
+                hasError = false,
+                isLiveStream = false
+            )
+        )
+    }
+
+    @Test
+    fun `test queue persistence stale uri pruning and autoPlayNext preference roundtrip`() = kotlinx.coroutines.runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = com.example.data.preferences.PlayerPreferences(context)
+        prefs.updateAutoPlayNextEnabled(false)
+        assertFalse(prefs.settings.first().autoPlayNextEnabled)
+        prefs.updateAutoPlayNextEnabled(true)
+        assertTrue(prefs.settings.first().autoPlayNextEnabled)
+
+        val tempFile = java.io.File(context.cacheDir, "queue_valid_sample.mp4")
+        tempFile.writeText("sample")
+        val missingFile = java.io.File(context.cacheDir, "queue_missing_sample.mp4")
+        if (missingFile.exists()) missingFile.delete()
+
+        val persistence = com.example.player.PlaybackQueuePersistence(context)
+        val queue = com.example.player.PlaybackQueueLogic.createQueueState(
+            items = listOf(
+                com.example.data.model.MediaItemModel(missingFile.toURI().toString(), "Deleted File"),
+                com.example.data.model.MediaItemModel(tempFile.toURI().toString(), "Valid Local File"),
+                com.example.data.model.MediaItemModel("https://example.com/vod.mp4", "Valid Stream", isStream = true)
+            ),
+            currentIndex = 1,
+            sourceType = com.example.player.QueueSourceType.FOLDER,
+            sourceLabel = "Movies"
+        )
+        persistence.save(queue)
+        val restored = persistence.restore()
+        assertNotNull(restored)
+        assertEquals(2, restored!!.items.size)
+        assertEquals("Valid Local File", restored.currentItem?.title)
+        assertEquals(com.example.player.QueueSourceType.FOLDER, restored.sourceType)
+        assertEquals("Movies", restored.sourceLabel)
+        persistence.clear()
+        tempFile.delete()
+
+        // Verify HUD dock order remained strictly untouched and new HUD toggles are non-dock controls
+        assertFalse(com.example.player.HudControlId.PREVIOUS_TRACK.isDockControl)
+        assertFalse(com.example.player.HudControlId.NEXT_TRACK.isDockControl)
+        assertFalse(com.example.player.HudControlId.UP_NEXT_QUEUE.isDockControl)
+        assertEquals(
+            listOf("audio", "subtitles", "speed", "quality", "aspect_ratio", "tools"),
+            com.example.player.HudControlId.DEFAULT_DOCK_ORDER
+        )
+    }
 }
+
 

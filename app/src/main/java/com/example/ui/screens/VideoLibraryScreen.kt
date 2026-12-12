@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.FavoriteVideoEntity
 import com.example.data.model.MediaItemModel
 import com.example.data.model.PlaylistEntity
+import com.example.player.QueueSourceType
 import com.example.ui.components.PrismBottomSheet
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismCard
@@ -106,7 +107,8 @@ fun VideoLibraryScreen(
     onOpenVault: () -> Unit = {},
     requestedFilterIndex: Int? = null,
     onFilterRequestConsumed: () -> Unit = {},
-    isLoadingMedia: Boolean = false
+    isLoadingMedia: Boolean = false,
+    onPlayQueue: ((List<MediaItemModel>, Int, QueueSourceType, String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val colors = PrismTheme.colors
@@ -145,7 +147,12 @@ fun VideoLibraryScreen(
             } catch (_: Exception) {
             }
             val title = uri.lastPathSegment?.substringAfterLast("/") ?: "Local File"
-            onPlayVideo(uri.toString(), title, emptyList(), 0)
+            val single = listOf(MediaItemModel(uri = uri.toString(), title = title, isStream = false))
+            if (onPlayQueue != null) {
+                onPlayQueue(single, 0, QueueSourceType.SINGLE, "Local File")
+            } else {
+                onPlayVideo(uri.toString(), title, emptyList(), 0)
+            }
         }
     }
 
@@ -405,7 +412,18 @@ fun VideoLibraryScreen(
                                     },
                                     onClick = {
                                         menuOpen = false
-                                        onPlayVideo(item.uri, item.title, filteredItems, index)
+                                        val isFolderFiltered = selectedFolder != "All Folders"
+                                        val srcType = if (isFolderFiltered) QueueSourceType.FOLDER else QueueSourceType.LOCAL_LIBRARY
+                                        val srcLabel = if (isFolderFiltered) selectedFolder else when (selectedMediaFilter) {
+                                            LibraryMediaFilter.ALL -> "Local Library"
+                                            LibraryMediaFilter.VIDEOS -> "Local Videos"
+                                            LibraryMediaFilter.AUDIO -> "Audio Library"
+                                        }
+                                        if (onPlayQueue != null) {
+                                            onPlayQueue(filteredItems, index, srcType, srcLabel)
+                                        } else {
+                                            onPlayVideo(item.uri, item.title, filteredItems, index)
+                                        }
                                     }
                                 )
                                 DropdownMenuItem(
@@ -439,7 +457,20 @@ fun VideoLibraryScreen(
                                 )
                             }
                         },
-                        onClick = { onPlayVideo(item.uri, item.title, filteredItems, index) }
+                        onClick = {
+                            val isFolderFiltered = selectedFolder != "All Folders"
+                            val srcType = if (isFolderFiltered) QueueSourceType.FOLDER else QueueSourceType.LOCAL_LIBRARY
+                            val srcLabel = if (isFolderFiltered) selectedFolder else when (selectedMediaFilter) {
+                                LibraryMediaFilter.ALL -> "Local Library"
+                                LibraryMediaFilter.VIDEOS -> "Local Videos"
+                                LibraryMediaFilter.AUDIO -> "Audio Library"
+                            }
+                            if (onPlayQueue != null) {
+                                onPlayQueue(filteredItems, index, srcType, srcLabel)
+                            } else {
+                                onPlayVideo(item.uri, item.title, filteredItems, index)
+                            }
+                        }
                     )
                 }
             }

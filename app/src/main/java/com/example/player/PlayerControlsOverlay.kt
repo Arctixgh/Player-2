@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -55,6 +56,8 @@ import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Tune
@@ -135,6 +138,12 @@ fun PlayerControlsOverlay(
     hudDockOrder: List<String> = HudControlId.DEFAULT_DOCK_ORDER,
     hudHiddenControls: Set<String> = emptySet(),
     hudVisibleOptionalDockControls: Set<String> = emptySet(),
+    hasPrevious: Boolean = false,
+    hasNext: Boolean = false,
+    queueCount: Int = 0,
+    onPrevious: () -> Unit = {},
+    onNext: () -> Unit = {},
+    onOpenQueueDrawer: () -> Unit = {},
     onRegisterTargetBounds: (WalkthroughTargetId, Rect) -> Unit = { _, _ -> },
     onClearTargetBounds: (WalkthroughTargetId) -> Unit = {},
     modifier: Modifier = Modifier
@@ -658,6 +667,21 @@ fun PlayerControlsOverlay(
                             )
                         }
 
+                        if (HudControlId.UP_NEXT_QUEUE.id !in hudHiddenControls) {
+                            PlayerCircleIconButton(
+                                icon = Icons.AutoMirrored.Filled.QueueMusic,
+                                contentDescription = "Up Next Queue",
+                                size = topIconSize,
+                                iconSize = topGlyphSize,
+                                active = queueCount > 1,
+                                onClick = {
+                                    onOpenQueueDrawer()
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier.testTag("player_queue_button")
+                            )
+                        }
+
                         PlayerCircleIconButton(
                             icon = Icons.AutoMirrored.Filled.HelpOutline,
                             contentDescription = "Player guide",
@@ -715,9 +739,11 @@ fun PlayerControlsOverlay(
                 }
 
                 // 2. WEIGHTED CENTER TRANSPORT CONTROLS (never overlaps top or bottom bar)
-                val sideControlSize = if (isCompactHeight) 48.dp else 52.dp
-                val playControlSize = if (isCompactHeight) 58.dp else 66.dp
-                val transportSpacing = if (isWideBounds) 34.dp else 24.dp
+                val showPrevious = HudControlId.PREVIOUS_TRACK.id !in hudHiddenControls
+                val showNext = HudControlId.NEXT_TRACK.id !in hudHiddenControls
+                val sideControlSize = if (isCompactHeight) 48.dp else if (isWideBounds) 52.dp else 48.dp
+                val playControlSize = if (isCompactHeight) 58.dp else 64.dp
+                val transportSpacing = if (isWideBounds) 24.dp else 10.dp
 
                 Box(
                     modifier = Modifier
@@ -732,6 +758,21 @@ fun PlayerControlsOverlay(
                             onRegisterTargetBounds(WalkthroughTargetId.TRANSPORT_CENTER, it.boundsInWindow())
                         }
                     ) {
+                        if (showPrevious) {
+                            PlayerCircleIconButton(
+                                icon = Icons.Default.SkipPrevious,
+                                contentDescription = "Previous video",
+                                size = sideControlSize,
+                                iconSize = if (isCompactHeight) 24.dp else 26.dp,
+                                enabled = hasPrevious,
+                                onClick = {
+                                    onPrevious()
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier.testTag("player_previous_button")
+                            )
+                        }
+
                         PlayerCircleIconButton(
                             icon = Icons.Default.Replay10,
                             contentDescription = "Rewind ${seekStepSec}s",
@@ -795,6 +836,21 @@ fun PlayerControlsOverlay(
                             },
                             modifier = Modifier.testTag("player_forward_button")
                         )
+
+                        if (showNext) {
+                            PlayerCircleIconButton(
+                                icon = Icons.Default.SkipNext,
+                                contentDescription = "Next video",
+                                size = sideControlSize,
+                                iconSize = if (isCompactHeight) 24.dp else 26.dp,
+                                enabled = hasNext,
+                                onClick = {
+                                    onNext()
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier.testTag("player_next_button")
+                            )
+                        }
                     }
                 }
 
@@ -1096,11 +1152,15 @@ private fun PlayerCircleIconButton(
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
     iconSize: Dp = 20.dp,
-    active: Boolean = false
+    active: Boolean = false,
+    enabled: Boolean = true
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.size(size),
+        enabled = enabled,
+        modifier = modifier
+            .size(size)
+            .alpha(if (enabled) 1f else 0.36f),
         shape = CircleShape,
         color = if (active) PlayerPalette.accentSoft else PlayerPalette.overlayPill,
         border = BorderStroke(

@@ -22,6 +22,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
@@ -1046,6 +1047,8 @@ fun PlaybackToolsSheet(
     onToggleStatsOverlay: () -> Unit = {},
     onOpenVideoEnhancementSheet: () -> Unit = {},
     onOpenCustomizationCenter: () -> Unit = {},
+    queueCount: Int = 0,
+    onOpenQueueDrawer: () -> Unit = {},
     onRotateScreen: () -> Unit,
     onToggleRotationLock: () -> Unit,
     onToggleNightMode: () -> Unit,
@@ -1086,6 +1089,21 @@ fun PlaybackToolsSheet(
         val isWide = LocalSheetWideLayout.current
         fun isQuickVisible(item: QuickMenuControlId): Boolean = item.id !in quickMenuHiddenControls
         val quickTools = buildList {
+            if (isQuickVisible(QuickMenuControlId.UP_NEXT_QUEUE)) {
+                add(
+                    SheetToolAction(
+                        label = if (queueCount > 1) "Up Next ($queueCount)" else "Up Next",
+                        icon = Icons.AutoMirrored.Filled.QueueMusic,
+                        active = queueCount > 1,
+                        activeTint = PlayerPalette.accent,
+                        testTag = "tools_open_queue_tile",
+                        onClick = {
+                            onDismiss()
+                            onOpenQueueDrawer()
+                        }
+                    )
+                )
+            }
             if (isQuickVisible(QuickMenuControlId.PLAYBACK_STATS)) {
                 add(
                     SheetToolAction(
@@ -1515,6 +1533,8 @@ fun PlayerOptionsSheet(
     onToggleStatsOverlay: () -> Unit = {},
     onOpenVideoEnhancementSheet: () -> Unit = {},
     onOpenCustomizationCenter: () -> Unit = {},
+    queueCount: Int = 0,
+    onOpenQueueDrawer: () -> Unit = {},
     onCopyUrl: () -> Unit,
     onOpenGuide: () -> Unit,
     onOpenEqualizerSheet: () -> Unit = {},
@@ -1537,6 +1557,21 @@ fun PlayerOptionsSheet(
         val isWide = LocalSheetWideLayout.current
         fun isQuickVisible(item: QuickMenuControlId): Boolean = item.id !in quickMenuHiddenControls
         val playbackActions = buildList {
+            if (isQuickVisible(QuickMenuControlId.UP_NEXT_QUEUE)) {
+                add(
+                    SheetToolAction(
+                        label = if (queueCount > 1) "Up Next ($queueCount)" else "Up Next",
+                        icon = Icons.AutoMirrored.Filled.QueueMusic,
+                        active = queueCount > 1,
+                        activeTint = PlayerPalette.accent,
+                        testTag = "player_option_queue",
+                        onClick = {
+                            onDismiss()
+                            onOpenQueueDrawer()
+                        }
+                    )
+                )
+            }
             if (isQuickVisible(QuickMenuControlId.PLAYBACK_STATS)) {
                 add(
                     SheetToolAction(

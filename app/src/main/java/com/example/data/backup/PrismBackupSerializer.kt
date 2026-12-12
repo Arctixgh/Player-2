@@ -150,6 +150,7 @@ object PrismBackupSerializer {
             put("lastVideoZoomScale", settings.lastVideoZoomScale.toDouble())
             put("defaultOrientationMode", DefaultOrientationMode.fromId(settings.defaultOrientationMode).id)
             put("autoResumeOnReopen", settings.autoResumeOnReopen)
+            put("autoPlayNextEnabled", settings.autoPlayNextEnabled)
             put("decoderPreference", DecoderPreference.fromId(settings.decoderPreference).id)
         }
 
@@ -386,6 +387,7 @@ object PrismBackupSerializer {
                 defaultOrientationMode = s.optString("defaultOrientationMode", "").takeIf { it.isNotBlank() }
                     ?.let { DefaultOrientationMode.fromId(it).id } ?: fallback.defaultOrientationMode,
                 autoResumeOnReopen = s.optBoolean("autoResumeOnReopen", fallback.autoResumeOnReopen),
+                autoPlayNextEnabled = s.optBoolean("autoPlayNextEnabled", fallback.autoPlayNextEnabled),
                 decoderPreference = s.optString("decoderPreference", "").takeIf { it.isNotBlank() }
                     ?.let { DecoderPreference.fromId(it).id } ?: fallback.decoderPreference
             )

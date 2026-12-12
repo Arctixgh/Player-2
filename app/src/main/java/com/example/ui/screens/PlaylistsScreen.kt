@@ -54,6 +54,7 @@ import com.example.data.model.MediaItemModel
 import com.example.data.model.PlaylistEntity
 import com.example.data.model.PlaylistItemEntity
 import com.example.data.model.WatchHistoryEntity
+import com.example.player.QueueSourceType
 import com.example.player.formatDuration
 import com.example.ui.components.PrismBottomSheet
 import com.example.ui.components.PrismButton
@@ -101,7 +102,8 @@ fun PlaylistsScreen(
     requestedTabIndex: Int? = null,
     onTabRequestConsumed: () -> Unit = {},
     onBack: () -> Unit = {},
-    isLoadingData: Boolean = false
+    isLoadingData: Boolean = false,
+    onPlayMediaWithSource: ((String, String, Long, Boolean, List<MediaItemModel>, Int, QueueSourceType, String) -> Unit)? = null
 ) {
     val colors = PrismTheme.colors
     var activeTab by remember {
@@ -148,7 +150,20 @@ fun PlaylistsScreen(
                     )
                 }
                 val target = queue.getOrNull(index) ?: return@PlaylistDetailView
-                onPlayMedia(target.uri, target.title, 0L, target.isStream, queue, index)
+                if (onPlayMediaWithSource != null) {
+                    onPlayMediaWithSource(
+                        target.uri,
+                        target.title,
+                        0L,
+                        target.isStream,
+                        queue,
+                        index,
+                        QueueSourceType.PLAYLIST,
+                        activePlaylist.name
+                    )
+                } else {
+                    onPlayMedia(target.uri, target.title, 0L, target.isStream, queue, index)
+                }
             }
         )
         return
@@ -365,7 +380,20 @@ fun PlaylistsScreen(
                                     onToggleFavorite(fav.uri, fav.title, fav.durationMs, fav.resolution.orEmpty(), fav.isStream)
                                 },
                                 onClick = {
-                                    onPlayMedia(fav.uri, fav.title, 0L, fav.isStream, queue, idx)
+                                    if (onPlayMediaWithSource != null) {
+                                        onPlayMediaWithSource(
+                                            fav.uri,
+                                            fav.title,
+                                            0L,
+                                            fav.isStream,
+                                            queue,
+                                            idx,
+                                            QueueSourceType.FAVORITES,
+                                            "Favorites"
+                                        )
+                                    } else {
+                                        onPlayMedia(fav.uri, fav.title, 0L, fav.isStream, queue, idx)
+                                    }
                                 }
                             )
                         }
@@ -420,7 +448,28 @@ fun PlaylistsScreen(
                                     }
                                 },
                                 onClick = {
-                                    onPlayMedia(item.uri, item.title, item.lastPositionMs, item.isStream, emptyList(), 0)
+                                    val single = listOf(
+                                        MediaItemModel(
+                                            uri = item.uri,
+                                            title = item.title,
+                                            durationMs = item.durationMs,
+                                            isStream = item.isStream
+                                        )
+                                    )
+                                    if (onPlayMediaWithSource != null) {
+                                        onPlayMediaWithSource(
+                                            item.uri,
+                                            item.title,
+                                            item.lastPositionMs,
+                                            item.isStream,
+                                            single,
+                                            0,
+                                            QueueSourceType.SINGLE,
+                                            "Watch History"
+                                        )
+                                    } else {
+                                        onPlayMedia(item.uri, item.title, item.lastPositionMs, item.isStream, emptyList(), 0)
+                                    }
                                 }
                             )
                         }

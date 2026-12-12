@@ -242,8 +242,14 @@ class ApexPlayerManager(private val context: Context) {
 
     var onMediaCompleted: (() -> Unit)? = null
     var onExternalPlaybackClosed: (() -> Unit)? = null
+    var onUserPlaybackInteraction: (() -> Unit)? = null
     var onEqualizerStateChanged: ((EqualizerState) -> Unit)? = null
     var onAudioLanguageSelected: ((String) -> Unit)? = null
+
+    @Volatile
+    private var isManualStopRequested: Boolean = false
+    @Volatile
+    private var completionDispatchedForCurrentRun: Boolean = false
 
     init {
         AppLogger.init(context)
@@ -500,13 +506,21 @@ class ApexPlayerManager(private val context: Context) {
                     refreshTrackInformation(exoPlayer.currentTracks)
                     attachOrUpdateAudioBooster(exoPlayer.audioSessionId)
                 } else if (isEnded && exoPlayer.repeatMode == Player.REPEAT_MODE_OFF) {
-                    AppLogger.info(
-                        category = LogCategory.PLAYER,
-                        component = "ExoPlayer",
-                        message = "Media playback completed",
-                        positionMs = syncedPos
-                    )
-                    onMediaCompleted?.invoke()
+                    if (!completionDispatchedForCurrentRun &&
+                        !isManualStopRequested &&
+                        exoPlayer.playWhenReady &&
+                        _uiState.value.errorMessage == null &&
+                        !_uiState.value.isLiveStream
+                    ) {
+                        completionDispatchedForCurrentRun = true
+                        AppLogger.info(
+                            category = LogCategory.PLAYER,
+                            component = "ExoPlayer",
+                            message = "Media playback completed",
+                            positionMs = syncedPos
+                        )
+                        onMediaCompleted?.invoke()
+                    }
                 }
                 syncDiagnosticSnapshot()
             }
@@ -1460,6 +1474,8 @@ class ApexPlayerManager(private val context: Context) {
         autoPlay: Boolean = true
     ) {
         if (isReleased) return
+        isManualStopRequested = false
+        completionDispatchedForCurrentRun = false
         liveRecoveryJob?.cancel()
         liveRecoveryJob = null
 
@@ -1737,6 +1753,9 @@ class ApexPlayerManager(private val context: Context) {
 
     fun play() {
         if (isReleased) return
+        isManualStopRequested = false
+        completionDispatchedForCurrentRun = false
+        onUserPlaybackInteraction?.invoke()
         if (_uiState.value.uri.isNotBlank()) {
             PrismMediaSessionBridge.startPlaybackService(context)
         }
@@ -1758,6 +1777,8 @@ class ApexPlayerManager(private val context: Context) {
 
     fun stopPlaybackAndNotification() {
         if (isReleased) return
+        isManualStopRequested = true
+        completionDispatchedForCurrentRun = true
         notificationArtworkJob?.cancel()
         sleepTimerJob?.cancel()
         try {
@@ -1808,6 +1829,8 @@ class ApexPlayerManager(private val context: Context) {
 
     fun seekTo(positionMs: Long) {
         if (isReleased) return
+        completionDispatchedForCurrentRun = false
+        onUserPlaybackInteraction?.invoke()
         val knownDuration = resolveKnownDurationMs()
         val safePos = if (knownDuration > 0L) {
             positionMs.coerceIn(0L, knownDuration)
@@ -1961,6 +1984,8 @@ class ApexPlayerManager(private val context: Context) {
 
     fun retryPlayback() {
         if (isReleased) return
+        isManualStopRequested = false
+        completionDispatchedForCurrentRun = false
         liveRecoveryJob?.cancel()
         liveRecoveryJob = null
         val currentUri = _uiState.value.uri

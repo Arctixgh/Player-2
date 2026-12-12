@@ -135,6 +135,9 @@ enum class HudControlId(
     LOCK("lock", "Screen Lock", isDockControl = false),
     PIP("pip", "Picture-in-Picture", isDockControl = false),
     ROTATE("rotate", "Rotate Screen", isDockControl = false),
+    PREVIOUS_TRACK("previous_track", "Previous Video Button", isDockControl = false),
+    NEXT_TRACK("next_track", "Next Video Button", isDockControl = false),
+    UP_NEXT_QUEUE("up_next_queue", "Up Next Queue Button", isDockControl = false),
     TOP_OPTIONS("top_options", "More Options", isDockControl = false),
     SIDE_BRIGHTNESS("side_brightness", "Brightness Edge Slider", isDockControl = false),
     SIDE_VOLUME("side_volume", "Volume Edge Slider", isDockControl = false);
@@ -179,6 +182,7 @@ enum class QuickMenuControlId(
     AUDIO_ONLY("audio_only", "Audio-Only Mode", true),
     FRAME_STEP("frame_step", "Frame-by-Frame Step", true),
     VIDEO_QUALITY("video_quality", "Video Quality", true),
+    UP_NEXT_QUEUE("up_next_queue", "Up Next Queue", true),
     CUSTOMIZATION_CENTER("customization", "Player Customization", true);
 
     companion object {

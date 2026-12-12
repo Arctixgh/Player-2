@@ -115,6 +115,7 @@ data class PlayerCustomizationCallbacks(
     val onUpdateTempSpeed: (Float) -> Unit = {},
     val onUpdateResumePlayback: (Boolean) -> Unit = {},
     val onUpdateAutoResumeOnReopen: (Boolean) -> Unit = {},
+    val onUpdateAutoPlayNextEnabled: (Boolean) -> Unit = {},
     val onUpdateKeepAwake: (Boolean) -> Unit = {},
     val onUpdateDecoderPreference: (DecoderPreference) -> Unit = {},
     val onUpdateStreamBufferMode: (StreamBufferMode) -> Unit = {},
@@ -568,6 +569,14 @@ internal fun PlaybackCustomizationTab(
                 onCheckedChange = callbacks.onUpdateAutoResumeOnReopen,
                 palette = palette,
                 testTag = "custom_auto_resume_switch"
+            )
+            CustomizationSwitchRow(
+                title = "Auto-Play Next Video",
+                subtitle = "Show a 10s Up Next countdown and play the next queued item when a video finishes",
+                checked = settings.autoPlayNextEnabled,
+                onCheckedChange = callbacks.onUpdateAutoPlayNextEnabled,
+                palette = palette,
+                testTag = "custom_auto_play_next_switch"
             )
             CustomizationSwitchRow(
                 title = "Keep Screen Awake",

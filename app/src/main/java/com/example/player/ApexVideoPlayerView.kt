@@ -119,6 +119,10 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Surface
+import com.example.data.model.MediaItemModel
+import com.example.data.model.PlaylistEntity
+import com.example.data.model.PlaylistItemEntity
+import com.example.data.model.StreamBookmarkEntity
 import com.example.data.preferences.PlayerSettings
 import com.example.data.preferences.StreamBufferMode
 import com.example.ui.components.LocalUseInWindowSheetOverlay
@@ -134,6 +138,8 @@ import com.example.ui.theme.PlusJakartaFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -170,6 +176,20 @@ fun ApexVideoPlayerView(
     onUpdateLastZoomScale: (Float) -> Unit = {},
     sessionEnhancementConfig: VideoEnhancementConfig? = null,
     onUpdateSessionEnhancementConfig: ((VideoEnhancementConfig) -> Unit)? = null,
+    queueState: PlaybackQueueState = PlaybackQueueState(),
+    localMediaItemsForQueue: List<MediaItemModel> = emptyList(),
+    playlistsForQueue: List<PlaylistEntity> = emptyList(),
+    getPlaylistItemsForQueue: (Long) -> Flow<List<PlaylistItemEntity>> = { emptyFlow() },
+    bookmarksForQueue: List<StreamBookmarkEntity> = emptyList(),
+    onPreviousInQueue: () -> Unit = {},
+    onNextInQueue: () -> Unit = {},
+    onPlayQueueItemAt: (Int) -> Unit = {},
+    onReorderUpcomingQueueItem: (Int, Int) -> Unit = { _, _ -> },
+    onRemoveQueueItemAt: (Int) -> Unit = {},
+    onClearUpcomingQueue: () -> Unit = {},
+    onAddItemsToQueue: (List<MediaItemModel>) -> Unit = {},
+    onAutoPlayNow: () -> Unit = {},
+    onCancelAutoPlayCountdown: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -193,6 +213,7 @@ fun ApexVideoPlayerView(
     var showVideoEnhancementSheet by remember { mutableStateOf(false) }
     var isVideoEnhancementImmersive by remember { mutableStateOf(false) }
     var showCustomizationSheet by remember { mutableStateOf(false) }
+    var showQueueDrawer by remember { mutableStateOf(false) }
     var showStatsOverlay by remember { mutableStateOf(false) }
 
     val isDrmProtected = state.stats.drmStatus != "None" &&
@@ -246,7 +267,8 @@ fun ApexVideoPlayerView(
         showOptionsSheet ||
         showGuideSheet ||
         showVideoEnhancementSheet ||
-        showCustomizationSheet
+        showCustomizationSheet ||
+        showQueueDrawer
 
     var walkthroughController by remember { mutableStateOf<WalkthroughSessionController?>(null) }
     var walkthroughSnapshot by remember { mutableStateOf<WalkthroughPlayerSnapshot?>(null) }
@@ -1261,8 +1283,52 @@ fun ApexVideoPlayerView(
                 hudDockOrder = settings.hudDockOrder,
                 hudHiddenControls = settings.hudHiddenControls,
                 hudVisibleOptionalDockControls = settings.hudVisibleOptionalDockControls,
+                hasPrevious = PlaybackQueueLogic.resolvePreviousAction(
+                    state = queueState,
+                    currentPositionMs = state.currentPositionMs
+                ) != PreviousButtonAction.DISABLED,
+                hasNext = queueState.hasNext,
+                queueCount = queueState.items.size,
+                onPrevious = {
+                    onPreviousInQueue()
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onNext = {
+                    onNextInQueue()
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onOpenQueueDrawer = {
+                    showQueueDrawer = true
+                    userInteractedTime = System.currentTimeMillis()
+                },
                 onRegisterTargetBounds = { id, rect -> registerTargetBounds(id, rect) },
                 onClearTargetBounds = { id -> clearTargetBounds(id) }
+            )
+
+            // Non-obstructive Auto-Play Next 10s Countdown Overlay
+            val showCountdownCard = !isInPiP &&
+                !state.isLocked &&
+                state.errorMessage == null &&
+                !isVideoEnhancementImmersive &&
+                !anySheetOpen
+            AutoPlayCountdownOverlay(
+                countdown = if (showCountdownCard) queueState.autoPlayCountdown else null,
+                onPlayNow = {
+                    onAutoPlayNow()
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                onCancel = {
+                    onCancelAutoPlayCountdown()
+                    userInteractedTime = System.currentTimeMillis()
+                },
+                modifier = Modifier
+                    .align(if (isLandscape) Alignment.BottomEnd else Alignment.BottomCenter)
+                    .safeDrawingPadding()
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        bottom = if (controlsVisible) 136.dp else 24.dp
+                    )
             )
 
             // Real-Time Playback Statistics Overlay (compact minimal corner HUD avoiding notches & system bars)
@@ -1527,6 +1593,11 @@ fun ApexVideoPlayerView(
                             showCustomizationSheet = true
                             userInteractedTime = System.currentTimeMillis()
                         },
+                        queueCount = queueState.items.size,
+                        onOpenQueueDrawer = {
+                            showQueueDrawer = true
+                            userInteractedTime = System.currentTimeMillis()
+                        },
                         onRotateScreen = { rotateScreen() },
                         onToggleRotationLock = { playerManager.toggleRotationLocked() },
                         onToggleNightMode = { playerManager.toggleNightMode() },
@@ -1566,6 +1637,11 @@ fun ApexVideoPlayerView(
                         },
                         onOpenCustomizationCenter = {
                             showCustomizationSheet = true
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        queueCount = queueState.items.size,
+                        onOpenQueueDrawer = {
+                            showQueueDrawer = true
                             userInteractedTime = System.currentTimeMillis()
                         },
                         onCopyUrl = {
@@ -1731,6 +1807,42 @@ fun ApexVideoPlayerView(
                         },
                         onDismiss = {
                             showGuideSheet = false
+                            userInteractedTime = System.currentTimeMillis()
+                        }
+                    )
+                }
+
+                PlayerOverlayFadeHost(visible = showQueueDrawer) {
+                    UpNextQueueDrawer(
+                        queueState = queueState,
+                        currentPositionMs = state.currentPositionMs,
+                        currentDurationMs = state.durationMs,
+                        localMediaItems = localMediaItemsForQueue,
+                        playlists = playlistsForQueue,
+                        getPlaylistItems = getPlaylistItemsForQueue,
+                        bookmarks = bookmarksForQueue,
+                        onPlayItemAt = { idx ->
+                            onPlayQueueItemAt(idx)
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onReorderUpcoming = { fromIdx, toIdx ->
+                            onReorderUpcomingQueueItem(fromIdx, toIdx)
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onRemoveItemAt = { idx ->
+                            onRemoveQueueItemAt(idx)
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onClearUpcoming = {
+                            onClearUpcomingQueue()
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onAddItemsToQueue = { items ->
+                            onAddItemsToQueue(items)
+                            userInteractedTime = System.currentTimeMillis()
+                        },
+                        onDismiss = {
+                            showQueueDrawer = false
                             userInteractedTime = System.currentTimeMillis()
                         }
                     )

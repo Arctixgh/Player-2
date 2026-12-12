@@ -1106,7 +1106,35 @@ fun MainContent(
                             userStoreTheme = userStoreTheme,
                             isLoadingMedia = isLocalMediaLoading,
                             isLoadingLibraryData = isContinueWatchingLoading || isFavoritesLoading || isHistoryLoading,
-                            startupHints = startupHints
+                            startupHints = startupHints,
+                            onPlayFromQueue = { queue, idx, sourceType, sourceLabel, startPos ->
+                                val target = queue.getOrNull(idx) ?: return@HomeScreen
+                                if (sourceType == com.example.player.QueueSourceType.ONLINE_STREAM) {
+                                    viewModel.resolveAndPlayStream(
+                                        url = target.uri,
+                                        title = target.title,
+                                        headers = target.headers,
+                                        drmLicenseType = target.drmLicenseType,
+                                        drmLicenseKey = target.drmLicenseKey,
+                                        queue = queue,
+                                        queueIndex = idx,
+                                        queueSourceType = sourceType,
+                                        queueSourceLabel = sourceLabel
+                                    )
+                                } else {
+                                    viewModel.playMedia(
+                                        uri = target.uri,
+                                        title = target.title,
+                                        startPosMs = startPos,
+                                        isStream = target.isStream,
+                                        queue = queue,
+                                        queueIndex = idx,
+                                        knownDurationMs = target.durationMs,
+                                        queueSourceType = sourceType,
+                                        queueSourceLabel = sourceLabel
+                                    )
+                                }
+                            }
                         )
                     }
 
@@ -1162,7 +1190,21 @@ fun MainContent(
                             onFilterRequestConsumed = {
                                 viewModel.consumeLibraryFilterRequest()
                             },
-                            isLoadingMedia = isLocalMediaLoading
+                            isLoadingMedia = isLocalMediaLoading,
+                            onPlayQueue = { queue, idx, sourceType, sourceLabel ->
+                                val target = queue.getOrNull(idx) ?: return@VideoLibraryScreen
+                                viewModel.playMedia(
+                                    uri = target.uri,
+                                    title = target.title,
+                                    startPosMs = 0L,
+                                    isStream = false,
+                                    queue = queue,
+                                    queueIndex = idx,
+                                    knownDurationMs = target.durationMs,
+                                    queueSourceType = sourceType,
+                                    queueSourceLabel = sourceLabel
+                                )
+                            }
                         )
                     }
 
@@ -1199,7 +1241,21 @@ fun MainContent(
                             },
                             isLoadingData = isBookmarksLoading || isHistoryLoading,
                             expectedBookmarksCount = startupHints.bookmarksCount,
-                            expectedHistoryCount = startupHints.historyCount
+                            expectedHistoryCount = startupHints.historyCount,
+                            onPlayStreamQueue = { queue, idx, sourceLabel ->
+                                val target = queue.getOrNull(idx) ?: return@OnlineStreamScreen
+                                viewModel.resolveAndPlayStream(
+                                    url = target.uri,
+                                    title = target.title,
+                                    headers = target.headers,
+                                    drmLicenseType = target.drmLicenseType,
+                                    drmLicenseKey = target.drmLicenseKey,
+                                    queue = queue,
+                                    queueIndex = idx,
+                                    queueSourceType = com.example.player.QueueSourceType.ONLINE_STREAM,
+                                    queueSourceLabel = sourceLabel
+                                )
+                            }
                         )
                     }
 
@@ -1275,7 +1331,21 @@ fun MainContent(
                             onBack = {
                                 viewModel.navigateBack()
                             },
-                            isLoadingData = isVaultLoading
+                            isLoadingData = isVaultLoading,
+                            onPlayMediaWithSource = { uri, title, startPos, isStream, queue, idx, sourceType, sourceLabel ->
+                                val dur = queue.getOrNull(idx)?.durationMs ?: 0L
+                                viewModel.playMedia(
+                                    uri = uri,
+                                    title = title,
+                                    startPosMs = startPos,
+                                    isStream = isStream,
+                                    queue = queue,
+                                    queueIndex = idx,
+                                    knownDurationMs = dur,
+                                    queueSourceType = sourceType,
+                                    queueSourceLabel = sourceLabel
+                                )
+                            }
                         )
                     }
 
@@ -1776,6 +1846,7 @@ private fun buildPlayerCustomizationCallbacks(
     onUpdateTempSpeed = { viewModel.updateTempSpeed(it) },
     onUpdateResumePlayback = { viewModel.updateResumePlayback(it) },
     onUpdateAutoResumeOnReopen = { viewModel.updateAutoResumeOnReopen(it) },
+    onUpdateAutoPlayNextEnabled = { viewModel.updateAutoPlayNextEnabled(it) },
     onUpdateKeepAwake = { viewModel.updateKeepAwake(it) },
     onUpdateDecoderPreference = { viewModel.updateDecoderPreference(it) },
     onUpdateStreamBufferMode = { viewModel.updateStreamBufferMode(it) },
@@ -1797,6 +1868,11 @@ private fun PlayerScreenDestination(
     onVideoBoundsChanged: (Rect) -> Unit
 ) {
     val playerState by viewModel.playerState.collectAsState()
+    val queueState by viewModel.playbackQueueState.collectAsState()
+    val localVideos by viewModel.localVideos.collectAsState()
+    val localAudio by viewModel.localAudio.collectAsState()
+    val playlists by viewModel.playlists.collectAsState()
+    val bookmarks by viewModel.bookmarks.collectAsState()
     val sessionEnhancement by viewModel.sessionVideoEnhancement.collectAsState()
     val walkthroughLaunchRequest by viewModel.walkthroughLaunchRequest.collectAsState()
     val hasCompletedWalkthrough by viewModel.hasCompletedWalkthrough.collectAsState()
@@ -1830,7 +1906,21 @@ private fun PlayerScreenDestination(
         customizationCallbacks = customizationCallbacks,
         onUpdateLastZoomScale = { viewModel.updateLastVideoZoomScale(it) },
         sessionEnhancementConfig = sessionEnhancement,
-        onUpdateSessionEnhancementConfig = { viewModel.updateSessionVideoEnhancement(it) }
+        onUpdateSessionEnhancementConfig = { viewModel.updateSessionVideoEnhancement(it) },
+        queueState = queueState,
+        localMediaItemsForQueue = localVideos + localAudio,
+        playlistsForQueue = playlists,
+        getPlaylistItemsForQueue = { id -> viewModel.getPlaylistItems(id) },
+        bookmarksForQueue = bookmarks,
+        onPreviousInQueue = { viewModel.playPreviousInQueue() },
+        onNextInQueue = { viewModel.playNextInQueue() },
+        onPlayQueueItemAt = { idx -> viewModel.playQueueItemAt(idx) },
+        onReorderUpcomingQueueItem = { from, to -> viewModel.reorderUpcomingQueueItem(from, to) },
+        onRemoveQueueItemAt = { idx -> viewModel.removeQueueItem(idx) },
+        onClearUpcomingQueue = { viewModel.clearUpcomingQueue() },
+        onAddItemsToQueue = { items -> viewModel.addItemsToQueue(items) },
+        onAutoPlayNow = { viewModel.playAutoPlayNextNow() },
+        onCancelAutoPlayCountdown = { viewModel.cancelAutoPlayCountdown("user_cancelled") }
     )
 }
 

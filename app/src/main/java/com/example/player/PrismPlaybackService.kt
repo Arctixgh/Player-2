@@ -218,6 +218,16 @@ object PrismMediaSessionBridge {
 
     fun registerQueueNavigator(navigator: PrismQueueNavigator?) {
         queueNavigator = navigator
+        notifyQueueChanged()
+    }
+
+    fun notifyQueueChanged() {
+        runOnMain {
+            val session = activeSession ?: return@runOnMain
+            val current = attachedPlayer ?: return@runOnMain
+            session.player = PrismSessionPlayer(current) { queueNavigator }
+            onPlayerRebound?.invoke(current)
+        }
     }
 
     fun setExternalStopCallback(callback: (() -> Unit)?) {

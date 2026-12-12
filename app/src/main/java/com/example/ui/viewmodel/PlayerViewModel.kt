@@ -38,6 +38,7 @@ import com.example.diagnostics.DiagnosticLogEntry
 import com.example.diagnostics.LogCategory
 import com.example.diagnostics.LogViewerFilter
 import com.example.player.ApexPlayerManager
+import com.example.player.AutoPlayCountdownState
 import com.example.player.CustomizationCategory
 import com.example.player.DecoderPreference
 import com.example.player.DefaultAudioTrackMode
@@ -48,10 +49,16 @@ import com.example.player.GestureAction
 import com.example.player.GestureSlot
 import com.example.player.HudControlId
 import com.example.player.LockUnlockMode
+import com.example.player.PlaybackQueueLogic
+import com.example.player.PlaybackQueuePersistence
+import com.example.player.PlaybackQueueState
 import com.example.player.PlayerUiState
 import com.example.player.PreferredZoomMode
+import com.example.player.PreviousButtonAction
 import com.example.player.PrismMediaSessionBridge
 import com.example.player.PrismQueueNavigator
+import com.example.player.QueueSourceType
+import com.example.player.RepeatOption
 import com.example.player.VideoEnhancementConfig
 import com.example.player.VideoEnhancementPreset
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +75,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -130,7 +138,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 drmLicenseKey = drmLicenseKey,
                 isStream = true,
                 queue = queue.takeIf { it.isNotEmpty() },
-                queueIndex = queueIndex
+                queueIndex = queueIndex,
+                queueSourceType = QueueSourceType.IPTV,
+                queueSourceLabel = "Live Channels",
+                forceAutoPlay = true
             )
         }
     )
@@ -246,8 +257,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _libraryFilterRequest = MutableStateFlow<Int?>(null)
     val libraryFilterRequest: StateFlow<Int?> = _libraryFilterRequest.asStateFlow()
 
+    private val queuePersistence = PlaybackQueuePersistence(application)
+
     private val _playbackQueue = MutableStateFlow<List<MediaItemModel>>(emptyList())
     val playbackQueue: StateFlow<List<MediaItemModel>> = _playbackQueue.asStateFlow()
+
+    private val _playbackQueueState = MutableStateFlow(PlaybackQueueState())
+    val playbackQueueState: StateFlow<PlaybackQueueState> = _playbackQueueState.asStateFlow()
 
     // Session-scoped Video Enhancement state used when rememberVideoAdjustments is OFF,
     // surviving orientation changes, HUD visibility toggles, and PiP window transitions cleanly.
@@ -274,16 +290,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private var previousDestination: AppDestination = AppDestination.HOME
     private var historySaveJob: Job? = null
+    private var autoPlayCountdownJob: Job? = null
 
     private var activeQueue: List<MediaItemModel> = emptyList()
     private var activeQueueIndex: Int = -1
+    private var queueSourceType: QueueSourceType = QueueSourceType.SINGLE
+    private var queueSourceLabel: String = ""
 
     private val queueNavigator = object : PrismQueueNavigator {
         override fun hasNextMediaItem(): Boolean =
             activeQueue.isNotEmpty() && activeQueueIndex + 1 in activeQueue.indices
 
         override fun hasPreviousMediaItem(): Boolean =
-            activeQueue.isNotEmpty() && activeQueueIndex - 1 in activeQueue.indices
+            PlaybackQueueLogic.resolvePreviousAction(
+                state = _playbackQueueState.value,
+                currentPositionMs = playerManager.uiState.value.currentPositionMs
+            ) != PreviousButtonAction.DISABLED
 
         override fun seekToNextMediaItem() {
             playNextInQueue()
@@ -402,10 +424,28 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
         }
 
+        val restoredQueue = queuePersistence.restore()
+        if (restoredQueue != null && restoredQueue.items.isNotEmpty()) {
+            activeQueue = restoredQueue.items
+            activeQueueIndex = restoredQueue.currentIndex.coerceIn(0, restoredQueue.items.lastIndex)
+            queueSourceType = restoredQueue.sourceType
+            queueSourceLabel = restoredQueue.sourceLabel
+            syncQueueState(persist = false)
+            AppLogger.info(
+                category = LogCategory.PLAYER,
+                component = "Queue",
+                message = "Restored queue (${activeQueue.size} items, index=${activeQueueIndex + 1}, source=${queueSourceType.name})"
+            )
+        }
+
         playerManager.onMediaCompleted = {
-            playNextInQueue()
+            handleNaturalPlaybackCompletion()
+        }
+        playerManager.onUserPlaybackInteraction = {
+            cancelAutoPlayCountdown("playback_interaction")
         }
         playerManager.onExternalPlaybackClosed = {
+            cancelAutoPlayCountdown("external_stop")
             recordCurrentProgress()
             _isInAppPip.value = false
             if (_currentDestination.value == AppDestination.PLAYER) {
@@ -532,6 +572,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun closeInAppPip() {
+        cancelAutoPlayCountdown("pip_closed")
         _isInAppPip.value = false
         recordCurrentProgress()
         playerManager.stopPlaybackAndNotification()
@@ -571,6 +612,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     _currentDestination.value = returnDest
                     return true
                 }
+                cancelAutoPlayCountdown("navigate_back")
                 recordCurrentProgress()
                 playerManager.stopPlaybackAndNotification()
                 _isInAppPip.value = false
@@ -618,9 +660,38 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         headers: Map<String, String> = emptyMap(),
         drmLicenseType: String? = null,
         drmLicenseKey: String? = null,
-        drmLicenseHeaders: Map<String, String> = emptyMap()
+        drmLicenseHeaders: Map<String, String> = emptyMap(),
+        queue: List<MediaItemModel>? = null,
+        queueIndex: Int = -1,
+        queueSourceType: QueueSourceType = QueueSourceType.ONLINE_STREAM,
+        queueSourceLabel: String = "Online Streams",
+        preserveActiveQueue: Boolean = false
     ) {
         val trimmedUrl = url.trim()
+        cancelAutoPlayCountdown("resolve_stream")
+        if (!preserveActiveQueue) {
+            if (queue != null && queueIndex in queue.indices) {
+                activeQueue = queue
+                activeQueueIndex = queueIndex
+                this.queueSourceType = queueSourceType
+                this.queueSourceLabel = queueSourceLabel.ifBlank { queueSourceType.label }
+            } else {
+                activeQueue = listOf(
+                    MediaItemModel(
+                        uri = trimmedUrl,
+                        title = title.trim().ifBlank { "Network Stream" },
+                        isStream = true,
+                        headers = headers,
+                        drmLicenseType = drmLicenseType,
+                        drmLicenseKey = drmLicenseKey
+                    )
+                )
+                activeQueueIndex = 0
+                this.queueSourceType = QueueSourceType.SINGLE
+                this.queueSourceLabel = "Online Stream"
+            }
+            syncQueueState()
+        }
         deepLinkResolveJob?.cancel()
         lastRetryableAction = null
         lastRetryableStreamRequest = {
@@ -630,7 +701,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 headers = headers,
                 drmLicenseType = drmLicenseType,
                 drmLicenseKey = drmLicenseKey,
-                drmLicenseHeaders = drmLicenseHeaders
+                drmLicenseHeaders = drmLicenseHeaders,
+                preserveActiveQueue = true
             )
         }
         deepLinkResolveJob = viewModelScope.launch {
@@ -663,7 +735,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         isStream = true,
                         explicitMimeType = plan.explicitMimeType,
                         resolvedPlan = plan,
-                        drmLicenseHeaders = plan.drmLicenseHeaders
+                        drmLicenseHeaders = plan.drmLicenseHeaders,
+                        preserveActiveQueue = true,
+                        forceAutoPlay = true
                     )
                 }
 
@@ -718,16 +792,46 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         externalSubtitleMime: String? = null,
         explicitMimeType: String? = null,
         resolvedPlan: ResolvedStreamPlan? = null,
-        drmLicenseHeaders: Map<String, String> = emptyMap()
+        drmLicenseHeaders: Map<String, String> = emptyMap(),
+        queueSourceType: QueueSourceType? = null,
+        queueSourceLabel: String = "",
+        preserveActiveQueue: Boolean = false,
+        forceAutoPlay: Boolean = false
     ) {
-        if (queue != null && queueIndex >= 0) {
-            activeQueue = queue
-            activeQueueIndex = queueIndex
-        } else {
-            activeQueue = emptyList()
-            activeQueueIndex = -1
+        cancelAutoPlayCountdown("play_media")
+        if (!preserveActiveQueue) {
+            deepLinkResolveJob?.cancel()
+            if (queue != null && queueIndex in queue.indices) {
+                activeQueue = queue
+                activeQueueIndex = queueIndex
+                val resolvedType = queueSourceType ?: inferQueueSourceType(queue, isStream)
+                this.queueSourceType = resolvedType
+                this.queueSourceLabel = queueSourceLabel.ifBlank { resolvedType.label }
+            } else {
+                val singleItem = MediaItemModel(
+                    uri = uri,
+                    title = title.ifBlank { "Media" },
+                    durationMs = knownDurationMs,
+                    isStream = isStream,
+                    isAudio = com.example.data.model.isAudioMediaRef(uri, title),
+                    headers = headers,
+                    drmLicenseType = drmLicenseType,
+                    drmLicenseKey = drmLicenseKey
+                )
+                activeQueue = listOf(singleItem)
+                activeQueueIndex = 0
+                val resolvedType = queueSourceType ?: QueueSourceType.SINGLE
+                this.queueSourceType = resolvedType
+                this.queueSourceLabel = queueSourceLabel.ifBlank { resolvedType.label }
+            }
+            syncQueueState()
+            AppLogger.info(
+                category = LogCategory.PLAYER,
+                component = "Queue",
+                message = "Queue initialized (${activeQueue.size} items, source=${this.queueSourceType.name}, index=${activeQueueIndex + 1})",
+                details = "label=${this.queueSourceLabel}, current=${UriSanitizer.sanitizeUrl(uri)}"
+            )
         }
-        _playbackQueue.value = activeQueue
 
         val stagedSubtitle = if (externalSubtitleUri == null) _pendingExternalSubtitle.value else null
         val effectiveSubUri = externalSubtitleUri ?: stagedSubtitle?.let { Uri.parse(it.uri) }
@@ -748,7 +852,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (actualStartPos == 0L &&
                 resolvedPlan?.isLikelyLive != true &&
                 settings.value.resumePlayback &&
-                historyEntry != null
+                historyEntry != null &&
+                !forceAutoPlay
             ) {
                 actualStartPos = historyEntry.lastPositionMs
             }
@@ -782,7 +887,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 explicitMimeType = explicitMimeType,
                 resolvedPlan = resolvedPlan,
                 drmLicenseHeaders = drmLicenseHeaders,
-                autoPlay = currentSettings.autoResumeOnReopen
+                autoPlay = forceAutoPlay || currentSettings.autoResumeOnReopen
             )
 
             playerManager.setPlaybackSpeed(currentSettings.defaultSpeed)
@@ -1038,31 +1143,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
-        val updated = activeQueue.toMutableList()
-        if (updated.isEmpty()) {
-            updated.add(
-                MediaItemModel(
-                    uri = currentState.uri,
-                    title = currentState.title.ifBlank { "Current Media" },
-                    durationMs = currentState.durationMs,
-                    isStream = currentState.uri.startsWith("http://", ignoreCase = true) ||
-                        currentState.uri.startsWith("https://", ignoreCase = true),
-                    isAudio = com.example.data.model.isAudioMediaRef(currentState.uri, currentState.title)
-                )
-            )
-            activeQueueIndex = 0
-        }
-
-        var addedCount = 0
-        for (model in incomingModels) {
-            if (updated.none { it.uri == model.uri }) {
-                updated.add(model)
-                addedCount++
-            }
-        }
-        activeQueue = updated
-        _playbackQueue.value = activeQueue
-
+        val addedCount = addItemsToQueue(incomingModels)
         val msg = when {
             addedCount == 0 -> "Already in playback queue"
             addedCount == 1 -> "Added \"${incomingModels.first().title}\" to playback queue"
@@ -1150,41 +1231,306 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun playNextInQueue() {
+    private fun inferQueueSourceType(queue: List<MediaItemModel>, isStream: Boolean): QueueSourceType {
+        return when {
+            queue.size <= 1 -> QueueSourceType.SINGLE
+            queue.firstOrNull()?.format == "IPTV" -> QueueSourceType.IPTV
+            isStream || queue.all { it.isStream } -> QueueSourceType.ONLINE_STREAM
+            else -> QueueSourceType.LOCAL_LIBRARY
+        }
+    }
+
+    private fun syncQueueState(persist: Boolean = true) {
+        val state = PlaybackQueueLogic.createQueueState(
+            items = activeQueue,
+            currentIndex = activeQueueIndex,
+            sourceType = queueSourceType,
+            sourceLabel = queueSourceLabel
+        ).copy(autoPlayCountdown = _playbackQueueState.value.autoPlayCountdown)
+        _playbackQueueState.value = state
+        _playbackQueue.value = state.items
+        PrismMediaSessionBridge.notifyQueueChanged()
+        if (persist) {
+            queuePersistence.save(state)
+        }
+    }
+
+    fun playNextInQueue() {
+        cancelAutoPlayCountdown("skip_next")
         if (activeQueue.isNotEmpty() && activeQueueIndex + 1 in activeQueue.indices) {
-            activeQueueIndex++
-            val next = activeQueue[activeQueueIndex]
+            val nextIdx = activeQueueIndex + 1
+            val next = activeQueue[nextIdx]
+            AppLogger.info(
+                category = LogCategory.PLAYER,
+                component = "Queue",
+                message = "Next video selected (${nextIdx + 1}/${activeQueue.size}): ${next.title}",
+                details = UriSanitizer.sanitizeUrl(next.uri)
+            )
+            playQueueItemAt(nextIdx)
+        }
+    }
+
+    fun playPreviousInQueue() {
+        cancelAutoPlayCountdown("skip_previous")
+        val currentPos = playerManager.uiState.value.currentPositionMs
+        when (PlaybackQueueLogic.resolvePreviousAction(_playbackQueueState.value, currentPos)) {
+            PreviousButtonAction.RESTART_CURRENT -> {
+                AppLogger.info(
+                    category = LogCategory.PLAYER,
+                    component = "Queue",
+                    message = "Previous pressed (>3s at ${currentPos}ms): restarting current item",
+                    positionMs = currentPos
+                )
+                playerManager.seekTo(0L)
+                playerManager.play()
+            }
+            PreviousButtonAction.NAVIGATE_PREVIOUS -> {
+                val prevIdx = activeQueueIndex - 1
+                val prev = activeQueue[prevIdx]
+                AppLogger.info(
+                    category = LogCategory.PLAYER,
+                    component = "Queue",
+                    message = "Previous video selected (${prevIdx + 1}/${activeQueue.size}): ${prev.title}",
+                    details = UriSanitizer.sanitizeUrl(prev.uri),
+                    positionMs = currentPos
+                )
+                playQueueItemAt(prevIdx)
+            }
+            PreviousButtonAction.DISABLED -> Unit
+        }
+    }
+
+    fun playQueueItemAt(index: Int) {
+        if (index !in activeQueue.indices) return
+        cancelAutoPlayCountdown("queue_item_selected")
+        recordCurrentProgress()
+        activeQueueIndex = index
+        val target = activeQueue[index]
+        syncQueueState()
+        AppLogger.info(
+            category = LogCategory.PLAYER,
+            component = "Queue",
+            message = "Playing queue item ${index + 1}/${activeQueue.size}: ${target.title}",
+            details = UriSanitizer.sanitizeUrl(target.uri)
+        )
+        val shouldResolveStream = target.isStream &&
+            queueSourceType != QueueSourceType.IPTV &&
+            target.drmLicenseType.isNullOrBlank()
+        if (shouldResolveStream) {
+            resolveAndPlayStream(
+                url = target.uri,
+                title = target.title,
+                headers = target.headers,
+                drmLicenseType = target.drmLicenseType,
+                drmLicenseKey = target.drmLicenseKey,
+                preserveActiveQueue = true
+            )
+        } else {
             playMedia(
-                uri = next.uri,
-                title = next.title,
+                uri = target.uri,
+                title = target.title,
                 startPosMs = 0L,
-                headers = next.headers,
-                drmLicenseType = next.drmLicenseType,
-                drmLicenseKey = next.drmLicenseKey,
-                isStream = next.isStream,
-                queue = activeQueue,
-                queueIndex = activeQueueIndex,
-                knownDurationMs = next.durationMs
+                headers = target.headers,
+                drmLicenseType = target.drmLicenseType,
+                drmLicenseKey = target.drmLicenseKey,
+                isStream = target.isStream,
+                knownDurationMs = target.durationMs,
+                preserveActiveQueue = true,
+                forceAutoPlay = true
             )
         }
     }
 
-    private fun playPreviousInQueue() {
-        if (activeQueue.isNotEmpty() && activeQueueIndex - 1 in activeQueue.indices) {
-            activeQueueIndex--
-            val prev = activeQueue[activeQueueIndex]
-            playMedia(
-                uri = prev.uri,
-                title = prev.title,
-                startPosMs = 0L,
-                headers = prev.headers,
-                drmLicenseType = prev.drmLicenseType,
-                drmLicenseKey = prev.drmLicenseKey,
-                isStream = prev.isStream,
-                queue = activeQueue,
-                queueIndex = activeQueueIndex,
-                knownDurationMs = prev.durationMs
+    fun reorderUpcomingQueueItem(fromUpcomingIndex: Int, toUpcomingIndex: Int) {
+        val currentState = _playbackQueueState.value
+        val updatedState = PlaybackQueueLogic.reorderUpcomingItem(
+            state = currentState,
+            fromUpcomingIndex = fromUpcomingIndex,
+            toUpcomingIndex = toUpcomingIndex
+        )
+        if (updatedState.items == activeQueue) return
+        val nextChanged = updatedState.nextItem?.uri != currentState.nextItem?.uri
+        if (nextChanged) {
+            cancelAutoPlayCountdown("queue_reordered")
+        }
+        activeQueue = updatedState.items
+        syncQueueState()
+        AppLogger.info(
+            category = LogCategory.PLAYER,
+            component = "Queue",
+            message = "Reordered upcoming queue item ($fromUpcomingIndex -> $toUpcomingIndex)"
+        )
+    }
+
+    fun removeQueueItem(absoluteIndex: Int) {
+        if (absoluteIndex !in activeQueue.indices || absoluteIndex == activeQueueIndex) return
+        val removed = activeQueue[absoluteIndex]
+        val updatedState = PlaybackQueueLogic.removeItemAt(
+            state = _playbackQueueState.value,
+            absoluteIndex = absoluteIndex
+        )
+        if (absoluteIndex == activeQueueIndex + 1) {
+            cancelAutoPlayCountdown("next_item_removed")
+        }
+        activeQueue = updatedState.items
+        activeQueueIndex = updatedState.currentIndex
+        syncQueueState()
+        AppLogger.info(
+            category = LogCategory.PLAYER,
+            component = "Queue",
+            message = "Removed item from queue: ${removed.title}",
+            details = UriSanitizer.sanitizeUrl(removed.uri)
+        )
+    }
+
+    fun clearUpcomingQueue() {
+        cancelAutoPlayCountdown("upcoming_cleared")
+        val updatedState = PlaybackQueueLogic.clearUpcoming(_playbackQueueState.value)
+        if (updatedState.items.size == activeQueue.size) return
+        val removedCount = activeQueue.size - updatedState.items.size
+        activeQueue = updatedState.items
+        syncQueueState()
+        AppLogger.info(
+            category = LogCategory.PLAYER,
+            component = "Queue",
+            message = "Cleared $removedCount upcoming item(s) from queue"
+        )
+    }
+
+    fun addItemsToQueue(itemsToAdd: List<MediaItemModel>): Int {
+        if (itemsToAdd.isEmpty()) return 0
+        val currentState = playerState.value
+        val fallbackCurrentItem = if (activeQueue.isEmpty() && currentState.uri.isNotBlank()) {
+            MediaItemModel(
+                uri = currentState.uri,
+                title = currentState.title.ifBlank { "Current Media" },
+                durationMs = currentState.durationMs,
+                isStream = currentState.isStream,
+                isAudio = com.example.data.model.isAudioMediaRef(currentState.uri, currentState.title)
             )
+        } else {
+            null
+        }
+        val (updatedState, addedCount) = PlaybackQueueLogic.appendItems(
+            state = _playbackQueueState.value,
+            newItems = itemsToAdd,
+            fallbackCurrentItem = fallbackCurrentItem
+        )
+        if (addedCount > 0 || updatedState.items != activeQueue) {
+            activeQueue = updatedState.items
+            activeQueueIndex = updatedState.currentIndex
+            if (updatedState.sourceType != queueSourceType) {
+                queueSourceType = updatedState.sourceType
+                queueSourceLabel = updatedState.sourceType.label
+            }
+            syncQueueState()
+            AppLogger.info(
+                category = LogCategory.PLAYER,
+                component = "Queue",
+                message = "Added $addedCount item(s) to Up Next queue (total=${activeQueue.size})"
+            )
+        }
+        return addedCount
+    }
+
+    private fun handleNaturalPlaybackCompletion() {
+        val currentSettings = settings.value
+        val state = playerState.value
+        val queueState = _playbackQueueState.value
+        val hasNext = queueState.hasNext
+        val shouldStart = PlaybackQueueLogic.shouldTriggerAutoPlayCountdown(
+            queueState = queueState,
+            autoPlayEnabled = currentSettings.autoPlayNextEnabled,
+            repeatOption = state.repeatOption,
+            isManualStop = false,
+            isPaused = false,
+            hasError = state.errorMessage != null,
+            isLiveStream = state.isLiveStream || queueSourceType.isLiveChannelSource
+        )
+        if (!shouldStart) {
+            AppLogger.info(
+                category = LogCategory.PLAYER,
+                component = "AutoPlay",
+                message = "Playback completed without Auto-Play Next (enabled=${currentSettings.autoPlayNextEnabled}, hasNext=$hasNext, repeat=${state.repeatOption.name}, live=${state.isLiveStream || queueSourceType.isLiveChannelSource})"
+            )
+            return
+        }
+
+        val nextIdx = activeQueueIndex + 1
+        val nextItem = activeQueue.getOrNull(nextIdx) ?: return
+        autoPlayCountdownJob?.cancel()
+        AppLogger.info(
+            category = LogCategory.PLAYER,
+            component = "AutoPlay",
+            message = "Starting ${PlaybackQueueLogic.AUTO_PLAY_COUNTDOWN_SECONDS}s Auto-Play countdown for \"${nextItem.title}\"",
+            details = UriSanitizer.sanitizeUrl(nextItem.uri)
+        )
+        autoPlayCountdownJob = viewModelScope.launch {
+            val totalSeconds = PlaybackQueueLogic.AUTO_PLAY_COUNTDOWN_SECONDS
+            for (sec in totalSeconds downTo 1) {
+                if (!settings.value.autoPlayNextEnabled ||
+                    playerState.value.errorMessage != null ||
+                    activeQueueIndex + 1 !in activeQueue.indices
+                ) {
+                    _playbackQueueState.update { it.copy(autoPlayCountdown = null) }
+                    return@launch
+                }
+                _playbackQueueState.update {
+                    it.copy(
+                        autoPlayCountdown = AutoPlayCountdownState(
+                            nextItem = nextItem,
+                            nextIndex = nextIdx,
+                            remainingSeconds = sec,
+                            totalSeconds = totalSeconds
+                        )
+                    )
+                }
+                delay(1_000L)
+            }
+            if (settings.value.autoPlayNextEnabled &&
+                playerState.value.errorMessage == null &&
+                activeQueueIndex + 1 in activeQueue.indices
+            ) {
+                playAutoPlayNextNow()
+            } else {
+                _playbackQueueState.update { it.copy(autoPlayCountdown = null) }
+            }
+        }
+    }
+
+    fun playAutoPlayNextNow() {
+        val targetIndex = _playbackQueueState.value.autoPlayCountdown?.nextIndex
+            ?: (activeQueueIndex + 1)
+        cancelAutoPlayCountdown("play_now")
+        if (targetIndex in activeQueue.indices) {
+            val next = activeQueue[targetIndex]
+            AppLogger.info(
+                category = LogCategory.PLAYER,
+                component = "AutoPlay",
+                message = "Auto-Play Next advancing to \"${next.title}\"",
+                details = UriSanitizer.sanitizeUrl(next.uri)
+            )
+            playQueueItemAt(targetIndex)
+        }
+    }
+
+    fun cancelAutoPlayCountdown(reason: String = "user_cancelled") {
+        autoPlayCountdownJob?.cancel()
+        autoPlayCountdownJob = null
+        if (_playbackQueueState.value.autoPlayCountdown != null) {
+            _playbackQueueState.update { it.copy(autoPlayCountdown = null) }
+            AppLogger.info(
+                category = LogCategory.PLAYER,
+                component = "AutoPlay",
+                message = "Auto-Play countdown cancelled ($reason)"
+            )
+        }
+    }
+
+    fun updateAutoPlayNextEnabled(enabled: Boolean) = viewModelScope.launch {
+        repository.setAutoPlayNextEnabled(enabled)
+        if (!enabled) {
+            cancelAutoPlayCountdown("setting_disabled")
         }
     }
 
@@ -1735,6 +2081,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         super.onCleared()
+        autoPlayCountdownJob?.cancel()
+        playerManager.onUserPlaybackInteraction = null
         updateManager.shutdown()
         PrismMediaSessionBridge.registerQueueNavigator(null)
         recordCurrentProgress()

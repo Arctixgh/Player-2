@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.MediaItemModel
 import com.example.data.model.StreamBookmarkEntity
 import com.example.data.model.WatchHistoryEntity
 import com.example.streaming.StreamingHttpClientFactory
@@ -109,7 +110,8 @@ fun OnlineStreamScreen(
     onPlayStreamWithDrm: ((String, String, Map<String, String>, String?, String?) -> Unit)? = null,
     isLoadingData: Boolean = false,
     expectedBookmarksCount: Int = 0,
-    expectedHistoryCount: Int = 0
+    expectedHistoryCount: Int = 0,
+    onPlayStreamQueue: ((List<MediaItemModel>, Int, String) -> Unit)? = null
 ) {
     val colors = PrismTheme.colors
     val clipboard = LocalClipboardManager.current
@@ -405,7 +407,20 @@ fun OnlineStreamScreen(
                                 onClick = {
                                     streamUrl = preset.url
                                     streamTitle = preset.title
-                                    onPlayStream(preset.url, preset.title, emptyMap())
+                                    if (onPlayStreamQueue != null) {
+                                        val presetQueue = QUICK_STREAM_PRESETS.map {
+                                            MediaItemModel(
+                                                uri = it.url,
+                                                title = it.title,
+                                                isStream = true,
+                                                format = it.protocol
+                                            )
+                                        }
+                                        val idx = QUICK_STREAM_PRESETS.indexOfFirst { it.url == preset.url }.coerceAtLeast(0)
+                                        onPlayStreamQueue(presetQueue, idx, "Quick Test Streams")
+                                    } else {
+                                        onPlayStream(preset.url, preset.title, emptyMap())
+                                    }
                                 }
                             ) {
                                 Column(
@@ -470,7 +485,24 @@ fun OnlineStreamScreen(
                                         bookmark.referer?.takeIf { it.isNotBlank() }?.let { put("Referer", it) }
                                         bookmark.authHeader?.takeIf { it.isNotBlank() }?.let { put("Authorization", it) }
                                     }
-                                    onPlayStream(bookmark.url, bookmark.title, hdrs)
+                                    if (onPlayStreamQueue != null) {
+                                        val bookmarkQueue = bookmarks.map { bm ->
+                                            val bmHeaders = buildMap<String, String> {
+                                                bm.userAgent?.takeIf { it.isNotBlank() }?.let { put("User-Agent", it) }
+                                                bm.referer?.takeIf { it.isNotBlank() }?.let { put("Referer", it) }
+                                                bm.authHeader?.takeIf { it.isNotBlank() }?.let { put("Authorization", it) }
+                                            }
+                                            MediaItemModel(
+                                                uri = bm.url,
+                                                title = bm.title,
+                                                isStream = true,
+                                                headers = bmHeaders
+                                            )
+                                        }
+                                        onPlayStreamQueue(bookmarkQueue, idx, "Bookmarks")
+                                    } else {
+                                        onPlayStream(bookmark.url, bookmark.title, hdrs)
+                                    }
                                 },
                                 onCopy = {
                                     clipboard.setText(AnnotatedString(bookmark.url))
@@ -505,12 +537,27 @@ fun OnlineStreamScreen(
                         )
                     } else {
                         PrismCard(shape = RoundedCornerShape(16.dp)) {
-                            streamHistory.take(10).forEachIndexed { idx, entry ->
+                            val recentItems = streamHistory.take(10)
+                            recentItems.forEachIndexed { idx, entry ->
                                 StreamEntryRow(
                                     title = entry.title,
                                     url = entry.uri,
                                     badge = null,
-                                    onPlay = { onPlayStream(entry.uri, entry.title, emptyMap()) },
+                                    onPlay = {
+                                        if (onPlayStreamQueue != null) {
+                                            val recentQueue = recentItems.map { item ->
+                                                MediaItemModel(
+                                                    uri = item.uri,
+                                                    title = item.title,
+                                                    durationMs = item.durationMs,
+                                                    isStream = true
+                                                )
+                                            }
+                                            onPlayStreamQueue(recentQueue, idx, "Recent Streams")
+                                        } else {
+                                            onPlayStream(entry.uri, entry.title, emptyMap())
+                                        }
+                                    },
                                     onCopy = {
                                         clipboard.setText(AnnotatedString(entry.uri))
                                         feedbackMessage = "Copied URL to clipboard"
