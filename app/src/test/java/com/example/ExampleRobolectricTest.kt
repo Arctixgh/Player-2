@@ -233,8 +233,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 69)
-        assertEquals("3.27.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 72)
+        assertEquals("3.28.2", BuildConfig.VERSION_NAME)
         assertEquals("4K UHD", com.example.ui.screens.extractChannelQualityBadge("Cinema 4K Live"))
         assertEquals("FHD", com.example.ui.screens.extractChannelQualityBadge("Sports 1080p Stream"))
         assertEquals("HD", com.example.ui.screens.extractChannelQualityBadge("World News HD"))

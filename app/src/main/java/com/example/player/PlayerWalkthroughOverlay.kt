@@ -319,7 +319,7 @@ internal fun resolveFallbackTargetRect(
             WalkthroughTargetId.RIGHT_GESTURE_ZONE ->
                 Rect(left = w * 0.88f, top = h * 0.32f, right = w * 0.97f, bottom = h * 0.68f)
             WalkthroughTargetId.CENTER_GESTURE_ZONE ->
-                Rect(left = w * 0.36f, top = h * 0.38f, right = w * 0.64f, bottom = h * 0.60f)
+                Rect(left = w * 0.30f, top = h * 0.20f, right = w * 0.70f, bottom = h * 0.44f)
         }
     } else {
         when (targetId) {
@@ -359,7 +359,7 @@ internal fun resolveFallbackTargetRect(
             WalkthroughTargetId.RIGHT_GESTURE_ZONE ->
                 Rect(left = w * 0.81f, top = h * 0.34f, right = w * 0.97f, bottom = h * 0.64f)
             WalkthroughTargetId.CENTER_GESTURE_ZONE ->
-                Rect(left = w * 0.25f, top = h * 0.43f, right = w * 0.75f, bottom = h * 0.56f)
+                Rect(left = w * 0.20f, top = h * 0.22f, right = w * 0.80f, bottom = h * 0.44f)
         }
     }
 }
@@ -558,62 +558,7 @@ fun InteractiveWalkthroughOverlay(
     val safeSteps = remember(steps) { steps.filter { it.isWalkthroughEligible } }
     val currentFeature = safeSteps.getOrNull(currentIndex)
 
-    // When a feature's live settings sheet (Equalizer, Audio, Speed, etc.) is opened during a walkthrough step,
-    // step aside cleanly into a slim top resume banner so the user can interact freely with the real sheet.
-    if (isSubSheetOpen && !isCompleted && currentFeature != null) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = PlayerPalette.overlayPill,
-                border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.65f)),
-                shadowElevation = 8.dp,
-                modifier = Modifier.testTag("walkthrough_subsheet_banner")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.TouchApp,
-                        contentDescription = null,
-                        tint = PlayerPalette.accent,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "Guide Demo: ${currentFeature.displayName} • Close sheet to resume",
-                        color = PlayerPalette.textPrimary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = PlusJakartaFontFamily,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    TextButton(
-                        onClick = onCancel,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.testTag("walkthrough_banner_exit")
-                    ) {
-                        Text(
-                            text = "Exit",
-                            color = PlayerPalette.danger,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = PlusJakartaFontFamily
-                        )
-                    }
-                }
-            }
-        }
-        return
-    }
+
 
     if (isCompleted || currentFeature == null) {
         WalkthroughCompletionOverlay(
