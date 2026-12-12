@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.backup.PrismBackupSerializer
@@ -497,6 +498,41 @@ class AdvancedPlayerFeaturesRobolectricTest {
         composeRule.onNodeWithTag("video_night_mode_toggle").performScrollTo().performClick()
         assertFalse(config.nightModeEnabled)
         assertEquals(finalIntensity, config.nightModeIntensity, 0.001f)
+    }
+
+    @Test
+    fun `video enhancement sheet slides down to close like other bottom sheets`() {
+        var dismissed = false
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                VideoEnhancementSheet(
+                    config = VideoEnhancementConfig.NORMAL,
+                    capability = VideoEnhancementEngine.detectCapability(
+                        isDrmProtected = false,
+                        isAudioOnly = false,
+                        sdkInt = Build.VERSION_CODES.TIRAMISU
+                    ),
+                    rememberAdjustments = true,
+                    onSelectPreset = {},
+                    onUpdateConfig = {},
+                    onReset = {},
+                    onToggleRememberAdjustments = {},
+                    onDismiss = { dismissed = true }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("prism_bottom_sheet_surface").assertIsDisplayed()
+        composeRule.onNodeWithTag("prism_bottom_sheet_surface").performTouchInput {
+            swipeDown(
+                startY = top + 24f,
+                endY = bottom,
+                durationMillis = 180
+            )
+        }
+        composeRule.waitForIdle()
+        assertTrue("Sliding Video Enhancement sheet down should dismiss it", dismissed)
     }
 
     // =========================================================

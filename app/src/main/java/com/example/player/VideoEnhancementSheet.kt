@@ -2,6 +2,7 @@ package com.example.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -22,6 +23,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +44,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -74,8 +77,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,10 +92,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -101,6 +110,8 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -108,6 +119,7 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlayerPalette
 import com.example.ui.theme.PlusJakartaFontFamily
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -303,6 +315,7 @@ fun VideoEnhancementSheet(
 
     val layoutDirection = LocalLayoutDirection.current
     val density = LocalDensity.current
+    val coroutineScope = rememberCoroutineScope()
     val safeDrawingPadding = WindowInsets.safeDrawing.asPaddingValues()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val cutoutBottom = WindowInsets.displayCutout.asPaddingValues().calculateBottomPadding()
@@ -311,6 +324,103 @@ fun VideoEnhancementSheet(
     val startSafeInset = safeDrawingPadding.calculateStartPadding(layoutDirection)
     val endSafeInset = safeDrawingPadding.calculateEndPadding(layoutDirection)
     val sheetBottomInset = (maxOf(navBottom, cutoutBottom) - imeBottom).coerceAtLeast(0.dp)
+
+    // Smooth slide-down-to-dismiss matching PrismBottomSheet, disabled while dragging an immersive slider
+    val sheetOffsetY = remember { Animatable(0f) }
+    var sheetHeightPx by remember { mutableFloatStateOf(with(density) { 420.dp.toPx() }) }
+    var lastDragVelocityPx by remember { mutableFloatStateOf(0f) }
+    val baseDismissThresholdPx = with(density) { 88.dp.toPx() }
+    val scrollState = rememberScrollState()
+    val latestIsImmersive by rememberUpdatedState(isImmersive)
+    val latestOnDismiss by rememberUpdatedState(onDismiss)
+
+    LaunchedEffect(isImmersive) {
+        if (isImmersive && sheetOffsetY.value != 0f) {
+            sheetOffsetY.snapTo(0f)
+        }
+    }
+
+    fun settleOrDismissSheet(velocityY: Float = 0f) {
+        if (latestIsImmersive) {
+            coroutineScope.launch { sheetOffsetY.snapTo(0f) }
+            return
+        }
+        val thresholdPx = minOf(
+            baseDismissThresholdPx,
+            (sheetHeightPx * 0.22f).coerceAtLeast(with(density) { 52.dp.toPx() })
+        )
+        val shouldDismiss = sheetOffsetY.value >= thresholdPx ||
+            (sheetOffsetY.value >= with(density) { 24.dp.toPx() } && velocityY >= 780f)
+        if (shouldDismiss) {
+            coroutineScope.launch {
+                sheetOffsetY.animateTo(
+                    targetValue = sheetHeightPx.coerceAtLeast(320f),
+                    animationSpec = tween(durationMillis = 165)
+                )
+                latestOnDismiss()
+            }
+        } else {
+            coroutineScope.launch {
+                sheetOffsetY.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                )
+            }
+        }
+    }
+
+    val sheetNestedScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (latestIsImmersive) return Offset.Zero
+                if (source == NestedScrollSource.UserInput && sheetOffsetY.value > 0f && available.y < 0f) {
+                    val consumedY = maxOf(available.y, -sheetOffsetY.value)
+                    coroutineScope.launch {
+                        sheetOffsetY.snapTo((sheetOffsetY.value + consumedY).coerceAtLeast(0f))
+                    }
+                    return Offset(0f, consumedY)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (latestIsImmersive) return Offset.Zero
+                if (source == NestedScrollSource.UserInput && available.y > 0f) {
+                    coroutineScope.launch {
+                        sheetOffsetY.snapTo((sheetOffsetY.value + available.y).coerceAtLeast(0f))
+                    }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (!latestIsImmersive && sheetOffsetY.value > 0f) {
+                    settleOrDismissSheet(available.y)
+                    return available
+                }
+                return Velocity.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (!latestIsImmersive && sheetOffsetY.value > 0f) {
+                    settleOrDismissSheet(available.y)
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    val dragProgress = (sheetOffsetY.value / sheetHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+    val effectiveScrimAlpha = (scrimAlpha * (1f - dragProgress * 0.65f)).coerceIn(0f, 1f)
 
     Box(
         modifier = Modifier
@@ -321,7 +431,7 @@ fun VideoEnhancementSheet(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha))
+                .background(Color.Black.copy(alpha = effectiveScrimAlpha))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -357,6 +467,11 @@ fun VideoEnhancementSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { if (!isImmersive) onDismiss() }
+                        )
                 )
 
                 Surface(
@@ -365,6 +480,41 @@ fun VideoEnhancementSheet(
                         .fillMaxWidth()
                         .widthIn(max = maxSheetWidth)
                         .heightIn(max = maxSheetHeight)
+                        .onSizeChanged { size ->
+                            if (size.height > 0) {
+                                sheetHeightPx = size.height.toFloat()
+                            }
+                        }
+                        .offset { IntOffset(0, sheetOffsetY.value.roundToInt()) }
+                        .nestedScroll(sheetNestedScrollConnection)
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onDragStart = {
+                                    lastDragVelocityPx = 0f
+                                },
+                                onVerticalDrag = { change, dragAmount ->
+                                    if (latestIsImmersive) return@detectVerticalDragGestures
+                                    val canDragSheet = scrollState.value == 0 || sheetOffsetY.value > 0f
+                                    if (canDragSheet && (dragAmount > 0f || sheetOffsetY.value > 0f)) {
+                                        change.consume()
+                                        lastDragVelocityPx = dragAmount * 45f
+                                        coroutineScope.launch {
+                                            sheetOffsetY.snapTo((sheetOffsetY.value + dragAmount).coerceAtLeast(0f))
+                                        }
+                                    }
+                                },
+                                onDragEnd = {
+                                    if (!latestIsImmersive && sheetOffsetY.value > 0f) {
+                                        settleOrDismissSheet(lastDragVelocityPx)
+                                    }
+                                },
+                                onDragCancel = {
+                                    if (!latestIsImmersive && sheetOffsetY.value > 0f) {
+                                        settleOrDismissSheet(0f)
+                                    }
+                                }
+                            )
+                        }
                         .pointerInput(Unit) {
                             detectTapGestures { /* absorb stray taps so sheet does not dismiss */ }
                         }
@@ -391,6 +541,7 @@ fun VideoEnhancementSheet(
                                 .height(4.dp)
                                 .clip(CircleShape)
                                 .background(PlayerPalette.borderStrong)
+                                .testTag("video_enhancement_drag_handle")
                         )
                         Spacer(modifier = Modifier.height(if (isLandscape) 8.dp else 12.dp))
                         Row(
@@ -440,7 +591,7 @@ fun VideoEnhancementSheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
+                                .verticalScroll(scrollState)
                                 .testTag("video_enhancement_sheet"),
                             verticalArrangement = Arrangement.spacedBy(11.dp)
                         ) {
