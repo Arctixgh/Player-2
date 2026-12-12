@@ -89,7 +89,7 @@ interface IptvDao {
     @Query("SELECT * FROM iptv_channels WHERE playlistId = :playlistId ORDER BY orderIndex ASC")
     fun getChannelsForPlaylist(playlistId: Long): Flow<List<IptvChannelEntity>>
 
-    @Query("SELECT * FROM iptv_channels ORDER BY playlistId ASC, orderIndex ASC")
+    @Query("SELECT * FROM iptv_channels ORDER BY playlistId ASC, orderIndex ASC LIMIT 3000")
     fun getAllChannels(): Flow<List<IptvChannelEntity>>
 
     @Query("SELECT * FROM iptv_channels WHERE playlistId = :playlistId ORDER BY orderIndex ASC")
@@ -158,7 +158,7 @@ interface IptvDao {
 
     @Query(
         "SELECT * FROM iptv_epg_programs " +
-            "WHERE endTimeMs >= :fromTimeMs ORDER BY startTimeMs ASC"
+            "WHERE endTimeMs >= :fromTimeMs ORDER BY startTimeMs ASC LIMIT 1500"
     )
     fun getUpcomingEpgPrograms(fromTimeMs: Long): Flow<List<IptvEpgProgramEntity>>
 
