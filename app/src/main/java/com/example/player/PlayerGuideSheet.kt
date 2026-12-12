@@ -6,12 +6,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -483,40 +485,83 @@ private fun DetectedFeatureCard(
                 }
             }
 
-            Text(
-                text = feature.summary,
-                color = PlayerPalette.textSecondary,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
-                fontFamily = PlusJakartaFontFamily
-            )
+            GuideDetailRow(badge = "WHAT", body = feature.whatItDoes)
+            GuideDetailRow(badge = "WHERE", body = feature.whereToFind)
+            GuideDetailRow(badge = "HOW", body = feature.howToUse)
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = feature.availabilityReason,
-                    color = if (isAvailable) PlayerPalette.textMuted else PlayerPalette.danger,
-                    fontSize = 11.sp,
-                    fontFamily = PlusJakartaFontFamily,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (isAvailable) {
+            if (feature.interactiveActionLabel != null && isAvailable) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onStartFromFeature,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.6f)),
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                        containerColor = PlayerPalette.accentSoft.copy(alpha = 0.45f),
+                        contentColor = PlayerPalette.accent
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 36.dp)
+                        .testTag("guide_card_action_${feature.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Show ->",
-                        color = PlayerPalette.accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        modifier = Modifier.padding(start = 8.dp)
+                        text = feature.interactiveActionLabel,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = PlusJakartaFontFamily
                     )
                 }
             }
+
+            Text(
+                text = feature.availabilityReason,
+                color = if (isAvailable) PlayerPalette.textMuted else PlayerPalette.danger,
+                fontSize = 11.sp,
+                fontFamily = PlusJakartaFontFamily,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
+    }
+}
+
+@Composable
+private fun GuideDetailRow(
+    badge: String,
+    body: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Surface(
+            shape = RoundedCornerShape(6.dp),
+            color = PlayerPalette.surfaceSubtle
+        ) {
+            Text(
+                text = badge,
+                color = PlayerPalette.accent,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = JetBrainsMonoFontFamily,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+        Text(
+            text = body,
+            color = PlayerPalette.textSecondary,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontFamily = PlusJakartaFontFamily,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
