@@ -1089,7 +1089,7 @@ fun PlaybackToolsSheet(
         val isWide = LocalSheetWideLayout.current
         fun isQuickVisible(item: QuickMenuControlId): Boolean = item.id !in quickMenuHiddenControls
         val quickTools = buildList {
-            if (isQuickVisible(QuickMenuControlId.UP_NEXT_QUEUE)) {
+            if (!state.isStream && isQuickVisible(QuickMenuControlId.UP_NEXT_QUEUE)) {
                 add(
                     SheetToolAction(
                         label = if (queueCount > 1) "Up Next ($queueCount)" else "Up Next",
@@ -1557,7 +1557,7 @@ fun PlayerOptionsSheet(
         val isWide = LocalSheetWideLayout.current
         fun isQuickVisible(item: QuickMenuControlId): Boolean = item.id !in quickMenuHiddenControls
         val playbackActions = buildList {
-            if (isQuickVisible(QuickMenuControlId.UP_NEXT_QUEUE)) {
+            if (!state.isStream && isQuickVisible(QuickMenuControlId.UP_NEXT_QUEUE)) {
                 add(
                     SheetToolAction(
                         label = if (queueCount > 1) "Up Next ($queueCount)" else "Up Next",

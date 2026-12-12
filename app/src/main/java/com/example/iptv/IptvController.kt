@@ -510,16 +510,14 @@ class IptvController(
                 ?: repository.getPlaylistById(channel.playlistId)
             val headers = IptvRepository.buildPlaybackHeaders(parentPlaylist, channel)
 
-            // Build a bounded neighbor queue (max 80 channels) for smooth next/prev zapping
-            val (queue, queueIndex) = buildBoundedQueue(channel, visibleChannels, playlistsById)
             onLaunchPlayback(
                 channel.streamUrl,
                 channel.name,
                 headers,
                 channel.drmLicenseType,
                 channel.drmLicenseKey,
-                queue,
-                queueIndex
+                emptyList(),
+                -1
             )
         }
     }

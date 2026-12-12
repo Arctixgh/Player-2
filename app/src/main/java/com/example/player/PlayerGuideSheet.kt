@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
@@ -188,7 +190,7 @@ fun PlayerGuideSheet(
                                 fontFamily = OutfitFontFamily
                             )
                             Text(
-                                text = "Step-by-step spotlight tour covering real controls, Immersive Video Enhancement, Compact Playback Stats, Equalizer & Player Customization.",
+                                text = "Step-by-step spotlight tour covering real controls, local-only Up Next Queue & Auto-Play Next, Previous/Next navigation, Video Enhancement, Playback Stats, Equalizer & Player Customization.",
                                 color = PlayerPalette.textSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp,
@@ -636,6 +638,8 @@ internal fun iconForFeature(featureId: String): ImageVector {
         "zoom_control" -> Icons.Default.ZoomIn
         "fullscreen_pip_mode" -> Icons.Default.PictureInPictureAlt
         "timeline_transport" -> Icons.Default.PlayArrow
+        "up_next_queue" -> Icons.AutoMirrored.Filled.QueueMusic
+        "previous_next_transport" -> Icons.Default.SkipNext
         "quality_buffer" -> Icons.Default.HighQuality
         "playback_tools" -> Icons.Default.Tune
         "screen_lock" -> Icons.Default.Lock

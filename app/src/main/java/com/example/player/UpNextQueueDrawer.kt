@@ -600,8 +600,7 @@ fun UpNextQueueDrawer(
 
 private enum class QueueAddSourceTab(val label: String) {
     LOCAL("Library"),
-    PLAYLISTS("Playlists"),
-    BOOKMARKS("Bookmarks")
+    PLAYLISTS("Playlists")
 }
 
 @Composable
@@ -610,7 +609,7 @@ private fun AddVideosToQueueSheet(
     localMediaItems: List<MediaItemModel>,
     playlists: List<PlaylistEntity>,
     getPlaylistItems: (Long) -> Flow<List<PlaylistItemEntity>>,
-    bookmarks: List<StreamBookmarkEntity>,
+    @Suppress("UNUSED_PARAMETER") bookmarks: List<StreamBookmarkEntity>,
     onAddItems: (List<MediaItemModel>) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -618,24 +617,16 @@ private fun AddVideosToQueueSheet(
     var selectedPlaylist by remember { mutableStateOf<PlaylistEntity?>(null) }
     var selectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
 
-    val availablePool = remember(localMediaItems, bookmarks) {
+    val availablePool = remember(localMediaItems) {
         buildMap<String, MediaItemModel> {
-            localMediaItems.forEach { put(it.uri, it) }
-            bookmarks.forEach { bm ->
-                val headers = buildMap<String, String> {
-                    bm.userAgent?.takeIf { it.isNotBlank() }?.let { put("User-Agent", it) }
-                    bm.referer?.takeIf { it.isNotBlank() }?.let { put("Referer", it) }
-                    bm.authHeader?.takeIf { it.isNotBlank() }?.let { put("Authorization", it) }
-                }
-                put(bm.url, MediaItemModel(uri = bm.url, title = bm.title, isStream = true, headers = headers))
-            }
+            localMediaItems.filterNot { it.isStream }.forEach { put(it.uri, it) }
         }
     }
     var selectedPlaylistModels by remember { mutableStateOf<Map<String, MediaItemModel>>(emptyMap()) }
 
     PrismBottomSheet(
         title = "Add Videos to Queue",
-        subtitle = if (selectedUris.isEmpty()) "Select videos from Library, Playlists, or Bookmarks" else "${selectedUris.size} selected",
+        subtitle = if (selectedUris.isEmpty()) "Select local videos from Library or Playlists" else "${selectedUris.size} selected",
         onDismiss = onDismiss,
         darkSurface = true,
         scrollable = false
@@ -775,8 +766,14 @@ private fun AddVideosToQueueSheet(
                             }
                         }
                     } else {
-                        val plItems by remember(activePl.id) { getPlaylistItems(activePl.id) }
+                        val rawPlItems by remember(activePl.id) { getPlaylistItems(activePl.id) }
                             .collectAsState(initial = emptyList())
+                        val plItems = remember(rawPlItems) {
+                            rawPlItems.filterNot {
+                                it.uri.startsWith("http", ignoreCase = true) ||
+                                    it.uri.startsWith("rtsp", ignoreCase = true)
+                            }
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -816,7 +813,7 @@ private fun AddVideosToQueueSheet(
                                                 uri = it.uri,
                                                 title = it.title,
                                                 durationMs = it.durationMs,
-                                                isStream = it.uri.startsWith("http")
+                                                isStream = false
                                             )
                                         }
                                         onAddItems(models)
@@ -824,70 +821,44 @@ private fun AddVideosToQueueSheet(
                                 )
                             }
                         }
-                        LazyColumn(
-                            modifier = listModifier,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            itemsIndexed(plItems, key = { _, it -> it.id }) { _, item ->
-                                val alreadyQueued = item.uri in existingQueueUris
-                                val isSelected = item.uri in selectedUris
-                                val model = MediaItemModel(
-                                    uri = item.uri,
-                                    title = item.title,
-                                    durationMs = item.durationMs,
-                                    isStream = item.uri.startsWith("http")
-                                )
-                                PickerMediaRow(
-                                    title = item.title,
-                                    subtitle = if (item.durationMs > 0L) formatDuration(item.durationMs) else "Saved item",
-                                    uri = item.uri,
-                                    isStream = model.isStream,
-                                    isAudio = false,
-                                    alreadyQueued = alreadyQueued,
-                                    isSelected = isSelected,
-                                    onToggle = {
-                                        if (!alreadyQueued) {
-                                            selectedPlaylistModels = selectedPlaylistModels + (item.uri to model)
-                                            selectedUris = if (isSelected) selectedUris - item.uri else selectedUris + item.uri
+                        if (plItems.isEmpty()) {
+                            Text(
+                                text = "No local videos found in this playlist.",
+                                color = PlayerPalette.textSecondary,
+                                fontSize = 13.sp,
+                                fontFamily = PlusJakartaFontFamily,
+                                modifier = Modifier.padding(vertical = 18.dp)
+                            )
+                        } else {
+                            LazyColumn(
+                                modifier = listModifier,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                itemsIndexed(plItems, key = { _, it -> it.id }) { _, item ->
+                                    val alreadyQueued = item.uri in existingQueueUris
+                                    val isSelected = item.uri in selectedUris
+                                    val model = MediaItemModel(
+                                        uri = item.uri,
+                                        title = item.title,
+                                        durationMs = item.durationMs,
+                                        isStream = false
+                                    )
+                                    PickerMediaRow(
+                                        title = item.title,
+                                        subtitle = if (item.durationMs > 0L) formatDuration(item.durationMs) else "Saved item",
+                                        uri = item.uri,
+                                        isStream = false,
+                                        isAudio = false,
+                                        alreadyQueued = alreadyQueued,
+                                        isSelected = isSelected,
+                                        onToggle = {
+                                            if (!alreadyQueued) {
+                                                selectedPlaylistModels = selectedPlaylistModels + (item.uri to model)
+                                                selectedUris = if (isSelected) selectedUris - item.uri else selectedUris + item.uri
+                                            }
                                         }
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                QueueAddSourceTab.BOOKMARKS -> {
-                    if (bookmarks.isEmpty()) {
-                        Text(
-                            text = "No saved stream bookmarks yet.",
-                            color = PlayerPalette.textSecondary,
-                            fontSize = 13.sp,
-                            fontFamily = PlusJakartaFontFamily,
-                            modifier = Modifier.padding(vertical = 18.dp)
-                        )
-                    } else {
-                        LazyColumn(
-                            modifier = listModifier,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            itemsIndexed(bookmarks, key = { _, bm -> bm.id }) { _, bm ->
-                                val alreadyQueued = bm.url in existingQueueUris
-                                val isSelected = bm.url in selectedUris
-                                PickerMediaRow(
-                                    title = bm.title,
-                                    subtitle = bm.url,
-                                    uri = bm.url,
-                                    isStream = true,
-                                    isAudio = false,
-                                    alreadyQueued = alreadyQueued,
-                                    isSelected = isSelected,
-                                    onToggle = {
-                                        if (!alreadyQueued) {
-                                            selectedUris = if (isSelected) selectedUris - bm.url else selectedUris + bm.url
-                                        }
-                                    }
-                                )
+                                    )
+                                }
                             }
                         }
                     }

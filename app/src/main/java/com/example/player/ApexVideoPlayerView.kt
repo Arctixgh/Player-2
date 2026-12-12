@@ -214,6 +214,11 @@ fun ApexVideoPlayerView(
     var isVideoEnhancementImmersive by remember { mutableStateOf(false) }
     var showCustomizationSheet by remember { mutableStateOf(false) }
     var showQueueDrawer by remember { mutableStateOf(false) }
+    LaunchedEffect(state.isStream) {
+        if (state.isStream) {
+            showQueueDrawer = false
+        }
+    }
     var showStatsOverlay by remember { mutableStateOf(false) }
 
     val isDrmProtected = state.stats.drmStatus != "None" &&
@@ -1283,12 +1288,12 @@ fun ApexVideoPlayerView(
                 hudDockOrder = settings.hudDockOrder,
                 hudHiddenControls = settings.hudHiddenControls,
                 hudVisibleOptionalDockControls = settings.hudVisibleOptionalDockControls,
-                hasPrevious = PlaybackQueueLogic.resolvePreviousAction(
+                hasPrevious = !state.isStream && PlaybackQueueLogic.resolvePreviousAction(
                     state = queueState,
                     currentPositionMs = state.currentPositionMs
                 ) != PreviousButtonAction.DISABLED,
-                hasNext = queueState.hasNext,
-                queueCount = queueState.items.size,
+                hasNext = !state.isStream && queueState.hasNext,
+                queueCount = if (state.isStream) 0 else queueState.items.size,
                 onPrevious = {
                     onPreviousInQueue()
                     userInteractedTime = System.currentTimeMillis()
@@ -1298,7 +1303,9 @@ fun ApexVideoPlayerView(
                     userInteractedTime = System.currentTimeMillis()
                 },
                 onOpenQueueDrawer = {
-                    showQueueDrawer = true
+                    if (!state.isStream) {
+                        showQueueDrawer = true
+                    }
                     userInteractedTime = System.currentTimeMillis()
                 },
                 onRegisterTargetBounds = { id, rect -> registerTargetBounds(id, rect) },
@@ -1307,6 +1314,7 @@ fun ApexVideoPlayerView(
 
             // Non-obstructive Auto-Play Next 10s Countdown Overlay
             val showCountdownCard = !isInPiP &&
+                !state.isStream &&
                 !state.isLocked &&
                 state.errorMessage == null &&
                 !isVideoEnhancementImmersive &&
@@ -1593,9 +1601,11 @@ fun ApexVideoPlayerView(
                             showCustomizationSheet = true
                             userInteractedTime = System.currentTimeMillis()
                         },
-                        queueCount = queueState.items.size,
+                        queueCount = if (state.isStream) 0 else queueState.items.size,
                         onOpenQueueDrawer = {
-                            showQueueDrawer = true
+                            if (!state.isStream) {
+                                showQueueDrawer = true
+                            }
                             userInteractedTime = System.currentTimeMillis()
                         },
                         onRotateScreen = { rotateScreen() },
@@ -1639,9 +1649,11 @@ fun ApexVideoPlayerView(
                             showCustomizationSheet = true
                             userInteractedTime = System.currentTimeMillis()
                         },
-                        queueCount = queueState.items.size,
+                        queueCount = if (state.isStream) 0 else queueState.items.size,
                         onOpenQueueDrawer = {
-                            showQueueDrawer = true
+                            if (!state.isStream) {
+                                showQueueDrawer = true
+                            }
                             userInteractedTime = System.currentTimeMillis()
                         },
                         onCopyUrl = {
@@ -1812,7 +1824,7 @@ fun ApexVideoPlayerView(
                     )
                 }
 
-                PlayerOverlayFadeHost(visible = showQueueDrawer) {
+                PlayerOverlayFadeHost(visible = showQueueDrawer && !state.isStream) {
                     UpNextQueueDrawer(
                         queueState = queueState,
                         currentPositionMs = state.currentPositionMs,
@@ -1961,6 +1973,11 @@ fun ApexVideoPlayerView(
                             }
                             FeatureDemoType.OPEN_CUSTOMIZATION_CENTER -> {
                                 showCustomizationSheet = true
+                            }
+                            FeatureDemoType.OPEN_QUEUE_DRAWER -> {
+                                if (!state.isStream) {
+                                    showQueueDrawer = true
+                                }
                             }
                             else -> Unit
                         }

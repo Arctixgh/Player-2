@@ -407,20 +407,7 @@ fun OnlineStreamScreen(
                                 onClick = {
                                     streamUrl = preset.url
                                     streamTitle = preset.title
-                                    if (onPlayStreamQueue != null) {
-                                        val presetQueue = QUICK_STREAM_PRESETS.map {
-                                            MediaItemModel(
-                                                uri = it.url,
-                                                title = it.title,
-                                                isStream = true,
-                                                format = it.protocol
-                                            )
-                                        }
-                                        val idx = QUICK_STREAM_PRESETS.indexOfFirst { it.url == preset.url }.coerceAtLeast(0)
-                                        onPlayStreamQueue(presetQueue, idx, "Quick Test Streams")
-                                    } else {
-                                        onPlayStream(preset.url, preset.title, emptyMap())
-                                    }
+                                    onPlayStream(preset.url, preset.title, emptyMap())
                                 }
                             ) {
                                 Column(
@@ -485,24 +472,7 @@ fun OnlineStreamScreen(
                                         bookmark.referer?.takeIf { it.isNotBlank() }?.let { put("Referer", it) }
                                         bookmark.authHeader?.takeIf { it.isNotBlank() }?.let { put("Authorization", it) }
                                     }
-                                    if (onPlayStreamQueue != null) {
-                                        val bookmarkQueue = bookmarks.map { bm ->
-                                            val bmHeaders = buildMap<String, String> {
-                                                bm.userAgent?.takeIf { it.isNotBlank() }?.let { put("User-Agent", it) }
-                                                bm.referer?.takeIf { it.isNotBlank() }?.let { put("Referer", it) }
-                                                bm.authHeader?.takeIf { it.isNotBlank() }?.let { put("Authorization", it) }
-                                            }
-                                            MediaItemModel(
-                                                uri = bm.url,
-                                                title = bm.title,
-                                                isStream = true,
-                                                headers = bmHeaders
-                                            )
-                                        }
-                                        onPlayStreamQueue(bookmarkQueue, idx, "Bookmarks")
-                                    } else {
-                                        onPlayStream(bookmark.url, bookmark.title, hdrs)
-                                    }
+                                    onPlayStream(bookmark.url, bookmark.title, hdrs)
                                 },
                                 onCopy = {
                                     clipboard.setText(AnnotatedString(bookmark.url))
@@ -544,19 +514,7 @@ fun OnlineStreamScreen(
                                     url = entry.uri,
                                     badge = null,
                                     onPlay = {
-                                        if (onPlayStreamQueue != null) {
-                                            val recentQueue = recentItems.map { item ->
-                                                MediaItemModel(
-                                                    uri = item.uri,
-                                                    title = item.title,
-                                                    durationMs = item.durationMs,
-                                                    isStream = true
-                                                )
-                                            }
-                                            onPlayStreamQueue(recentQueue, idx, "Recent Streams")
-                                        } else {
-                                            onPlayStream(entry.uri, entry.title, emptyMap())
-                                        }
+                                        onPlayStream(entry.uri, entry.title, emptyMap())
                                     },
                                     onCopy = {
                                         clipboard.setText(AnnotatedString(entry.uri))

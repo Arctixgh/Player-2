@@ -266,13 +266,15 @@ fun HomeScreen(
                                         )
                                     },
                                     onClick = {
-                                        val singleModel = MediaItemModel(
-                                            uri = entry.uri,
-                                            title = entry.title,
-                                            durationMs = entry.durationMs,
-                                            isStream = entry.isStream
-                                        )
-                                        if (onPlayFromQueue != null) {
+                                        if (entry.isStream || onPlayFromQueue == null) {
+                                            onPlayMedia(entry.uri, entry.title, entry.lastPositionMs, entry.isStream, entry.durationMs)
+                                        } else {
+                                            val singleModel = MediaItemModel(
+                                                uri = entry.uri,
+                                                title = entry.title,
+                                                durationMs = entry.durationMs,
+                                                isStream = false
+                                            )
                                             onPlayFromQueue(
                                                 listOf(singleModel),
                                                 0,
@@ -280,8 +282,6 @@ fun HomeScreen(
                                                 "Continue Watching",
                                                 entry.lastPositionMs
                                             )
-                                        } else {
-                                            onPlayMedia(entry.uri, entry.title, entry.lastPositionMs, entry.isStream, entry.durationMs)
                                         }
                                     },
                                     modifier = Modifier.width(232.dp)
@@ -483,13 +483,13 @@ fun HomeScreen(
                         )
                     } else {
                         val homeFavQueue = remember(favorites) {
-                            favorites.take(10).map { fav ->
+                            favorites.take(10).filter { !it.isStream }.map { fav ->
                                 MediaItemModel(
                                     uri = fav.uri,
                                     title = fav.title,
                                     durationMs = fav.durationMs,
                                     resolution = fav.resolution,
-                                    isStream = fav.isStream
+                                    isStream = false
                                 )
                             }
                         }
@@ -519,8 +519,10 @@ fun HomeScreen(
                                         )
                                     },
                                     onClick = {
-                                        val idx = homeFavQueue.indexOfFirst { it.uri == fav.uri }.coerceAtLeast(0)
-                                        if (onPlayFromQueue != null) {
+                                        if (fav.isStream || onPlayFromQueue == null) {
+                                            onPlayMedia(fav.uri, fav.title, 0L, fav.isStream, fav.durationMs)
+                                        } else {
+                                            val idx = homeFavQueue.indexOfFirst { it.uri == fav.uri }.coerceAtLeast(0)
                                             onPlayFromQueue(
                                                 homeFavQueue,
                                                 idx,
@@ -528,8 +530,6 @@ fun HomeScreen(
                                                 "Favorites",
                                                 0L
                                             )
-                                        } else {
-                                            onPlayMedia(fav.uri, fav.title, 0L, fav.isStream, fav.durationMs)
                                         }
                                     },
                                     modifier = Modifier.width(210.dp)
@@ -579,18 +579,7 @@ fun HomeScreen(
                                     )
                                 },
                                 onClick = {
-                                    val idx = curatedStreams.indexOfFirst { it.uri == stream.uri }.coerceAtLeast(0)
-                                    if (onPlayFromQueue != null) {
-                                        onPlayFromQueue(
-                                            curatedStreams,
-                                            idx,
-                                            QueueSourceType.ONLINE_STREAM,
-                                            "Reference Streams",
-                                            0L
-                                        )
-                                    } else {
-                                        onPlayMedia(stream.uri, stream.title, 0L, true, stream.durationMs)
-                                    }
+                                    onPlayMedia(stream.uri, stream.title, 0L, true, stream.durationMs)
                                 },
                                 modifier = Modifier.width(224.dp)
                             )

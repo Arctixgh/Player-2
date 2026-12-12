@@ -294,6 +294,8 @@ internal fun resolveFallbackTargetRect(
                 Rect(left = w * 0.69f, top = h * 0.04f, right = w * 0.76f, bottom = h * 0.15f)
             WalkthroughTargetId.PIP_BUTTON ->
                 Rect(left = w * 0.76f, top = h * 0.04f, right = w * 0.83f, bottom = h * 0.15f)
+            WalkthroughTargetId.UP_NEXT_QUEUE_BUTTON ->
+                Rect(left = w * 0.83f, top = h * 0.04f, right = w * 0.89f, bottom = h * 0.15f)
             WalkthroughTargetId.MORE_OPTIONS_BUTTON ->
                 Rect(left = w * 0.90f, top = h * 0.04f, right = w * 0.97f, bottom = h * 0.15f)
             WalkthroughTargetId.LIVE_EDGE_PILL ->
@@ -334,6 +336,8 @@ internal fun resolveFallbackTargetRect(
                 Rect(left = w * 0.52f, top = h * 0.04f, right = w * 0.63f, bottom = h * 0.11f)
             WalkthroughTargetId.PIP_BUTTON ->
                 Rect(left = w * 0.63f, top = h * 0.04f, right = w * 0.74f, bottom = h * 0.11f)
+            WalkthroughTargetId.UP_NEXT_QUEUE_BUTTON ->
+                Rect(left = w * 0.74f, top = h * 0.04f, right = w * 0.85f, bottom = h * 0.11f)
             WalkthroughTargetId.MORE_OPTIONS_BUTTON ->
                 Rect(left = w * 0.86f, top = h * 0.04f, right = w * 0.97f, bottom = h * 0.11f)
             WalkthroughTargetId.LIVE_EDGE_PILL ->

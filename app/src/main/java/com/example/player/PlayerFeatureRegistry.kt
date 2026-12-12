@@ -36,6 +36,7 @@ enum class WalkthroughTargetId(val controlTag: String) {
     PIP_BUTTON("player_pip_button"),
     LOCK_BUTTON("player_lock_button"),
     MORE_OPTIONS_BUTTON("player_more_button"),
+    UP_NEXT_QUEUE_BUTTON("player_queue_button"),
     SEEK_SLIDER("player_seek_slider"),
     TRANSPORT_CENTER("player_play_pause_button"),
     LEFT_GESTURE_ZONE("gesture_zone_left"),
@@ -64,7 +65,8 @@ enum class FeatureDemoType {
     LIVE_CATCHUP_DEMO,
     OPEN_VIDEO_ENHANCEMENT,
     TOGGLE_PLAYBACK_STATS,
-    OPEN_CUSTOMIZATION_CENTER
+    OPEN_CUSTOMIZATION_CENTER,
+    OPEN_QUEUE_DRAWER
 }
 
 data class RegisteredPlayerFeature(
@@ -501,6 +503,73 @@ object PlayerFeatureRegistry {
                 whatItDoes = "Provides Play/Pause, quick rewind/forward jumps, buffered progress indicator, and tap-to-toggle remaining duration.",
                 whereToFind = "Play/Pause and skip buttons sit in the center; the timeline slider sits directly above the bottom dock.",
                 howToUse = "Drag the timeline slider to seek accurately, or tap the right timestamp to switch between total duration and remaining time.",
+                demoType = FeatureDemoType.TRANSPORT_SEEK_DEMO
+            )
+        },
+
+        // 13b. Up Next Queue & Auto-Play Next (Local Media Only)
+        PlayerFeatureDetector { ctx ->
+            val isStreamBlocked = ctx.playerState.isStream && !ctx.isInteractiveWalkthroughPreview
+            val availability = if (isStreamBlocked) {
+                PlayerFeatureAvailability.UNAVAILABLE
+            } else {
+                PlayerFeatureAvailability.AVAILABLE
+            }
+            val reason = if (isStreamBlocked) {
+                "Unavailable for stream videos — Queue & Auto-Play Next apply to local media only"
+            } else {
+                val autoPlayStatus = if (ctx.settings.autoPlayNextEnabled) "Auto-Play Next ON" else "Auto-Play Next OFF"
+                "Local queue drawer, drag reorder & 10s countdown ($autoPlayStatus)"
+            }
+            val target = if (HudControlId.UP_NEXT_QUEUE.id !in ctx.settings.hudHiddenControls) {
+                WalkthroughTargetId.UP_NEXT_QUEUE_BUTTON
+            } else {
+                WalkthroughTargetId.TOOLS_DOCK_BUTTON
+            }
+            RegisteredPlayerFeature(
+                id = "up_next_queue",
+                displayName = "Up Next Queue & Auto-Play Next",
+                summary = "Manage upcoming local videos, reorder/remove items & auto-advance with a 10s countdown.",
+                availability = availability,
+                availabilityReason = reason,
+                category = PlayerFeatureCategory.PLAYBACK,
+                targetId = target,
+                associatedControlName = "Top Bar Queue Button & Up Next Drawer",
+                whatItDoes = "Lists the current video and upcoming local queue items with drag-to-reorder, swipe-to-remove, queue additions, and a 10s Auto-Play Next countdown when playback completes naturally. Disabled automatically during stream playback.",
+                whereToFind = "Tap the Queue icon in the top-right bar (or open Tools / More Options -> Up Next) while watching local media.",
+                howToUse = "Tap any queued item to play immediately, drag handles to reorder upcoming items, or tap Cancel on the Auto-Play countdown card to stop advancing.",
+                demoType = FeatureDemoType.OPEN_QUEUE_DRAWER,
+                interactiveActionLabel = "Open Up Next Queue"
+            )
+        },
+
+        // 13c. Previous, Next & 3-Second Restart Controls (Local Media Only)
+        PlayerFeatureDetector { ctx ->
+            val isStreamBlocked = ctx.playerState.isStream && !ctx.isInteractiveWalkthroughPreview
+            val prevHidden = HudControlId.PREVIOUS_TRACK.id in ctx.settings.hudHiddenControls
+            val nextHidden = HudControlId.NEXT_TRACK.id in ctx.settings.hudHiddenControls
+            val availability = when {
+                isStreamBlocked -> PlayerFeatureAvailability.UNAVAILABLE
+                prevHidden && nextHidden -> PlayerFeatureAvailability.PARTIAL
+                else -> PlayerFeatureAvailability.AVAILABLE
+            }
+            val reason = when {
+                isStreamBlocked -> "Unavailable for stream videos — Previous/Next transport buttons are hidden for streams"
+                prevHidden && nextHidden -> "Hidden in HUD Customization; Previous/Next buttons available for local queues"
+                else -> "Center Previous (restarts after 3s) & Next queue buttons active for local media"
+            }
+            RegisteredPlayerFeature(
+                id = "previous_next_transport",
+                displayName = "Previous, Next & 3s Restart",
+                summary = "Jump across queued local videos or tap Previous after 3s to restart.",
+                availability = availability,
+                availabilityReason = reason,
+                category = PlayerFeatureCategory.PLAYBACK,
+                targetId = WalkthroughTargetId.TRANSPORT_CENTER,
+                associatedControlName = "Center Previous & Next Buttons",
+                whatItDoes = "Adds Next and Previous queue buttons alongside Play/Pause. Tapping Previous after 3 seconds restarts the current local video; tapping within 3 seconds jumps to the previous video. Hidden automatically for stream videos.",
+                whereToFind = "Located on the outer sides of the center transport controls during local playback.",
+                howToUse = "Tap Next to advance in your queue, or tap Previous within 3s to return to the previous video (after 3s it restarts from 0:00).",
                 demoType = FeatureDemoType.TRANSPORT_SEEK_DEMO
             )
         },

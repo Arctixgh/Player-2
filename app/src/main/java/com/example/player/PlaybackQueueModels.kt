@@ -228,12 +228,13 @@ object PlaybackQueueLogic {
         isManualStop: Boolean,
         isPaused: Boolean,
         hasError: Boolean,
-        isLiveStream: Boolean
+        isLiveStream: Boolean,
+        isStream: Boolean = false
     ): Boolean {
         if (!autoPlayEnabled) return false
         if (repeatOption != RepeatOption.OFF) return false
         if (isManualStop || isPaused || hasError) return false
-        if (isLiveStream || queueState.isLiveChannelQueue) return false
+        if (isStream || isLiveStream || queueState.isLiveChannelQueue || queueState.currentItem?.isStream == true) return false
         return queueState.hasNext
     }
 
@@ -339,6 +340,13 @@ class PlaybackQueuePersistence(context: Context) {
             )
             val (prunedState, removedCount) = PlaybackQueueLogic.pruneInvalidItems(rawState) { uri ->
                 isUriLikelyValid(appContext, uri)
+            }
+            if (prunedState.sourceType == QueueSourceType.ONLINE_STREAM ||
+                prunedState.sourceType == QueueSourceType.IPTV ||
+                prunedState.currentItem?.isStream == true
+            ) {
+                clear()
+                return null
             }
             if (removedCount > 0) {
                 AppLogger.warn(

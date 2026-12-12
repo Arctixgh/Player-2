@@ -355,20 +355,20 @@ fun PlaylistsScreen(
                             )
                         }
                     } else {
-                        val queue = favorites.map {
+                        val queue = favorites.filter { !it.isStream }.map {
                             MediaItemModel(
                                 uri = it.uri,
                                 title = it.title,
                                 durationMs = it.durationMs,
                                 resolution = it.resolution,
-                                isStream = it.isStream
+                                isStream = false
                             )
                         }
                         itemsIndexed(
                             items = favorites,
                             key = { _, it -> it.uri },
                             contentType = { _, _ -> "vault_fav_row" }
-                        ) { idx, fav ->
+                        ) { _, fav ->
                             PrismMediaListRow(
                                 title = fav.title,
                                 subtitle = if (fav.isStream) "Network Stream" else fav.resolution?.takeIf { it.isNotBlank() } ?: "Local Media",
@@ -380,19 +380,24 @@ fun PlaylistsScreen(
                                     onToggleFavorite(fav.uri, fav.title, fav.durationMs, fav.resolution.orEmpty(), fav.isStream)
                                 },
                                 onClick = {
-                                    if (onPlayMediaWithSource != null) {
-                                        onPlayMediaWithSource(
-                                            fav.uri,
-                                            fav.title,
-                                            0L,
-                                            fav.isStream,
-                                            queue,
-                                            idx,
-                                            QueueSourceType.FAVORITES,
-                                            "Favorites"
-                                        )
+                                    if (fav.isStream) {
+                                        onPlayMedia(fav.uri, fav.title, 0L, true, emptyList(), 0)
                                     } else {
-                                        onPlayMedia(fav.uri, fav.title, 0L, fav.isStream, queue, idx)
+                                        val localIdx = queue.indexOfFirst { it.uri == fav.uri }.coerceAtLeast(0)
+                                        if (onPlayMediaWithSource != null) {
+                                            onPlayMediaWithSource(
+                                                fav.uri,
+                                                fav.title,
+                                                0L,
+                                                false,
+                                                queue,
+                                                localIdx,
+                                                QueueSourceType.FAVORITES,
+                                                "Favorites"
+                                            )
+                                        } else {
+                                            onPlayMedia(fav.uri, fav.title, 0L, false, queue, localIdx)
+                                        }
                                     }
                                 }
                             )

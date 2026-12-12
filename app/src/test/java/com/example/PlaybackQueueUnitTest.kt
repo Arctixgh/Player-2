@@ -14,9 +14,9 @@ import org.junit.Test
 class PlaybackQueueUnitTest {
 
     private fun sampleQueue() = listOf(
-        MediaItemModel("https://example.com/v1.mp4", "Video 1", durationMs = 12_000L, isStream = true),
-        MediaItemModel("https://example.com/v2.mp4", "Video 2", durationMs = 24_000L, isStream = true),
-        MediaItemModel("https://example.com/v3.mp4", "Video 3", durationMs = 36_000L, isStream = true)
+        MediaItemModel("file:///storage/emulated/0/Movies/v1.mp4", "Video 1", durationMs = 12_000L, isStream = false),
+        MediaItemModel("file:///storage/emulated/0/Movies/v2.mp4", "Video 2", durationMs = 24_000L, isStream = false),
+        MediaItemModel("file:///storage/emulated/0/Movies/v3.mp4", "Video 3", durationMs = 36_000L, isStream = false)
     )
 
     @Test
@@ -54,7 +54,7 @@ class PlaybackQueueUnitTest {
 
     @Test
     fun queueMutationsKeepCurrentItemConsistent() {
-        val items = sampleQueue() + MediaItemModel("https://example.com/v4.mp4", "Video 4", isStream = true)
+        val items = sampleQueue() + MediaItemModel("file:///storage/emulated/0/Movies/v4.mp4", "Video 4", isStream = false)
         val initial = PlaybackQueueLogic.createQueueState(items, 1, QueueSourceType.PLAYLIST, "Mix")
 
         val reordered = PlaybackQueueLogic.reorderUpcomingItem(initial, fromUpcomingIndex = 0, toUpcomingIndex = 1)
@@ -70,8 +70,8 @@ class PlaybackQueueUnitTest {
         val (appended, addedCount) = PlaybackQueueLogic.appendItems(
             cleared,
             listOf(
-                MediaItemModel("https://example.com/v2.mp4", "Duplicate", isStream = true),
-                MediaItemModel("https://example.com/v5.mp4", "Video 5", isStream = true)
+                MediaItemModel("file:///storage/emulated/0/Movies/v2.mp4", "Duplicate", isStream = false),
+                MediaItemModel("file:///storage/emulated/0/Movies/v5.mp4", "Video 5", isStream = false)
             )
         )
         assertEquals(1, addedCount)
@@ -175,6 +175,37 @@ class PlaybackQueueUnitTest {
         assertFalse(
             PlaybackQueueLogic.shouldTriggerAutoPlayCountdown(
                 queueState = lastQueue,
+                autoPlayEnabled = true,
+                repeatOption = RepeatOption.OFF,
+                isManualStop = false,
+                isPaused = false,
+                hasError = false,
+                isLiveStream = false
+            )
+        )
+        assertFalse(
+            PlaybackQueueLogic.shouldTriggerAutoPlayCountdown(
+                queueState = hasNextQueue,
+                autoPlayEnabled = true,
+                repeatOption = RepeatOption.OFF,
+                isManualStop = false,
+                isPaused = false,
+                hasError = false,
+                isLiveStream = false,
+                isStream = true
+            )
+        )
+        val streamItemQueue = PlaybackQueueLogic.createQueueState(
+            listOf(
+                MediaItemModel("https://example.com/s1.m3u8", "Stream 1", isStream = true),
+                MediaItemModel("https://example.com/s2.m3u8", "Stream 2", isStream = true)
+            ),
+            0,
+            QueueSourceType.ONLINE_STREAM
+        )
+        assertFalse(
+            PlaybackQueueLogic.shouldTriggerAutoPlayCountdown(
+                queueState = streamItemQueue,
                 autoPlayEnabled = true,
                 repeatOption = RepeatOption.OFF,
                 isManualStop = false,

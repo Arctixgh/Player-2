@@ -199,6 +199,23 @@ class EqualizerAndWalkthroughRobolectricTest {
         assertFalse(limitedSteps.any { it.id == "audio_equalizer" })
         assertFalse(limitedSteps.any { it.id == "bass_booster" })
         assertTrue(limitedSteps.any { it.id == "audio_track_selection" })
+
+        assertTrue(fullSteps.any { it.id == "up_next_queue" })
+        assertTrue(fullSteps.any { it.id == "previous_next_transport" })
+
+        val streamCtx = FeatureAuditContext(
+            playerState = PlayerUiState(hasVideoTrack = true, isStream = true),
+            settings = PlayerSettings(),
+            isInteractiveWalkthroughPreview = false,
+            supportsSystemPip = true,
+            isDspSupported = true
+        )
+        val streamAudit = PlayerFeatureRegistry.auditFeatures(streamCtx)
+        val streamSteps = PlayerFeatureRegistry.buildWalkthroughSteps(streamCtx)
+        assertEquals(PlayerFeatureAvailability.UNAVAILABLE, streamAudit.first { it.id == "up_next_queue" }.availability)
+        assertEquals(PlayerFeatureAvailability.UNAVAILABLE, streamAudit.first { it.id == "previous_next_transport" }.availability)
+        assertFalse(streamSteps.any { it.id == "up_next_queue" })
+        assertFalse(streamSteps.any { it.id == "previous_next_transport" })
     }
 
     @Test

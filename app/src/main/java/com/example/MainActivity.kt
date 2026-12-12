@@ -1109,24 +1109,20 @@ fun MainContent(
                             startupHints = startupHints,
                             onPlayFromQueue = { queue, idx, sourceType, sourceLabel, startPos ->
                                 val target = queue.getOrNull(idx) ?: return@HomeScreen
-                                if (sourceType == com.example.player.QueueSourceType.ONLINE_STREAM) {
+                                if (target.isStream || sourceType == com.example.player.QueueSourceType.ONLINE_STREAM) {
                                     viewModel.resolveAndPlayStream(
                                         url = target.uri,
                                         title = target.title,
                                         headers = target.headers,
                                         drmLicenseType = target.drmLicenseType,
-                                        drmLicenseKey = target.drmLicenseKey,
-                                        queue = queue,
-                                        queueIndex = idx,
-                                        queueSourceType = sourceType,
-                                        queueSourceLabel = sourceLabel
+                                        drmLicenseKey = target.drmLicenseKey
                                     )
                                 } else {
                                     viewModel.playMedia(
                                         uri = target.uri,
                                         title = target.title,
                                         startPosMs = startPos,
-                                        isStream = target.isStream,
+                                        isStream = false,
                                         queue = queue,
                                         queueIndex = idx,
                                         knownDurationMs = target.durationMs,
@@ -1242,18 +1238,14 @@ fun MainContent(
                             isLoadingData = isBookmarksLoading || isHistoryLoading,
                             expectedBookmarksCount = startupHints.bookmarksCount,
                             expectedHistoryCount = startupHints.historyCount,
-                            onPlayStreamQueue = { queue, idx, sourceLabel ->
+                            onPlayStreamQueue = { queue, idx, _ ->
                                 val target = queue.getOrNull(idx) ?: return@OnlineStreamScreen
                                 viewModel.resolveAndPlayStream(
                                     url = target.uri,
                                     title = target.title,
                                     headers = target.headers,
                                     drmLicenseType = target.drmLicenseType,
-                                    drmLicenseKey = target.drmLicenseKey,
-                                    queue = queue,
-                                    queueIndex = idx,
-                                    queueSourceType = com.example.player.QueueSourceType.ONLINE_STREAM,
-                                    queueSourceLabel = sourceLabel
+                                    drmLicenseKey = target.drmLicenseKey
                                 )
                             }
                         )

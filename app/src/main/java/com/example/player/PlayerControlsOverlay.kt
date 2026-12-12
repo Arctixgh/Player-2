@@ -667,7 +667,10 @@ fun PlayerControlsOverlay(
                             )
                         }
 
-                        if (HudControlId.UP_NEXT_QUEUE.id !in hudHiddenControls) {
+                        if (!state.isStream && HudControlId.UP_NEXT_QUEUE.id !in hudHiddenControls) {
+                            DisposableEffect(Unit) {
+                                onDispose { onClearTargetBounds(WalkthroughTargetId.UP_NEXT_QUEUE_BUTTON) }
+                            }
                             PlayerCircleIconButton(
                                 icon = Icons.AutoMirrored.Filled.QueueMusic,
                                 contentDescription = "Up Next Queue",
@@ -678,7 +681,11 @@ fun PlayerControlsOverlay(
                                     onOpenQueueDrawer()
                                     onUserInteraction()
                                 },
-                                modifier = Modifier.testTag("player_queue_button")
+                                modifier = Modifier
+                                    .onGloballyPositioned {
+                                        onRegisterTargetBounds(WalkthroughTargetId.UP_NEXT_QUEUE_BUTTON, it.boundsInWindow())
+                                    }
+                                    .testTag("player_queue_button")
                             )
                         }
 
@@ -739,8 +746,8 @@ fun PlayerControlsOverlay(
                 }
 
                 // 2. WEIGHTED CENTER TRANSPORT CONTROLS (never overlaps top or bottom bar)
-                val showPrevious = HudControlId.PREVIOUS_TRACK.id !in hudHiddenControls
-                val showNext = HudControlId.NEXT_TRACK.id !in hudHiddenControls
+                val showPrevious = !state.isStream && HudControlId.PREVIOUS_TRACK.id !in hudHiddenControls
+                val showNext = !state.isStream && HudControlId.NEXT_TRACK.id !in hudHiddenControls
                 val sideControlSize = if (isCompactHeight) 48.dp else if (isWideBounds) 52.dp else 48.dp
                 val playControlSize = if (isCompactHeight) 58.dp else 64.dp
                 val transportSpacing = if (isWideBounds) 24.dp else 10.dp
