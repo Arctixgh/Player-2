@@ -152,6 +152,8 @@ object PrismBackupSerializer {
             put("autoResumeOnReopen", settings.autoResumeOnReopen)
             put("autoPlayNextEnabled", settings.autoPlayNextEnabled)
             put("decoderPreference", DecoderPreference.fromId(settings.decoderPreference).id)
+            put("iptvSwipeChannelSwitch", settings.iptvSwipeChannelSwitch)
+            put("iptvChannelInfoDurationSec", settings.iptvChannelInfoDurationSec.coerceIn(2, 10))
         }
 
         val root = JSONObject().apply {
@@ -389,7 +391,9 @@ object PrismBackupSerializer {
                 autoResumeOnReopen = s.optBoolean("autoResumeOnReopen", fallback.autoResumeOnReopen),
                 autoPlayNextEnabled = s.optBoolean("autoPlayNextEnabled", fallback.autoPlayNextEnabled),
                 decoderPreference = s.optString("decoderPreference", "").takeIf { it.isNotBlank() }
-                    ?.let { DecoderPreference.fromId(it).id } ?: fallback.decoderPreference
+                    ?.let { DecoderPreference.fromId(it).id } ?: fallback.decoderPreference,
+                iptvSwipeChannelSwitch = s.optBoolean("iptvSwipeChannelSwitch", fallback.iptvSwipeChannelSwitch),
+                iptvChannelInfoDurationSec = s.optInt("iptvChannelInfoDurationSec", fallback.iptvChannelInfoDurationSec).coerceIn(2, 10)
             )
             Result.success(imported)
         } catch (e: Exception) {

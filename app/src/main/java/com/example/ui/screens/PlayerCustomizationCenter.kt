@@ -411,6 +411,15 @@ private fun HudCustomizationTab(
                 palette = palette,
                 tagPrefix = "custom_hud_timeout"
             )
+            CustomizationChipGroup(
+                label = "IPTV Channel Info Overlay Duration",
+                options = listOf(3, 4, 6, 8),
+                selected = settings.iptvChannelInfoDurationSec,
+                labelOf = { "${it}s" },
+                onSelect = callbacks.onUpdateIptvChannelInfoDurationSec,
+                palette = palette,
+                tagPrefix = "custom_hud_iptv_info_duration"
+            )
         }
 
         CustomizationCard(title = "Quick-Access Tools & Options Menu", palette = palette) {
@@ -534,6 +543,14 @@ private fun GestureCustomizationTab(
                 onCheckedChange = callbacks.onUpdateLongPressGesture,
                 palette = palette,
                 testTag = "custom_gesture_long_press"
+            )
+            CustomizationSwitchRow(
+                title = "IPTV Channel Swipe (Center)",
+                subtitle = "Swipe up or down in center zone to zap live IPTV channels",
+                checked = settings.iptvSwipeChannelSwitch,
+                onCheckedChange = callbacks.onUpdateIptvSwipeChannelSwitch,
+                palette = palette,
+                testTag = "custom_gesture_iptv_channel_swipe"
             )
         }
 

@@ -238,7 +238,10 @@ data class PlayerSettings(
     val defaultOrientationMode: String = DefaultOrientationMode.AUTO.id,
     val autoResumeOnReopen: Boolean = true,
     val autoPlayNextEnabled: Boolean = true,
-    val decoderPreference: String = DecoderPreference.AUTO.id
+    val decoderPreference: String = DecoderPreference.AUTO.id,
+    // In-Player IPTV Channel Zapper & Overlay Preferences
+    val iptvSwipeChannelSwitch: Boolean = true,
+    val iptvChannelInfoDurationSec: Int = 4
 ) {
     fun effectiveMainSubtitleFontWeight(): androidx.compose.ui.text.font.FontWeight? =
         when {
@@ -478,6 +481,8 @@ class PlayerPreferences(private val context: Context) {
         private val KEY_AUTO_RESUME = booleanPreferencesKey("auto_resume_on_reopen")
         private val KEY_AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next_enabled")
         private val KEY_DECODER_PREF = stringPreferencesKey("decoder_preference")
+        private val KEY_IPTV_SWIPE_CHANNEL_SWITCH = booleanPreferencesKey("iptv_swipe_channel_switch")
+        private val KEY_IPTV_CHANNEL_INFO_DURATION = intPreferencesKey("iptv_channel_info_duration_sec")
 
         private const val STARTUP_SNAPSHOT_PREFS = "prism_startup_ui_snapshot"
         private const val SNAP_HAS_SNAPSHOT = "has_snapshot"
@@ -563,6 +568,8 @@ class PlayerPreferences(private val context: Context) {
         private const val SNAP_AUTO_RESUME = "auto_resume_on_reopen"
         private const val SNAP_AUTO_PLAY_NEXT = "auto_play_next_enabled"
         private const val SNAP_DECODER_PREF = "decoder_preference"
+        private const val SNAP_IPTV_SWIPE_CHANNEL_SWITCH = "iptv_swipe_channel_switch"
+        private const val SNAP_IPTV_CHANNEL_INFO_DURATION = "iptv_channel_info_duration_sec"
 
         private const val HINT_CONTINUE_WATCHING_COUNT = "hint_continue_watching_count"
         private const val HINT_HISTORY_COUNT = "hint_history_count"
@@ -686,6 +693,8 @@ class PlayerPreferences(private val context: Context) {
             .putBoolean(SNAP_AUTO_RESUME, settings.autoResumeOnReopen)
             .putBoolean(SNAP_AUTO_PLAY_NEXT, settings.autoPlayNextEnabled)
             .putString(SNAP_DECODER_PREF, DecoderPreference.fromId(settings.decoderPreference).id)
+            .putBoolean(SNAP_IPTV_SWIPE_CHANNEL_SWITCH, settings.iptvSwipeChannelSwitch)
+            .putInt(SNAP_IPTV_CHANNEL_INFO_DURATION, settings.iptvChannelInfoDurationSec.coerceIn(2, 10))
             .apply()
     }
 
@@ -887,7 +896,9 @@ class PlayerPreferences(private val context: Context) {
             defaultOrientationMode = DefaultOrientationMode.fromId(startupSnapshotPrefs.getString(SNAP_DEFAULT_ORIENTATION, null)).id,
             autoResumeOnReopen = startupSnapshotPrefs.getBoolean(SNAP_AUTO_RESUME, true),
             autoPlayNextEnabled = startupSnapshotPrefs.getBoolean(SNAP_AUTO_PLAY_NEXT, true),
-            decoderPreference = DecoderPreference.fromId(startupSnapshotPrefs.getString(SNAP_DECODER_PREF, null)).id
+            decoderPreference = DecoderPreference.fromId(startupSnapshotPrefs.getString(SNAP_DECODER_PREF, null)).id,
+            iptvSwipeChannelSwitch = startupSnapshotPrefs.getBoolean(SNAP_IPTV_SWIPE_CHANNEL_SWITCH, true),
+            iptvChannelInfoDurationSec = startupSnapshotPrefs.getInt(SNAP_IPTV_CHANNEL_INFO_DURATION, 4).coerceIn(2, 10)
         )
     }
 
@@ -1023,7 +1034,9 @@ class PlayerPreferences(private val context: Context) {
             defaultOrientationMode = DefaultOrientationMode.fromId(prefs[KEY_DEFAULT_ORIENTATION]).id,
             autoResumeOnReopen = prefs[KEY_AUTO_RESUME] ?: true,
             autoPlayNextEnabled = prefs[KEY_AUTO_PLAY_NEXT] ?: true,
-            decoderPreference = DecoderPreference.fromId(prefs[KEY_DECODER_PREF]).id
+            decoderPreference = DecoderPreference.fromId(prefs[KEY_DECODER_PREF]).id,
+            iptvSwipeChannelSwitch = prefs[KEY_IPTV_SWIPE_CHANNEL_SWITCH] ?: true,
+            iptvChannelInfoDurationSec = (prefs[KEY_IPTV_CHANNEL_INFO_DURATION] ?: 4).coerceIn(2, 10)
         )
 
         // Backfill startup snapshot automatically for upgrades or out-of-band DataStore writes
@@ -1509,6 +1522,8 @@ class PlayerPreferences(private val context: Context) {
             prefs[KEY_AUTO_RESUME] = imported.autoResumeOnReopen
             prefs[KEY_AUTO_PLAY_NEXT] = imported.autoPlayNextEnabled
             prefs[KEY_DECODER_PREF] = DecoderPreference.fromId(imported.decoderPreference).id
+            prefs[KEY_IPTV_SWIPE_CHANNEL_SWITCH] = imported.iptvSwipeChannelSwitch
+            prefs[KEY_IPTV_CHANNEL_INFO_DURATION] = imported.iptvChannelInfoDurationSec.coerceIn(2, 10)
         }
     }
 
@@ -1711,6 +1726,17 @@ class PlayerPreferences(private val context: Context) {
         appContext.dataStore.edit { it[KEY_DECODER_PREF] = preference.id }
     }
 
+    suspend fun updateIptvSwipeChannelSwitch(enabled: Boolean) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_IPTV_SWIPE_CHANNEL_SWITCH, enabled).apply()
+        appContext.dataStore.edit { it[KEY_IPTV_SWIPE_CHANNEL_SWITCH] = enabled }
+    }
+
+    suspend fun updateIptvChannelInfoDurationSec(durationSec: Int) {
+        val clamped = durationSec.coerceIn(2, 10)
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putInt(SNAP_IPTV_CHANNEL_INFO_DURATION, clamped).apply()
+        appContext.dataStore.edit { it[KEY_IPTV_CHANNEL_INFO_DURATION] = clamped }
+    }
+
     suspend fun resetCustomizationCategory(category: CustomizationCategory, current: PlayerSettings) {
         val defaults = PlayerSettings()
         val next = when (category) {
@@ -1721,7 +1747,8 @@ class PlayerPreferences(private val context: Context) {
                 quickMenuHiddenControls = defaults.quickMenuHiddenControls,
                 statsVisibleFields = defaults.statsVisibleFields,
                 statsOverlayCompact = defaults.statsOverlayCompact,
-                controlsTimeoutSec = defaults.controlsTimeoutSec
+                controlsTimeoutSec = defaults.controlsTimeoutSec,
+                iptvChannelInfoDurationSec = defaults.iptvChannelInfoDurationSec
             )
             CustomizationCategory.GESTURES -> current.copy(
                 gestureBrightness = defaults.gestureBrightness,
@@ -1733,7 +1760,8 @@ class PlayerPreferences(private val context: Context) {
                 gestureLongPress = defaults.gestureLongPress,
                 gestureDoubleTap = defaults.gestureDoubleTap,
                 seekDurationSec = defaults.seekDurationSec,
-                temporarySpeed = defaults.temporarySpeed
+                temporarySpeed = defaults.temporarySpeed,
+                iptvSwipeChannelSwitch = defaults.iptvSwipeChannelSwitch
             )
             CustomizationCategory.LOCK -> current.copy(
                 lockUnlockMode = defaults.lockUnlockMode,

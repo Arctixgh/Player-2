@@ -140,7 +140,12 @@ enum class HudControlId(
     UP_NEXT_QUEUE("up_next_queue", "Up Next Queue Button", isDockControl = false),
     TOP_OPTIONS("top_options", "More Options", isDockControl = false),
     SIDE_BRIGHTNESS("side_brightness", "Brightness Edge Slider", isDockControl = false),
-    SIDE_VOLUME("side_volume", "Volume Edge Slider", isDockControl = false);
+    SIDE_VOLUME("side_volume", "Volume Edge Slider", isDockControl = false),
+    IPTV_CHANNEL_UP("iptv_channel_up", "IPTV Channel Up", isDockControl = false),
+    IPTV_CHANNEL_DOWN("iptv_channel_down", "IPTV Channel Down", isDockControl = false),
+    IPTV_CHANNEL_BROWSER("iptv_channel_browser", "IPTV Channel Browser", isDockControl = false),
+    IPTV_LIVE_EPG("iptv_live_epg", "IPTV Live EPG Info", isDockControl = false),
+    IPTV_CHANNEL_INFO_OVERLAY("iptv_channel_info_overlay", "IPTV Channel Info Banner", isDockControl = false);
 
     companion object {
         val DEFAULT_DOCK_ORDER: List<String> = entries

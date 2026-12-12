@@ -245,6 +245,8 @@ class PlayerRepository(
     suspend fun setAutoResumeOnReopen(enabled: Boolean) = preferences.updateAutoResumeOnReopen(enabled)
     suspend fun setAutoPlayNextEnabled(enabled: Boolean) = preferences.updateAutoPlayNextEnabled(enabled)
     suspend fun setDecoderPreference(pref: com.example.player.DecoderPreference) = preferences.updateDecoderPreference(pref)
+    suspend fun setIptvSwipeChannelSwitch(enabled: Boolean) = preferences.updateIptvSwipeChannelSwitch(enabled)
+    suspend fun setIptvChannelInfoDurationSec(durationSec: Int) = preferences.updateIptvChannelInfoDurationSec(durationSec)
     suspend fun resetCustomizationCategory(category: com.example.player.CustomizationCategory, current: PlayerSettings) =
         preferences.resetCustomizationCategory(category, current)
     suspend fun resetAllCustomizationDefaults(current: PlayerSettings) =

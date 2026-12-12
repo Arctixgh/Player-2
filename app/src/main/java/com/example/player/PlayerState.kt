@@ -186,6 +186,13 @@ data class PlayerUiState(
      */
     val isStandaloneStreamOnly: Boolean
         get() = isStream && queueSourceType != QueueSourceType.IPTV
+
+    /**
+     * True strictly when playing a channel from an IPTV playlist.
+     * False for local media files and standalone online streams.
+     */
+    val isIptvLiveSession: Boolean
+        get() = queueSourceType == QueueSourceType.IPTV && uri.isNotBlank()
 }
 
 fun formatSleepTimerCountdown(remainingSec: Long): String {

@@ -1814,12 +1814,14 @@ private fun buildPlayerCustomizationCallbacks(
     onToggleHudControlVisibility = { viewModel.toggleHudControlVisibility(it) },
     onToggleQuickMenuControlVisibility = { viewModel.toggleQuickMenuControlVisibility(it) },
     onUpdateControlsTimeout = { viewModel.updateControlsTimeout(it) },
+    onUpdateIptvChannelInfoDurationSec = { viewModel.updateIptvChannelInfoDurationSec(it) },
     onUpdateBrightnessGesture = { viewModel.updateBrightnessGesture(it) },
     onUpdateVolumeGesture = { viewModel.updateVolumeGesture(it) },
     onUpdateSeekGesture = { viewModel.updateSeekGesture(it) },
     onUpdateDoubleTapGesture = { viewModel.updateDoubleTapGesture(it) },
     onUpdatePinchZoomGesture = { viewModel.updatePinchZoomGesture(it) },
     onUpdateLongPressGesture = { viewModel.updateLongPressGesture(it) },
+    onUpdateIptvSwipeChannelSwitch = { viewModel.updateIptvSwipeChannelSwitch(it) },
     onUpdateGestureSlotAction = { slot, action -> viewModel.updateGestureSlotAction(slot, action) },
     onUpdateGestureSensitivity = { viewModel.updateGestureSensitivity(it) },
     onUpdateSeekDuration = { viewModel.updateSeekDuration(it) },
@@ -1875,6 +1877,13 @@ private fun PlayerScreenDestination(
     val sessionEnhancement by viewModel.sessionVideoEnhancement.collectAsState()
     val walkthroughLaunchRequest by viewModel.walkthroughLaunchRequest.collectAsState()
     val hasCompletedWalkthrough by viewModel.hasCompletedWalkthrough.collectAsState()
+    val iptvSessionState by viewModel.iptv.activeIptvSession.collectAsState()
+    val iptvAllChannels by viewModel.iptv.allChannels.collectAsState()
+    val iptvFavorites by viewModel.iptv.favorites.collectAsState()
+    val iptvRecentChannels by viewModel.iptv.recentChannels.collectAsState()
+    val iptvEpgByTvgId by viewModel.iptv.epgByTvgId.collectAsState()
+    val iptvPlaylists by viewModel.iptv.playlists.collectAsState()
+    val isRefreshingIptvEpg by viewModel.iptv.isRefreshingActiveEpg.collectAsState()
     val context = LocalContext.current
     val customizationCallbacks = remember(viewModel, context) {
         buildPlayerCustomizationCallbacks(viewModel, context)
@@ -1919,7 +1928,20 @@ private fun PlayerScreenDestination(
         onClearUpcomingQueue = { viewModel.clearUpcomingQueue() },
         onAddItemsToQueue = { items -> viewModel.addItemsToQueue(items) },
         onAutoPlayNow = { viewModel.playAutoPlayNextNow() },
-        onCancelAutoPlayCountdown = { viewModel.cancelAutoPlayCountdown("user_cancelled") }
+        onCancelAutoPlayCountdown = { viewModel.cancelAutoPlayCountdown("user_cancelled") },
+        iptvSessionState = iptvSessionState,
+        iptvAllChannels = iptvAllChannels,
+        iptvFavorites = iptvFavorites,
+        iptvRecentChannels = iptvRecentChannels,
+        iptvEpgByTvgId = iptvEpgByTvgId,
+        iptvPlaylists = iptvPlaylists,
+        isRefreshingIptvEpg = isRefreshingIptvEpg,
+        onIptvChannelUp = { source -> viewModel.iptv.switchChannelUp(triggerSource = source) },
+        onIptvChannelDown = { source -> viewModel.iptv.switchChannelDown(triggerSource = source) },
+        onIptvSelectChannel = { channel, list -> viewModel.iptv.switchToChannel(channel, list) },
+        onIptvToggleFavorite = { channel -> viewModel.iptv.toggleFavorite(channel) },
+        onIptvRefreshEpg = { viewModel.iptv.refreshActivePlaylistEpg() },
+        onIptvLogBrowserEvent = { action, details -> viewModel.iptv.logChannelBrowserInteraction(action, details) }
     )
 }
 

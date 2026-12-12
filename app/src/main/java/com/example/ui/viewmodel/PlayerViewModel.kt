@@ -317,15 +317,23 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val queueNavigator = object : PrismQueueNavigator {
         override fun hasNextMediaItem(): Boolean {
-            if (playerManager.uiState.value.isStandaloneStreamOnly) return false
+            val state = playerManager.uiState.value
+            if (state.isStandaloneStreamOnly) return false
+            if (state.isIptvLiveSession && iptv.activeIptvSession.value.isActive) {
+                return iptv.activeIptvSession.value.hasNextChannel
+            }
             return activeQueue.isNotEmpty() && activeQueueIndex + 1 in activeQueue.indices
         }
 
         override fun hasPreviousMediaItem(): Boolean {
-            if (playerManager.uiState.value.isStandaloneStreamOnly) return false
+            val state = playerManager.uiState.value
+            if (state.isStandaloneStreamOnly) return false
+            if (state.isIptvLiveSession && iptv.activeIptvSession.value.isActive) {
+                return iptv.activeIptvSession.value.hasPreviousChannel
+            }
             return PlaybackQueueLogic.resolvePreviousAction(
                 state = _playbackQueueState.value,
-                currentPositionMs = playerManager.uiState.value.currentPositionMs
+                currentPositionMs = state.currentPositionMs
             ) != PreviousButtonAction.DISABLED
         }
 
@@ -353,6 +361,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 .collect { (bufferMode, qualityLimit) ->
                     playerManager.setStreamingQualityLimit(qualityLimit)
                     playerManager.setStreamBufferMode(bufferMode)
+                }
+        }
+
+        viewModelScope.launch {
+            playerState
+                .map { Triple(it.isIptvLiveSession, it.isBuffering, it.errorMessage) }
+                .distinctUntilChanged()
+                .collect { (isIptv, isBuffering, errorMsg) ->
+                    if (isIptv) {
+                        if (!errorMsg.isNullOrBlank()) {
+                            iptv.markChannelPlaybackSettled(isSuccess = false, errorSummary = errorMsg)
+                        } else if (!isBuffering) {
+                            iptv.markChannelPlaybackSettled(isSuccess = true)
+                        }
+                    }
                 }
         }
 
@@ -825,6 +848,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val isIptvSource = queueSourceType == QueueSourceType.IPTV ||
             (preserveActiveQueue && this.queueSourceType == QueueSourceType.IPTV) ||
             queue?.firstOrNull()?.format == "IPTV"
+        if (!isIptvSource) {
+            iptv.clearActiveSession()
+        }
         val isStandaloneStream = !isIptvSource && (isStream || isStreamUri(uri))
         if (isStandaloneStream) {
             clearActiveQueue(QueueSourceType.ONLINE_STREAM)
@@ -1338,7 +1364,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playNextInQueue() {
-        if (playerManager.uiState.value.isStandaloneStreamOnly) return
+        val currentState = playerManager.uiState.value
+        if (currentState.isStandaloneStreamOnly) return
+        if (currentState.isIptvLiveSession && iptv.activeIptvSession.value.isActive) {
+            iptv.switchChannelUp(triggerSource = "transport_next")
+            return
+        }
         cancelAutoPlayCountdown("skip_next")
         if (activeQueue.isNotEmpty() && activeQueueIndex + 1 in activeQueue.indices) {
             val nextIdx = activeQueueIndex + 1
@@ -1354,9 +1385,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playPreviousInQueue() {
-        if (playerManager.uiState.value.isStandaloneStreamOnly) return
+        val currentState = playerManager.uiState.value
+        if (currentState.isStandaloneStreamOnly) return
+        if (currentState.isIptvLiveSession && iptv.activeIptvSession.value.isActive) {
+            iptv.switchChannelDown(triggerSource = "transport_prev")
+            return
+        }
         cancelAutoPlayCountdown("skip_previous")
-        val currentPos = playerManager.uiState.value.currentPositionMs
+        val currentPos = currentState.currentPositionMs
         when (PlaybackQueueLogic.resolvePreviousAction(_playbackQueueState.value, currentPos)) {
             PreviousButtonAction.RESTART_CURRENT -> {
                 AppLogger.info(
@@ -1852,6 +1888,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun updateKeepAwake(en: Boolean) = viewModelScope.launch { repository.setKeepAwake(en) }
     fun updateResumePlayback(en: Boolean) = viewModelScope.launch { repository.setResumePlayback(en) }
     fun updateControlsTimeout(sec: Int) = viewModelScope.launch { repository.setControlsTimeout(sec) }
+    fun updateIptvSwipeChannelSwitch(enabled: Boolean) = viewModelScope.launch { repository.setIptvSwipeChannelSwitch(enabled) }
+    fun updateIptvChannelInfoDurationSec(durationSec: Int) = viewModelScope.launch { repository.setIptvChannelInfoDurationSec(durationSec) }
     fun updateAspectRatio(ratio: String) = viewModelScope.launch { repository.setAspectRatio(ratio) }
     fun updateVideoUnderNotch(enabled: Boolean) = viewModelScope.launch { repository.setVideoUnderNotch(enabled) }
 

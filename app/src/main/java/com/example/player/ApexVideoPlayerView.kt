@@ -190,6 +190,19 @@ fun ApexVideoPlayerView(
     onAddItemsToQueue: (List<MediaItemModel>) -> Unit = {},
     onAutoPlayNow: () -> Unit = {},
     onCancelAutoPlayCountdown: () -> Unit = {},
+    iptvSessionState: com.example.iptv.IptvPlayerSessionState = com.example.iptv.IptvPlayerSessionState(),
+    iptvAllChannels: List<com.example.data.model.IptvChannelEntity> = emptyList(),
+    iptvFavorites: List<com.example.data.model.IptvFavoriteEntity> = emptyList(),
+    iptvRecentChannels: List<com.example.data.model.IptvRecentChannelEntity> = emptyList(),
+    iptvEpgByTvgId: Map<String, List<com.example.data.model.IptvEpgProgramEntity>> = emptyMap(),
+    iptvPlaylists: List<com.example.data.model.IptvPlaylistEntity> = emptyList(),
+    isRefreshingIptvEpg: Boolean = false,
+    onIptvChannelUp: (String) -> Unit = {},
+    onIptvChannelDown: (String) -> Unit = {},
+    onIptvSelectChannel: (com.example.data.model.IptvChannelEntity, List<com.example.data.model.IptvChannelEntity>) -> Unit = { _, _ -> },
+    onIptvToggleFavorite: (com.example.data.model.IptvChannelEntity) -> Unit = {},
+    onIptvRefreshEpg: () -> Unit = {},
+    onIptvLogBrowserEvent: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -219,11 +232,46 @@ fun ApexVideoPlayerView(
     var isVideoEnhancementImmersive by remember { mutableStateOf(false) }
     var showCustomizationSheet by remember { mutableStateOf(false) }
     var showQueueDrawer by remember { mutableStateOf(false) }
+    var showChannelBrowser by remember { mutableStateOf(false) }
+    var showLiveEpgOverlay by remember { mutableStateOf(false) }
+    var showChannelInfoOverlay by remember { mutableStateOf(false) }
     val isStandaloneStream = state.isStandaloneStreamOnly
-    LaunchedEffect(isStandaloneStream) {
+    val isIptvLiveActive = state.isIptvLiveSession && iptvSessionState.isActive
+    LaunchedEffect(isStandaloneStream, isIptvLiveActive) {
         if (isStandaloneStream) {
             showQueueDrawer = false
         }
+        if (!isIptvLiveActive) {
+            showChannelBrowser = false
+            showLiveEpgOverlay = false
+            showChannelInfoOverlay = false
+        }
+    }
+    val allowChannelInfoBanner = settings.isHudControlVisible(HudControlId.IPTV_CHANNEL_INFO_OVERLAY)
+    LaunchedEffect(iptvSessionState.channelInfoToken, isIptvLiveActive, allowChannelInfoBanner) {
+        if (isIptvLiveActive && iptvSessionState.channelInfoToken > 0L && allowChannelInfoBanner) {
+            showChannelInfoOverlay = true
+            val durationMs = settings.iptvChannelInfoDurationSec.coerceIn(2, 10) * 1000L
+            delay(durationMs)
+            showChannelInfoOverlay = false
+        } else {
+            showChannelInfoOverlay = false
+        }
+    }
+    var liveEpgTickMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(isIptvLiveActive) {
+        if (!isIptvLiveActive) return@LaunchedEffect
+        while (true) {
+            liveEpgTickMs = System.currentTimeMillis()
+            delay(30_000L)
+        }
+    }
+    val activeIptvEpg = remember(iptvSessionState.currentChannel, iptvEpgByTvgId, liveEpgTickMs) {
+        com.example.iptv.IptvZapperLogic.resolveEpgForChannel(
+            channel = iptvSessionState.currentChannel,
+            epgByTvgId = iptvEpgByTvgId,
+            nowMs = liveEpgTickMs
+        )
     }
     var showStatsOverlay by remember { mutableStateOf(false) }
 
@@ -279,7 +327,9 @@ fun ApexVideoPlayerView(
         showGuideSheet ||
         showVideoEnhancementSheet ||
         showCustomizationSheet ||
-        showQueueDrawer
+        showQueueDrawer ||
+        showChannelBrowser ||
+        showLiveEpgOverlay
 
     var walkthroughController by remember { mutableStateOf<WalkthroughSessionController?>(null) }
     var walkthroughSnapshot by remember { mutableStateOf<WalkthroughPlayerSnapshot?>(null) }
@@ -383,6 +433,8 @@ fun ApexVideoPlayerView(
         isVideoEnhancementImmersive = false
         liveDragEnhancementConfig = null
         showCustomizationSheet = false
+        showChannelBrowser = false
+        showLiveEpgOverlay = false
     }
 
     fun startWalkthrough(startFeatureId: String? = null, fromExternalCaller: Boolean = false) {
@@ -1141,6 +1193,32 @@ fun ApexVideoPlayerView(
                     controlsVisible = true
                     resetAutoHideTimer()
                 },
+                isIptvLiveSession = isIptvLiveActive,
+                enableIptvChannelSwipe = com.example.iptv.IptvZapperLogic.shouldEnableChannelSwipe(
+                    isIptvLiveSession = isIptvLiveActive,
+                    swipeEnabled = settings.iptvSwipeChannelSwitch,
+                    isLocked = state.isLocked,
+                    anySheetOpen = anySheetOpen,
+                    isZoomed = zoomScaleAnim.value > VideoZoomState.ZOOM_ACTIVE_THRESHOLD
+                ),
+                iptvHasNextChannel = iptvSessionState.hasNextChannel,
+                iptvHasPreviousChannel = iptvSessionState.hasPreviousChannel,
+                iptvNextChannelLabel = iptvSessionState.nextChannel?.let { ch ->
+                    val nextNum = com.example.iptv.IptvZapperLogic.resolveChannelNumber(ch, iptvSessionState.currentIndex + 1)
+                    "#$nextNum ${ch.name}"
+                },
+                iptvPreviousChannelLabel = iptvSessionState.previousChannel?.let { ch ->
+                    val prevNum = com.example.iptv.IptvZapperLogic.resolveChannelNumber(ch, iptvSessionState.currentIndex - 1)
+                    "#$prevNum ${ch.name}"
+                },
+                onIptvChannelUp = {
+                    onIptvChannelUp("gesture_swipe")
+                    resetAutoHideTimer()
+                },
+                onIptvChannelDown = {
+                    onIptvChannelDown("gesture_swipe")
+                    resetAutoHideTimer()
+                },
                 activeWalkthroughTargetId = walkthroughController?.takeIf { !anySheetOpen && !it.isCompleted }?.currentFeature?.targetId,
                 activeWalkthroughFeatureId = walkthroughController?.takeIf { !anySheetOpen && !it.isCompleted }?.currentFeature?.id,
                 onRegisterTargetBounds = { id, rect -> registerTargetBounds(id, rect) },
@@ -1359,13 +1437,78 @@ fun ApexVideoPlayerView(
                     resetAutoHideTimer()
                 },
                 onOpenQueueDrawer = {
-                    if (!isStandaloneStream) {
+                    if (isIptvLiveActive) {
+                        showChannelBrowser = true
+                    } else if (!isStandaloneStream) {
                         showQueueDrawer = true
                     }
                     resetAutoHideTimer()
                 },
+                iptvSessionState = iptvSessionState,
+                iptvNowProgramTitle = activeIptvEpg.nowNext.current?.title,
+                iptvNextProgramTitle = activeIptvEpg.nowNext.next?.title,
+                onIptvChannelUp = {
+                    onIptvChannelUp("zapper_up")
+                    resetAutoHideTimer()
+                },
+                onIptvChannelDown = {
+                    onIptvChannelDown("zapper_down")
+                    resetAutoHideTimer()
+                },
+                onOpenChannelBrowser = {
+                    showChannelInfoOverlay = false
+                    showChannelBrowser = true
+                    resetAutoHideTimer()
+                },
+                onOpenLiveEpgOverlay = {
+                    showChannelInfoOverlay = false
+                    showLiveEpgOverlay = true
+                    resetAutoHideTimer()
+                },
                 onRegisterTargetBounds = { id, rect -> registerTargetBounds(id, rect) },
                 onClearTargetBounds = { id -> clearTargetBounds(id) }
+            )
+
+            // Temporary TV-style Channel Information Overlay (auto-hides after configurable duration, never blocks transport controls)
+            IptvChannelInfoOverlay(
+                visible = !isInPiP &&
+                    isIptvLiveActive &&
+                    showChannelInfoOverlay &&
+                    !anySheetOpen &&
+                    !isVideoEnhancementImmersive &&
+                    state.errorMessage == null,
+                sessionState = iptvSessionState,
+                epgByTvgId = iptvEpgByTvgId,
+                onOpenFullEpg = {
+                    showChannelInfoOverlay = false
+                    showLiveEpgOverlay = true
+                    resetAutoHideTimer()
+                },
+                onDismiss = { showChannelInfoOverlay = false },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .safeDrawingPadding()
+                    .padding(
+                        start = 14.dp,
+                        end = 14.dp,
+                        top = if (controlsVisible && !state.isLocked) 68.dp else 16.dp
+                    )
+            )
+
+            // Lightweight Channel Switching Indicator Pill
+            IptvChannelSwitchLoadingPill(
+                visible = !isInPiP &&
+                    isIptvLiveActive &&
+                    iptvSessionState.isSwitching &&
+                    state.errorMessage == null &&
+                    !showChannelBrowser &&
+                    !showLiveEpgOverlay,
+                channelNumber = iptvSessionState.switchingTargetNumber,
+                channelName = iptvSessionState.switchingTargetName,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .safeDrawingPadding()
+                    .padding(top = 64.dp)
             )
 
             // Non-obstructive Auto-Play Next 10s Countdown Overlay
@@ -1543,8 +1686,94 @@ fun ApexVideoPlayerView(
                             )
                         }
                     }
+                    if (isIptvLiveActive) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            PrismButton(
+                                text = "Browse Channels",
+                                style = PrismButtonStyle.TONAL,
+                                onClick = {
+                                    playerManager.clearErrorMessage()
+                                    showChannelBrowser = true
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("iptv_error_browse_channels")
+                            )
+                            if (iptvSessionState.hasNextChannel || iptvSessionState.hasPreviousChannel) {
+                                val switchNext = iptvSessionState.hasNextChannel
+                                PrismButton(
+                                    text = if (switchNext) "Next Channel" else "Prev Channel",
+                                    style = PrismButtonStyle.TONAL,
+                                    onClick = {
+                                        playerManager.clearErrorMessage()
+                                        if (switchNext) {
+                                            onIptvChannelUp("error_recovery")
+                                        } else {
+                                            onIptvChannelDown("error_recovery")
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("iptv_error_switch_channel")
+                                )
+                            }
+                        }
+                    }
                 }
             }
+
+            // In-Player IPTV Live EPG Overlay
+            val activeChannelIsFav = remember(iptvSessionState.currentChannel?.streamUrl, iptvFavorites) {
+                val url = iptvSessionState.currentChannel?.streamUrl
+                url != null && iptvFavorites.any { it.streamUrl == url }
+            }
+            val activePlaylistHasEpg = remember(iptvSessionState.playlistId, iptvPlaylists) {
+                !iptvPlaylists.firstOrNull { it.id == iptvSessionState.playlistId }?.epgUrl.isNullOrBlank()
+            }
+            IptvLiveEpgOverlay(
+                visible = !isInPiP && isIptvLiveActive && showLiveEpgOverlay,
+                sessionState = iptvSessionState,
+                epgByTvgId = iptvEpgByTvgId,
+                isFavorite = activeChannelIsFav,
+                isRefreshingEpg = isRefreshingIptvEpg,
+                hasConfiguredEpgUrl = activePlaylistHasEpg,
+                onToggleFavorite = onIptvToggleFavorite,
+                onRefreshEpg = onIptvRefreshEpg,
+                onOpenChannelBrowser = {
+                    showLiveEpgOverlay = false
+                    showChannelBrowser = true
+                    resetAutoHideTimer()
+                },
+                onDismiss = {
+                    showLiveEpgOverlay = false
+                    resetAutoHideTimer()
+                }
+            )
+
+            // In-Player IPTV Channel Browser Drawer
+            IptvChannelBrowserDrawer(
+                visible = !isInPiP && isIptvLiveActive && showChannelBrowser,
+                isLandscape = isLandscape,
+                sessionState = iptvSessionState,
+                allChannels = iptvAllChannels,
+                favorites = iptvFavorites,
+                recentChannels = iptvRecentChannels,
+                epgByTvgId = iptvEpgByTvgId,
+                onSelectChannel = { channel, list ->
+                    onIptvSelectChannel(channel, list)
+                    resetAutoHideTimer()
+                },
+                onToggleFavorite = onIptvToggleFavorite,
+                onLogInteraction = onIptvLogBrowserEvent,
+                onDismiss = {
+                    showChannelBrowser = false
+                    resetAutoHideTimer()
+                }
+            )
             CompositionLocalProvider(LocalUseInWindowSheetOverlay provides true) {
                 PlayerOverlayFadeHost(visible = showAudioSheet) {
                     AudioTrackSheet(

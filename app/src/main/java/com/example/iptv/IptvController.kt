@@ -9,8 +9,13 @@ import com.example.data.model.IptvFavoriteEntity
 import com.example.data.model.IptvPlaylistEntity
 import com.example.data.model.IptvRecentChannelEntity
 import com.example.data.model.MediaItemModel
+import com.example.diagnostics.AppLogger
+import com.example.diagnostics.LogCategory
+import com.example.diagnostics.UriSanitizer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,9 +24,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Coordinates IPTV playlist subscriptions, channel browsing, favorites, watch history,
@@ -71,14 +78,22 @@ class IptvController(
         .getUpcomingEpgPrograms(System.currentTimeMillis() - 3L * 60L * 60L * 1000L)
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    val epgByTvgId: StateFlow<Map<String, List<IptvEpgProgramEntity>>> = repository
-        .getUpcomingEpgPrograms(System.currentTimeMillis() - 3L * 60L * 60L * 1000L)
+    val epgByTvgId: StateFlow<Map<String, List<IptvEpgProgramEntity>>> = epgPrograms
         .map { list ->
             withContext(Dispatchers.Default) {
                 list.groupBy { it.channelTvgId.trim().lowercase(Locale.US) }
             }
         }
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    private val _activeIptvSession = MutableStateFlow(IptvPlayerSessionState())
+    val activeIptvSession: StateFlow<IptvPlayerSessionState> = _activeIptvSession.asStateFlow()
+
+    private val _isRefreshingActiveEpg = MutableStateFlow(false)
+    val isRefreshingActiveEpg: StateFlow<Boolean> = _isRefreshingActiveEpg.asStateFlow()
+
+    private var channelSwitchJob: Job? = null
+    private val loggedEpgMissKeys = ConcurrentHashMap.newKeySet<String>()
 
     private val _selectedPlaylistId = MutableStateFlow<Long?>(null)
     val selectedPlaylistId: StateFlow<Long?> = _selectedPlaylistId.asStateFlow()
@@ -497,26 +512,67 @@ class IptvController(
 
     /**
      * Launches playback of an IPTV channel through PrismPlay's existing Media3 player,
-     * passing merged playlist + channel headers and recording watch history.
+     * passing merged playlist + channel headers, updating the active in-player session
+     * immediately, cancelling obsolete rapid-switch jobs, and recording watch history.
      */
     fun playChannel(
         channel: IptvChannelEntity,
-        visibleChannels: List<IptvChannelEntity> = emptyList()
+        visibleChannels: List<IptvChannelEntity> = emptyList(),
+        triggerSource: String = "iptv_screen",
+        switchDirection: ChannelSwitchDirection = ChannelSwitchDirection.DIRECT
     ) {
-        scope.launch {
-            repository.recordWatchedChannel(channel)
-            val playlistsById = playlists.value.associateBy { it.id }
+        val playlistsById = playlists.value.associateBy { it.id }
+        val queueSourceList = visibleChannels.ifEmpty {
+            allChannels.value
+                .filter { it.playlistId == channel.playlistId }
+                .ifEmpty { listOf(channel) }
+        }
+        val targetIndex = queueSourceList.indexOfFirst { it.streamUrl == channel.streamUrl && it.id == channel.id }
+            .takeIf { it >= 0 }
+            ?: queueSourceList.indexOfFirst { it.streamUrl == channel.streamUrl }
+                .takeIf { it >= 0 }
+            ?: 0
+        val effectiveList = if (queueSourceList.isEmpty()) listOf(channel) else queueSourceList
+        val safeIndex = targetIndex.coerceIn(0, effectiveList.lastIndex)
+        val channelNumber = IptvZapperLogic.resolveChannelNumber(channel, safeIndex)
+        val parentPlaylistName = playlistsById[channel.playlistId]?.name ?: "Live Channels"
+
+        // Update in-player channel metadata immediately so Channel Info Overlay and HUD reflect the new channel right away.
+        _activeIptvSession.value = IptvPlayerSessionState(
+            isActive = true,
+            playlistId = channel.playlistId,
+            playlistName = parentPlaylistName,
+            channels = effectiveList,
+            currentIndex = safeIndex,
+            currentChannel = channel,
+            isSwitching = true,
+            switchingTargetName = channel.name,
+            switchingTargetNumber = channelNumber,
+            lastSwitchDirection = switchDirection,
+            channelInfoToken = System.nanoTime()
+        )
+
+        AppLogger.info(
+            category = LogCategory.STREAMING,
+            component = "IptvZapper",
+            message = "Channel switch requested: #$channelNumber ${channel.name} (source=$triggerSource, dir=${switchDirection.name})",
+            details = "playlist=$parentPlaylistName, index=${safeIndex + 1}/${effectiveList.size}, host=${UriSanitizer.sanitizeUrl(channel.streamUrl).substringAfter("://").substringBefore("/")}"
+        )
+
+        logEpgMappingMissIfNeeded(channel)
+
+        // Cancel any in-flight channel switch so rapid repeated switches never stack overlapping playback requests.
+        channelSwitchJob?.cancel()
+        channelSwitchJob = scope.launch {
+            if (triggerSource == "zapper_up" || triggerSource == "zapper_down" || triggerSource == "gesture_swipe") {
+                delay(90L)
+            }
             val parentPlaylist = playlistsById[channel.playlistId]
                 ?: repository.getPlaylistById(channel.playlistId)
             val headers = IptvRepository.buildPlaybackHeaders(parentPlaylist, channel)
-            val queueSourceList = visibleChannels.ifEmpty {
-                allChannels.value
-                    .filter { it.playlistId == channel.playlistId }
-                    .ifEmpty { listOf(channel) }
-            }
             val (boundedQueue, boundedIndex) = buildBoundedQueue(
                 target = channel,
-                list = queueSourceList,
+                list = effectiveList,
                 playlistsById = playlistsById
             )
 
@@ -529,6 +585,201 @@ class IptvController(
                 boundedQueue,
                 boundedIndex
             )
+            repository.recordWatchedChannel(channel)
+        }
+    }
+
+    /**
+     * Switches to the next channel in the active IPTV playlist session.
+     * Returns true if a next channel exists and switch was dispatched, false at the end boundary.
+     */
+    fun switchChannelUp(triggerSource: String = "zapper_up"): Boolean {
+        val session = _activeIptvSession.value
+        if (!session.isActive || session.channels.isEmpty()) return false
+        val nextIndex = IptvZapperLogic.resolveAdjacentIndex(
+            currentIndex = session.currentIndex,
+            size = session.channels.size,
+            direction = ChannelSwitchDirection.UP,
+            wrapAround = false
+        )
+        if (nextIndex == null) {
+            AppLogger.debug(
+                category = LogCategory.STREAMING,
+                component = "IptvZapper",
+                message = "Channel Up ignored at last channel boundary (${session.currentIndex + 1}/${session.channels.size}, source=$triggerSource)"
+            )
+            return false
+        }
+        playChannel(
+            channel = session.channels[nextIndex],
+            visibleChannels = session.channels,
+            triggerSource = triggerSource,
+            switchDirection = ChannelSwitchDirection.UP
+        )
+        return true
+    }
+
+    /**
+     * Switches to the previous channel in the active IPTV playlist session.
+     * Returns true if a previous channel exists and switch was dispatched, false at the first boundary.
+     */
+    fun switchChannelDown(triggerSource: String = "zapper_down"): Boolean {
+        val session = _activeIptvSession.value
+        if (!session.isActive || session.channels.isEmpty()) return false
+        val prevIndex = IptvZapperLogic.resolveAdjacentIndex(
+            currentIndex = session.currentIndex,
+            size = session.channels.size,
+            direction = ChannelSwitchDirection.DOWN,
+            wrapAround = false
+        )
+        if (prevIndex == null) {
+            AppLogger.debug(
+                category = LogCategory.STREAMING,
+                component = "IptvZapper",
+                message = "Channel Down ignored at first channel boundary (1/${session.channels.size}, source=$triggerSource)"
+            )
+            return false
+        }
+        playChannel(
+            channel = session.channels[prevIndex],
+            visibleChannels = session.channels,
+            triggerSource = triggerSource,
+            switchDirection = ChannelSwitchDirection.DOWN
+        )
+        return true
+    }
+
+    /**
+     * Switches directly to a chosen channel from the in-player Channel Browser Drawer,
+     * preserving the full playlist list for subsequent Channel Up / Down zapping.
+     */
+    fun switchToChannel(
+        channel: IptvChannelEntity,
+        sourceList: List<IptvChannelEntity>? = null,
+        triggerSource: String = "browser"
+    ) {
+        val currentSession = _activeIptvSession.value
+        val fullPlaylistChannels = allChannels.value.filter { it.playlistId == channel.playlistId }
+        val resolvedList = when {
+            !sourceList.isNullOrEmpty() && sourceList.any { it.streamUrl == channel.streamUrl } -> sourceList
+            currentSession.isActive && currentSession.channels.any { it.streamUrl == channel.streamUrl } -> currentSession.channels
+            fullPlaylistChannels.isNotEmpty() -> fullPlaylistChannels
+            else -> listOf(channel)
+        }
+        playChannel(
+            channel = channel,
+            visibleChannels = resolvedList,
+            triggerSource = triggerSource,
+            switchDirection = ChannelSwitchDirection.DIRECT
+        )
+    }
+
+    /**
+     * Syncs the active session when playback settles (ready/playing) or fails with an error.
+     */
+    fun markChannelPlaybackSettled(isSuccess: Boolean, errorSummary: String? = null) {
+        val session = _activeIptvSession.value
+        if (!session.isActive) return
+        val wasSwitching = session.isSwitching
+        if (wasSwitching) {
+            _activeIptvSession.update { it.copy(isSwitching = false) }
+            val ch = session.currentChannel
+            val chNum = session.currentChannelNumber
+            if (isSuccess) {
+                AppLogger.info(
+                    category = LogCategory.STREAMING,
+                    component = "IptvZapper",
+                    message = "Channel switch completed: #$chNum ${ch?.name.orEmpty()}"
+                )
+            } else if (!errorSummary.isNullOrBlank()) {
+                AppLogger.warn(
+                    category = LogCategory.STREAMING,
+                    component = "IptvZapper",
+                    message = "Channel load failed: #$chNum ${ch?.name.orEmpty()}",
+                    details = errorSummary
+                )
+            }
+        }
+    }
+
+    /**
+     * Clears the active IPTV session when playing local media, standalone streams, or exiting the player.
+     */
+    fun clearActiveSession() {
+        channelSwitchJob?.cancel()
+        channelSwitchJob = null
+        if (_activeIptvSession.value.isActive) {
+            _activeIptvSession.value = IptvPlayerSessionState()
+        }
+    }
+
+    /**
+     * Triggers an on-demand XMLTV EPG refresh for the currently active IPTV playlist without
+     * leaving the player. Logs failures safely without exposing credentials or URLs.
+     */
+    fun refreshActivePlaylistEpg() {
+        val playlistId = _activeIptvSession.value.playlistId
+        if (playlistId <= 0L || _isRefreshingActiveEpg.value) return
+        scope.launch {
+            _isRefreshingActiveEpg.value = true
+            try {
+                when (val result = repository.refreshEpg(playlistId)) {
+                    is IptvOperationResult.Success -> {
+                        AppLogger.info(
+                            category = LogCategory.STREAMING,
+                            component = "IptvEpg",
+                            message = "In-player EPG refresh succeeded: ${result.message}"
+                        )
+                    }
+                    is IptvOperationResult.Failure -> {
+                        AppLogger.warn(
+                            category = LogCategory.STREAMING,
+                            component = "IptvEpg",
+                            message = "In-player EPG refresh failed: ${result.errorMessage}"
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                AppLogger.error(
+                    category = LogCategory.STREAMING,
+                    component = "IptvEpg",
+                    message = "In-player EPG refresh error: ${e.message ?: "unknown"}",
+                    throwable = e
+                )
+            } finally {
+                _isRefreshingActiveEpg.value = false
+            }
+        }
+    }
+
+    fun logChannelBrowserInteraction(action: String, details: String = "") {
+        AppLogger.debug(
+            category = LogCategory.STREAMING,
+            component = "IptvBrowser",
+            message = action,
+            details = details
+        )
+    }
+
+    private fun logEpgMappingMissIfNeeded(channel: IptvChannelEntity) {
+        val cache = epgByTvgId.value
+        val lookup = IptvZapperLogic.resolveEpgForChannel(channel, cache)
+        if (!lookup.hasMappedPrograms || lookup.nowNext.current == null) {
+            val dedupeKey = "${channel.playlistId}:${channel.channelKey}:${lookup.hasMappedPrograms}"
+            if (loggedEpgMissKeys.add(dedupeKey)) {
+                val reason = if (cache.isEmpty()) {
+                    "No XMLTV EPG guide loaded"
+                } else if (!lookup.hasMappedPrograms) {
+                    "No EPG mapping for tvgId='${channel.tvgId.orEmpty()}'"
+                } else {
+                    "No active programme scheduled at current time"
+                }
+                AppLogger.debug(
+                    category = LogCategory.STREAMING,
+                    component = "IptvEpg",
+                    message = "EPG unavailable for ${channel.name}: $reason"
+                )
+            }
         }
     }
 

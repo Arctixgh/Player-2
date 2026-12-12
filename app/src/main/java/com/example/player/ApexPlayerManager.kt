@@ -1724,7 +1724,14 @@ class ApexPlayerManager(private val context: Context) {
             val drmChanged = resolvedDrmType != activeDrmLicenseType ||
                 resolvedDrmKey != activeDrmLicenseKey ||
                 effectiveDrmHeaders != activeDrmLicenseHeaders
-            val originChanged = isStream && oldOriginHost != newOriginHost
+            val hasSensitiveHeaders = effectiveHeaders.keys.any {
+                it.trim().equals("Authorization", ignoreCase = true) ||
+                    it.trim().equals("Cookie", ignoreCase = true)
+            } || activeHeaders.keys.any {
+                it.trim().equals("Authorization", ignoreCase = true) ||
+                    it.trim().equals("Cookie", ignoreCase = true)
+            }
+            val originChanged = isStream && hasSensitiveHeaders && oldOriginHost != newOriginHost
             if (effectiveHeaders != activeHeaders || drmChanged || originChanged) {
                 activeHeaders = effectiveHeaders
                 activeDrmLicenseType = resolvedDrmType

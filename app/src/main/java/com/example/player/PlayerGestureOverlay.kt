@@ -51,6 +51,8 @@ import androidx.compose.material.icons.filled.BrightnessLow
 import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -116,7 +118,8 @@ enum class GestureHudType {
     DOUBLE_TAP_REWIND,
     DOUBLE_TAP_FORWARD,
     DOUBLE_TAP_PLAY_PAUSE,
-    ZOOM
+    ZOOM,
+    CHANNEL_SWITCH
 }
 
 internal fun formatCompactSpeedLabel(speed: Float): String {
@@ -280,6 +283,14 @@ fun PlayerGestureOverlay(
     showSideVolumePill: Boolean = true,
     onToggleMute: () -> Unit = {},
     onToggleLock: () -> Unit = {},
+    isIptvLiveSession: Boolean = false,
+    enableIptvChannelSwipe: Boolean = false,
+    iptvHasNextChannel: Boolean = false,
+    iptvHasPreviousChannel: Boolean = false,
+    iptvNextChannelLabel: String? = null,
+    iptvPreviousChannelLabel: String? = null,
+    onIptvChannelUp: () -> Unit = {},
+    onIptvChannelDown: () -> Unit = {},
     activeWalkthroughTargetId: WalkthroughTargetId? = null,
     activeWalkthroughFeatureId: String? = null,
     onRegisterTargetBounds: (WalkthroughTargetId, Rect) -> Unit = { _, _ -> },
@@ -419,6 +430,15 @@ fun PlayerGestureOverlay(
     val latestLongPressAction by rememberUpdatedState(longPressAction)
     val latestOnToggleMute by rememberUpdatedState(onToggleMute)
     val latestOnToggleLock by rememberUpdatedState(onToggleLock)
+    val latestIsIptvLiveSession by rememberUpdatedState(isIptvLiveSession)
+    val latestEnableIptvChannelSwipe by rememberUpdatedState(enableIptvChannelSwipe)
+    val latestIptvHasNextChannel by rememberUpdatedState(iptvHasNextChannel)
+    val latestIptvHasPreviousChannel by rememberUpdatedState(iptvHasPreviousChannel)
+    val latestIptvNextChannelLabel by rememberUpdatedState(iptvNextChannelLabel)
+    val latestIptvPreviousChannelLabel by rememberUpdatedState(iptvPreviousChannelLabel)
+    val latestOnIptvChannelUp by rememberUpdatedState(onIptvChannelUp)
+    val latestOnIptvChannelDown by rememberUpdatedState(onIptvChannelDown)
+    var channelSwipePendingUp by remember { mutableStateOf(true) }
 
     var layoutWidth by remember { mutableFloatStateOf(1000f) }
     var layoutHeight by remember { mutableFloatStateOf(1000f) }
@@ -1008,8 +1028,10 @@ fun PlayerGestureOverlay(
                         }
 
                         // Tap & hold with a downward gesture engages AND locks 2x playback speed reliably (when long-press is TEMP_SPEED)
+                        // Skip during IPTV live channel swipe sessions so vertical center swipes cleanly switch channels instead.
                         if (
                             latestLongPressAction == GestureAction.TEMP_SPEED &&
+                            !(latestIsIptvLiveSession && latestEnableIptvChannelSwipe) &&
                             !speedHoldSessionActive &&
                             !isDragging &&
                             shouldEngage2xDownwardHoldGesture(
@@ -1122,6 +1144,11 @@ fun PlayerGestureOverlay(
                                     pendingSingleTap = false
                                     longPressJob?.cancel()
                                     dragDirection = 3
+                                } else if (latestIsIptvLiveSession && latestEnableIptvChannelSwipe) {
+                                    isDragging = true
+                                    pendingSingleTap = false
+                                    longPressJob?.cancel()
+                                    dragDirection = 4
                                 }
                             }
                         }
@@ -1199,6 +1226,30 @@ fun PlayerGestureOverlay(
                                     hudSubText = if (pct > 100) "BOOST" else ""
                                     hudProgress = newVol
                                 }
+
+                                4 -> {
+                                    val swipeThresholdPx = (48f * density / latestGestureSensitivity)
+                                        .coerceIn(32f * density, 90f * density)
+                                    val isUp = dy < 0f
+                                    channelSwipePendingUp = isUp
+                                    val progress = (abs(dy) / swipeThresholdPx).coerceIn(0f, 1f)
+                                    val canSwitch = if (isUp) latestIptvHasNextChannel else latestIptvHasPreviousChannel
+                                    val targetLabel = if (isUp) latestIptvNextChannelLabel else latestIptvPreviousChannelLabel
+                                    activeHud = GestureHudType.CHANNEL_SWITCH
+                                    hudText = when {
+                                        isUp && canSwitch -> "Channel Up"
+                                        !isUp && canSwitch -> "Channel Down"
+                                        isUp -> "Last Channel"
+                                        else -> "First Channel"
+                                    }
+                                    hudSubText = when {
+                                        !canSwitch -> "End of playlist"
+                                        !targetLabel.isNullOrBlank() -> targetLabel
+                                        progress >= 1f -> "Release to switch"
+                                        else -> "Swipe to switch"
+                                    }
+                                    hudProgress = progress
+                                }
                             }
                         }
                         true
@@ -1255,6 +1306,38 @@ fun PlayerGestureOverlay(
                             } else if (finishedDirection == 2 || finishedDirection == 3) {
                                 // Linger briefly on release so user can read final Brightness / Volume level
                                 hudDismissToken++
+                                latestOnGestureInteraction()
+                            } else if (finishedDirection == 4) {
+                                val swipeThresholdPx = (48f * density / latestGestureSensitivity)
+                                    .coerceIn(32f * density, 90f * density)
+                                val swipeDir = com.example.iptv.IptvZapperLogic.resolveChannelSwipeDirection(
+                                    dx = motionEvent.x - startX,
+                                    dy = motionEvent.y - startY,
+                                    thresholdPx = swipeThresholdPx
+                                )
+                                when (swipeDir) {
+                                    com.example.iptv.ChannelSwitchDirection.UP -> {
+                                        if (latestIptvHasNextChannel) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            latestOnIptvChannelUp()
+                                            activeHud = GestureHudType.NONE
+                                        } else {
+                                            hudDismissToken++
+                                        }
+                                    }
+                                    com.example.iptv.ChannelSwitchDirection.DOWN -> {
+                                        if (latestIptvHasPreviousChannel) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            latestOnIptvChannelDown()
+                                            activeHud = GestureHudType.NONE
+                                        } else {
+                                            hudDismissToken++
+                                        }
+                                    }
+                                    else -> {
+                                        activeHud = GestureHudType.NONE
+                                    }
+                                }
                                 latestOnGestureInteraction()
                             } else {
                                 activeHud = GestureHudType.NONE
@@ -1687,6 +1770,69 @@ fun PlayerGestureOverlay(
         }
 
         // 7. Live Zoom Magnification HUD (shown during pinch-to-zoom or double-tap zoom toggle)
+        AnimatedVisibility(
+            visible = activeHud == GestureHudType.CHANNEL_SWITCH,
+            enter = fadeIn(tween(110)) + scaleIn(initialScale = 0.92f),
+            exit = fadeOut(tween(170)) + scaleOut(targetScale = 0.92f),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .testTag("player_iptv_channel_swipe_hud")
+        ) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = PlayerPalette.overlayPill,
+                border = BorderStroke(
+                    1.dp,
+                    if (hudProgress >= 1f) PlayerPalette.accent else PlayerPalette.borderStrong
+                ),
+                shadowElevation = 8.dp
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
+                ) {
+                    Icon(
+                        imageVector = if (channelSwipePendingUp) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = hudText,
+                        tint = if (hudProgress >= 1f) PlayerPalette.accent else PlayerPalette.textPrimary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Text(
+                        text = hudText,
+                        color = PlayerPalette.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        fontFamily = OutfitFontFamily
+                    )
+                    if (hudSubText.isNotBlank()) {
+                        Text(
+                            text = hudSubText,
+                            color = PlayerPalette.textSecondary,
+                            fontSize = 12.sp,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    val trackInactive = PlayerPalette.trackInactive
+                    val trackAccent = PlayerPalette.accent
+                    Canvas(
+                        modifier = Modifier
+                            .width(120.dp)
+                            .height(4.dp)
+                    ) {
+                        val r = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                        drawRoundRect(color = trackInactive, size = size, cornerRadius = r)
+                        drawRoundRect(
+                            color = trackAccent,
+                            size = Size(size.width * hudProgress.coerceIn(0f, 1f), size.height),
+                            cornerRadius = r
+                        )
+                    }
+                }
+            }
+        }
+
         AnimatedVisibility(
             visible = activeHud == GestureHudType.ZOOM,
             enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.92f),
