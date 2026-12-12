@@ -515,9 +515,6 @@ fun VideoEnhancementSheet(
                                 }
                             )
                         }
-                        .pointerInput(Unit) {
-                            detectTapGestures { /* absorb stray taps so sheet does not dismiss */ }
-                        }
                         .testTag("prism_bottom_sheet_surface"),
                     shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                     color = PlayerPalette.surface,
@@ -942,15 +939,14 @@ private fun ImmersiveEnhancementSliderRow(
                         }
                     }
                     awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        down.consume()
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
                         var liveValue = parameter.valueOf(latestConfig)
                         var lastRootPos = toRootSpace(down.position)
                         latestOnDragStarted()
 
                         try {
                             while (true) {
-                                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                val event = awaitPointerEvent(pass = PointerEventPass.Main)
                                 val change = event.changes.firstOrNull { it.id == down.id }
                                     ?: event.changes.firstOrNull()
                                     ?: break
@@ -962,8 +958,7 @@ private fun ImmersiveEnhancementSliderRow(
                                 val dx = currentRootPos.x - lastRootPos.x
                                 lastRootPos = currentRootPos
                                 change.consume()
-                                if (abs(dx) > 0.25f) {
-                                    // Smooth horizontal adjustment: left-to-right increases, right-to-left decreases
+                                if (abs(dx) > 0.1f) {
                                     val horizontalWidth = size.width.toFloat().coerceAtLeast(160f)
                                     val normalizedDelta = dx / horizontalWidth
                                     liveValue = (liveValue + normalizedDelta * rangeSpan)
