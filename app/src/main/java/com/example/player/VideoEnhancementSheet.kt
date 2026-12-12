@@ -364,8 +364,8 @@ fun VideoEnhancementSheet(
                 sheetOffsetY.animateTo(
                     targetValue = 0f,
                     animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMedium
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow
                     )
                 )
             }
@@ -530,56 +530,88 @@ fun VideoEnhancementSheet(
                                 vertical = if (isLandscape) 10.dp else 14.dp
                             )
                     ) {
-                        // Drag handle & sheet header
-                        Box(
+                        // Drag handle & sheet header (always draggable to dismiss)
+                        Column(
                             modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .width(36.dp)
-                                .height(4.dp)
-                                .clip(CircleShape)
-                                .background(PlayerPalette.borderStrong)
-                                .testTag("video_enhancement_drag_handle")
-                        )
-                        Spacer(modifier = Modifier.height(if (isLandscape) 8.dp else 12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                .fillMaxWidth()
+                                .pointerInput(Unit) {
+                                    detectVerticalDragGestures(
+                                        onDragStart = {
+                                            lastDragVelocityPx = 0f
+                                        },
+                                        onVerticalDrag = { change, dragAmount ->
+                                            if (!latestIsImmersive && (dragAmount > 0f || sheetOffsetY.value > 0f)) {
+                                                change.consume()
+                                                lastDragVelocityPx = dragAmount * 48f
+                                                coroutineScope.launch {
+                                                    sheetOffsetY.snapTo((sheetOffsetY.value + dragAmount).coerceAtLeast(0f))
+                                                }
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            if (!latestIsImmersive && sheetOffsetY.value > 0f) {
+                                                settleOrDismissSheet(lastDragVelocityPx)
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            if (!latestIsImmersive && sheetOffsetY.value > 0f) {
+                                                settleOrDismissSheet(0f)
+                                            }
+                                        }
+                                    )
+                                }
+                                .testTag("sheet_drag_header")
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Video Enhancement",
-                                    color = PlayerPalette.textPrimary,
-                                    fontSize = if (isLandscape) 16.sp else 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = OutfitFontFamily,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "Slide any control left or right for unobstructed live preview",
-                                    color = PlayerPalette.textSecondary,
-                                    fontSize = 11.sp,
-                                    fontFamily = PlusJakartaFontFamily,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .align(Alignment.CenterHorizontally)
+                                    .width(36.dp)
+                                    .height(4.dp)
                                     .clip(CircleShape)
-                                    .background(PlayerPalette.surfaceElevated)
-                                    .clickable(enabled = !isImmersive, onClick = onDismiss)
-                                    .testTag("sheet_close_button"),
-                                contentAlignment = Alignment.Center
+                                    .background(PlayerPalette.borderStrong)
+                                    .testTag("video_enhancement_drag_handle")
+                            )
+                            Spacer(modifier = Modifier.height(if (isLandscape) 8.dp else 12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Close video enhancement",
-                                    tint = PlayerPalette.textSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Video Enhancement",
+                                        color = PlayerPalette.textPrimary,
+                                        fontSize = if (isLandscape) 16.sp else 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = OutfitFontFamily,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "Slide any control left or right for unobstructed live preview",
+                                        color = PlayerPalette.textSecondary,
+                                        fontSize = 11.sp,
+                                        fontFamily = PlusJakartaFontFamily,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(PlayerPalette.surfaceElevated)
+                                        .clickable(enabled = !isImmersive, onClick = onDismiss)
+                                        .testTag("sheet_close_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Close video enhancement",
+                                        tint = PlayerPalette.textSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
 

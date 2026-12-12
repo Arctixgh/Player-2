@@ -509,17 +509,18 @@ object PlayerFeatureRegistry {
 
         // 13b. Up Next Queue & Auto-Play Next (Local Media Only)
         PlayerFeatureDetector { ctx ->
-            val isStreamBlocked = ctx.playerState.isStream && !ctx.isInteractiveWalkthroughPreview
+            val isOnlineStream = ctx.playerState.queueSourceType == QueueSourceType.ONLINE_STREAM
+            val isStreamBlocked = isOnlineStream && !ctx.isInteractiveWalkthroughPreview
             val availability = if (isStreamBlocked) {
                 PlayerFeatureAvailability.UNAVAILABLE
             } else {
                 PlayerFeatureAvailability.AVAILABLE
             }
             val reason = if (isStreamBlocked) {
-                "Unavailable for stream videos — Queue & Auto-Play Next apply to local media only"
+                "Unavailable for online stream videos — Queue & Auto-Play Next apply to local media and live channels"
             } else {
                 val autoPlayStatus = if (ctx.settings.autoPlayNextEnabled) "Auto-Play Next ON" else "Auto-Play Next OFF"
-                "Local queue drawer, drag reorder & 10s countdown ($autoPlayStatus)"
+                "Queue drawer, drag reorder & 10s countdown ($autoPlayStatus)"
             }
             val target = if (HudControlId.UP_NEXT_QUEUE.id !in ctx.settings.hudHiddenControls) {
                 WalkthroughTargetId.UP_NEXT_QUEUE_BUTTON
@@ -529,23 +530,24 @@ object PlayerFeatureRegistry {
             RegisteredPlayerFeature(
                 id = "up_next_queue",
                 displayName = "Up Next Queue & Auto-Play Next",
-                summary = "Manage upcoming local videos, reorder/remove items & auto-advance with a 10s countdown.",
+                summary = "Manage upcoming videos, reorder/remove items & auto-advance with a 10s countdown.",
                 availability = availability,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.PLAYBACK,
                 targetId = target,
                 associatedControlName = "Top Bar Queue Button & Up Next Drawer",
-                whatItDoes = "Lists the current video and upcoming local queue items with drag-to-reorder, swipe-to-remove, queue additions, and a 10s Auto-Play Next countdown when playback completes naturally. Disabled automatically during stream playback.",
-                whereToFind = "Tap the Queue icon in the top-right bar (or open Tools / More Options -> Up Next) while watching local media.",
+                whatItDoes = "Lists the current video and upcoming queue items with drag-to-reorder, swipe-to-remove, queue additions, and a 10s Auto-Play Next countdown when playback completes naturally. Disabled automatically during online stream playback.",
+                whereToFind = "Tap the Queue icon in the top-right bar (or open Tools / More Options -> Up Next) while watching media.",
                 howToUse = "Tap any queued item to play immediately, drag handles to reorder upcoming items, or tap Cancel on the Auto-Play countdown card to stop advancing.",
                 demoType = FeatureDemoType.OPEN_QUEUE_DRAWER,
                 interactiveActionLabel = "Open Up Next Queue"
             )
         },
 
-        // 13c. Previous, Next & 3-Second Restart Controls (Local Media Only)
+        // 13c. Previous, Next & 3-Second Restart Controls
         PlayerFeatureDetector { ctx ->
-            val isStreamBlocked = ctx.playerState.isStream && !ctx.isInteractiveWalkthroughPreview
+            val isOnlineStream = ctx.playerState.queueSourceType == QueueSourceType.ONLINE_STREAM
+            val isStreamBlocked = isOnlineStream && !ctx.isInteractiveWalkthroughPreview
             val prevHidden = HudControlId.PREVIOUS_TRACK.id in ctx.settings.hudHiddenControls
             val nextHidden = HudControlId.NEXT_TRACK.id in ctx.settings.hudHiddenControls
             val availability = when {

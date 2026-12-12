@@ -1198,6 +1198,7 @@ fun ApexVideoPlayerView(
                 }
             }
 
+            val isOnlineStream = queueState.sourceType == QueueSourceType.ONLINE_STREAM
             PlayerControlsOverlay(
                 visible = controlsVisible && !isVideoEnhancementImmersive,
                 state = state,
@@ -1288,12 +1289,12 @@ fun ApexVideoPlayerView(
                 hudDockOrder = settings.hudDockOrder,
                 hudHiddenControls = settings.hudHiddenControls,
                 hudVisibleOptionalDockControls = settings.hudVisibleOptionalDockControls,
-                hasPrevious = !state.isStream && PlaybackQueueLogic.resolvePreviousAction(
+                hasPrevious = !isOnlineStream && PlaybackQueueLogic.resolvePreviousAction(
                     state = queueState,
                     currentPositionMs = state.currentPositionMs
                 ) != PreviousButtonAction.DISABLED,
-                hasNext = !state.isStream && queueState.hasNext,
-                queueCount = if (state.isStream) 0 else queueState.items.size,
+                hasNext = !isOnlineStream && queueState.hasNext,
+                queueCount = if (isOnlineStream) 0 else queueState.items.size,
                 onPrevious = {
                     onPreviousInQueue()
                     userInteractedTime = System.currentTimeMillis()
@@ -1303,7 +1304,7 @@ fun ApexVideoPlayerView(
                     userInteractedTime = System.currentTimeMillis()
                 },
                 onOpenQueueDrawer = {
-                    if (!state.isStream) {
+                    if (!isOnlineStream) {
                         showQueueDrawer = true
                     }
                     userInteractedTime = System.currentTimeMillis()
@@ -1314,7 +1315,7 @@ fun ApexVideoPlayerView(
 
             // Non-obstructive Auto-Play Next 10s Countdown Overlay
             val showCountdownCard = !isInPiP &&
-                !state.isStream &&
+                !isOnlineStream &&
                 !state.isLocked &&
                 state.errorMessage == null &&
                 !isVideoEnhancementImmersive &&

@@ -177,7 +177,8 @@ data class PlayerUiState(
     val currentSubtitleText: String = "",
     val currentSubtitleStyledText: AnnotatedString? = null,
     val hasBitmapSubtitleCues: Boolean = false,
-    val equalizer: EqualizerState = EqualizerState()
+    val equalizer: EqualizerState = EqualizerState(),
+    val queueSourceType: QueueSourceType = QueueSourceType.SINGLE
 )
 
 fun formatSleepTimerCountdown(remainingSec: Long): String {
