@@ -28,6 +28,14 @@ class PlaybackQueueUnitTest {
         assertEquals(PreviousButtonAction.DISABLED, PlaybackQueueLogic.resolvePreviousAction(noPrevState, 5_000L))
         assertEquals(PreviousButtonAction.NAVIGATE_PREVIOUS, PlaybackQueueLogic.resolvePreviousAction(hasPrevState, 2_999L))
         assertEquals(PreviousButtonAction.RESTART_CURRENT, PlaybackQueueLogic.resolvePreviousAction(hasPrevState, 3_001L))
+
+        val iptvPrevState = PlaybackQueueLogic.createQueueState(sampleQueue(), 1, QueueSourceType.IPTV, "Live Channels")
+        assertEquals(PreviousButtonAction.NAVIGATE_PREVIOUS, PlaybackQueueLogic.resolvePreviousAction(iptvPrevState, 15_000L))
+
+        assertTrue(com.example.player.PlayerUiState(isStream = true, queueSourceType = QueueSourceType.ONLINE_STREAM).isStandaloneStreamOnly)
+        assertTrue(com.example.player.PlayerUiState(isStream = true, queueSourceType = QueueSourceType.SINGLE).isStandaloneStreamOnly)
+        assertFalse(com.example.player.PlayerUiState(isStream = true, queueSourceType = QueueSourceType.IPTV).isStandaloneStreamOnly)
+        assertFalse(com.example.player.PlayerUiState(isStream = false, queueSourceType = QueueSourceType.LOCAL_LIBRARY).isStandaloneStreamOnly)
     }
 
     @Test

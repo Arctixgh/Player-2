@@ -1471,7 +1471,8 @@ class ApexPlayerManager(private val context: Context) {
         explicitMimeType: String? = null,
         resolvedPlan: ResolvedStreamPlan? = null,
         drmLicenseHeaders: Map<String, String> = emptyMap(),
-        autoPlay: Boolean = true
+        autoPlay: Boolean = true,
+        queueSourceType: QueueSourceType? = null
     ) {
         if (isReleased) return
         isManualStopRequested = false
@@ -1497,6 +1498,11 @@ class ApexPlayerManager(private val context: Context) {
             effectiveUri.startsWith("https://", ignoreCase = true) ||
             effectiveUri.startsWith("rtsp://", ignoreCase = true) ||
             effectiveUri.startsWith("rtsps://", ignoreCase = true)
+        val resolvedQueueSourceType = queueSourceType ?: if (isStream) {
+            QueueSourceType.ONLINE_STREAM
+        } else {
+            QueueSourceType.SINGLE
+        }
         val isLikelyLive = resolvedPlan?.isLikelyLive == true ||
             effectiveUri.startsWith("rtsp://", ignoreCase = true) ||
             effectiveUri.startsWith("rtsps://", ignoreCase = true)
@@ -1523,6 +1529,7 @@ class ApexPlayerManager(private val context: Context) {
                     uri = effectiveUri,
                     title = title,
                     isStream = isStream,
+                    queueSourceType = resolvedQueueSourceType,
                     isBuffering = false,
                     errorMessage = drmPrep.error.userMessage,
                     classifiedError = drmPrep.error
@@ -1594,6 +1601,7 @@ class ApexPlayerManager(private val context: Context) {
                 uri = effectiveUri,
                 title = title,
                 isStream = isStream,
+                queueSourceType = resolvedQueueSourceType,
                 isLiveStream = isLikelyLive,
                 isAtLiveEdge = true,
                 liveOffsetMs = 0L,
@@ -2462,7 +2470,8 @@ class ApexPlayerManager(private val context: Context) {
             externalSubtitleMime = resolvedMime,
             explicitMimeType = activeExplicitMimeType,
             resolvedPlan = activeResolvedPlan,
-            drmLicenseHeaders = activeDrmLicenseHeaders
+            drmLicenseHeaders = activeDrmLicenseHeaders,
+            queueSourceType = _uiState.value.queueSourceType
         )
     }
 

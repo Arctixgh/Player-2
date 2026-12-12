@@ -1109,7 +1109,8 @@ fun MainContent(
                             startupHints = startupHints,
                             onPlayFromQueue = { queue, idx, sourceType, sourceLabel, startPos ->
                                 val target = queue.getOrNull(idx) ?: return@HomeScreen
-                                if (target.isStream || sourceType == com.example.player.QueueSourceType.ONLINE_STREAM) {
+                                val isIptvSource = sourceType == com.example.player.QueueSourceType.IPTV
+                                if (!isIptvSource && (target.isStream || sourceType == com.example.player.QueueSourceType.ONLINE_STREAM)) {
                                     viewModel.resolveAndPlayStream(
                                         url = target.uri,
                                         title = target.title,
@@ -1122,7 +1123,10 @@ fun MainContent(
                                         uri = target.uri,
                                         title = target.title,
                                         startPosMs = startPos,
-                                        isStream = false,
+                                        headers = target.headers,
+                                        drmLicenseType = target.drmLicenseType,
+                                        drmLicenseKey = target.drmLicenseKey,
+                                        isStream = target.isStream,
                                         queue = queue,
                                         queueIndex = idx,
                                         knownDurationMs = target.durationMs,

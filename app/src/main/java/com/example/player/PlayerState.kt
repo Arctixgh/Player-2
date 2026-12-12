@@ -179,7 +179,14 @@ data class PlayerUiState(
     val hasBitmapSubtitleCues: Boolean = false,
     val equalizer: EqualizerState = EqualizerState(),
     val queueSourceType: QueueSourceType = QueueSourceType.SINGLE
-)
+) {
+    /**
+     * True strictly for standalone online stream playback (Online Streams tab, direct URLs,
+     * stream bookmarks/links). False for local media AND IPTV playlist channels.
+     */
+    val isStandaloneStreamOnly: Boolean
+        get() = isStream && queueSourceType != QueueSourceType.IPTV
+}
 
 fun formatSleepTimerCountdown(remainingSec: Long): String {
     val safeSec = remainingSec.coerceAtLeast(0L)

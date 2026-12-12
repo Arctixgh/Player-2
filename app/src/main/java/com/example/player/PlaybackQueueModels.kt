@@ -96,6 +96,7 @@ object PlaybackQueueLogic {
         currentPositionMs: Long
     ): PreviousButtonAction {
         if (!state.hasPrevious) return PreviousButtonAction.DISABLED
+        if (state.isLiveChannelQueue) return PreviousButtonAction.NAVIGATE_PREVIOUS
         return if (currentPositionMs > RESTART_THRESHOLD_MS) {
             PreviousButtonAction.RESTART_CURRENT
         } else {

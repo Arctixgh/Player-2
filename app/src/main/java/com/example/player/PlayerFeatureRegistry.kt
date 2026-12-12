@@ -507,17 +507,18 @@ object PlayerFeatureRegistry {
             )
         },
 
-        // 13b. Up Next Queue & Auto-Play Next (Local Media Only)
+        // 13b. Up Next Queue & Auto-Play Next (Local Media & IPTV Channels — Hidden for Online Streams)
         PlayerFeatureDetector { ctx ->
-            val isOnlineStream = ctx.playerState.queueSourceType == QueueSourceType.ONLINE_STREAM
-            val isStreamBlocked = isOnlineStream && !ctx.isInteractiveWalkthroughPreview
+            val isStreamBlocked = ctx.playerState.isStandaloneStreamOnly && !ctx.isInteractiveWalkthroughPreview
             val availability = if (isStreamBlocked) {
                 PlayerFeatureAvailability.UNAVAILABLE
             } else {
                 PlayerFeatureAvailability.AVAILABLE
             }
             val reason = if (isStreamBlocked) {
-                "Unavailable for online stream videos — Queue & Auto-Play Next apply to local media and live channels"
+                "Unavailable for standalone stream videos — Queue & Auto-Play Next apply to local media and IPTV playlists"
+            } else if (ctx.playerState.queueSourceType == QueueSourceType.IPTV) {
+                "IPTV channel queue drawer active (tap any channel to switch immediately)"
             } else {
                 val autoPlayStatus = if (ctx.settings.autoPlayNextEnabled) "Auto-Play Next ON" else "Auto-Play Next OFF"
                 "Queue drawer, drag reorder & 10s countdown ($autoPlayStatus)"
@@ -530,24 +531,23 @@ object PlayerFeatureRegistry {
             RegisteredPlayerFeature(
                 id = "up_next_queue",
                 displayName = "Up Next Queue & Auto-Play Next",
-                summary = "Manage upcoming videos, reorder/remove items & auto-advance with a 10s countdown.",
+                summary = "Manage upcoming local videos or IPTV playlist channels, reorder items & auto-advance local queues.",
                 availability = availability,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.PLAYBACK,
                 targetId = target,
                 associatedControlName = "Top Bar Queue Button & Up Next Drawer",
-                whatItDoes = "Lists the current video and upcoming queue items with drag-to-reorder, swipe-to-remove, queue additions, and a 10s Auto-Play Next countdown when playback completes naturally. Disabled automatically during online stream playback.",
-                whereToFind = "Tap the Queue icon in the top-right bar (or open Tools / More Options -> Up Next) while watching media.",
-                howToUse = "Tap any queued item to play immediately, drag handles to reorder upcoming items, or tap Cancel on the Auto-Play countdown card to stop advancing.",
+                whatItDoes = "Lists the current item and upcoming local videos or IPTV playlist channels with tap-to-play, drag-to-reorder, swipe-to-remove, and a 10s Auto-Play Next countdown for local playback. Hidden automatically during standalone online stream playback.",
+                whereToFind = "Tap the Queue icon in the top-right bar (or open Tools / More Options -> Up Next) while watching local media or IPTV channels.",
+                howToUse = "Tap any queued video or channel to play immediately, drag handles to reorder upcoming items, or tap Cancel on the Auto-Play countdown card to stop advancing.",
                 demoType = FeatureDemoType.OPEN_QUEUE_DRAWER,
                 interactiveActionLabel = "Open Up Next Queue"
             )
         },
 
-        // 13c. Previous, Next & 3-Second Restart Controls
+        // 13c. Previous, Next & 3-Second Restart Controls (Local Media & IPTV Channels — Hidden for Online Streams)
         PlayerFeatureDetector { ctx ->
-            val isOnlineStream = ctx.playerState.queueSourceType == QueueSourceType.ONLINE_STREAM
-            val isStreamBlocked = isOnlineStream && !ctx.isInteractiveWalkthroughPreview
+            val isStreamBlocked = ctx.playerState.isStandaloneStreamOnly && !ctx.isInteractiveWalkthroughPreview
             val prevHidden = HudControlId.PREVIOUS_TRACK.id in ctx.settings.hudHiddenControls
             val nextHidden = HudControlId.NEXT_TRACK.id in ctx.settings.hudHiddenControls
             val availability = when {
@@ -556,22 +556,23 @@ object PlayerFeatureRegistry {
                 else -> PlayerFeatureAvailability.AVAILABLE
             }
             val reason = when {
-                isStreamBlocked -> "Unavailable for stream videos — Previous/Next transport buttons are hidden for streams"
-                prevHidden && nextHidden -> "Hidden in HUD Customization; Previous/Next buttons available for local queues"
+                isStreamBlocked -> "Unavailable for standalone stream videos — Previous/Next transport buttons are hidden for streams"
+                prevHidden && nextHidden -> "Hidden in HUD Customization; Previous/Next buttons available for local media and IPTV channels"
+                ctx.playerState.queueSourceType == QueueSourceType.IPTV -> "Center Previous & Next buttons active for switching IPTV playlist channels"
                 else -> "Center Previous (restarts after 3s) & Next queue buttons active for local media"
             }
             RegisteredPlayerFeature(
                 id = "previous_next_transport",
                 displayName = "Previous, Next & 3s Restart",
-                summary = "Jump across queued local videos or tap Previous after 3s to restart.",
+                summary = "Switch between queued local videos or IPTV playlist channels, or tap Previous after 3s on local video to restart.",
                 availability = availability,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.PLAYBACK,
                 targetId = WalkthroughTargetId.TRANSPORT_CENTER,
                 associatedControlName = "Center Previous & Next Buttons",
-                whatItDoes = "Adds Next and Previous queue buttons alongside Play/Pause. Tapping Previous after 3 seconds restarts the current local video; tapping within 3 seconds jumps to the previous video. Hidden automatically for stream videos.",
-                whereToFind = "Located on the outer sides of the center transport controls during local playback.",
-                howToUse = "Tap Next to advance in your queue, or tap Previous within 3s to return to the previous video (after 3s it restarts from 0:00).",
+                whatItDoes = "Adds Next and Previous queue buttons alongside Play/Pause for local media and IPTV playlist channels. Tapping Previous after 3 seconds restarts local videos; on IPTV playlists it switches directly to the previous channel. Hidden automatically for standalone stream videos.",
+                whereToFind = "Located on the outer sides of the center transport controls during local and IPTV playlist playback.",
+                howToUse = "Tap Next to advance to the next video or IPTV channel, or tap Previous to go back (or restart a local video after 3s).",
                 demoType = FeatureDemoType.TRANSPORT_SEEK_DEMO
             )
         },

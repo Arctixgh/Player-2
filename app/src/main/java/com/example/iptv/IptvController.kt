@@ -509,6 +509,16 @@ class IptvController(
             val parentPlaylist = playlistsById[channel.playlistId]
                 ?: repository.getPlaylistById(channel.playlistId)
             val headers = IptvRepository.buildPlaybackHeaders(parentPlaylist, channel)
+            val queueSourceList = visibleChannels.ifEmpty {
+                allChannels.value
+                    .filter { it.playlistId == channel.playlistId }
+                    .ifEmpty { listOf(channel) }
+            }
+            val (boundedQueue, boundedIndex) = buildBoundedQueue(
+                target = channel,
+                list = queueSourceList,
+                playlistsById = playlistsById
+            )
 
             onLaunchPlayback(
                 channel.streamUrl,
@@ -516,8 +526,8 @@ class IptvController(
                 headers,
                 channel.drmLicenseType,
                 channel.drmLicenseKey,
-                emptyList(),
-                -1
+                boundedQueue,
+                boundedIndex
             )
         }
     }

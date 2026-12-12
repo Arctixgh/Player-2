@@ -216,6 +216,24 @@ class EqualizerAndWalkthroughRobolectricTest {
         assertEquals(PlayerFeatureAvailability.UNAVAILABLE, streamAudit.first { it.id == "previous_next_transport" }.availability)
         assertFalse(streamSteps.any { it.id == "up_next_queue" })
         assertFalse(streamSteps.any { it.id == "previous_next_transport" })
+
+        val iptvCtx = FeatureAuditContext(
+            playerState = PlayerUiState(
+                hasVideoTrack = true,
+                isStream = true,
+                queueSourceType = com.example.player.QueueSourceType.IPTV
+            ),
+            settings = PlayerSettings(),
+            isInteractiveWalkthroughPreview = false,
+            supportsSystemPip = true,
+            isDspSupported = true
+        )
+        val iptvAudit = PlayerFeatureRegistry.auditFeatures(iptvCtx)
+        val iptvSteps = PlayerFeatureRegistry.buildWalkthroughSteps(iptvCtx)
+        assertEquals(PlayerFeatureAvailability.AVAILABLE, iptvAudit.first { it.id == "up_next_queue" }.availability)
+        assertEquals(PlayerFeatureAvailability.AVAILABLE, iptvAudit.first { it.id == "previous_next_transport" }.availability)
+        assertTrue(iptvSteps.any { it.id == "up_next_queue" })
+        assertTrue(iptvSteps.any { it.id == "previous_next_transport" })
     }
 
     @Test

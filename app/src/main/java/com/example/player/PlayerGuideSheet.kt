@@ -190,7 +190,7 @@ fun PlayerGuideSheet(
                                 fontFamily = OutfitFontFamily
                             )
                             Text(
-                                text = "Step-by-step spotlight tour covering real controls, local-only Up Next Queue & Auto-Play Next, Previous/Next navigation, Video Enhancement, Playback Stats, Equalizer & Player Customization.",
+                                text = "Step-by-step spotlight tour covering real controls, Up Next Queue & Previous/Next for local media and IPTV playlists, Auto-Play Next, Video Enhancement, Playback Stats, Equalizer & Player Customization.",
                                 color = PlayerPalette.textSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp,

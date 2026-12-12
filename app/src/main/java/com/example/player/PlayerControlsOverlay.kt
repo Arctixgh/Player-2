@@ -667,8 +667,7 @@ fun PlayerControlsOverlay(
                             )
                         }
 
-                        val isOnlineStream = state.queueSourceType == QueueSourceType.ONLINE_STREAM
-                        if (!isOnlineStream && HudControlId.UP_NEXT_QUEUE.id !in hudHiddenControls) {
+                        if (!state.isStandaloneStreamOnly && HudControlId.UP_NEXT_QUEUE.id !in hudHiddenControls) {
                             DisposableEffect(Unit) {
                                 onDispose { onClearTargetBounds(WalkthroughTargetId.UP_NEXT_QUEUE_BUTTON) }
                             }
@@ -747,9 +746,8 @@ fun PlayerControlsOverlay(
                 }
 
                 // 2. WEIGHTED CENTER TRANSPORT CONTROLS (never overlaps top or bottom bar)
-                val isOnlineStream = state.queueSourceType == QueueSourceType.ONLINE_STREAM
-                val showPrevious = !isOnlineStream && HudControlId.PREVIOUS_TRACK.id !in hudHiddenControls
-                val showNext = !isOnlineStream && HudControlId.NEXT_TRACK.id !in hudHiddenControls
+                val showPrevious = !state.isStandaloneStreamOnly && HudControlId.PREVIOUS_TRACK.id !in hudHiddenControls
+                val showNext = !state.isStandaloneStreamOnly && HudControlId.NEXT_TRACK.id !in hudHiddenControls
                 val sideControlSize = if (isCompactHeight) 48.dp else if (isWideBounds) 52.dp else 48.dp
                 val playControlSize = if (isCompactHeight) 58.dp else 64.dp
                 val transportSpacing = if (isWideBounds) 24.dp else 10.dp

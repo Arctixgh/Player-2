@@ -214,8 +214,9 @@ fun ApexVideoPlayerView(
     var isVideoEnhancementImmersive by remember { mutableStateOf(false) }
     var showCustomizationSheet by remember { mutableStateOf(false) }
     var showQueueDrawer by remember { mutableStateOf(false) }
-    LaunchedEffect(state.isStream) {
-        if (state.isStream) {
+    val isStandaloneStream = state.isStandaloneStreamOnly
+    LaunchedEffect(isStandaloneStream) {
+        if (isStandaloneStream) {
             showQueueDrawer = false
         }
     }
@@ -1198,7 +1199,6 @@ fun ApexVideoPlayerView(
                 }
             }
 
-            val isOnlineStream = queueState.sourceType == QueueSourceType.ONLINE_STREAM
             PlayerControlsOverlay(
                 visible = controlsVisible && !isVideoEnhancementImmersive,
                 state = state,
@@ -1289,12 +1289,12 @@ fun ApexVideoPlayerView(
                 hudDockOrder = settings.hudDockOrder,
                 hudHiddenControls = settings.hudHiddenControls,
                 hudVisibleOptionalDockControls = settings.hudVisibleOptionalDockControls,
-                hasPrevious = !isOnlineStream && PlaybackQueueLogic.resolvePreviousAction(
+                hasPrevious = !isStandaloneStream && PlaybackQueueLogic.resolvePreviousAction(
                     state = queueState,
                     currentPositionMs = state.currentPositionMs
                 ) != PreviousButtonAction.DISABLED,
-                hasNext = !isOnlineStream && queueState.hasNext,
-                queueCount = if (isOnlineStream) 0 else queueState.items.size,
+                hasNext = !isStandaloneStream && queueState.hasNext,
+                queueCount = if (isStandaloneStream) 0 else queueState.items.size,
                 onPrevious = {
                     onPreviousInQueue()
                     userInteractedTime = System.currentTimeMillis()
@@ -1304,7 +1304,7 @@ fun ApexVideoPlayerView(
                     userInteractedTime = System.currentTimeMillis()
                 },
                 onOpenQueueDrawer = {
-                    if (!isOnlineStream) {
+                    if (!isStandaloneStream) {
                         showQueueDrawer = true
                     }
                     userInteractedTime = System.currentTimeMillis()
@@ -1315,7 +1315,7 @@ fun ApexVideoPlayerView(
 
             // Non-obstructive Auto-Play Next 10s Countdown Overlay
             val showCountdownCard = !isInPiP &&
-                !isOnlineStream &&
+                !isStandaloneStream &&
                 !state.isLocked &&
                 state.errorMessage == null &&
                 !isVideoEnhancementImmersive &&
@@ -1602,9 +1602,9 @@ fun ApexVideoPlayerView(
                             showCustomizationSheet = true
                             userInteractedTime = System.currentTimeMillis()
                         },
-                        queueCount = if (state.isStream) 0 else queueState.items.size,
+                        queueCount = if (isStandaloneStream) 0 else queueState.items.size,
                         onOpenQueueDrawer = {
-                            if (!state.isStream) {
+                            if (!isStandaloneStream) {
                                 showQueueDrawer = true
                             }
                             userInteractedTime = System.currentTimeMillis()
@@ -1650,9 +1650,9 @@ fun ApexVideoPlayerView(
                             showCustomizationSheet = true
                             userInteractedTime = System.currentTimeMillis()
                         },
-                        queueCount = if (state.isStream) 0 else queueState.items.size,
+                        queueCount = if (isStandaloneStream) 0 else queueState.items.size,
                         onOpenQueueDrawer = {
-                            if (!state.isStream) {
+                            if (!isStandaloneStream) {
                                 showQueueDrawer = true
                             }
                             userInteractedTime = System.currentTimeMillis()
@@ -1825,7 +1825,7 @@ fun ApexVideoPlayerView(
                     )
                 }
 
-                PlayerOverlayFadeHost(visible = showQueueDrawer && !state.isStream) {
+                PlayerOverlayFadeHost(visible = showQueueDrawer && !isStandaloneStream) {
                     UpNextQueueDrawer(
                         queueState = queueState,
                         currentPositionMs = state.currentPositionMs,
@@ -1976,7 +1976,7 @@ fun ApexVideoPlayerView(
                                 showCustomizationSheet = true
                             }
                             FeatureDemoType.OPEN_QUEUE_DRAWER -> {
-                                if (!state.isStream) {
+                                if (!isStandaloneStream) {
                                     showQueueDrawer = true
                                 }
                             }

@@ -311,12 +311,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val queueNavigator = object : PrismQueueNavigator {
         override fun hasNextMediaItem(): Boolean {
-            if (playerManager.uiState.value.isStream) return false
+            if (playerManager.uiState.value.isStandaloneStreamOnly) return false
             return activeQueue.isNotEmpty() && activeQueueIndex + 1 in activeQueue.indices
         }
 
         override fun hasPreviousMediaItem(): Boolean {
-            if (playerManager.uiState.value.isStream) return false
+            if (playerManager.uiState.value.isStandaloneStreamOnly) return false
             return PlaybackQueueLogic.resolvePreviousAction(
                 state = _playbackQueueState.value,
                 currentPositionMs = playerManager.uiState.value.currentPositionMs
@@ -324,13 +324,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         override fun seekToNextMediaItem() {
-            if (!playerManager.uiState.value.isStream) {
+            if (!playerManager.uiState.value.isStandaloneStreamOnly) {
                 playNextInQueue()
             }
         }
 
         override fun seekToPreviousMediaItem() {
-            if (!playerManager.uiState.value.isStream) {
+            if (!playerManager.uiState.value.isStandaloneStreamOnly) {
                 playPreviousInQueue()
             }
         }
@@ -690,7 +690,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val trimmedUrl = url.trim()
         cancelAutoPlayCountdown("resolve_stream")
         if (!preserveActiveQueue) {
-            clearActiveQueue()
+            clearActiveQueue(QueueSourceType.ONLINE_STREAM)
         }
         deepLinkResolveJob?.cancel()
         lastRetryableAction = null
@@ -736,7 +736,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         explicitMimeType = plan.explicitMimeType,
                         resolvedPlan = plan,
                         drmLicenseHeaders = plan.drmLicenseHeaders,
-                        preserveActiveQueue = true,
+                        queueSourceType = if (preserveActiveQueue && this@PlayerViewModel.queueSourceType == QueueSourceType.IPTV) {
+                            QueueSourceType.IPTV
+                        } else {
+                            QueueSourceType.ONLINE_STREAM
+                        },
+                        preserveActiveQueue = preserveActiveQueue,
                         forceAutoPlay = true
                     )
                 }
@@ -799,24 +804,35 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         forceAutoPlay: Boolean = false
     ) {
         cancelAutoPlayCountdown("play_media")
-        val streamPlayback = isStream || isStreamUri(uri)
-        if (streamPlayback) {
-            clearActiveQueue()
+        val isIptvSource = queueSourceType == QueueSourceType.IPTV ||
+            (preserveActiveQueue && this.queueSourceType == QueueSourceType.IPTV) ||
+            queue?.firstOrNull()?.format == "IPTV"
+        val isStandaloneStream = !isIptvSource && (isStream || isStreamUri(uri))
+        if (isStandaloneStream) {
+            clearActiveQueue(QueueSourceType.ONLINE_STREAM)
         } else if (!preserveActiveQueue) {
             deepLinkResolveJob?.cancel()
-            val localQueue = queue?.filterNot { it.isStream || isStreamUri(it.uri) }.orEmpty()
-            val resolvedIndex = if (localQueue.isNotEmpty()) {
-                localQueue.indexOfFirst { it.uri == uri }
+            val candidateQueue = if (isIptvSource) {
+                queue.orEmpty()
+            } else {
+                queue?.filterNot { it.isStream || isStreamUri(it.uri) }.orEmpty()
+            }
+            val resolvedIndex = if (candidateQueue.isNotEmpty()) {
+                candidateQueue.indexOfFirst { it.uri == uri }
                     .takeIf { it >= 0 }
-                    ?: queueIndex.takeIf { it in localQueue.indices }
+                    ?: queueIndex.takeIf { it in candidateQueue.indices }
                     ?: 0
             } else {
                 -1
             }
-            if (localQueue.isNotEmpty() && resolvedIndex in localQueue.indices) {
-                activeQueue = localQueue
+            if (candidateQueue.isNotEmpty() && resolvedIndex in candidateQueue.indices) {
+                activeQueue = candidateQueue
                 activeQueueIndex = resolvedIndex
-                val resolvedType = queueSourceType ?: inferQueueSourceType(localQueue, false)
+                val resolvedType = if (isIptvSource) {
+                    QueueSourceType.IPTV
+                } else {
+                    queueSourceType ?: inferQueueSourceType(candidateQueue, false)
+                }
                 this.queueSourceType = resolvedType
                 this.queueSourceLabel = queueSourceLabel.ifBlank { resolvedType.label }
             } else {
@@ -824,25 +840,35 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     uri = uri,
                     title = title.ifBlank { "Media" },
                     durationMs = knownDurationMs,
-                    isStream = false,
+                    isStream = isIptvSource,
                     isAudio = com.example.data.model.isAudioMediaRef(uri, title),
+                    format = if (isIptvSource) "IPTV" else "",
                     headers = headers,
                     drmLicenseType = drmLicenseType,
                     drmLicenseKey = drmLicenseKey
                 )
                 activeQueue = listOf(singleItem)
                 activeQueueIndex = 0
-                val resolvedType = queueSourceType ?: QueueSourceType.SINGLE
+                val resolvedType = if (isIptvSource) {
+                    QueueSourceType.IPTV
+                } else {
+                    queueSourceType ?: QueueSourceType.SINGLE
+                }
                 this.queueSourceType = resolvedType
                 this.queueSourceLabel = queueSourceLabel.ifBlank { resolvedType.label }
             }
-            syncQueueState()
+            syncQueueState(persist = !isIptvSource)
             AppLogger.info(
                 category = LogCategory.PLAYER,
                 component = "Queue",
                 message = "Queue initialized (${activeQueue.size} items, source=${this.queueSourceType.name}, index=${activeQueueIndex + 1})",
                 details = "label=${this.queueSourceLabel}, current=${UriSanitizer.sanitizeUrl(uri)}"
             )
+        }
+        val effectivePlayerSourceType = when {
+            isStandaloneStream -> QueueSourceType.ONLINE_STREAM
+            isIptvSource -> QueueSourceType.IPTV
+            else -> this.queueSourceType
         }
 
         val stagedSubtitle = if (externalSubtitleUri == null) _pendingExternalSubtitle.value else null
@@ -899,7 +925,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 explicitMimeType = explicitMimeType,
                 resolvedPlan = resolvedPlan,
                 drmLicenseHeaders = drmLicenseHeaders,
-                autoPlay = forceAutoPlay || currentSettings.autoResumeOnReopen
+                autoPlay = forceAutoPlay || currentSettings.autoResumeOnReopen,
+                queueSourceType = effectivePlayerSourceType
             )
 
             playerManager.setPlaybackSpeed(currentSettings.defaultSpeed)
@@ -1252,14 +1279,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun clearActiveQueue() {
+    private fun clearActiveQueue(targetSourceType: QueueSourceType = QueueSourceType.SINGLE) {
         cancelAutoPlayCountdown("stream_playback")
-        if (activeQueue.isNotEmpty() || _playbackQueueState.value.items.isNotEmpty() || activeQueueIndex != -1) {
+        val hadItems = activeQueue.isNotEmpty() || _playbackQueueState.value.items.isNotEmpty() || activeQueueIndex != -1
+        val sourceChanged = queueSourceType != targetSourceType || _playbackQueueState.value.sourceType != targetSourceType
+        if (hadItems || sourceChanged) {
             activeQueue = emptyList()
             activeQueueIndex = -1
-            queueSourceType = QueueSourceType.SINGLE
+            queueSourceType = targetSourceType
             queueSourceLabel = ""
-            _playbackQueueState.value = PlaybackQueueState()
+            _playbackQueueState.value = PlaybackQueueState(sourceType = targetSourceType)
             _playbackQueue.value = emptyList()
             queuePersistence.clear()
             PrismMediaSessionBridge.notifyQueueChanged()
@@ -1282,7 +1311,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playNextInQueue() {
-        if (playerManager.uiState.value.isStream) return
+        if (playerManager.uiState.value.isStandaloneStreamOnly) return
         cancelAutoPlayCountdown("skip_next")
         if (activeQueue.isNotEmpty() && activeQueueIndex + 1 in activeQueue.indices) {
             val nextIdx = activeQueueIndex + 1
@@ -1298,7 +1327,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playPreviousInQueue() {
-        if (playerManager.uiState.value.isStream) return
+        if (playerManager.uiState.value.isStandaloneStreamOnly) return
         cancelAutoPlayCountdown("skip_previous")
         val currentPos = playerManager.uiState.value.currentPositionMs
         when (PlaybackQueueLogic.resolvePreviousAction(_playbackQueueState.value, currentPos)) {
@@ -1334,7 +1363,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         recordCurrentProgress()
         activeQueueIndex = index
         val target = activeQueue[index]
-        syncQueueState()
+        val currentSourceType = queueSourceType
+        syncQueueState(persist = currentSourceType != QueueSourceType.IPTV)
         AppLogger.info(
             category = LogCategory.PLAYER,
             component = "Queue",
@@ -1342,7 +1372,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             details = UriSanitizer.sanitizeUrl(target.uri)
         )
         val shouldResolveStream = target.isStream &&
-            queueSourceType != QueueSourceType.IPTV &&
+            currentSourceType != QueueSourceType.IPTV &&
             target.drmLicenseType.isNullOrBlank()
         if (shouldResolveStream) {
             resolveAndPlayStream(
@@ -1363,6 +1393,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 drmLicenseKey = target.drmLicenseKey,
                 isStream = target.isStream,
                 knownDurationMs = target.durationMs,
+                queueSourceType = currentSourceType,
                 preserveActiveQueue = true,
                 forceAutoPlay = true
             )
@@ -1467,8 +1498,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun handleNaturalPlaybackCompletion() {
         val currentSettings = settings.value
         val state = playerState.value
-        val isStreamPlayback = state.isStream || isStreamUri(state.uri)
-        if (isStreamPlayback) {
+        val isStandaloneStream = state.isStandaloneStreamOnly
+        if (isStandaloneStream) {
             return
         }
         val queueState = _playbackQueueState.value
@@ -1481,7 +1512,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             isPaused = false,
             hasError = state.errorMessage != null,
             isLiveStream = state.isLiveStream || queueSourceType.isLiveChannelSource,
-            isStream = isStreamPlayback
+            isStream = isStandaloneStream
         )
         if (!shouldStart) {
             AppLogger.info(
