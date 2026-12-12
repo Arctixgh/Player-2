@@ -126,6 +126,7 @@ fun PlayerControlsOverlay(
     onOpenGuideSheet: () -> Unit,
     onEnterPiP: () -> Unit,
     onUserInteraction: () -> Unit,
+    onScrubbingChange: (Boolean) -> Unit = {},
     onSeekToLiveEdge: () -> Unit = {},
     lockUnlockMode: LockUnlockMode = LockUnlockMode.TAP_BUTTON,
     lockRequireConfirmation: Boolean = false,
@@ -151,6 +152,21 @@ fun PlayerControlsOverlay(
     var showRemainingTime by remember { mutableStateOf(false) }
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
+    val latestOnScrubbingChange by androidx.compose.runtime.rememberUpdatedState(onScrubbingChange)
+
+    LaunchedEffect(visible, state.uri) {
+        if (!visible || isScrubbing) {
+            isScrubbing = false
+        }
+    }
+    LaunchedEffect(isScrubbing) {
+        latestOnScrubbingChange(isScrubbing)
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            latestOnScrubbingChange(false)
+        }
+    }
 
     val hasValidDuration = state.durationMs > 0L
     val duration = if (hasValidDuration) state.durationMs else 1L

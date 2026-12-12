@@ -198,6 +198,7 @@ class ApexPlayerManager(private val context: Context) {
     private var lastExternalSubtitleUri: Uri? = null
     private var lastExternalSubtitleMime: String = MimeTypes.APPLICATION_SUBRIP
     private var lastSeekTimestampMs: Long = 0L
+    private var pendingResumePositionMs: Long = 0L
 
     private var bufferingStartedAtMs: Long = 0L
     private var lastLoggedResolution: String = ""
@@ -493,19 +494,67 @@ class ApexPlayerManager(private val context: Context) {
                 } else {
                     exoPlayer.currentPosition.coerceAtLeast(0L)
                 }
+
+                var updatedPositionMs: Long? = if (isEnded) syncedPos else null
+                if (playbackState == Player.STATE_READY) {
+                    recoveryAttemptsForUri = 0
+                    awaitingNetworkRecovery = false
+                    val pendingTarget = pendingResumePositionMs
+                    if (pendingTarget > 0L) {
+                        pendingResumePositionMs = 0L
+                        val isLiveNow = try {
+                            exoPlayer.isCurrentMediaItemLive || _uiState.value.isLiveStream
+                        } catch (_: Throwable) {
+                            _uiState.value.isLiveStream
+                        }
+                        val isSeekableNow = try {
+                            exoPlayer.isCurrentMediaItemSeekable
+                        } catch (_: Throwable) {
+                            !isLiveNow
+                        }
+                        val deferredTarget = PlaybackResumePolicy.resolveDeferredReadySeekTarget(
+                            pendingResumePositionMs = pendingTarget,
+                            currentExoPositionMs = syncedPos,
+                            isLive = isLiveNow,
+                            isSeekable = isSeekableNow,
+                            durationMs = validDuration
+                        )
+                        if (deferredTarget != null) {
+                            lastSeekTimestampMs = System.currentTimeMillis()
+                            try {
+                                exoPlayer.seekTo(deferredTarget)
+                            } catch (t: Throwable) {
+                                AppLogger.warn(
+                                    LogCategory.PLAYER,
+                                    "ApexPlayerManager",
+                                    "Deferred resume seek failed",
+                                    t.message.orEmpty()
+                                )
+                            }
+                            updatedPositionMs = deferredTarget
+                        } else {
+                            val clampedPending = PlaybackResumePolicy.clampResumePosition(
+                                positionMs = pendingTarget,
+                                durationMs = validDuration
+                            )
+                            updatedPositionMs = if (syncedPos > 0L) syncedPos else clampedPending
+                        }
+                    } else if (syncedPos > 0L) {
+                        updatedPositionMs = syncedPos
+                    }
+                    refreshTrackInformation(exoPlayer.currentTracks)
+                    attachOrUpdateAudioBooster(exoPlayer.audioSessionId)
+                }
+
                 _uiState.update {
                     it.copy(
                         isBuffering = isBuffering,
                         durationMs = validDuration,
-                        currentPositionMs = if (isEnded) syncedPos else it.currentPositionMs
+                        currentPositionMs = updatedPositionMs ?: it.currentPositionMs
                     )
                 }
-                if (playbackState == Player.STATE_READY) {
-                    recoveryAttemptsForUri = 0
-                    awaitingNetworkRecovery = false
-                    refreshTrackInformation(exoPlayer.currentTracks)
-                    attachOrUpdateAudioBooster(exoPlayer.audioSessionId)
-                } else if (isEnded && exoPlayer.repeatMode == Player.REPEAT_MODE_OFF) {
+
+                if (isEnded && exoPlayer.repeatMode == Player.REPEAT_MODE_OFF) {
                     if (!completionDispatchedForCurrentRun &&
                         !isManualStopRequested &&
                         exoPlayer.playWhenReady &&
@@ -547,12 +596,24 @@ class ApexPlayerManager(private val context: Context) {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isReleased) return
-                val currentPos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                val rawPos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                val isReadyNow = exoPlayer.playbackState == Player.STATE_READY
+                val recentlySeeked = (System.currentTimeMillis() - lastSeekTimestampMs) < 1200L
+                val preservedPos = when {
+                    PlaybackResumePolicy.shouldPreservePendingPosition(
+                        pendingResumePositionMs = pendingResumePositionMs,
+                        isPlaybackReady = isReadyNow,
+                        reportedPositionMs = rawPos
+                    ) -> pendingResumePositionMs
+                    recentlySeeked && rawPos == 0L && _uiState.value.currentPositionMs > 0L ->
+                        _uiState.value.currentPositionMs
+                    else -> rawPos
+                }
                 val knownDuration = resolveKnownDurationMs()
                 _uiState.update {
                     it.copy(
                         isPlaying = isPlaying,
-                        currentPositionMs = currentPos,
+                        currentPositionMs = preservedPos,
                         durationMs = knownDuration.takeIf { d -> d > 0L } ?: it.durationMs
                     )
                 }
@@ -1695,10 +1756,12 @@ class ApexPlayerManager(private val context: Context) {
                 explicitMimeType = effectiveExplicitMime,
                 drmLicenseHeaders = effectiveDrmHeaders
             )
-            if (safeStartPos > 0L) {
+            if (safeStartPos > 0L && !isLikelyLive) {
+                pendingResumePositionMs = safeStartPos
                 lastSeekTimestampMs = System.currentTimeMillis()
                 player.setMediaItem(mediaItem, safeStartPos)
             } else {
+                pendingResumePositionMs = 0L
                 player.setMediaItem(mediaItem)
             }
             player.prepare()
@@ -1783,10 +1846,64 @@ class ApexPlayerManager(private val context: Context) {
         }
     }
 
+    /**
+     * Synchronously captures the exact active playback position and duration directly from ExoPlayer
+     * before playback is stopped, switched, or backgrounded.
+     */
+    fun capturePlaybackSnapshot(): PlaybackPositionSnapshot? {
+        if (isReleased) return null
+        val state = _uiState.value
+        if (state.uri.isBlank()) return null
+
+        val playbackStateNow = try {
+            player.playbackState
+        } catch (_: Throwable) {
+            Player.STATE_IDLE
+        }
+        val rawPos = try {
+            player.currentPosition.coerceAtLeast(0L)
+        } catch (_: Throwable) {
+            state.currentPositionMs.coerceAtLeast(0L)
+        }
+        val duration = resolveKnownDurationMs()
+        val isReadyNow = playbackStateNow == Player.STATE_READY
+        val isEndedNow = playbackStateNow == Player.STATE_ENDED
+        val recentlySeeked = (System.currentTimeMillis() - lastSeekTimestampMs) < 1200L
+
+        val effectivePosition = when {
+            isEndedNow && duration > 0L -> duration
+            PlaybackResumePolicy.shouldPreservePendingPosition(
+                pendingResumePositionMs = pendingResumePositionMs,
+                isPlaybackReady = isReadyNow,
+                reportedPositionMs = rawPos
+            ) -> pendingResumePositionMs
+            recentlySeeked && rawPos == 0L && state.currentPositionMs > 0L -> state.currentPositionMs
+            rawPos == 0L && playbackStateNow != Player.STATE_READY && state.currentPositionMs > 0L ->
+                state.currentPositionMs
+            else -> rawPos
+        }.coerceAtLeast(0L)
+
+        val isLive = state.isLiveStream || try {
+            player.isCurrentMediaItemLive
+        } catch (_: Throwable) {
+            false
+        }
+
+        return PlaybackPositionSnapshot(
+            uri = state.uri,
+            title = state.title,
+            positionMs = effectivePosition,
+            durationMs = duration,
+            isStream = state.isStream || state.uri.startsWith("http://", ignoreCase = true) || state.uri.startsWith("https://", ignoreCase = true),
+            isLiveStream = isLive
+        )
+    }
+
     fun stopPlaybackAndNotification() {
         if (isReleased) return
         isManualStopRequested = true
         completionDispatchedForCurrentRun = true
+        pendingResumePositionMs = 0L
         notificationArtworkJob?.cancel()
         sleepTimerJob?.cancel()
         try {
@@ -1838,6 +1955,7 @@ class ApexPlayerManager(private val context: Context) {
     fun seekTo(positionMs: Long) {
         if (isReleased) return
         completionDispatchedForCurrentRun = false
+        pendingResumePositionMs = 0L
         onUserPlaybackInteraction?.invoke()
         val knownDuration = resolveKnownDurationMs()
         val safePos = if (knownDuration > 0L) {
@@ -1973,6 +2091,7 @@ class ApexPlayerManager(private val context: Context) {
 
     fun seekToLiveEdge() {
         if (isReleased) return
+        pendingResumePositionMs = 0L
         try {
             player.seekToDefaultPosition()
             if (player.playbackState == Player.STATE_IDLE) {
@@ -2926,10 +3045,15 @@ class ApexPlayerManager(private val context: Context) {
                 }
                 val recentlySeeked = (System.currentTimeMillis() - lastSeekTimestampMs) < 1200L
                 val isSeekingBuffering = recentlySeeked && isBufferingNow
-                val current = if (isSeekingBuffering && rawPos == 0L && _uiState.value.currentPositionMs > 0L) {
-                    _uiState.value.currentPositionMs
-                } else {
-                    rawPos
+                val current = when {
+                    PlaybackResumePolicy.shouldPreservePendingPosition(
+                        pendingResumePositionMs = pendingResumePositionMs,
+                        isPlaybackReady = playbackStateNow == Player.STATE_READY,
+                        reportedPositionMs = rawPos
+                    ) -> pendingResumePositionMs
+                    isSeekingBuffering && rawPos == 0L && _uiState.value.currentPositionMs > 0L ->
+                        _uiState.value.currentPositionMs
+                    else -> rawPos
                 }
                 val duration = resolveKnownDurationMs()
                 val buffered = try {

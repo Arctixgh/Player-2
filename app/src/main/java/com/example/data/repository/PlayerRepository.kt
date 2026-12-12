@@ -43,12 +43,19 @@ class PlayerRepository(
         isStream: Boolean
     ) {
         if (durationMs <= 0 && positionMs <= 0) return
-        val isCompleted = durationMs > 0 && (positionMs >= durationMs - 3000L)
+        val existing = database.watchHistoryDao().getByUri(uri)
+        val effectiveDuration = maxOf(durationMs, existing?.durationMs ?: 0L)
+        val (persistedPositionMs, isCompleted) = com.example.player.PlaybackResumePolicy.resolvePersistedPosition(
+            incomingPositionMs = positionMs,
+            incomingDurationMs = effectiveDuration,
+            existingLastPositionMs = existing?.lastPositionMs,
+            existingCompleted = existing?.isCompleted ?: false
+        )
         val entity = WatchHistoryEntity(
             uri = uri,
-            title = title,
-            durationMs = durationMs,
-            lastPositionMs = if (isCompleted) 0L else positionMs,
+            title = title.ifBlank { existing?.title ?: "Media" },
+            durationMs = effectiveDuration,
+            lastPositionMs = persistedPositionMs,
             updatedAt = System.currentTimeMillis(),
             isCompleted = isCompleted,
             isStream = isStream

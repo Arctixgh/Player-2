@@ -199,7 +199,12 @@ fun ApexVideoPlayerView(
     val coroutineScope = rememberCoroutineScope()
 
     var controlsVisible by remember { mutableStateOf(true) }
-    var userInteractedTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var autoHideResetToken by remember { mutableLongStateOf(0L) }
+    var isGestureInteracting by remember { mutableStateOf(false) }
+    var isSeekBarScrubbing by remember { mutableStateOf(false) }
+    fun resetAutoHideTimer() {
+        autoHideResetToken++
+    }
 
     var showAudioSheet by remember { mutableStateOf(false) }
     var showEqualizerSheet by remember { mutableStateOf(false) }
@@ -404,7 +409,7 @@ fun ApexVideoPlayerView(
             playerManager.setLocked(false)
         }
         controlsVisible = true
-        userInteractedTime = System.currentTimeMillis()
+        resetAutoHideTimer()
         val auditCtx = FeatureAuditContext.from(
             context = context,
             playerState = playerManager.uiState.value,
@@ -444,7 +449,7 @@ fun ApexVideoPlayerView(
             applyZoomImmediate(snap.zoomState)
             controlsVisible = snap.controlsVisible
         }
-        userInteractedTime = System.currentTimeMillis()
+        resetAutoHideTimer()
         if (shouldExitCaller) {
             onWalkthroughExitToCaller()
         }
@@ -597,18 +602,38 @@ fun ApexVideoPlayerView(
         }
     }
 
+    LaunchedEffect(isInPiP, state.isLocked, anySheetOpen) {
+        if (isInPiP || state.isLocked || anySheetOpen) {
+            isGestureInteracting = false
+            isSeekBarScrubbing = false
+        }
+    }
+
     LaunchedEffect(
         controlsVisible,
-        userInteractedTime,
+        autoHideResetToken,
         state.isPlaying,
         state.isLocked,
         settings.controlsTimeoutSec,
         anySheetOpen,
-        isWalkthroughActive
+        isWalkthroughActive,
+        isGestureInteracting,
+        isSeekBarScrubbing
     ) {
-        if (controlsVisible && !anySheetOpen && !isWalkthroughActive && (state.isPlaying || state.isLocked)) {
-            val baseTimeoutMs = settings.controlsTimeoutSec.coerceAtLeast(2) * 1000L
-            val effectiveTimeoutMs = if (state.isLocked) minOf(baseTimeoutMs, 2600L) else baseTimeoutMs
+        if (PlayerAutoHidePolicy.shouldScheduleAutoHide(
+                controlsVisible = controlsVisible,
+                isPlaying = state.isPlaying,
+                isLocked = state.isLocked,
+                anySheetOpen = anySheetOpen,
+                isWalkthroughActive = isWalkthroughActive,
+                isGestureInteracting = isGestureInteracting,
+                isSeekBarScrubbing = isSeekBarScrubbing
+            )
+        ) {
+            val effectiveTimeoutMs = PlayerAutoHidePolicy.resolveTimeoutMs(
+                controlsTimeoutSec = settings.controlsTimeoutSec,
+                isLocked = state.isLocked
+            )
             delay(effectiveTimeoutMs)
             controlsVisible = false
         }
@@ -737,7 +762,7 @@ fun ApexVideoPlayerView(
         if (wasLocked) {
             playerManager.setRotationLocked(false)
         }
-        userInteractedTime = System.currentTimeMillis()
+        resetAutoHideTimer()
     }
 
     fun copyCurrentUrlToClipboard() {
@@ -954,7 +979,7 @@ fun ApexVideoPlayerView(
                 hasVideoTrack = state.hasVideoTrack,
                 onSwitchToVideo = {
                     playerManager.setAudioOnlyMode(false)
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 }
             )
         }
@@ -986,15 +1011,15 @@ fun ApexVideoPlayerView(
                 isAudioOnlyMode = state.isAudioOnlyMode,
                 onToggleControls = {
                     controlsVisible = !controlsVisible
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onDoubleTapSeek = { delta ->
                     playerManager.seekBy(delta)
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onDoubleTapPlayPause = {
                     playerManager.togglePlayPause()
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onTemporarySpeed = { active ->
                     playerManager.setTemporarySpeedActive(active, state.temporarySpeedValue)
@@ -1010,7 +1035,7 @@ fun ApexVideoPlayerView(
                 },
                 onSeekConfirm = { targetMs ->
                     playerManager.seekTo(targetMs)
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onPinchZoom = { scaleFactor, focusX, focusY, panDx, panDy ->
                     if (videoContainerWidthPx > 1f && videoContainerHeightPx > 1f) {
@@ -1037,7 +1062,7 @@ fun ApexVideoPlayerView(
                         animateZoomTo(finalized)
                     }
                     onUpdateLastZoomScale(finalized.scale)
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onPanZoom = { panDx, panDy ->
                     if (videoContainerWidthPx > 1f && videoContainerHeightPx > 1f) {
@@ -1068,16 +1093,34 @@ fun ApexVideoPlayerView(
                         )
                         animateZoomTo(next)
                         onUpdateLastZoomScale(next.scale)
-                        userInteractedTime = System.currentTimeMillis()
+                        resetAutoHideTimer()
                     }
                 },
                 onResetZoom = {
                     animateZoomTo(VideoZoomState.DEFAULT)
                     onUpdateLastZoomScale(VideoZoomState.MIN_ZOOM_SCALE)
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onGestureInteraction = {
-                    userInteractedTime = System.currentTimeMillis()
+                    if (PlayerAutoHidePolicy.shouldBumpTokenOnGestureInteraction(
+                            controlsVisible = controlsVisible,
+                            isGestureInteracting = isGestureInteracting
+                        )
+                    ) {
+                        resetAutoHideTimer()
+                    }
+                },
+                onGestureActiveChange = { active ->
+                    val wasActive = isGestureInteracting
+                    isGestureInteracting = active
+                    if (PlayerAutoHidePolicy.shouldBumpTokenOnActiveStateChange(
+                            wasActive = wasActive,
+                            isActive = active,
+                            controlsVisible = controlsVisible
+                        )
+                    ) {
+                        resetAutoHideTimer()
+                    }
                 },
                 gestureSensitivity = settings.gestureSensitivity,
                 allowLockedFastSpeed = settings.isLockedControlAllowed(LockedAllowedControl.FAST_SPEED),
@@ -1091,12 +1134,12 @@ fun ApexVideoPlayerView(
                 showSideVolumePill = settings.isHudControlVisible(HudControlId.SIDE_VOLUME),
                 onToggleMute = {
                     playerManager.toggleMute()
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onToggleLock = {
                     playerManager.setLocked(!state.isLocked)
                     controlsVisible = true
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 activeWalkthroughTargetId = walkthroughController?.takeIf { !anySheetOpen && !it.isCompleted }?.currentFeature?.targetId,
                 activeWalkthroughFeatureId = walkthroughController?.takeIf { !anySheetOpen && !it.isCompleted }?.currentFeature?.id,
@@ -1213,21 +1256,21 @@ fun ApexVideoPlayerView(
                 },
                 onPlayPause = {
                     playerManager.togglePlayPause()
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onSeekTo = { pos ->
                     playerManager.seekTo(pos)
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onSeekBy = { delta ->
                     playerManager.seekBy(delta)
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onToggleLock = {
                     val lockingNow = !state.isLocked
                     playerManager.setLocked(lockingNow)
                     controlsVisible = true
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onToggleLockedFastSpeed = {
                     val fastTarget = state.temporarySpeedValue.coerceAtLeast(1.5f)
@@ -1238,16 +1281,16 @@ fun ApexVideoPlayerView(
                     } else {
                         playerManager.setTemporarySpeedLocked(true, fastTarget)
                     }
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onToggleOrientation = { rotateScreen() },
                 onToggleRotationLock = {
                     playerManager.toggleRotationLocked()
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onToggleNightMode = {
                     playerManager.toggleNightMode()
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onOpenAudioSheet = { showAudioSheet = true },
                 onOpenEqualizerSheet = { showEqualizerSheet = true },
@@ -1259,10 +1302,22 @@ fun ApexVideoPlayerView(
                 onOpenOptionsSheet = { showOptionsSheet = true },
                 onOpenGuideSheet = { showGuideSheet = true },
                 onEnterPiP = triggerPiP,
-                onUserInteraction = { userInteractedTime = System.currentTimeMillis() },
+                onUserInteraction = { resetAutoHideTimer() },
+                onScrubbingChange = { scrubbing ->
+                    val wasScrubbing = isSeekBarScrubbing
+                    isSeekBarScrubbing = scrubbing
+                    if (PlayerAutoHidePolicy.shouldBumpTokenOnActiveStateChange(
+                            wasActive = wasScrubbing,
+                            isActive = scrubbing,
+                            controlsVisible = controlsVisible
+                        )
+                    ) {
+                        resetAutoHideTimer()
+                    }
+                },
                 onSeekToLiveEdge = {
                     playerManager.seekToLiveEdge()
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 lockUnlockMode = settings.resolvedLockUnlockMode(),
                 lockRequireConfirmation = settings.lockRequireConfirmation,
@@ -1274,17 +1329,17 @@ fun ApexVideoPlayerView(
                         state.volumePercent
                     }
                     playerManager.setVolumePercent((currentVol + delta).coerceIn(0f, 2f))
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 isStatsOverlayVisible = showStatsOverlay,
                 onToggleStatsOverlay = {
                     showStatsOverlay = !showStatsOverlay
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 isVideoEnhancementActive = !activeEnhancementConfig.isNeutral(),
                 onOpenVideoEnhancementSheet = {
                     showVideoEnhancementSheet = true
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 hudDockOrder = settings.hudDockOrder,
                 hudHiddenControls = settings.hudHiddenControls,
@@ -1297,17 +1352,17 @@ fun ApexVideoPlayerView(
                 queueCount = if (isStandaloneStream) 0 else queueState.items.size,
                 onPrevious = {
                     onPreviousInQueue()
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onNext = {
                     onNextInQueue()
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onOpenQueueDrawer = {
                     if (!isStandaloneStream) {
                         showQueueDrawer = true
                     }
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onRegisterTargetBounds = { id, rect -> registerTargetBounds(id, rect) },
                 onClearTargetBounds = { id -> clearTargetBounds(id) }
@@ -1324,11 +1379,11 @@ fun ApexVideoPlayerView(
                 countdown = if (showCountdownCard) queueState.autoPlayCountdown else null,
                 onPlayNow = {
                     onAutoPlayNow()
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 onCancel = {
                     onCancelAutoPlayCountdown()
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 },
                 modifier = Modifier
                     .align(if (isLandscape) Alignment.BottomEnd else Alignment.BottomCenter)
@@ -1577,7 +1632,7 @@ fun ApexVideoPlayerView(
                         onToggleRotationLock = { playerManager.toggleRotationLocked() },
                         onResetZoom = {
                             animateZoomTo(VideoZoomState.DEFAULT)
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onDismiss = { showDisplaySheet = false }
                     )
@@ -1592,22 +1647,22 @@ fun ApexVideoPlayerView(
                         isVideoEnhancementActive = !activeEnhancementConfig.isNeutral(),
                         onToggleStatsOverlay = {
                             showStatsOverlay = !showStatsOverlay
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onOpenVideoEnhancementSheet = {
                             showVideoEnhancementSheet = true
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onOpenCustomizationCenter = {
                             showCustomizationSheet = true
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         queueCount = if (isStandaloneStream) 0 else queueState.items.size,
                         onOpenQueueDrawer = {
                             if (!isStandaloneStream) {
                                 showQueueDrawer = true
                             }
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onRotateScreen = { rotateScreen() },
                         onToggleRotationLock = { playerManager.toggleRotationLocked() },
@@ -1640,68 +1695,68 @@ fun ApexVideoPlayerView(
                         isVideoEnhancementActive = !activeEnhancementConfig.isNeutral(),
                         onToggleStatsOverlay = {
                             showStatsOverlay = !showStatsOverlay
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onOpenVideoEnhancementSheet = {
                             showVideoEnhancementSheet = true
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onOpenCustomizationCenter = {
                             showCustomizationSheet = true
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         queueCount = if (isStandaloneStream) 0 else queueState.items.size,
                         onOpenQueueDrawer = {
                             if (!isStandaloneStream) {
                                 showQueueDrawer = true
                             }
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onCopyUrl = {
                             copyCurrentUrlToClipboard()
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onOpenGuide = {
                             showGuideSheet = true
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onOpenEqualizerSheet = {
                             showEqualizerSheet = true
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onToggleAudioOnly = {
                             playerManager.toggleAudioOnlyMode()
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onToggleNightMode = {
                             playerManager.toggleNightMode()
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onTakeScreenshot = {
                             captureAndSaveScreenshot()
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onToggleRepeat = {
                             val options = RepeatOption.entries
                             val nextIndex = (state.repeatOption.ordinal + 1) % options.size
                             playerManager.setRepeatOption(options[nextIndex])
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onToggleRotationLock = {
                             playerManager.toggleRotationLocked()
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onToggleVideoUnderNotch = {
                             onUpdateVideoUnderNotch(!settings.videoUnderNotch)
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onStepFrame = { forward ->
                             playerManager.stepFrame(forward)
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onDismiss = {
                             showOptionsSheet = false
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         }
                     )
                 }
@@ -1719,7 +1774,7 @@ fun ApexVideoPlayerView(
                             } else {
                                 updateSessionEnhancement(next)
                             }
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onUpdateConfig = { next ->
                             val clamped = next.clamped()
@@ -1737,13 +1792,13 @@ fun ApexVideoPlayerView(
                                     updateSessionEnhancement(clamped)
                                 }
                             }
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onReset = {
                             liveDragEnhancementConfig = null
                             updateSessionEnhancement(VideoEnhancementConfig.NORMAL)
                             customizationCallbacks.onResetVideoEnhancement()
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onToggleRememberAdjustments = { rememberAdj ->
                             val effective = liveDragEnhancementConfig ?: activeEnhancementConfig
@@ -1754,7 +1809,7 @@ fun ApexVideoPlayerView(
                                 updateSessionEnhancement(effective)
                             }
                             customizationCallbacks.onToggleRememberVideoAdjustments(rememberAdj)
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onImmersiveSliderActiveChange = { active ->
                             isVideoEnhancementImmersive = active
@@ -1769,7 +1824,7 @@ fun ApexVideoPlayerView(
                                     }
                                 }
                             } else {
-                                userInteractedTime = System.currentTimeMillis()
+                                resetAutoHideTimer()
                             }
                         },
                         onDismiss = {
@@ -1784,7 +1839,7 @@ fun ApexVideoPlayerView(
                             }
                             isVideoEnhancementImmersive = false
                             showVideoEnhancementSheet = false
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         }
                     )
                 }
@@ -1804,7 +1859,7 @@ fun ApexVideoPlayerView(
                         ),
                         onDismiss = {
                             showCustomizationSheet = false
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         }
                     )
                 }
@@ -1820,7 +1875,7 @@ fun ApexVideoPlayerView(
                         },
                         onDismiss = {
                             showGuideSheet = false
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         }
                     )
                 }
@@ -1836,27 +1891,27 @@ fun ApexVideoPlayerView(
                         bookmarks = bookmarksForQueue,
                         onPlayItemAt = { idx ->
                             onPlayQueueItemAt(idx)
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onReorderUpcoming = { fromIdx, toIdx ->
                             onReorderUpcomingQueueItem(fromIdx, toIdx)
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onRemoveItemAt = { idx ->
                             onRemoveQueueItemAt(idx)
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onClearUpcoming = {
                             onClearUpcomingQueue()
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onAddItemsToQueue = { items ->
                             onAddItemsToQueue(items)
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         },
                         onDismiss = {
                             showQueueDrawer = false
-                            userInteractedTime = System.currentTimeMillis()
+                            resetAutoHideTimer()
                         }
                     )
                 }
@@ -1868,7 +1923,7 @@ fun ApexVideoPlayerView(
                         playerManager.setLocked(false)
                     }
                     controlsVisible = true
-                    userInteractedTime = System.currentTimeMillis()
+                    resetAutoHideTimer()
                 }
             }
 
@@ -1915,7 +1970,7 @@ fun ApexVideoPlayerView(
                     },
                     onRunFeatureDemo = { feature ->
                         controlsVisible = true
-                        userInteractedTime = System.currentTimeMillis()
+                        resetAutoHideTimer()
                         when (feature.demoType) {
                             FeatureDemoType.BRIGHTNESS_INTERACTIVE -> {
                                 val nextB = if (state.brightnessPercent < 0.7f) {

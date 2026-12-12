@@ -491,6 +491,7 @@ class MainActivity : ComponentActivity() {
     private fun stopPlaybackNow() {
         if (playbackStopRequested) return
         playbackStopRequested = true
+        viewModel.recordCurrentProgress()
         viewModel.playerManager.stopPlaybackAndNotification()
     }
 
@@ -516,6 +517,7 @@ class MainActivity : ComponentActivity() {
                 wasInPiPMode = false
                 stopPlaybackNow()
             } else {
+                viewModel.recordCurrentProgress()
                 viewModel.playerManager.onAppBackgrounded(effectiveInPip)
             }
         }
@@ -1116,7 +1118,8 @@ fun MainContent(
                                         title = target.title,
                                         headers = target.headers,
                                         drmLicenseType = target.drmLicenseType,
-                                        drmLicenseKey = target.drmLicenseKey
+                                        drmLicenseKey = target.drmLicenseKey,
+                                        startPosMs = startPos
                                     )
                                 } else {
                                     viewModel.playMedia(

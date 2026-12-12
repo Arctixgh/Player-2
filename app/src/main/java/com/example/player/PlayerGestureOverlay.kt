@@ -267,6 +267,7 @@ fun PlayerGestureOverlay(
     onDoubleTapZoomToggle: (tapX: Float, tapY: Float) -> Unit = { _, _ -> },
     onResetZoom: () -> Unit = {},
     onGestureInteraction: () -> Unit = {},
+    onGestureActiveChange: (Boolean) -> Unit = {},
     gestureSensitivity: Float = 1.0f,
     allowLockedFastSpeed: Boolean = true,
     doubleTapLeftAction: GestureAction = GestureAction.SEEK_BACKWARD,
@@ -303,7 +304,9 @@ fun PlayerGestureOverlay(
     var touchDownTimeMs by remember { mutableLongStateOf(0L) }
     var isDragging by remember { mutableStateOf(false) }
     var dragDirection by remember { mutableIntStateOf(0) }
-    var isEdgeRailDragging by remember { mutableStateOf(false) }
+    var isBrightnessRailDragging by remember { mutableStateOf(false) }
+    var isVolumeRailDragging by remember { mutableStateOf(false) }
+    val isEdgeRailDragging = isBrightnessRailDragging || isVolumeRailDragging
     var seekDeltaMs by remember { mutableLongStateOf(0L) }
     var initialPositionOnDrag by remember { mutableLongStateOf(0L) }
     var liveDragBrightness by remember { mutableFloatStateOf(brightnessPercent) }
@@ -405,6 +408,7 @@ fun PlayerGestureOverlay(
     val latestOnDoubleTapZoomToggle by rememberUpdatedState(onDoubleTapZoomToggle)
     val latestOnResetZoom by rememberUpdatedState(onResetZoom)
     val latestOnGestureInteraction by rememberUpdatedState(onGestureInteraction)
+    val latestOnGestureActiveChange by rememberUpdatedState(onGestureActiveChange)
     val latestGestureSensitivity by rememberUpdatedState(gestureSensitivity.coerceIn(0.5f, 2.0f))
     val latestAllowLockedFastSpeed by rememberUpdatedState(allowLockedFastSpeed)
     val latestDoubleTapLeftAction by rememberUpdatedState(doubleTapLeftAction)
@@ -438,6 +442,34 @@ fun PlayerGestureOverlay(
             if (activeHud == GestureHudType.ZOOM && !isPinching) {
                 activeHud = GestureHudType.NONE
             }
+        }
+    }
+
+    LaunchedEffect(isLocked) {
+        if (isLocked) {
+            isDragging = false
+            dragDirection = 0
+            isBrightnessRailDragging = false
+            isVolumeRailDragging = false
+            isPinching = false
+            isPanningZoomed = false
+        }
+    }
+
+    LaunchedEffect(controlsVisible) {
+        if (!controlsVisible) {
+            isBrightnessRailDragging = false
+            isVolumeRailDragging = false
+        }
+    }
+
+    val isGestureActive = isDragging || isEdgeRailDragging || isPinching || isPanningZoomed
+    LaunchedEffect(isGestureActive) {
+        latestOnGestureActiveChange(isGestureActive)
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            latestOnGestureActiveChange(false)
         }
     }
 
@@ -1209,6 +1241,8 @@ fun PlayerGestureOverlay(
 
                         if (isDragging) {
                             val finishedDirection = dragDirection
+                            isDragging = false
+                            dragDirection = 0
                             if (finishedDirection == 1) {
                                 val dur = latestDurationMs
                                 val target = if (dur > 0L) {
@@ -1221,11 +1255,10 @@ fun PlayerGestureOverlay(
                             } else if (finishedDirection == 2 || finishedDirection == 3) {
                                 // Linger briefly on release so user can read final Brightness / Volume level
                                 hudDismissToken++
+                                latestOnGestureInteraction()
                             } else {
                                 activeHud = GestureHudType.NONE
                             }
-                            isDragging = false
-                            dragDirection = 0
                         } else if (motionEvent.actionMasked == MotionEvent.ACTION_UP) {
                             val now = System.currentTimeMillis()
                             val tapX = motionEvent.x
@@ -1502,7 +1535,7 @@ fun PlayerGestureOverlay(
                 onSurfaceBoundsChanged = { bounds ->
                     onRegisterTargetBounds(WalkthroughTargetId.BRIGHTNESS_EDGE_SLIDER, bounds)
                 },
-                onDragActiveChange = { dragging -> isEdgeRailDragging = dragging },
+                onDragActiveChange = { dragging -> isBrightnessRailDragging = dragging },
                 onValueChange = { nextBrightness ->
                     onAdjustBrightness(nextBrightness)
                     onGestureInteraction()
@@ -1553,7 +1586,7 @@ fun PlayerGestureOverlay(
                 onSurfaceBoundsChanged = { bounds ->
                     onRegisterTargetBounds(WalkthroughTargetId.VOLUME_EDGE_SLIDER, bounds)
                 },
-                onDragActiveChange = { dragging -> isEdgeRailDragging = dragging },
+                onDragActiveChange = { dragging -> isVolumeRailDragging = dragging },
                 onValueChange = { nextVol ->
                     onAdjustVolume(nextVol)
                     onGestureInteraction()
@@ -1957,6 +1990,13 @@ private fun EdgeVerticalSliderRail(
             }
         }
 
+        DisposableEffect(Unit) {
+            onDispose {
+                isRailPressed = false
+                latestOnDragActiveChange(false)
+            }
+        }
+
         // 48.dp minimum accessible touch target width for comfortable edge scrubbing
         Box(
             modifier = Modifier
@@ -1972,55 +2012,56 @@ private fun EdgeVerticalSliderRail(
                         down.consume()
                         isRailPressed = true
                         latestOnDragActiveChange(true)
-
-                        val trackOffsetInBox = (trackTopInWindow - boxTopInWindow).coerceAtLeast(0f)
-                        var currentTrackValue = resolveEdgeSliderValueFromY(
-                            localY = down.position.y - trackOffsetInBox,
-                            trackHeightPx = trackHeightPx,
-                            minValue = latestMin,
-                            maxValue = latestMax
-                        )
-                        latestOnValueChange(currentTrackValue)
-
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id }
-                                ?: event.changes.firstOrNull()
-                            if (change == null || !change.pressed) {
-                                change?.consume()
-                                break
-                            }
-                            change.consume()
-                            val nextVal = resolveEdgeSliderValueFromY(
-                                localY = change.position.y - trackOffsetInBox,
+                        try {
+                            val trackOffsetInBox = (trackTopInWindow - boxTopInWindow).coerceAtLeast(0f)
+                            var currentTrackValue = resolveEdgeSliderValueFromY(
+                                localY = down.position.y - trackOffsetInBox,
                                 trackHeightPx = trackHeightPx,
                                 minValue = latestMin,
                                 maxValue = latestMax
                             )
-                            if (latestMax > 1f) {
-                                val crossedBoost =
-                                    (currentTrackValue < 1.0f && nextVal >= 1.0f) ||
-                                        (currentTrackValue > 1.0f && nextVal <= 1.0f)
-                                val hitBound =
-                                    (currentTrackValue > latestMin && nextVal <= latestMin) ||
-                                        (currentTrackValue < latestMax && nextVal >= latestMax)
-                                if (crossedBoost || hitBound) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                            } else {
-                                val hitBound =
-                                    (currentTrackValue > latestMin && nextVal <= latestMin) ||
-                                        (currentTrackValue < latestMax && nextVal >= latestMax)
-                                if (hitBound) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                            }
-                            currentTrackValue = nextVal
-                            latestOnValueChange(nextVal)
-                        }
+                            latestOnValueChange(currentTrackValue)
 
-                        isRailPressed = false
-                        latestOnDragActiveChange(false)
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                    ?: event.changes.firstOrNull()
+                                if (change == null || !change.pressed) {
+                                    change?.consume()
+                                    break
+                                }
+                                change.consume()
+                                val nextVal = resolveEdgeSliderValueFromY(
+                                    localY = change.position.y - trackOffsetInBox,
+                                    trackHeightPx = trackHeightPx,
+                                    minValue = latestMin,
+                                    maxValue = latestMax
+                                )
+                                if (latestMax > 1f) {
+                                    val crossedBoost =
+                                        (currentTrackValue < 1.0f && nextVal >= 1.0f) ||
+                                            (currentTrackValue > 1.0f && nextVal <= 1.0f)
+                                    val hitBound =
+                                        (currentTrackValue > latestMin && nextVal <= latestMin) ||
+                                            (currentTrackValue < latestMax && nextVal >= latestMax)
+                                    if (crossedBoost || hitBound) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                } else {
+                                    val hitBound =
+                                        (currentTrackValue > latestMin && nextVal <= latestMin) ||
+                                            (currentTrackValue < latestMax && nextVal >= latestMax)
+                                    if (hitBound) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                }
+                                currentTrackValue = nextVal
+                                latestOnValueChange(nextVal)
+                            }
+                        } finally {
+                            isRailPressed = false
+                            latestOnDragActiveChange(false)
+                        }
                     }
                 },
             contentAlignment = Alignment.Center
