@@ -328,10 +328,16 @@ fun CastDevicePickerDialog(
                     )
                 }
                 is CastCompatibilityResult.Compatible -> {
-                    val deliveryText = if (compatibilityResult.requiresLocalProxy) {
-                        "Local HTTP stream ready • ${compatibilityResult.resolvedMimeType}"
-                    } else {
-                        "Direct URL stream ready • ${compatibilityResult.resolvedMimeType}"
+                    val isAdaptive = compatibilityResult.resolvedMimeType == "application/x-mpegURL" ||
+                        compatibilityResult.resolvedMimeType == "application/dash+xml"
+                    val dlnaOnlyPresent = castDevices.isEmpty() && dlnaDevices.isNotEmpty()
+                    val deliveryText = when {
+                        compatibilityResult.requiresLocalProxy ->
+                            "Local HTTP stream ready • ${compatibilityResult.resolvedMimeType}"
+                        dlnaOnlyPresent && !isAdaptive ->
+                            "LAN HTTP relay ready for DLNA • ${compatibilityResult.resolvedMimeType}"
+                        else ->
+                            "Direct URL stream ready • ${compatibilityResult.resolvedMimeType}"
                     }
                     val warningLine = compatibilityResult.warnings.joinToString(" ")
                     CastFeedbackBanner(

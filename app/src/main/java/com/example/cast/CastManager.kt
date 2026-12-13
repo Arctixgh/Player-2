@@ -478,7 +478,7 @@ class CastManager(
                             return@launch
                         }
 
-                        val res = dlnaClient.setAvTransportUriAndPlay(
+                        var res = dlnaClient.setAvTransportUriAndPlay(
                             endpoints = endpoints,
                             mediaUrl = targetUrl,
                             title = source.title.ifBlank { "PrismPlay Media" },
@@ -486,8 +486,48 @@ class CastManager(
                             mimeType = compat.resolvedMimeType,
                             isLiveStream = source.isLiveStream,
                             contentLengthBytes = registeredContentLengthBytes,
-                            durationMs = source.durationMs
+                            durationMs = source.durationMs,
+                            isLocalProxyUrl = compat.requiresLocalProxy
                         )
+
+                        val isRemoteHttpSource = !source.isLocalContent &&
+                            (source.uri.startsWith("http://", ignoreCase = true) ||
+                                source.uri.startsWith("https://", ignoreCase = true))
+
+                        if (!res.success && compat.requiresLocalProxy && isRemoteHttpSource && res.upnpErrorCode == 716) {
+                            val proxyHits = localServer.acceptedConnectionCount()
+                            AppLogger.warn(
+                                category = LogCategory.CAST,
+                                component = "DlnaCast",
+                                message = "LAN proxy rejected with Error 716 by ${endpoints.friendlyName} (proxyConnections=$proxyHits); retrying direct URL"
+                            )
+                            localServer.stop()
+                            val directRes = dlnaClient.setAvTransportUriAndPlay(
+                                endpoints = endpoints,
+                                mediaUrl = source.uri,
+                                title = source.title.ifBlank { "PrismPlay Media" },
+                                protocolInfo = compat.dlnaProtocolInfo,
+                                mimeType = compat.resolvedMimeType,
+                                isLiveStream = source.isLiveStream,
+                                contentLengthBytes = registeredContentLengthBytes,
+                                durationMs = source.durationMs,
+                                isLocalProxyUrl = false
+                            )
+                            res = if (directRes.success) {
+                                directRes
+                            } else if (proxyHits == 0) {
+                                // Preserve helpful LAN reachability guidance when renderer never reached localServer
+                                directRes.copy(
+                                    errorMessage = DlnaSsdpAndAvTransportClient.formatResourceNotFoundUserMessage(
+                                        deviceName = endpoints.friendlyName,
+                                        mimeType = compat.resolvedMimeType,
+                                        isLocalProxyUrl = true
+                                    )
+                                )
+                            } else {
+                                directRes
+                            }
+                        }
 
                         if (res.success) {
                             dlnaHasSeenPlaying = false
@@ -508,11 +548,12 @@ class CastManager(
                             }
                             startDlnaPolling(endpoints)
                         } else {
+                            val proxyHits = if (compat.requiresLocalProxy) localServer.acceptedConnectionCount() else -1
                             localServer.stop()
                             AppLogger.warn(
                                 category = LogCategory.CAST,
                                 component = "DlnaCast",
-                                message = "DLNA playback start rejected: ${res.errorMessage}"
+                                message = "DLNA playback start rejected (code=${res.upnpErrorCode}, proxyConnections=$proxyHits): ${res.errorMessage}"
                             )
                             _uiState.update {
                                 it.copy(

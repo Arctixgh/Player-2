@@ -23,16 +23,21 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.net.URI
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 data class ResolvedByteSource(
     val totalBytes: Long,
@@ -429,6 +434,8 @@ class LocalCastMediaServer(
     private val secureRandom = SecureRandom()
     private val registeredEntries = ConcurrentHashMap<String, RegisteredCastEntry>()
     private val activeClientSockets = ConcurrentHashMap.newKeySet<Socket>()
+    private val acceptedConnections = AtomicInteger(0)
+    private val loggedRequestsThisSession = AtomicInteger(0)
 
     @Volatile
     private var serverSocket: ServerSocket? = null
@@ -465,6 +472,8 @@ class LocalCastMediaServer(
 
         stop()
 
+        acceptedConnections.set(0)
+        loggedRequestsThisSession.set(0)
         sessionToken = generateSessionToken()
         val socket = ServerSocket().apply {
             reuseAddress = true
@@ -552,7 +561,11 @@ class LocalCastMediaServer(
     @Synchronized
     fun clearRegisteredEntries() {
         registeredEntries.clear()
+        acceptedConnections.set(0)
+        loggedRequestsThisSession.set(0)
     }
+
+    fun acceptedConnectionCount(): Int = acceptedConnections.get()
 
     fun currentStatus(): LocalCastServerStatus {
         val s = serverSocket
@@ -616,11 +629,20 @@ class LocalCastMediaServer(
                     client.close()
                     break
                 }
+                acceptedConnections.incrementAndGet()
                 client.soTimeout = 20_000
                 activeClientSockets.add(client)
                 pool.execute {
                     try {
                         handleClient(client)
+                    } catch (t: Throwable) {
+                        if (running.get()) {
+                            AppLogger.warn(
+                                category = LogCategory.CAST,
+                                component = "LocalCastMediaServer",
+                                message = "HTTP client handler error from ${client.inetAddress?.hostAddress ?: "unknown"}: ${t.message ?: t.javaClass.simpleName}"
+                            )
+                        }
                     } finally {
                         activeClientSockets.remove(client)
                         try {
@@ -638,31 +660,72 @@ class LocalCastMediaServer(
     }
 
     private fun handleClient(client: Socket) {
+        val remoteIp = client.inetAddress?.hostAddress ?: "unknown"
         val input = BufferedInputStream(client.getInputStream(), 8192)
         val output = BufferedOutputStream(client.getOutputStream(), STREAM_CHUNK_BYTES)
 
-        val headerText = readHttpHeaderBlock(input) ?: return
+        val headerText = readHttpHeaderBlock(input)
+        if (headerText == null) {
+            AppLogger.debug(
+                category = LogCategory.CAST,
+                component = "LocalCastMediaServer",
+                message = "Client $remoteIp closed connection before sending HTTP headers"
+            )
+            return
+        }
         val lines = headerText.split("\r\n", "\n")
         val requestLine = lines.firstOrNull()?.trim().orEmpty()
-        val parts = requestLine.split(' ')
+        val parts = requestLine.split(Regex("\\s+"))
         if (parts.size < 2) {
+            AppLogger.warn(
+                category = LogCategory.CAST,
+                component = "LocalCastMediaServer",
+                message = "HTTP 400 Bad Request from $remoteIp"
+            )
             writeErrorResponse(output, 400, "Bad Request")
             return
         }
 
         val method = parts[0].uppercase(Locale.US)
-        if (method != "GET" && method != "HEAD") {
-            writeErrorResponse(output, 405, "Method Not Allowed", extraHeaders = listOf("Allow: GET, HEAD"))
+        if (method == "OPTIONS") {
+            val sb = StringBuilder().apply {
+                append("HTTP/1.1 200 OK\r\n")
+                append("Date: ").append(formatHttpDate()).append("\r\n")
+                append("Server: ").append(DLNA_SERVER_HEADER).append("\r\n")
+                append("Allow: GET, HEAD, OPTIONS\r\n")
+                append("Access-Control-Allow-Origin: *\r\n")
+                append("Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n")
+                append("Access-Control-Allow-Headers: Range, Content-Type, getcontentFeatures.dlna.org, transferMode.dlna.org\r\n")
+                append("Content-Length: 0\r\n")
+                append("Connection: close\r\n\r\n")
+            }
+            output.write(sb.toString().toByteArray(StandardCharsets.US_ASCII))
+            output.flush()
             return
         }
 
-        val rawTarget = parts[1].substringBefore('?')
+        if (method != "GET" && method != "HEAD") {
+            AppLogger.warn(
+                category = LogCategory.CAST,
+                component = "LocalCastMediaServer",
+                message = "HTTP 405 Method Not Allowed ($method) from $remoteIp"
+            )
+            writeErrorResponse(output, 405, "Method Not Allowed", extraHeaders = listOf("Allow: GET, HEAD, OPTIONS"))
+            return
+        }
+
+        val rawTarget = extractNormalizedPath(parts[1])
         val lowerTarget = rawTarget.lowercase(Locale.US)
         if (rawTarget.contains("..") ||
             lowerTarget.contains("%2e%2e") ||
             rawTarget.contains('\\') ||
             rawTarget.contains('\u0000')
         ) {
+            AppLogger.warn(
+                category = LogCategory.CAST,
+                component = "LocalCastMediaServer",
+                message = "HTTP 403 Forbidden (invalid path) from $remoteIp"
+            )
             writeErrorResponse(output, 403, "Forbidden")
             return
         }
@@ -670,6 +733,11 @@ class LocalCastMediaServer(
         // Expect /cast/<token>/<mediaId>
         val segments = rawTarget.trimStart('/').split('/')
         if (segments.size != 3 || segments[0] != "cast") {
+            AppLogger.warn(
+                category = LogCategory.CAST,
+                component = "LocalCastMediaServer",
+                message = "HTTP 403 Forbidden (unexpected route segments=${segments.size}) from $remoteIp"
+            )
             writeErrorResponse(output, 403, "Forbidden")
             return
         }
@@ -681,6 +749,11 @@ class LocalCastMediaServer(
                 expectedToken.toByteArray(StandardCharsets.UTF_8)
             )
         ) {
+            AppLogger.warn(
+                category = LogCategory.CAST,
+                component = "LocalCastMediaServer",
+                message = "HTTP 403 Forbidden (token mismatch) from $remoteIp"
+            )
             writeErrorResponse(output, 403, "Forbidden")
             return
         }
@@ -688,6 +761,11 @@ class LocalCastMediaServer(
         val mediaId = segments[2]
         val entry = registeredEntries[mediaId]
         if (entry == null) {
+            AppLogger.warn(
+                category = LogCategory.CAST,
+                component = "LocalCastMediaServer",
+                message = "HTTP 404 Not Found ($mediaId not registered) from $remoteIp"
+            )
             writeErrorResponse(output, 404, "Not Found")
             return
         }
@@ -708,6 +786,8 @@ class LocalCastMediaServer(
             serveByteSource(
                 output = output,
                 method = method,
+                remoteIp = remoteIp,
+                mediaId = mediaId,
                 mimeType = entry.mimeType,
                 totalBytes = inlineBytes.size.toLong(),
                 rangeHeader = headers["range"],
@@ -721,6 +801,11 @@ class LocalCastMediaServer(
 
         val resolvedSource = dataOpener.openSource(entry.sourceUri, entry.headers)
         if (resolvedSource == null || resolvedSource.totalBytes <= 0L) {
+            AppLogger.warn(
+                category = LogCategory.CAST,
+                component = "LocalCastMediaServer",
+                message = "HTTP 404 Not Found (source unavailable for $mediaId) from $remoteIp"
+            )
             writeErrorResponse(output, 404, "Not Found")
             return
         }
@@ -728,6 +813,7 @@ class LocalCastMediaServer(
         serveByteSource(
             output = output,
             method = method,
+            remoteIp = remoteIp,
             mediaId = mediaId,
             mimeType = entry.mimeType,
             totalBytes = resolvedSource.totalBytes,
@@ -740,6 +826,7 @@ class LocalCastMediaServer(
     private fun serveByteSource(
         output: OutputStream,
         method: String,
+        remoteIp: String = "",
         mediaId: String = "",
         mimeType: String,
         totalBytes: Long,
@@ -749,6 +836,11 @@ class LocalCastMediaServer(
     ) {
         when (val parsedRange = parseHttpRangeHeader(rangeHeader, totalBytes)) {
             is ParsedHttpRange.Unsatisfiable -> {
+                AppLogger.warn(
+                    category = LogCategory.CAST,
+                    component = "LocalCastMediaServer",
+                    message = "HTTP 416 Range Not Satisfiable from $remoteIp ($rangeHeader / $totalBytes)"
+                )
                 writeErrorResponse(
                     output = output,
                     statusCode = 416,
@@ -780,6 +872,8 @@ class LocalCastMediaServer(
                 val statusLine = if (parsedRange.isPartial) "HTTP/1.1 206 Partial Content" else "HTTP/1.1 200 OK"
                 val headerBuilder = StringBuilder().apply {
                     append(statusLine).append("\r\n")
+                    append("Date: ").append(formatHttpDate()).append("\r\n")
+                    append("Server: ").append(DLNA_SERVER_HEADER).append("\r\n")
                     append("Content-Type: ").append(mimeType).append("\r\n")
                     append("Accept-Ranges: bytes\r\n")
                     append("Content-Length: ").append(lengthToSend).append("\r\n")
@@ -796,6 +890,7 @@ class LocalCastMediaServer(
                         append("transferMode.dlna.org: Streaming\r\n")
                         append("contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n")
                         append("realTimeInfo.dlna.org: DLNA.ORG_TLAG=*\r\n")
+                        append("EXT:\r\n")
                     }
                     append("Access-Control-Allow-Origin: *\r\n")
                     append("Access-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges, Content-Type\r\n")
@@ -803,11 +898,21 @@ class LocalCastMediaServer(
                     append("Connection: close\r\n\r\n")
                 }
 
-                AppLogger.debug(
-                    category = LogCategory.CAST,
-                    component = "LocalCastMediaServer",
-                    message = "TV $method $mediaId -> HTTP $statusCode (${rangeHeader ?: "full"}, len=$lengthToSend)"
-                )
+                val reqCount = loggedRequestsThisSession.incrementAndGet()
+                val reqSummary = "TV ($remoteIp) $method $mediaId -> HTTP $statusCode (${rangeHeader ?: "full"}, len=$lengthToSend)"
+                if (method == "HEAD" || reqCount <= 5) {
+                    AppLogger.info(
+                        category = LogCategory.CAST,
+                        component = "LocalCastMediaServer",
+                        message = reqSummary
+                    )
+                } else {
+                    AppLogger.debug(
+                        category = LogCategory.CAST,
+                        component = "LocalCastMediaServer",
+                        message = reqSummary
+                    )
+                }
 
                 try {
                     output.write(headerBuilder.toString().toByteArray(StandardCharsets.US_ASCII))
@@ -903,6 +1008,31 @@ class LocalCastMediaServer(
     companion object {
         const val STREAM_CHUNK_BYTES = 64 * 1024
         private const val MAX_HEADER_BYTES = 32 * 1024
+        private const val DLNA_SERVER_HEADER = "Android/15 UPnP/1.1 DLNADOC/1.50 PrismPlay/1.0"
+
+        internal fun extractNormalizedPath(rawRequestTarget: String): String {
+            val trimmed = rawRequestTarget.trim()
+            val pathPart = if (trimmed.startsWith("http://", ignoreCase = true) ||
+                trimmed.startsWith("https://", ignoreCase = true)
+            ) {
+                try {
+                    URI(trimmed).rawPath.orEmpty()
+                } catch (_: Throwable) {
+                    val afterScheme = trimmed.substringAfter("://", "")
+                    val slashIdx = afterScheme.indexOf('/')
+                    if (slashIdx >= 0) afterScheme.substring(slashIdx) else ""
+                }
+            } else {
+                trimmed
+            }
+            return pathPart.substringBefore('?').substringBefore('#')
+        }
+
+        private fun formatHttpDate(): String {
+            val sdf = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US)
+            sdf.timeZone = TimeZone.getTimeZone("GMT")
+            return sdf.format(Date())
+        }
 
         fun parseHttpRangeHeader(rangeHeader: String?, totalLength: Long): ParsedHttpRange {
             if (totalLength <= 0L) {

@@ -250,5 +250,133 @@ class DlnaProtocolTest {
         assertTrue(hlsMsg.contains("HLS") && hlsMsg.contains("Chromecast"))
         val genericMsg = DlnaSsdpAndAvTransportClient.formatIllegalMimeUserMessage("BRAVIA", "video/webm")
         assertTrue(genericMsg.contains("video/webm") && genericMsg.contains("714"))
+
+        val hls716 = DlnaSsdpAndAvTransportClient.formatResourceNotFoundUserMessage(
+            deviceName = "Sibu",
+            mimeType = "application/x-mpegURL",
+            isLocalProxyUrl = false
+        )
+        assertTrue(hls716.contains("HLS/DASH") && hls716.contains("716"))
+
+        val proxy716 = DlnaSsdpAndAvTransportClient.formatResourceNotFoundUserMessage(
+            deviceName = "Sibu",
+            mimeType = "video/mp4",
+            isLocalProxyUrl = true
+        )
+        assertTrue(proxy716.contains("Wi-Fi") && proxy716.contains("716"))
+
+        val minimalDidl = DlnaSsdpAndAvTransportClient.buildDidlLiteMetadata(
+            title = "Clip",
+            mediaUrl = "http://192.168.1.15:8080/v.mp4",
+            protocolInfo = "http-get:*:video/mp4:*",
+            contentLengthBytes = 1024L,
+            durationMs = 60_000L,
+            minimal = true
+        )
+        assertTrue(minimalDidl.contains("xmlns:dlna=\"urn:schemas-dlna-org:metadata-1-0/\""))
+        assertTrue(minimalDidl.contains("<upnp:class>object.item.videoItem</upnp:class>"))
+        assertFalse(minimalDidl.contains("size=\"1024\""))
+        assertFalse(minimalDidl.contains("duration=\"00:01:00\""))
+    }
+
+    @Test
+    fun `setAvTransportUriAndPlay falls back to relaxed metadata when renderer returns 716 on strict DLNA flags`() {
+        val serverSocket = java.net.ServerSocket(0, 10, java.net.InetAddress.getByName("127.0.0.1"))
+        val setAttempts = java.util.concurrent.atomic.AtomicInteger(0)
+        val sawPlay = java.util.concurrent.atomic.AtomicBoolean(false)
+        val serverThread = Thread {
+            while (!serverSocket.isClosed) {
+                val client = try {
+                    serverSocket.accept()
+                } catch (_: Throwable) {
+                    break
+                }
+                client.use { sock ->
+                    val input = sock.getInputStream()
+                    val reqBytes = java.io.ByteArrayOutputStream()
+                    val headerBuf = ByteArray(4096)
+                    var headerEnd = -1
+                    var totalRead = 0
+                    while (headerEnd < 0) {
+                        val n = input.read(headerBuf)
+                        if (n <= 0) break
+                        reqBytes.write(headerBuf, 0, n)
+                        totalRead += n
+                        val str = reqBytes.toString("UTF-8")
+                        val idx = str.indexOf("\r\n\r\n")
+                        if (idx >= 0) headerEnd = idx + 4
+                    }
+                    val fullHeader = reqBytes.toString("UTF-8")
+                    val contentLength = Regex("Content-Length:\\s*(\\d+)", RegexOption.IGNORE_CASE)
+                        .find(fullHeader)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                    while (headerEnd >= 0 && reqBytes.size() - headerEnd < contentLength) {
+                        val n = input.read(headerBuf)
+                        if (n <= 0) break
+                        reqBytes.write(headerBuf, 0, n)
+                    }
+                    val fullReq = reqBytes.toString("UTF-8")
+                    val body = if (headerEnd >= 0 && fullReq.length >= headerEnd) fullReq.substring(headerEnd) else ""
+
+                    val (statusLine, respXml) = when {
+                        fullReq.contains("AVTransport:1#Stop") -> {
+                            "HTTP/1.1 200 OK" to "<s:Envelope><s:Body><u:StopResponse/></s:Body></s:Envelope>"
+                        }
+                        fullReq.contains("AVTransport:1#SetAVTransportURI") -> {
+                            setAttempts.incrementAndGet()
+                            if (body.contains("DLNA.ORG_OP=01")) {
+                                "HTTP/1.1 500 Internal Server Error" to
+                                    "<s:Envelope><s:Body><s:Fault><detail><UPnPError><errorCode>716</errorCode><errorDescription>Resource not found</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>"
+                            } else {
+                                "HTTP/1.1 200 OK" to "<s:Envelope><s:Body><u:SetAVTransportURIResponse/></s:Body></s:Envelope>"
+                            }
+                        }
+                        fullReq.contains("AVTransport:1#Play") -> {
+                            sawPlay.set(true)
+                            "HTTP/1.1 200 OK" to "<s:Envelope><s:Body><u:PlayResponse/></s:Body></s:Envelope>"
+                        }
+                        else -> "HTTP/1.1 200 OK" to "<ok/>"
+                    }
+                    val respBytes = respXml.toByteArray(Charsets.UTF_8)
+                    val httpResp = "$statusLine\r\nContent-Type: text/xml; charset=\"utf-8\"\r\nContent-Length: ${respBytes.size}\r\nConnection: close\r\n\r\n"
+                    sock.getOutputStream().write(httpResp.toByteArray(Charsets.US_ASCII))
+                    sock.getOutputStream().write(respBytes)
+                    sock.getOutputStream().flush()
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+
+        try {
+            val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO)
+            val client = DlnaSsdpAndAvTransportClient(ctx, scope)
+            val endpoints = DlnaDeviceEndpoints(
+                udn = "uuid:mock-win-dmr",
+                locationUrl = "http://127.0.0.1:${serverSocket.localPort}/desc.xml",
+                avTransportControlUrl = "http://127.0.0.1:${serverSocket.localPort}/upnp/control/AVTransport",
+                friendlyName = "Sibu"
+            )
+            val result = kotlinx.coroutines.runBlocking {
+                client.setAvTransportUriAndPlay(
+                    endpoints = endpoints,
+                    mediaUrl = "http://127.0.0.1:8080/cast/tok/media.mp4",
+                    title = "Test Video",
+                    protocolInfo = "http-get:*:video/mp4:DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000",
+                    mimeType = "video/mp4",
+                    isLiveStream = false,
+                    contentLengthBytes = 123456L,
+                    durationMs = 60_000L,
+                    isLocalProxyUrl = true
+                )
+            }
+            assertTrue("Expected 716 fallback to succeed, got: ${result.errorMessage}", result.success)
+            assertEquals(2, setAttempts.get())
+            assertTrue(sawPlay.get())
+        } finally {
+            serverSocket.close()
+            serverThread.interrupt()
+        }
     }
 }

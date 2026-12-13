@@ -354,6 +354,40 @@ class LocalCastMediaServerTest {
         }
     }
 
+    @Test
+    fun `server supports absolute URI request targets OPTIONS and tracks connection count`() {
+        val payload = "AbsoluteUriDlnaPayload".toByteArray(StandardCharsets.US_ASCII)
+        val srv = LocalCastMediaServer(fakeOpener("content://local/win.mp4" to payload))
+        server = srv
+        val status = srv.start(InetAddress.getByName("127.0.0.1"))
+        val fullUrl = srv.registerMedia("content://local/win.mp4", "video/mp4")!!
+        assertEquals(0, srv.acceptedConnectionCount())
+
+        // Absolute-URI form sent by some DLNA / Windows DMR HTTP stacks
+        Socket("127.0.0.1", status.port).use { socket ->
+            val rawReq = "GET $fullUrl HTTP/1.1\r\nHost: 127.0.0.1:${status.port}\r\nConnection: close\r\n\r\n"
+            socket.getOutputStream().write(rawReq.toByteArray(StandardCharsets.US_ASCII))
+            socket.getOutputStream().flush()
+            val responseText = String(socket.getInputStream().readBytes(), StandardCharsets.US_ASCII)
+            assertTrue(responseText.startsWith("HTTP/1.1 200 OK"))
+            assertTrue(responseText.contains("Server: Android/15 UPnP/1.1 DLNADOC/1.50 PrismPlay/1.0"))
+            assertTrue(responseText.contains("Date: "))
+            assertTrue(responseText.endsWith("AbsoluteUriDlnaPayload"))
+        }
+
+        // OPTIONS probe
+        Socket("127.0.0.1", status.port).use { socket ->
+            val rawReq = "OPTIONS $fullUrl HTTP/1.1\r\nHost: 127.0.0.1:${status.port}\r\nConnection: close\r\n\r\n"
+            socket.getOutputStream().write(rawReq.toByteArray(StandardCharsets.US_ASCII))
+            socket.getOutputStream().flush()
+            val responseText = String(socket.getInputStream().readBytes(), StandardCharsets.US_ASCII)
+            assertTrue(responseText.startsWith("HTTP/1.1 200 OK"))
+            assertTrue(responseText.contains("Allow: GET, HEAD, OPTIONS"))
+        }
+
+        assertTrue(srv.acceptedConnectionCount() >= 2)
+    }
+
     private fun fakeOpener(vararg entries: Pair<String, ByteArray>): CastMediaDataOpener {
         val map = entries.toMap()
         return object : CastMediaDataOpener {

@@ -309,9 +309,10 @@ class DlnaSsdpAndAvTransportClient(
         mimeType: String = "video/mp4",
         isLiveStream: Boolean = false,
         contentLengthBytes: Long? = null,
-        durationMs: Long = 0L
+        durationMs: Long = 0L,
+        isLocalProxyUrl: Boolean = false
     ): DlnaActionResult = withContext(Dispatchers.IO) {
-        // Pre-stop any stale or locked renderer session (critical for Sony BRAVIA TVs).
+        // Pre-stop any stale or locked renderer session (critical for Sony BRAVIA & Windows DMR).
         val preStop = stop(endpoints)
         if (preStop.success) {
             delay(250L)
@@ -327,8 +328,10 @@ class DlnaSsdpAndAvTransportClient(
         var lastSetRes = Triple<Boolean, String?, Int?>(false, "TV rejected media stream", null)
         var accepted = false
         var acceptedProtocolInfo: String? = null
+        var resourceNotFoundRetries = 0
 
-        outer@ for (candidateProtocol in candidates) {
+        outer@ for ((idx, candidateProtocol) in candidates.withIndex()) {
+            val useMinimalMetadata = idx > 0
             val metadataXml = if (candidateProtocol == null) {
                 ""
             } else {
@@ -336,8 +339,9 @@ class DlnaSsdpAndAvTransportClient(
                     title = title,
                     mediaUrl = mediaUrl,
                     protocolInfo = candidateProtocol,
-                    contentLengthBytes = contentLengthBytes,
-                    durationMs = durationMs
+                    contentLengthBytes = if (useMinimalMetadata) null else contentLengthBytes,
+                    durationMs = if (useMinimalMetadata) 0L else durationMs,
+                    minimal = useMinimalMetadata
                 )
             }
             val setBody = buildSoapBody(
@@ -372,14 +376,55 @@ class DlnaSsdpAndAvTransportClient(
                     // Try next relaxed/alias protocolInfo candidate
                     break
                 }
+                if (code == 716 && resourceNotFoundRetries < 2) {
+                    // Some renderers (e.g. Windows DMR, LG webOS) return 716 when rejecting
+                    // strict DLNA 4th-field flags or DIDL-Lite attributes. Try simplified + empty metadata.
+                    resourceNotFoundRetries++
+                    break
+                }
+                break@outer
+            }
+
+            // On 716 after trying primary + first relaxed candidate, jump directly to empty metadata
+            if (lastSetRes.third == 716 && resourceNotFoundRetries == 2 && candidateProtocol != null) {
+                val emptySetBody = buildSoapBody(
+                    serviceType = TARGET_AV_TRANSPORT,
+                    action = "SetAVTransportURI",
+                    innerXml = "<InstanceID>0</InstanceID>" +
+                        "<CurrentURI>${escapeXml(mediaUrl)}</CurrentURI>" +
+                        "<CurrentURIMetaData></CurrentURIMetaData>"
+                )
+                val emptyRes = executeSoapAction(
+                    endpoints.avTransportControlUrl,
+                    TARGET_AV_TRANSPORT,
+                    "SetAVTransportURI",
+                    emptySetBody
+                )
+                if (emptyRes.first) {
+                    accepted = true
+                    acceptedProtocolInfo = null
+                } else {
+                    lastSetRes = Triple(false, emptyRes.third, emptyRes.fourth)
+                }
                 break@outer
             }
         }
 
         if (!accepted) {
             val code = lastSetRes.third
+            AppLogger.warn(
+                category = LogCategory.CAST,
+                component = "DlnaCast",
+                message = "SetAVTransportURI rejected by ${endpoints.friendlyName} (code=$code, proxy=$isLocalProxyUrl, sinkMimes=${endpoints.supportedSinkMimeTypes.size})",
+                details = lastSetRes.second.orEmpty()
+            )
             val friendlyMsg = when (code) {
                 714 -> formatIllegalMimeUserMessage(endpoints.friendlyName, mimeType)
+                716 -> formatResourceNotFoundUserMessage(
+                    deviceName = endpoints.friendlyName,
+                    mimeType = mimeType,
+                    isLocalProxyUrl = isLocalProxyUrl
+                )
                 705 -> "${endpoints.friendlyName} reported Transport Locked (Error 705). Switch the TV away from broadcast/another app or wait a moment, then retry."
                 else -> lastSetRes.second ?: "TV rejected SetAVTransportURI"
             }
@@ -389,7 +434,7 @@ class DlnaSsdpAndAvTransportClient(
         AppLogger.info(
             category = LogCategory.CAST,
             component = "DlnaCast",
-            message = "SetAVTransportURI accepted by ${endpoints.friendlyName} (proto=${acceptedProtocolInfo ?: "empty_metadata"}, size=$contentLengthBytes)"
+            message = "SetAVTransportURI accepted by ${endpoints.friendlyName} (proto=${acceptedProtocolInfo ?: "empty_metadata"}, size=$contentLengthBytes, proxy=$isLocalProxyUrl)"
         )
 
         var playRes = DlnaActionResult(false, "TV rejected Play")
@@ -403,10 +448,20 @@ class DlnaSsdpAndAvTransportClient(
             }
         }
         if (!playRes.success) {
-            val msg = if (playRes.upnpErrorCode == 705) {
-                "${endpoints.friendlyName} reported Transport Locked (Error 705). Wait a moment or exit the active TV input and retry."
-            } else {
-                playRes.errorMessage
+            AppLogger.warn(
+                category = LogCategory.CAST,
+                component = "DlnaCast",
+                message = "Play rejected by ${endpoints.friendlyName} (code=${playRes.upnpErrorCode})",
+                details = playRes.errorMessage.orEmpty()
+            )
+            val msg = when (playRes.upnpErrorCode) {
+                705 -> "${endpoints.friendlyName} reported Transport Locked (Error 705). Wait a moment or exit the active TV input and retry."
+                716 -> formatResourceNotFoundUserMessage(
+                    deviceName = endpoints.friendlyName,
+                    mimeType = mimeType,
+                    isLocalProxyUrl = isLocalProxyUrl
+                )
+                else -> playRes.errorMessage
             }
             return@withContext playRes.copy(errorMessage = msg)
         }
@@ -698,29 +753,31 @@ class DlnaSsdpAndAvTransportClient(
             mediaUrl: String,
             protocolInfo: String,
             contentLengthBytes: Long? = null,
-            durationMs: Long = 0L
+            durationMs: Long = 0L,
+            minimal: Boolean = false
         ): String {
             val safeTitle = escapeXml(title.ifBlank { "PrismPlay Media" })
             val safeUrl = escapeXml(mediaUrl)
             val safeProto = escapeXml(protocolInfo)
-            val itemClass = if (protocolInfo.contains("audio/", ignoreCase = true)) {
-                "object.item.audioItem.musicTrack"
-            } else {
-                "object.item.videoItem.movie"
+            val itemClass = when {
+                protocolInfo.contains("audio/", ignoreCase = true) -> "object.item.audioItem.musicTrack"
+                minimal -> "object.item.videoItem"
+                else -> "object.item.videoItem.movie"
             }
-            val sizeAttr = if (contentLengthBytes != null && contentLengthBytes > 0L) {
+            val sizeAttr = if (!minimal && contentLengthBytes != null && contentLengthBytes > 0L) {
                 " size=\"$contentLengthBytes\""
             } else {
                 ""
             }
-            val durationAttr = if (durationMs > 0L) {
+            val durationAttr = if (!minimal && durationMs > 0L) {
                 " duration=\"${formatUpnpDuration(durationMs)}\""
             } else {
                 ""
             }
             return "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" " +
                 "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" " +
-                "xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">" +
+                "xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" " +
+                "xmlns:dlna=\"urn:schemas-dlna-org:metadata-1-0/\">" +
                 "<item id=\"0\" parentID=\"-1\" restricted=\"1\">" +
                 "<dc:title>$safeTitle</dc:title>" +
                 "<upnp:class>$itemClass</upnp:class>" +
@@ -819,6 +876,22 @@ class DlnaSsdpAndAvTransportClient(
                     "$deviceName does not support live HLS playlists over DLNA (Error 714). Use Chromecast for live IPTV streams, or cast progressive MP4/MKV videos."
                 else ->
                     "$deviceName cannot play this media format ($mimeType) over DLNA (Error 714)."
+            }
+        }
+
+        fun formatResourceNotFoundUserMessage(
+            deviceName: String,
+            mimeType: String,
+            isLocalProxyUrl: Boolean = false
+        ): String {
+            val lower = mimeType.lowercase(Locale.US)
+            return when {
+                lower.contains("mpegurl") || lower.contains("hls") || lower.contains("dash") ->
+                    "$deviceName cannot open live HLS/DASH playlists over DLNA (Error 716). Use Chromecast for live IPTV channels, or cast progressive MP4/MKV videos."
+                isLocalProxyUrl ->
+                    "$deviceName could not reach the local stream from your phone (Error 716). Ensure both devices are on the same Wi-Fi (Private network on Windows, AP Isolation off)."
+                else ->
+                    "$deviceName could not reach or play this media URL (Error 716). Try casting a local MP4 video or use Chromecast."
             }
         }
 
