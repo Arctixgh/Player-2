@@ -1489,9 +1489,13 @@ fun ApexVideoPlayerView(
                     .align(if (isLandscape) Alignment.TopStart else Alignment.TopCenter)
                     .safeDrawingPadding()
                     .padding(
-                        start = 14.dp,
+                        start = if (isLandscape && controlsVisible && !state.isLocked) 68.dp else 14.dp,
                         end = 14.dp,
-                        top = if (controlsVisible && !state.isLocked) 76.dp else 18.dp
+                        top = if (controlsVisible && !state.isLocked) {
+                            if (isLandscape) 94.dp else 88.dp
+                        } else {
+                            18.dp
+                        }
                     )
             )
 

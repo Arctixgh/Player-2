@@ -2130,7 +2130,7 @@ private fun EdgeVerticalSliderRail(
         animationSpec = tween(140),
         label = "edgeSliderWidth"
     )
-    val trackHeight = if (compactHeight) 96.dp else 118.dp
+    val trackHeight = if (compactHeight) 82.dp else 118.dp
     val normProgress = ((value - minValue) / (maxValue - minValue).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
 
     Row(

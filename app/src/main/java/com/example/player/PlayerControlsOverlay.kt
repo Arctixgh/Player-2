@@ -825,11 +825,15 @@ fun PlayerControlsOverlay(
                         }
                     }
 
-                    // Active Status Pills (clean minimal floating pills shared across Portrait and Landscape)
+                    // Active Status Pills (indented past edge sliders in landscape so they align under title and never collide)
                     if (hasActiveBadges) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(
+                                    start = if (isWideBounds) topIconSize + topBarSpacing else 0.dp,
+                                    end = if (isWideBounds) 52.dp else 0.dp
+                                )
                                 .horizontalScroll(rememberScrollState())
                                 .testTag("player_status_indicators_row"),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -852,202 +856,224 @@ fun PlayerControlsOverlay(
                     }
                 }
 
-                // 2. WEIGHTED CENTER TRANSPORT CONTROLS (never overlaps top or bottom bar)
+                // 2. WEIGHTED CENTER TRANSPORT CONTROLS + IPTV ZAPPER CAPSULE (stacked in a Column so they never overlap)
+                val isIptvActive = state.isIptvLiveSession && iptvSessionState.isActive
+                val showChDown = HudControlId.IPTV_CHANNEL_DOWN.id !in hudHiddenControls
+                val showChUp = HudControlId.IPTV_CHANNEL_UP.id !in hudHiddenControls
+                val showChBrowser = HudControlId.IPTV_CHANNEL_BROWSER.id !in hudHiddenControls
+                val showLiveEpgBtn = HudControlId.IPTV_LIVE_EPG.id !in hudHiddenControls
+                val showIptvZapperBar = isIptvActive && (showChDown || showChUp || showChBrowser || showLiveEpgBtn)
+
                 val showPrevious = !state.isStandaloneStreamOnly && HudControlId.PREVIOUS_TRACK.id !in hudHiddenControls
                 val showNext = !state.isStandaloneStreamOnly && HudControlId.NEXT_TRACK.id !in hudHiddenControls
-                val sideControlSize = if (isCompactHeight) 48.dp else if (isWideBounds) 52.dp else 48.dp
-                val playControlSize = if (isCompactHeight) 58.dp else 64.dp
-                val transportSpacing = if (isWideBounds) 24.dp else 10.dp
+                val sideControlSize = when {
+                    isCompactHeight && showIptvZapperBar -> 42.dp
+                    isCompactHeight -> 48.dp
+                    isWideBounds -> 52.dp
+                    else -> 48.dp
+                }
+                val playControlSize = when {
+                    isCompactHeight && showIptvZapperBar -> 50.dp
+                    isCompactHeight -> 58.dp
+                    else -> 64.dp
+                }
+                val transportSpacing = if (isWideBounds) 22.dp else 10.dp
+                val centerStackSpacing = if (isCompactHeight) 8.dp else 16.dp
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
+                        .weight(1f)
+                        .padding(horizontal = if (isWideBounds) 52.dp else 0.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(transportSpacing),
-                        modifier = Modifier.onGloballyPositioned {
-                            onRegisterTargetBounds(WalkthroughTargetId.TRANSPORT_CENTER, it.boundsInWindow())
-                        }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(centerStackSpacing, Alignment.CenterVertically)
                     ) {
-                        if (showPrevious) {
-                            PlayerCircleIconButton(
-                                icon = Icons.Default.SkipPrevious,
-                                contentDescription = "Previous video",
-                                size = sideControlSize,
-                                iconSize = if (isCompactHeight) 24.dp else 26.dp,
-                                enabled = hasPrevious,
-                                onClick = {
-                                    onPrevious()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier.testTag("player_previous_button")
-                            )
-                        }
-
-                        PlayerCircleIconButton(
-                            icon = Icons.Default.Replay10,
-                            contentDescription = "Rewind ${seekStepSec}s",
-                            size = sideControlSize,
-                            iconSize = if (isCompactHeight) 24.dp else 26.dp,
-                            onClick = {
-                                onSeekBy(-seekStepSec * 1000L)
-                                onUserInteraction()
-                            },
-                            modifier = Modifier.testTag("player_rewind_button")
-                        )
-
-                        if (state.isBuffering) {
-                            Surface(
-                                modifier = Modifier
-                                    .size(playControlSize)
-                                    .testTag("player_center_buffering_indicator"),
-                                shape = CircleShape,
-                                color = PlayerPalette.overlayPill,
-                                border = BorderStroke(1.dp, PlayerPalette.borderStrong)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(if (isCompactHeight) 24.dp else 28.dp),
-                                        color = PlayerPalette.accent,
-                                        strokeWidth = 2.5.dp
-                                    )
-                                }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(transportSpacing),
+                            modifier = Modifier.onGloballyPositioned {
+                                onRegisterTargetBounds(WalkthroughTargetId.TRANSPORT_CENTER, it.boundsInWindow())
                             }
-                        } else {
-                            Surface(
-                                onClick = {
-                                    onPlayPause()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier
-                                    .size(playControlSize)
-                                    .testTag("player_play_pause_button"),
-                                shape = CircleShape,
-                                color = PlayerPalette.accent
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        contentDescription = if (state.isPlaying) "Pause" else "Play",
-                                        tint = PlayerPalette.onAccent,
-                                        modifier = Modifier.size(if (isCompactHeight) 30.dp else 34.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        PlayerCircleIconButton(
-                            icon = Icons.Default.Forward10,
-                            contentDescription = "Forward ${seekStepSec}s",
-                            size = sideControlSize,
-                            iconSize = if (isCompactHeight) 24.dp else 26.dp,
-                            onClick = {
-                                onSeekBy(seekStepSec * 1000L)
-                                onUserInteraction()
-                            },
-                            modifier = Modifier.testTag("player_forward_button")
-                        )
-
-                        if (showNext) {
-                            PlayerCircleIconButton(
-                                icon = Icons.Default.SkipNext,
-                                contentDescription = "Next video",
-                                size = sideControlSize,
-                                iconSize = if (isCompactHeight) 24.dp else 26.dp,
-                                enabled = hasNext,
-                                onClick = {
-                                    onNext()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier.testTag("player_next_button")
-                            )
-                        }
-                    }
-
-                    // In-Player IPTV Channel Zapper & Guide Remote Capsule (visible ONLY during IPTV live sessions)
-                    val isIptvActive = state.isIptvLiveSession && iptvSessionState.isActive
-                    val showChDown = HudControlId.IPTV_CHANNEL_DOWN.id !in hudHiddenControls
-                    val showChUp = HudControlId.IPTV_CHANNEL_UP.id !in hudHiddenControls
-                    val showChBrowser = HudControlId.IPTV_CHANNEL_BROWSER.id !in hudHiddenControls
-                    val showLiveEpgBtn = HudControlId.IPTV_LIVE_EPG.id !in hudHiddenControls
-                    if (isIptvActive && (showChDown || showChUp || showChBrowser || showLiveEpgBtn)) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = PlayerPalette.surface.copy(alpha = 0.92f),
-                            border = BorderStroke(1.dp, PlayerPalette.borderStrong),
-                            shadowElevation = 12.dp,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = if (isCompactHeight) 4.dp else 10.dp)
-                                .testTag("player_iptv_zapper_bar")
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 6.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                if (showChDown) {
-                                    IptvZapperPillButton(
-                                        icon = Icons.Default.KeyboardArrowDown,
-                                        label = "CH-",
-                                        enabled = iptvSessionState.hasPreviousChannel,
-                                        contentDescription = "Channel Down",
-                                        onClick = {
-                                            onIptvChannelDown()
-                                            onUserInteraction()
-                                        },
-                                        modifier = Modifier.testTag("player_iptv_channel_down_button")
-                                    )
-                                }
-                                if (showChBrowser) {
-                                    val channelsLabel = if (iptvSessionState.totalChannels > 1 && isWideBounds) {
-                                        "Channels ${iptvSessionState.currentIndex + 1}/${iptvSessionState.totalChannels}"
-                                    } else {
-                                        "Channels"
+                            if (showPrevious) {
+                                PlayerCircleIconButton(
+                                    icon = Icons.Default.SkipPrevious,
+                                    contentDescription = "Previous video",
+                                    size = sideControlSize,
+                                    iconSize = if (isCompactHeight) 22.dp else 26.dp,
+                                    enabled = hasPrevious,
+                                    onClick = {
+                                        onPrevious()
+                                        onUserInteraction()
+                                    },
+                                    modifier = Modifier.testTag("player_previous_button")
+                                )
+                            }
+
+                            PlayerCircleIconButton(
+                                icon = Icons.Default.Replay10,
+                                contentDescription = "Rewind ${seekStepSec}s",
+                                size = sideControlSize,
+                                iconSize = if (isCompactHeight) 22.dp else 26.dp,
+                                onClick = {
+                                    onSeekBy(-seekStepSec * 1000L)
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier.testTag("player_rewind_button")
+                            )
+
+                            if (state.isBuffering) {
+                                Surface(
+                                    modifier = Modifier
+                                        .size(playControlSize)
+                                        .testTag("player_center_buffering_indicator"),
+                                    shape = CircleShape,
+                                    color = PlayerPalette.overlayPill,
+                                    border = BorderStroke(1.dp, PlayerPalette.borderStrong)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(if (isCompactHeight) 22.dp else 28.dp),
+                                            color = PlayerPalette.accent,
+                                            strokeWidth = 2.5.dp
+                                        )
                                     }
-                                    IptvZapperPillButton(
-                                        icon = Icons.Default.LiveTv,
-                                        label = channelsLabel,
-                                        enabled = true,
-                                        accent = true,
-                                        contentDescription = "Open Channel Browser",
-                                        onClick = {
-                                            onOpenChannelBrowser()
-                                            onUserInteraction()
-                                        },
-                                        modifier = Modifier.testTag("player_iptv_channel_browser_button")
-                                    )
                                 }
-                                if (showLiveEpgBtn) {
-                                    IptvZapperPillButton(
-                                        icon = Icons.Default.Schedule,
-                                        label = "TV Guide",
-                                        enabled = true,
-                                        contentDescription = "Open Live EPG Guide",
-                                        onClick = {
-                                            onOpenLiveEpgOverlay()
-                                            onUserInteraction()
-                                        },
-                                        modifier = Modifier.testTag("player_iptv_live_epg_button")
-                                    )
+                            } else {
+                                Surface(
+                                    onClick = {
+                                        onPlayPause()
+                                        onUserInteraction()
+                                    },
+                                    modifier = Modifier
+                                        .size(playControlSize)
+                                        .testTag("player_play_pause_button"),
+                                    shape = CircleShape,
+                                    color = PlayerPalette.accent
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            contentDescription = if (state.isPlaying) "Pause" else "Play",
+                                            tint = PlayerPalette.onAccent,
+                                            modifier = Modifier.size(if (isCompactHeight && showIptvZapperBar) 26.dp else if (isCompactHeight) 30.dp else 34.dp)
+                                        )
+                                    }
                                 }
-                                if (showChUp) {
-                                    IptvZapperPillButton(
-                                        icon = Icons.Default.KeyboardArrowUp,
-                                        label = "CH+",
-                                        enabled = iptvSessionState.hasNextChannel,
-                                        contentDescription = "Channel Up",
-                                        onClick = {
-                                            onIptvChannelUp()
-                                            onUserInteraction()
-                                        },
-                                        modifier = Modifier.testTag("player_iptv_channel_up_button")
-                                    )
+                            }
+
+                            PlayerCircleIconButton(
+                                icon = Icons.Default.Forward10,
+                                contentDescription = "Forward ${seekStepSec}s",
+                                size = sideControlSize,
+                                iconSize = if (isCompactHeight) 22.dp else 26.dp,
+                                onClick = {
+                                    onSeekBy(seekStepSec * 1000L)
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier.testTag("player_forward_button")
+                            )
+
+                            if (showNext) {
+                                PlayerCircleIconButton(
+                                    icon = Icons.Default.SkipNext,
+                                    contentDescription = "Next video",
+                                    size = sideControlSize,
+                                    iconSize = if (isCompactHeight) 22.dp else 26.dp,
+                                    enabled = hasNext,
+                                    onClick = {
+                                        onNext()
+                                        onUserInteraction()
+                                    },
+                                    modifier = Modifier.testTag("player_next_button")
+                                )
+                            }
+                        }
+
+                        // In-Player IPTV Channel Zapper & Guide Remote Capsule (stacked cleanly below transport row)
+                        if (showIptvZapperBar) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = PlayerPalette.surface.copy(alpha = 0.92f),
+                                border = BorderStroke(1.dp, PlayerPalette.borderStrong),
+                                shadowElevation = 10.dp,
+                                modifier = Modifier.testTag("player_iptv_zapper_bar")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(
+                                            horizontal = if (isCompactHeight) 5.dp else 6.dp,
+                                            vertical = if (isCompactHeight) 3.dp else 5.dp
+                                        ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    if (showChDown) {
+                                        IptvZapperPillButton(
+                                            icon = Icons.Default.KeyboardArrowDown,
+                                            label = "CH-",
+                                            enabled = iptvSessionState.hasPreviousChannel,
+                                            compact = isCompactHeight,
+                                            contentDescription = "Channel Down",
+                                            onClick = {
+                                                onIptvChannelDown()
+                                                onUserInteraction()
+                                            },
+                                            modifier = Modifier.testTag("player_iptv_channel_down_button")
+                                        )
+                                    }
+                                    if (showChBrowser) {
+                                        val channelsLabel = if (iptvSessionState.totalChannels > 1 && isWideBounds) {
+                                            "Channels ${iptvSessionState.currentIndex + 1}/${iptvSessionState.totalChannels}"
+                                        } else {
+                                            "Channels"
+                                        }
+                                        IptvZapperPillButton(
+                                            icon = Icons.Default.LiveTv,
+                                            label = channelsLabel,
+                                            enabled = true,
+                                            accent = true,
+                                            compact = isCompactHeight,
+                                            contentDescription = "Open Channel Browser",
+                                            onClick = {
+                                                onOpenChannelBrowser()
+                                                onUserInteraction()
+                                            },
+                                            modifier = Modifier.testTag("player_iptv_channel_browser_button")
+                                        )
+                                    }
+                                    if (showLiveEpgBtn) {
+                                        IptvZapperPillButton(
+                                            icon = Icons.Default.Schedule,
+                                            label = "TV Guide",
+                                            enabled = true,
+                                            compact = isCompactHeight,
+                                            contentDescription = "Open Live EPG Guide",
+                                            onClick = {
+                                                onOpenLiveEpgOverlay()
+                                                onUserInteraction()
+                                            },
+                                            modifier = Modifier.testTag("player_iptv_live_epg_button")
+                                        )
+                                    }
+                                    if (showChUp) {
+                                        IptvZapperPillButton(
+                                            icon = Icons.Default.KeyboardArrowUp,
+                                            label = "CH+",
+                                            enabled = iptvSessionState.hasNextChannel,
+                                            compact = isCompactHeight,
+                                            contentDescription = "Channel Up",
+                                            onClick = {
+                                                onIptvChannelUp()
+                                                onUserInteraction()
+                                            },
+                                            modifier = Modifier.testTag("player_iptv_channel_up_button")
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1352,7 +1378,8 @@ private fun IptvZapperPillButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    accent: Boolean = false
+    accent: Boolean = false,
+    compact: Boolean = false
 ) {
     Surface(
         onClick = onClick,
@@ -1371,10 +1398,13 @@ private fun IptvZapperPillButton(
                 else -> PlayerPalette.border
             }
         ),
-        modifier = modifier.heightIn(min = 42.dp)
+        modifier = modifier.heightIn(min = if (compact) 36.dp else 42.dp)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+            modifier = Modifier.padding(
+                horizontal = if (compact) 10.dp else 11.dp,
+                vertical = if (compact) 6.dp else 8.dp
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
