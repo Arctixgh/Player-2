@@ -247,6 +247,11 @@ class PlayerRepository(
     suspend fun setDecoderPreference(pref: com.example.player.DecoderPreference) = preferences.updateDecoderPreference(pref)
     suspend fun setIptvSwipeChannelSwitch(enabled: Boolean) = preferences.updateIptvSwipeChannelSwitch(enabled)
     suspend fun setIptvChannelInfoDurationSec(durationSec: Int) = preferences.updateIptvChannelInfoDurationSec(durationSec)
+    suspend fun setCastDiscoveryEnabled(enabled: Boolean) = preferences.updateCastDiscoveryEnabled(enabled)
+    suspend fun setCastAutoDiscoverOnOpen(enabled: Boolean) = preferences.updateCastAutoDiscoverOnOpen(enabled)
+    suspend fun setCastStopDiscoveryOnClose(enabled: Boolean) = preferences.updateCastStopDiscoveryOnClose(enabled)
+    suspend fun setCastPreferredProtocol(pref: com.example.cast.CastProtocolPreference) = preferences.updateCastPreferredProtocol(pref)
+    suspend fun setCastDisconnectBehavior(behavior: com.example.cast.CastDisconnectBehavior) = preferences.updateCastDisconnectBehavior(behavior)
     suspend fun resetCustomizationCategory(category: com.example.player.CustomizationCategory, current: PlayerSettings) =
         preferences.resetCustomizationCategory(category, current)
     suspend fun resetAllCustomizationDefaults(current: PlayerSettings) =

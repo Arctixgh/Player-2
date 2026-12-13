@@ -46,6 +46,8 @@ import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Forward10
@@ -164,6 +166,11 @@ fun PlayerControlsOverlay(
     onRegisterTargetBounds: (WalkthroughTargetId, Rect) -> Unit = { _, _ -> },
     onClearTargetBounds: (WalkthroughTargetId) -> Unit = {},
     hideCenterTransportForWalkthrough: Boolean = false,
+    castState: com.example.cast.CastPlaybackUiState = com.example.cast.CastPlaybackUiState(),
+    onOpenCastPicker: () -> Unit = {},
+    onCastPlayPause: () -> Unit = {},
+    onCastSeekTo: (Long) -> Unit = {},
+    onCastSeekBy: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showRemainingTime by remember { mutableStateOf(false) }
@@ -171,7 +178,19 @@ fun PlayerControlsOverlay(
     var scrubFraction by remember { mutableFloatStateOf(0f) }
     val latestOnScrubbingChange by androidx.compose.runtime.rememberUpdatedState(onScrubbingChange)
 
-    LaunchedEffect(visible, state.uri) {
+    val isRemoteCasting = castState.isMediaActiveOnReceiver
+    val effectiveIsPlaying = if (isRemoteCasting) castState.isPlaying else state.isPlaying
+    val effectiveIsBuffering = if (isRemoteCasting) castState.isBuffering else state.isBuffering
+    val effectivePositionMs = if (isRemoteCasting) castState.positionMs else state.currentPositionMs
+    val effectiveDurationMs = if (isRemoteCasting) {
+        if (castState.durationMs > 0L) castState.durationMs else state.durationMs
+    } else {
+        state.durationMs
+    }
+    val effectiveBufferedMs = if (isRemoteCasting) effectivePositionMs else state.bufferedPositionMs
+    val effectiveCanSeek = if (isRemoteCasting) castState.supportsSeek && !castState.isLiveStream else true
+
+    LaunchedEffect(visible, state.uri, isRemoteCasting) {
         if (!visible || isScrubbing) {
             isScrubbing = false
         }
@@ -185,16 +204,16 @@ fun PlayerControlsOverlay(
         }
     }
 
-    val hasValidDuration = state.durationMs > 0L
-    val duration = if (hasValidDuration) state.durationMs else 1L
+    val hasValidDuration = effectiveDurationMs > 0L
+    val duration = if (hasValidDuration) effectiveDurationMs else 1L
     val liveProgress = if (hasValidDuration) {
-        (state.currentPositionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+        (effectivePositionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     } else {
         0f
     }
     val sliderValue = if (isScrubbing) scrubFraction else liveProgress
     val bufferedProgress = if (hasValidDuration) {
-        (state.bufferedPositionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+        (effectiveBufferedMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     } else {
         0f
     }
@@ -202,7 +221,7 @@ fun PlayerControlsOverlay(
     val displayedPositionMs = if (isScrubbing) {
         if (hasValidDuration) (scrubFraction * duration).toLong() else 0L
     } else {
-        state.currentPositionMs
+        effectivePositionMs
     }
 
     AnimatedVisibility(
@@ -474,12 +493,12 @@ fun PlayerControlsOverlay(
 
                             if (LockedAllowedControl.PLAY_PAUSE.id in lockAllowedControls) {
                                 PlayerCircleIconButton(
-                                    icon = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    contentDescription = if (state.isPlaying) "Pause" else "Play",
+                                    icon = if (effectiveIsPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = if (effectiveIsPlaying) "Pause" else "Play",
                                     size = 48.dp,
                                     iconSize = 22.dp,
                                     onClick = {
-                                        onPlayPause()
+                                        if (isRemoteCasting) onCastPlayPause() else onPlayPause()
                                         onUserInteraction()
                                     },
                                     modifier = Modifier.testTag("locked_play_pause_button")
@@ -594,7 +613,7 @@ fun PlayerControlsOverlay(
                     isCompactHeight -> 18.dp
                     else -> 20.dp
                 }
-                val topBarSpacing = if (isWideBounds) 8.dp else 5.dp
+                val topBarSpacing = if (isWideBounds) 8.dp else 4.dp
                 val displayTitle = remember(state.title, state.uri) {
                     resolveDisplayTitle(state.title, state.uri)
                 }
@@ -687,6 +706,21 @@ fun PlayerControlsOverlay(
                             )
                         }
 
+                        if (HudControlId.CAST.id !in hudHiddenControls) {
+                            PlayerCircleIconButton(
+                                icon = if (castState.isCastingActive) Icons.Default.CastConnected else Icons.Default.Cast,
+                                contentDescription = if (castState.isCastingActive) "Casting to TV" else "Cast to TV",
+                                size = topIconSize,
+                                iconSize = topGlyphSize,
+                                active = castState.isCastingActive,
+                                onClick = {
+                                    onOpenCastPicker()
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier.testTag("player_cast_button")
+                            )
+                        }
+
                         if (HudControlId.LOCK.id !in hudHiddenControls) {
                             DisposableEffect(Unit) {
                                 onDispose { onClearTargetBounds(WalkthroughTargetId.LOCK_BUTTON) }
@@ -706,7 +740,7 @@ fun PlayerControlsOverlay(
                             )
                         }
 
-                        if (state.hasVideoTrack && !state.isAudioOnlyMode && HudControlId.PIP.id !in hudHiddenControls) {
+                        if (!castState.isCastingActive && state.hasVideoTrack && !state.isAudioOnlyMode && HudControlId.PIP.id !in hudHiddenControls) {
                             DisposableEffect(Unit) {
                                 onDispose { onClearTargetBounds(WalkthroughTargetId.PIP_BUTTON) }
                             }
@@ -747,17 +781,19 @@ fun PlayerControlsOverlay(
                             )
                         }
 
-                        PlayerCircleIconButton(
-                            icon = Icons.AutoMirrored.Filled.HelpOutline,
-                            contentDescription = "Player guide",
-                            size = topIconSize,
-                            iconSize = topGlyphSize,
-                            onClick = {
-                                onOpenGuideSheet()
-                                onUserInteraction()
-                            },
-                            modifier = Modifier.testTag("player_guide_button")
-                        )
+                        if (isWideBounds) {
+                            PlayerCircleIconButton(
+                                icon = Icons.AutoMirrored.Filled.HelpOutline,
+                                contentDescription = "Player guide",
+                                size = topIconSize,
+                                iconSize = topGlyphSize,
+                                onClick = {
+                                    onOpenGuideSheet()
+                                    onUserInteraction()
+                                },
+                                modifier = Modifier.testTag("player_guide_button")
+                            )
+                        }
 
                         if (HudControlId.TOP_OPTIONS.id !in hudHiddenControls) {
                             DisposableEffect(Unit) {
@@ -927,14 +963,15 @@ fun PlayerControlsOverlay(
                                 contentDescription = "Rewind ${seekStepSec}s",
                                 size = sideControlSize,
                                 iconSize = transportGlyphSize,
+                                enabled = effectiveCanSeek,
                                 onClick = {
-                                    onSeekBy(-seekStepSec * 1000L)
+                                    if (isRemoteCasting) onCastSeekBy(-seekStepSec * 1000L) else onSeekBy(-seekStepSec * 1000L)
                                     onUserInteraction()
                                 },
                                 modifier = Modifier.testTag("player_rewind_button")
                             )
 
-                            if (state.isBuffering) {
+                            if (effectiveIsBuffering) {
                                 Surface(
                                     modifier = Modifier
                                         .size(playControlSize)
@@ -954,7 +991,7 @@ fun PlayerControlsOverlay(
                             } else {
                                 Surface(
                                     onClick = {
-                                        onPlayPause()
+                                        if (isRemoteCasting) onCastPlayPause() else onPlayPause()
                                         onUserInteraction()
                                     },
                                     modifier = Modifier
@@ -965,8 +1002,8 @@ fun PlayerControlsOverlay(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                            contentDescription = if (state.isPlaying) "Pause" else "Play",
+                                            imageVector = if (effectiveIsPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            contentDescription = if (effectiveIsPlaying) "Pause" else "Play",
                                             tint = PlayerPalette.onAccent,
                                             modifier = Modifier.size(if (isWideBounds && !isCompactHeight) 32.dp else 27.dp)
                                         )
@@ -979,8 +1016,9 @@ fun PlayerControlsOverlay(
                                 contentDescription = "Forward ${seekStepSec}s",
                                 size = sideControlSize,
                                 iconSize = transportGlyphSize,
+                                enabled = effectiveCanSeek,
                                 onClick = {
-                                    onSeekBy(seekStepSec * 1000L)
+                                    if (isRemoteCasting) onCastSeekBy(seekStepSec * 1000L) else onSeekBy(seekStepSec * 1000L)
                                     onUserInteraction()
                                 },
                                 modifier = Modifier.testTag("player_forward_button")
@@ -1155,17 +1193,17 @@ fun PlayerControlsOverlay(
                             bufferedColor = PlayerPalette.trackBuffered,
                             thumbColor = Color.White,
                             onValueChange = { fraction ->
-                                if (hasValidDuration) {
+                                if (hasValidDuration && effectiveCanSeek) {
                                     isScrubbing = true
                                     scrubFraction = fraction
                                     onUserInteraction()
                                 }
                             },
                             onValueChangeFinished = {
-                                if (hasValidDuration) {
+                                if (hasValidDuration && effectiveCanSeek) {
                                     val targetMs = (scrubFraction * duration).toLong()
                                     isScrubbing = false
-                                    onSeekTo(targetMs)
+                                    if (isRemoteCasting) onCastSeekTo(targetMs) else onSeekTo(targetMs)
                                     onUserInteraction()
                                 } else {
                                     isScrubbing = false
@@ -1180,10 +1218,10 @@ fun PlayerControlsOverlay(
                         )
 
                         Text(
-                            text = if (showRemainingTime && state.durationMs > 0L) {
-                                "-${formatDuration((state.durationMs - displayedPositionMs).coerceAtLeast(0L))}"
+                            text = if (showRemainingTime && effectiveDurationMs > 0L) {
+                                "-${formatDuration((effectiveDurationMs - displayedPositionMs).coerceAtLeast(0L))}"
                             } else {
-                                formatDuration(state.durationMs)
+                                formatDuration(effectiveDurationMs)
                             },
                             color = PlayerPalette.textSecondary,
                             fontSize = 12.sp,

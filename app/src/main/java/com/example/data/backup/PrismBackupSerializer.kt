@@ -3,6 +3,8 @@ package com.example.data.backup
 import android.content.Context
 import android.net.Uri
 import com.example.BuildConfig
+import com.example.cast.CastDisconnectBehavior
+import com.example.cast.CastProtocolPreference
 import com.example.data.model.IptvPlaylistEntity
 import com.example.data.model.IptvSourceType
 import com.example.data.preferences.DEFAULT_NAV_ORDER
@@ -154,6 +156,11 @@ object PrismBackupSerializer {
             put("decoderPreference", DecoderPreference.fromId(settings.decoderPreference).id)
             put("iptvSwipeChannelSwitch", settings.iptvSwipeChannelSwitch)
             put("iptvChannelInfoDurationSec", settings.iptvChannelInfoDurationSec.coerceIn(2, 10))
+            put("castDiscoveryEnabled", settings.castDiscoveryEnabled)
+            put("castAutoDiscoverOnOpen", settings.castAutoDiscoverOnOpen)
+            put("castStopDiscoveryOnClose", settings.castStopDiscoveryOnClose)
+            put("castPreferredProtocol", CastProtocolPreference.fromId(settings.castPreferredProtocol).id)
+            put("castDisconnectBehavior", CastDisconnectBehavior.fromId(settings.castDisconnectBehavior).id)
         }
 
         val root = JSONObject().apply {
@@ -393,7 +400,14 @@ object PrismBackupSerializer {
                 decoderPreference = s.optString("decoderPreference", "").takeIf { it.isNotBlank() }
                     ?.let { DecoderPreference.fromId(it).id } ?: fallback.decoderPreference,
                 iptvSwipeChannelSwitch = s.optBoolean("iptvSwipeChannelSwitch", fallback.iptvSwipeChannelSwitch),
-                iptvChannelInfoDurationSec = s.optInt("iptvChannelInfoDurationSec", fallback.iptvChannelInfoDurationSec).coerceIn(2, 10)
+                iptvChannelInfoDurationSec = s.optInt("iptvChannelInfoDurationSec", fallback.iptvChannelInfoDurationSec).coerceIn(2, 10),
+                castDiscoveryEnabled = s.optBoolean("castDiscoveryEnabled", fallback.castDiscoveryEnabled),
+                castAutoDiscoverOnOpen = s.optBoolean("castAutoDiscoverOnOpen", fallback.castAutoDiscoverOnOpen),
+                castStopDiscoveryOnClose = s.optBoolean("castStopDiscoveryOnClose", fallback.castStopDiscoveryOnClose),
+                castPreferredProtocol = s.optString("castPreferredProtocol", "").takeIf { it.isNotBlank() }
+                    ?.let { CastProtocolPreference.fromId(it).id } ?: fallback.castPreferredProtocol,
+                castDisconnectBehavior = s.optString("castDisconnectBehavior", "").takeIf { it.isNotBlank() }
+                    ?.let { CastDisconnectBehavior.fromId(it).id } ?: fallback.castDisconnectBehavior
             )
             Result.success(imported)
         } catch (e: Exception) {

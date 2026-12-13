@@ -33,9 +33,12 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -72,6 +75,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
+import com.example.cast.CastDisconnectBehavior
+import com.example.cast.CastPlaybackUiState
+import com.example.cast.CastProtocolPreference
 import com.example.data.preferences.NavigationStyle
 import com.example.data.preferences.PlayerSettings
 import com.example.data.preferences.StreamBufferMode
@@ -151,6 +157,13 @@ fun SettingsScreen(
     playerState: PlayerUiState = PlayerUiState(),
     hasCompletedWalkthrough: Boolean = false,
     onPlayWalkthrough: (String?) -> Unit = {},
+    castState: CastPlaybackUiState = CastPlaybackUiState(),
+    onUpdateCastDiscoveryEnabled: (Boolean) -> Unit = {},
+    onUpdateCastAutoDiscoverOnOpen: (Boolean) -> Unit = {},
+    onUpdateCastStopDiscoveryOnClose: (Boolean) -> Unit = {},
+    onUpdateCastPreferredProtocol: (CastProtocolPreference) -> Unit = {},
+    onUpdateCastDisconnectBehavior: (CastDisconnectBehavior) -> Unit = {},
+    onOpenCastDiagnostics: () -> Unit = {},
     onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -679,6 +692,129 @@ fun SettingsScreen(
             }
         }
 
+        // 5B. TV CASTING (CHROMECAST & DLNA / UPnP)
+        item {
+            val selectedProtocol = settings.resolvedCastProtocolPreference()
+            val selectedDisconnectBehavior = settings.resolvedCastDisconnectBehavior()
+            SettingsGroup(title = "TV Casting (Chromecast & DLNA)") {
+                SettingsSwitchRow(
+                    title = "Enable TV Discovery",
+                    subtitle = "Scan local Wi-Fi for Chromecast and DLNA / UPnP TVs",
+                    checked = settings.castDiscoveryEnabled,
+                    onCheckedChange = onUpdateCastDiscoveryEnabled,
+                    testTag = "settings_cast_discovery_switch"
+                )
+                PrismDivider()
+                SettingsSwitchRow(
+                    title = "Auto-Discover on Open",
+                    subtitle = "Start scanning automatically when the Cast dialog opens",
+                    checked = settings.castAutoDiscoverOnOpen,
+                    onCheckedChange = onUpdateCastAutoDiscoverOnOpen,
+                    testTag = "settings_cast_auto_discover_switch"
+                )
+                PrismDivider()
+                SettingsSwitchRow(
+                    title = "Stop Discovery on Close",
+                    subtitle = "Shut down SSDP and Cast discovery sockets when picker closes",
+                    checked = settings.castStopDiscoveryOnClose,
+                    onCheckedChange = onUpdateCastStopDiscoveryOnClose,
+                    testTag = "settings_cast_stop_on_close_switch"
+                )
+                PrismDivider()
+
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SettingsChipRow(
+                            label = "Preferred Casting Protocol",
+                            options = CastProtocolPreference.entries,
+                            selected = selectedProtocol,
+                            labelOf = { it.shortLabel },
+                            onSelect = onUpdateCastPreferredProtocol,
+                            useMonospace = false
+                        )
+                        Text(
+                            text = selectedProtocol.description,
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SettingsChipRow(
+                            label = "Disconnect Behavior",
+                            options = CastDisconnectBehavior.entries,
+                            selected = selectedDisconnectBehavior,
+                            labelOf = { it.shortLabel },
+                            onSelect = onUpdateCastDisconnectBehavior,
+                            useMonospace = false
+                        )
+                        Text(
+                            text = selectedDisconnectBehavior.description,
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+
+                PrismDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("settings_cast_server_status_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val serverRunning = castState.serverStatus.isRunning
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (serverRunning) colors.successSoft else colors.surfaceSubtle),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (castState.isCastingActive) Icons.Default.CastConnected else Icons.Default.Dns,
+                            contentDescription = "Local media server status",
+                            tint = if (serverRunning) colors.success else colors.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Local HTTP Media Server",
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        val activeDeviceInfo = castState.activeDevice?.let { dev ->
+                            "Casting to ${dev.name} (${dev.protocol.badge})"
+                        } ?: castState.localHostIp?.let { ip ->
+                            "Wi-Fi LAN IP: $ip"
+                        } ?: "Wi-Fi standby"
+                        Text(
+                            text = "${castState.serverStatus.displaySummary()} · $activeDeviceInfo",
+                            color = if (serverRunning) colors.success else colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+
+                PrismDivider()
+                SettingsActionRow(
+                    title = "Cast Diagnostics",
+                    subtitle = "Inspect SSDP discovery, Chromecast session & local HTTP server logs",
+                    icon = Icons.Default.Cast,
+                    accent = colors.accent,
+                    accentSoft = colors.accentSoft,
+                    onClick = onOpenCastDiagnostics,
+                    testTag = "settings_cast_diagnostics_row"
+                )
+            }
+        }
+
         // 6. BACKUP & TRANSFER (SETTINGS & M3U PLAYLIST LINKS)
         item {
             SettingsGroup(title = "Backup & Transfer") {
@@ -989,12 +1125,14 @@ private fun SettingsSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String? = null
 ) {
     val colors = PrismTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

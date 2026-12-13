@@ -6,6 +6,15 @@ import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.cast.CastCompatibilityResolver
+import com.example.cast.CastCompatibilityResult
+import com.example.cast.CastDevice
+import com.example.cast.CastDisconnectBehavior
+import com.example.cast.CastManager
+import com.example.cast.CastMediaSource
+import com.example.cast.CastPlaybackUiState
+import com.example.cast.CastProtocol
+import com.example.cast.CastProtocolPreference
 import com.example.data.backup.PrismBackupSerializer
 import com.example.data.local.LocalMediaSnapshotCache
 import com.example.deeplink.DeepLinkConfig
@@ -147,6 +156,30 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     )
 
     val playerState: StateFlow<PlayerUiState> = playerManager.uiState
+    val castManager: CastManager = CastManager(
+        context = application,
+        scope = viewModelScope,
+        onPauseLocalForCast = {
+            cancelAutoPlayCountdown("cast_handoff")
+            recordCurrentProgress()
+            playerManager.pause()
+        },
+        onRestoreLocalPlayback = { resumePositionMs, resumePlaying ->
+            val current = playerManager.uiState.value
+            if (current.uri.isNotBlank()) {
+                if (!current.isLiveStream && resumePositionMs > 0L) {
+                    playerManager.seekTo(resumePositionMs)
+                }
+                if (resumePlaying) {
+                    playerManager.play()
+                }
+            }
+        },
+        onMediaCompletedOnReceiver = {
+            recordCurrentProgress()
+        }
+    )
+    val castState: StateFlow<CastPlaybackUiState> = castManager.uiState
     val diagnosticLogs: StateFlow<List<DiagnosticLogEntry>> = AppLogger.logs
     val crashReports: StateFlow<List<CrashReport>> = AppLogger.crashReports
 
@@ -380,6 +413,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         val initialSettings = repository.preferences.readStartupSettingsSync()
+        castManager.updateSettings(initialSettings.toCastSettingsConfig())
+        viewModelScope.launch {
+            settings
+                .map { it.toCastSettingsConfig() }
+                .distinctUntilChanged()
+                .collect { castConfig ->
+                    castManager.updateSettings(castConfig)
+                }
+        }
         playerManager.syncEqualizerSettings(
             enabled = initialSettings.eqEnabled,
             presetId = initialSettings.eqPreset,
@@ -663,6 +705,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     return true
                 }
                 cancelAutoPlayCountdown("navigate_back")
+                if (castManager.isCastingActive()) {
+                    castManager.disconnect()
+                }
                 recordCurrentProgress()
                 playerManager.stopPlaybackAndNotification()
                 _isInAppPip.value = false
@@ -955,6 +1000,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             )
 
             val currentSettings = settings.value
+            val activeCastDev = castManager.uiState.value.activeDevice
+                ?.takeIf { castManager.isCastingActive() && previousActiveUri.isNotBlank() && previousActiveUri != uri }
             playerManager.setStreamingQualityLimit(currentSettings.streamingQualityLimit)
             playerManager.setStreamBufferMode(currentSettings.streamBufferMode)
             playerManager.setDecoderPreference(currentSettings.resolvedDecoderPreference())
@@ -978,7 +1025,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 explicitMimeType = explicitMimeType,
                 resolvedPlan = resolvedPlan,
                 drmLicenseHeaders = drmLicenseHeaders,
-                autoPlay = forceAutoPlay || currentSettings.autoResumeOnReopen,
+                autoPlay = if (activeCastDev != null) false else (forceAutoPlay || currentSettings.autoResumeOnReopen),
                 queueSourceType = effectivePlayerSourceType
             )
 
@@ -996,6 +1043,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 else -> com.example.player.AspectRatioMode.BEST_FIT
             }
             playerManager.setAspectRatio(mappedRatio)
+
+            if (activeCastDev != null) {
+                playerManager.buildCastSourceSnapshot(
+                    currentPositionOverrideMs = actualStartPos,
+                    isIptvSource = isIptvSource
+                )?.let { newCastSource ->
+                    castManager.connectAndCast(activeCastDev, newCastSource)
+                }
+            }
         }
     }
 
@@ -2236,10 +2292,91 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         playerManager.setTemporarySpeedValue(PlayerSettings().temporarySpeed)
     }
 
+    // ==========================================
+    // TV Casting (Chromecast & DLNA / UPnP)
+    // ==========================================
+
+    fun openCastDevicePicker() {
+        castManager.onCastPickerOpened()
+    }
+
+    fun closeCastDevicePicker() {
+        castManager.onCastPickerClosed()
+    }
+
+    fun refreshCastDiscovery() {
+        castManager.startDiscovery(forceEvenIfDisabled = true)
+    }
+
+    fun connectAndCastCurrentMedia(device: CastDevice) {
+        val isIptvSource = queueSourceType == QueueSourceType.IPTV || playerState.value.isIptvLiveSession
+        val source = playerManager.buildCastSourceSnapshot(isIptvSource = isIptvSource)
+        if (source == null) {
+            AppLogger.warn(
+                category = LogCategory.CAST,
+                component = "CastViewModel",
+                message = "Cannot cast because no active media is loaded"
+            )
+            return
+        }
+        castManager.connectAndCast(device, source)
+    }
+
+    fun evaluateCurrentMediaForCast(protocol: CastProtocol? = null): CastCompatibilityResult? {
+        val isIptvSource = queueSourceType == QueueSourceType.IPTV || playerState.value.isIptvLiveSession
+        val source = playerManager.buildCastSourceSnapshot(isIptvSource = isIptvSource) ?: return null
+        return CastCompatibilityResolver.evaluate(source, protocol)
+    }
+
+    fun disconnectCast(behaviorOverride: CastDisconnectBehavior? = null) {
+        castManager.disconnect(behaviorOverride)
+    }
+
+    fun toggleCastPlayPause() {
+        castManager.togglePlayPause()
+    }
+
+    fun seekCastTo(positionMs: Long) {
+        castManager.seekTo(positionMs)
+    }
+
+    fun seekCastBy(deltaMs: Long) {
+        castManager.seekBy(deltaMs)
+    }
+
+    fun setCastVolumePercent(volume: Float) {
+        castManager.setVolumePercent(volume)
+    }
+
+    fun clearCastError() {
+        castManager.clearError()
+    }
+
+    fun updateCastDiscoveryEnabled(enabled: Boolean) = viewModelScope.launch {
+        repository.setCastDiscoveryEnabled(enabled)
+    }
+
+    fun updateCastAutoDiscoverOnOpen(enabled: Boolean) = viewModelScope.launch {
+        repository.setCastAutoDiscoverOnOpen(enabled)
+    }
+
+    fun updateCastStopDiscoveryOnClose(enabled: Boolean) = viewModelScope.launch {
+        repository.setCastStopDiscoveryOnClose(enabled)
+    }
+
+    fun updateCastPreferredProtocol(pref: CastProtocolPreference) = viewModelScope.launch {
+        repository.setCastPreferredProtocol(pref)
+    }
+
+    fun updateCastDisconnectBehavior(behavior: CastDisconnectBehavior) = viewModelScope.launch {
+        repository.setCastDisconnectBehavior(behavior)
+    }
+
     override fun onCleared() {
         recordCurrentProgress()
         autoPlayCountdownJob?.cancel()
         playerManager.onUserPlaybackInteraction = null
+        castManager.shutdown()
         updateManager.shutdown()
         PrismMediaSessionBridge.registerQueueNavigator(null)
         playerManager.release()

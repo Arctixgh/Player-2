@@ -234,8 +234,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 86)
-        assertEquals("3.34.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 87)
+        assertEquals("3.35.0", BuildConfig.VERSION_NAME)
         assertEquals("4K UHD", com.example.ui.screens.extractChannelQualityBadge("Cinema 4K Live"))
         assertEquals("FHD", com.example.ui.screens.extractChannelQualityBadge("Sports 1080p Stream"))
         assertEquals("HD", com.example.ui.screens.extractChannelQualityBadge("World News HD"))
@@ -1423,16 +1423,16 @@ class ExampleRobolectricTest {
     @Test
     fun `test queue reorder remove clear append and auto play trigger conditions`() {
         val q = listOf(
-            com.example.data.model.MediaItemModel("https://ex.com/1.mp4", "One", isStream = true),
-            com.example.data.model.MediaItemModel("https://ex.com/2.mp4", "Two", isStream = true),
-            com.example.data.model.MediaItemModel("https://ex.com/3.mp4", "Three", isStream = true),
-            com.example.data.model.MediaItemModel("https://ex.com/4.mp4", "Four", isStream = true)
+            com.example.data.model.MediaItemModel("file:///ex/1.mp4", "One", isStream = false),
+            com.example.data.model.MediaItemModel("file:///ex/2.mp4", "Two", isStream = false),
+            com.example.data.model.MediaItemModel("file:///ex/3.mp4", "Three", isStream = false),
+            com.example.data.model.MediaItemModel("file:///ex/4.mp4", "Four", isStream = false)
         )
         val initial = com.example.player.PlaybackQueueLogic.createQueueState(
             items = q,
             currentIndex = 0,
-            sourceType = com.example.player.QueueSourceType.ONLINE_STREAM,
-            sourceLabel = "Online Streams"
+            sourceType = com.example.player.QueueSourceType.PLAYLIST,
+            sourceLabel = "Watchlist"
         )
         val reordered = com.example.player.PlaybackQueueLogic.reorderUpcomingItem(initial, fromUpcomingIndex = 0, toUpcomingIndex = 2)
         assertEquals(listOf("One", "Three", "Four", "Two"), reordered.items.map { it.title })
@@ -1444,8 +1444,8 @@ class ExampleRobolectricTest {
         val (appended, added) = com.example.player.PlaybackQueueLogic.appendItems(
             afterRemove,
             listOf(
-                com.example.data.model.MediaItemModel("https://ex.com/2.mp4", "Two", isStream = true),
-                com.example.data.model.MediaItemModel("https://ex.com/5.mp4", "Five", isStream = true)
+                com.example.data.model.MediaItemModel("file:///ex/2.mp4", "Two", isStream = false),
+                com.example.data.model.MediaItemModel("file:///ex/5.mp4", "Five", isStream = false)
             )
         )
         assertEquals(1, added)
@@ -1587,9 +1587,66 @@ class ExampleRobolectricTest {
         assertFalse(com.example.player.HudControlId.UP_NEXT_QUEUE.isDockControl)
         assertEquals(
             listOf("audio", "subtitles", "speed", "quality", "aspect_ratio", "tools"),
+            com.example.player.HudControlId.entries
+                .filter { it.isDockControl && it.defaultVisible }
+                .map { it.id }
+        )
+        assertEquals(
+            listOf("audio", "subtitles", "speed", "quality", "aspect_ratio", "tools", "equalizer", "video_enhancement", "playback_stats", "dock_pip"),
             com.example.player.HudControlId.DEFAULT_DOCK_ORDER
         )
     }
+
+    @Test
+    fun `test cast hud id diagnostics category and pip suppression during active cast`() {
+        val castHud = com.example.player.HudControlId.fromId("cast")
+        assertEquals(com.example.player.HudControlId.CAST, castHud)
+        assertFalse(com.example.player.HudControlId.CAST.isDockControl)
+        assertTrue(com.example.player.HudControlId.CAST.defaultVisible)
+        assertTrue(LogCategory.entries.contains(LogCategory.CAST))
+        assertTrue(com.example.diagnostics.LogViewerFilter.entries.contains(com.example.diagnostics.LogViewerFilter.CAST))
+
+        val playingVideoState = PlayerUiState(
+            uri = "https://example.com/movie.mp4",
+            title = "Movie",
+            isPlaying = true,
+            isAudioOnlyMode = false,
+            hasVideoTrack = true
+        )
+        assertTrue(
+            isPiPAutoEnterEligible(
+                dest = AppDestination.PLAYER,
+                pState = playingVideoState,
+                isInAppPip = false,
+                isCastingActive = false
+            )
+        )
+        assertFalse(
+            isPiPAutoEnterEligible(
+                dest = AppDestination.PLAYER,
+                pState = playingVideoState,
+                isInAppPip = false,
+                isCastingActive = true
+            )
+        )
+        assertTrue(
+            canEnterPiPManually(
+                dest = AppDestination.PLAYER,
+                pState = playingVideoState,
+                isInAppPip = false,
+                isCastingActive = false
+            )
+        )
+        assertFalse(
+            canEnterPiPManually(
+                dest = AppDestination.PLAYER,
+                pState = playingVideoState,
+                isInAppPip = false,
+                isCastingActive = true
+            )
+        )
+    }
 }
+
 
 

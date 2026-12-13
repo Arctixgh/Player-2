@@ -114,6 +114,7 @@ fun DiagnosticsScreen(
                 LogViewerFilter.WARNINGS -> entry.level == LogLevel.WARN
                 LogViewerFilter.NETWORK -> entry.category == LogCategory.NETWORK || entry.category == LogCategory.STREAMING
                 LogViewerFilter.PLAYBACK -> entry.category == LogCategory.PLAYER || entry.category == LogCategory.BUFFER || entry.category == LogCategory.TRACK || entry.category == LogCategory.DECODER
+                LogViewerFilter.CAST -> entry.category == LogCategory.CAST
                 LogViewerFilter.CRASHES -> false
             }
             val queryOk = q.isEmpty() ||

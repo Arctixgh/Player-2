@@ -123,16 +123,28 @@ import com.example.ui.viewmodel.AppDestination
 import com.example.ui.viewmodel.PlayerViewModel
 import com.example.updater.AppUpdateNotificationDialog
 
-internal fun isPiPAutoEnterEligible(dest: AppDestination, pState: PlayerUiState, isInAppPip: Boolean = false): Boolean {
-    return (dest == AppDestination.PLAYER || isInAppPip) &&
+internal fun isPiPAutoEnterEligible(
+    dest: AppDestination,
+    pState: PlayerUiState,
+    isInAppPip: Boolean = false,
+    isCastingActive: Boolean = false
+): Boolean {
+    return !isCastingActive &&
+        (dest == AppDestination.PLAYER || isInAppPip) &&
         pState.uri.isNotBlank() &&
         pState.isPlaying &&
         !pState.isAudioOnlyMode &&
         pState.hasVideoTrack
 }
 
-internal fun canEnterPiPManually(dest: AppDestination, pState: PlayerUiState, isInAppPip: Boolean = false): Boolean {
-    return (dest == AppDestination.PLAYER || isInAppPip) &&
+internal fun canEnterPiPManually(
+    dest: AppDestination,
+    pState: PlayerUiState,
+    isInAppPip: Boolean = false,
+    isCastingActive: Boolean = false
+): Boolean {
+    return !isCastingActive &&
+        (dest == AppDestination.PLAYER || isInAppPip) &&
         pState.uri.isNotBlank() &&
         !pState.isAudioOnlyMode &&
         (pState.hasVideoTrack || !com.example.data.model.isAudioMediaRef(pState.uri, pState.title))
@@ -699,12 +711,19 @@ class MainActivity : ComponentActivity() {
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val isCasting = viewModel.castState.value.isCastingActive
             val canAutoEnter = isPiPAutoEnterEligible(
                 currentDest,
                 pState.copy(isPlaying = isPlaying),
-                isInAppPip = isInAppPip
+                isInAppPip = isInAppPip,
+                isCastingActive = isCasting
             )
-            val canSeamlessResize = canEnterPiPManually(currentDest, pState, isInAppPip = isInAppPip)
+            val canSeamlessResize = canEnterPiPManually(
+                currentDest,
+                pState,
+                isInAppPip = isInAppPip,
+                isCastingActive = isCasting
+            )
 
             builder.setAutoEnterEnabled(canAutoEnter)
             builder.setSeamlessResizeEnabled(canSeamlessResize)
@@ -738,8 +757,9 @@ class MainActivity : ComponentActivity() {
         val currentDest = viewModel.currentDestination.value
         val pState = viewModel.playerState.value
         val isInAppPip = viewModel.isInAppPip.value
+        val isCasting = viewModel.castState.value.isCastingActive
 
-        if (!canEnterPiPManually(currentDest, pState, isInAppPip)) {
+        if (!canEnterPiPManually(currentDest, pState, isInAppPip, isCasting)) {
             moveTaskToBack(true)
             return
         }
@@ -786,8 +806,9 @@ class MainActivity : ComponentActivity() {
         val currentDest = viewModel.currentDestination.value
         val pState = viewModel.playerState.value
         val isInAppPip = viewModel.isInAppPip.value
+        val isCasting = viewModel.castState.value.isCastingActive
 
-        if (!alreadyInPiP && isPiPAutoEnterEligible(currentDest, pState, isInAppPip)) {
+        if (!alreadyInPiP && isPiPAutoEnterEligible(currentDest, pState, isInAppPip, isCasting)) {
             enterPiP()
         }
     }
@@ -904,6 +925,7 @@ fun MainContent(
     val vaultTabRequest by viewModel.vaultTabRequest.collectAsState()
     val libraryFilterRequest by viewModel.libraryFilterRequest.collectAsState()
     val settingsPlayerState by viewModel.playerState.collectAsState()
+    val castState by viewModel.castState.collectAsState()
     val hasCompletedWalkthrough by viewModel.hasCompletedWalkthrough.collectAsState()
     val iptvPlaylists by viewModel.iptv.playlists.collectAsState()
     val sessionVideoEnhancement by viewModel.sessionVideoEnhancement.collectAsState()
@@ -1475,6 +1497,13 @@ fun MainContent(
                             onPlayWalkthrough = { startFeatureId ->
                                 viewModel.launchInteractiveWalkthrough(startFeatureId)
                             },
+                            castState = castState,
+                            onUpdateCastDiscoveryEnabled = { viewModel.updateCastDiscoveryEnabled(it) },
+                            onUpdateCastAutoDiscoverOnOpen = { viewModel.updateCastAutoDiscoverOnOpen(it) },
+                            onUpdateCastStopDiscoveryOnClose = { viewModel.updateCastStopDiscoveryOnClose(it) },
+                            onUpdateCastPreferredProtocol = { viewModel.updateCastPreferredProtocol(it) },
+                            onUpdateCastDisconnectBehavior = { viewModel.updateCastDisconnectBehavior(it) },
+                            onOpenCastDiagnostics = { viewModel.openDiagnostics(LogViewerFilter.CAST) },
                             onBack = {
                                 viewModel.navigateBack()
                             }
@@ -1884,6 +1913,7 @@ private fun PlayerScreenDestination(
     val iptvEpgByTvgId by viewModel.iptv.epgByTvgId.collectAsState()
     val iptvPlaylists by viewModel.iptv.playlists.collectAsState()
     val isRefreshingIptvEpg by viewModel.iptv.isRefreshingActiveEpg.collectAsState()
+    val castState by viewModel.castState.collectAsState()
     val context = LocalContext.current
     val customizationCallbacks = remember(viewModel, context) {
         buildPlayerCustomizationCallbacks(viewModel, context)
@@ -1941,7 +1971,19 @@ private fun PlayerScreenDestination(
         onIptvSelectChannel = { channel, list -> viewModel.iptv.switchToChannel(channel, list) },
         onIptvToggleFavorite = { channel -> viewModel.iptv.toggleFavorite(channel) },
         onIptvRefreshEpg = { viewModel.iptv.refreshActivePlaylistEpg() },
-        onIptvLogBrowserEvent = { action, details -> viewModel.iptv.logChannelBrowserInteraction(action, details) }
+        onIptvLogBrowserEvent = { action, details -> viewModel.iptv.logChannelBrowserInteraction(action, details) },
+        castState = castState,
+        onOpenCastPicker = { viewModel.openCastDevicePicker() },
+        onCloseCastPicker = { viewModel.closeCastDevicePicker() },
+        onRefreshCastDiscovery = { viewModel.refreshCastDiscovery() },
+        onEvaluateCastCompatibility = { viewModel.evaluateCurrentMediaForCast() },
+        onSelectCastDevice = { dev -> viewModel.connectAndCastCurrentMedia(dev) },
+        onDisconnectCast = { viewModel.disconnectCast() },
+        onCastPlayPause = { viewModel.toggleCastPlayPause() },
+        onCastSeekTo = { posMs -> viewModel.seekCastTo(posMs) },
+        onCastSeekBy = { deltaMs -> viewModel.seekCastBy(deltaMs) },
+        onCastVolumeChange = { vol -> viewModel.setCastVolumePercent(vol) },
+        onClearCastError = { viewModel.clearCastError() }
     )
 }
 

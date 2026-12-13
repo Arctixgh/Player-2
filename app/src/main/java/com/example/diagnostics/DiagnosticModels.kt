@@ -20,6 +20,7 @@ enum class LogCategory(val label: String) {
     NETWORK("Network"),
     TRACK("Tracks"),
     DECODER("Decoder"),
+    CAST("Casting"),
     SYSTEM("System"),
     CRASH("Crash")
 }
@@ -30,6 +31,7 @@ enum class LogViewerFilter(val label: String) {
     WARNINGS("Warning Logs"),
     PLAYBACK("Playback Logs"),
     NETWORK("Network Logs"),
+    CAST("Cast Logs"),
     CRASHES("Crash Reports")
 }
 

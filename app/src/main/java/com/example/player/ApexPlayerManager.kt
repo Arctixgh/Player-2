@@ -2801,6 +2801,45 @@ class ApexPlayerManager(private val context: Context) {
         _uiState.update { it.copy(nonFatalNotice = null) }
     }
 
+    fun buildCastSourceSnapshot(
+        currentPositionOverrideMs: Long? = null,
+        isIptvSource: Boolean = false
+    ): com.example.cast.CastMediaSource? {
+        val state = _uiState.value
+        val uri = state.uri.trim()
+        if (uri.isEmpty()) return null
+        val isLocal = uri.startsWith("content://", ignoreCase = true) ||
+            uri.startsWith("file://", ignoreCase = true) ||
+            uri.startsWith("/")
+        val livePos = try {
+            player.currentPosition.coerceAtLeast(0L)
+        } catch (_: Throwable) {
+            state.currentPositionMs
+        }
+        val startPos = (currentPositionOverrideMs ?: livePos.takeIf { it > 0L } ?: state.currentPositionMs)
+            .coerceAtLeast(0L)
+        return com.example.cast.CastMediaSource(
+            uri = uri,
+            title = state.title.ifBlank { "PrismPlay Media" },
+            isLocalContent = isLocal,
+            isStream = state.isStream,
+            isLiveStream = state.isLiveStream,
+            isIptv = isIptvSource,
+            isAudioOnly = state.isAudioOnlyMode || (!state.hasVideoTrack && state.audioTracks.isNotEmpty()),
+            durationMs = state.durationMs.coerceAtLeast(0L),
+            startPositionMs = if (state.isLiveStream) 0L else startPos,
+            mimeType = activeExplicitMimeType,
+            drmLicenseType = activeDrmLicenseType,
+            drmLicenseKey = activeDrmLicenseKey,
+            headers = activeHeaders,
+            subtitleUri = lastExternalSubtitleUri?.toString(),
+            subtitleMimeType = lastExternalSubtitleMime,
+            subtitleLanguage = state.subtitleTracks.firstOrNull { it.isSelected }?.language,
+            audioTrackCount = state.audioTracks.size,
+            subtitleTrackCount = state.subtitleTracks.size
+        )
+    }
+
     fun onAppBackgrounded(inPip: Boolean) {
         isAppInBackground = true
         val state = _uiState.value

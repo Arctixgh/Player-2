@@ -139,6 +139,7 @@ enum class HudControlId(
     NEXT_TRACK("next_track", "Next Video Button", isDockControl = false),
     UP_NEXT_QUEUE("up_next_queue", "Up Next Queue Button", isDockControl = false),
     TOP_OPTIONS("top_options", "More Options", isDockControl = false),
+    CAST("cast", "TV Cast Button", isDockControl = false),
     SIDE_BRIGHTNESS("side_brightness", "Brightness Edge Slider", isDockControl = false),
     SIDE_VOLUME("side_volume", "Volume Edge Slider", isDockControl = false),
     IPTV_CHANNEL_UP("iptv_channel_up", "IPTV Channel Up", isDockControl = false),

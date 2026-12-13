@@ -8,6 +8,9 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.cast.CastDisconnectBehavior
+import com.example.cast.CastProtocolPreference
+import com.example.cast.CastSettingsConfig
 import com.example.player.AudioEqualizerMath
 import com.example.player.CustomizationCategory
 import com.example.player.DecoderPreference
@@ -241,7 +244,13 @@ data class PlayerSettings(
     val decoderPreference: String = DecoderPreference.AUTO.id,
     // In-Player IPTV Channel Zapper & Overlay Preferences
     val iptvSwipeChannelSwitch: Boolean = true,
-    val iptvChannelInfoDurationSec: Int = 4
+    val iptvChannelInfoDurationSec: Int = 4,
+    // TV Casting (Chromecast & DLNA) Preferences
+    val castDiscoveryEnabled: Boolean = true,
+    val castAutoDiscoverOnOpen: Boolean = true,
+    val castStopDiscoveryOnClose: Boolean = true,
+    val castPreferredProtocol: String = CastProtocolPreference.AUTO.id,
+    val castDisconnectBehavior: String = CastDisconnectBehavior.STOP_AND_RESUME_LOCAL.id
 ) {
     fun effectiveMainSubtitleFontWeight(): androidx.compose.ui.text.font.FontWeight? =
         when {
@@ -336,6 +345,18 @@ data class PlayerSettings(
     fun resolvedPreferredZoomMode(): PreferredZoomMode = PreferredZoomMode.fromId(preferredZoomMode)
 
     fun resolvedDefaultAudioTrackMode(): DefaultAudioTrackMode = DefaultAudioTrackMode.fromId(defaultAudioTrackMode)
+
+    fun resolvedCastProtocolPreference(): CastProtocolPreference = CastProtocolPreference.fromId(castPreferredProtocol)
+
+    fun resolvedCastDisconnectBehavior(): CastDisconnectBehavior = CastDisconnectBehavior.fromId(castDisconnectBehavior)
+
+    fun toCastSettingsConfig(): CastSettingsConfig = CastSettingsConfig(
+        discoveryEnabled = castDiscoveryEnabled,
+        autoDiscoverOnOpen = castAutoDiscoverOnOpen,
+        stopDiscoveryOnClose = castStopDiscoveryOnClose,
+        preferredProtocol = resolvedCastProtocolPreference(),
+        disconnectBehavior = resolvedCastDisconnectBehavior()
+    )
 }
 
 data class PipSubtitleStyle(
@@ -483,6 +504,11 @@ class PlayerPreferences(private val context: Context) {
         private val KEY_DECODER_PREF = stringPreferencesKey("decoder_preference")
         private val KEY_IPTV_SWIPE_CHANNEL_SWITCH = booleanPreferencesKey("iptv_swipe_channel_switch")
         private val KEY_IPTV_CHANNEL_INFO_DURATION = intPreferencesKey("iptv_channel_info_duration_sec")
+        private val KEY_CAST_DISCOVERY_ENABLED = booleanPreferencesKey("cast_discovery_enabled")
+        private val KEY_CAST_AUTO_DISCOVER_ON_OPEN = booleanPreferencesKey("cast_auto_discover_on_open")
+        private val KEY_CAST_STOP_DISCOVERY_ON_CLOSE = booleanPreferencesKey("cast_stop_discovery_on_close")
+        private val KEY_CAST_PREFERRED_PROTOCOL = stringPreferencesKey("cast_preferred_protocol")
+        private val KEY_CAST_DISCONNECT_BEHAVIOR = stringPreferencesKey("cast_disconnect_behavior")
 
         private const val STARTUP_SNAPSHOT_PREFS = "prism_startup_ui_snapshot"
         private const val SNAP_HAS_SNAPSHOT = "has_snapshot"
@@ -570,6 +596,11 @@ class PlayerPreferences(private val context: Context) {
         private const val SNAP_DECODER_PREF = "decoder_preference"
         private const val SNAP_IPTV_SWIPE_CHANNEL_SWITCH = "iptv_swipe_channel_switch"
         private const val SNAP_IPTV_CHANNEL_INFO_DURATION = "iptv_channel_info_duration_sec"
+        private const val SNAP_CAST_DISCOVERY_ENABLED = "cast_discovery_enabled"
+        private const val SNAP_CAST_AUTO_DISCOVER_ON_OPEN = "cast_auto_discover_on_open"
+        private const val SNAP_CAST_STOP_DISCOVERY_ON_CLOSE = "cast_stop_discovery_on_close"
+        private const val SNAP_CAST_PREFERRED_PROTOCOL = "cast_preferred_protocol"
+        private const val SNAP_CAST_DISCONNECT_BEHAVIOR = "cast_disconnect_behavior"
 
         private const val HINT_CONTINUE_WATCHING_COUNT = "hint_continue_watching_count"
         private const val HINT_HISTORY_COUNT = "hint_history_count"
@@ -695,6 +726,11 @@ class PlayerPreferences(private val context: Context) {
             .putString(SNAP_DECODER_PREF, DecoderPreference.fromId(settings.decoderPreference).id)
             .putBoolean(SNAP_IPTV_SWIPE_CHANNEL_SWITCH, settings.iptvSwipeChannelSwitch)
             .putInt(SNAP_IPTV_CHANNEL_INFO_DURATION, settings.iptvChannelInfoDurationSec.coerceIn(2, 10))
+            .putBoolean(SNAP_CAST_DISCOVERY_ENABLED, settings.castDiscoveryEnabled)
+            .putBoolean(SNAP_CAST_AUTO_DISCOVER_ON_OPEN, settings.castAutoDiscoverOnOpen)
+            .putBoolean(SNAP_CAST_STOP_DISCOVERY_ON_CLOSE, settings.castStopDiscoveryOnClose)
+            .putString(SNAP_CAST_PREFERRED_PROTOCOL, CastProtocolPreference.fromId(settings.castPreferredProtocol).id)
+            .putString(SNAP_CAST_DISCONNECT_BEHAVIOR, CastDisconnectBehavior.fromId(settings.castDisconnectBehavior).id)
             .apply()
     }
 
@@ -898,7 +934,12 @@ class PlayerPreferences(private val context: Context) {
             autoPlayNextEnabled = startupSnapshotPrefs.getBoolean(SNAP_AUTO_PLAY_NEXT, true),
             decoderPreference = DecoderPreference.fromId(startupSnapshotPrefs.getString(SNAP_DECODER_PREF, null)).id,
             iptvSwipeChannelSwitch = startupSnapshotPrefs.getBoolean(SNAP_IPTV_SWIPE_CHANNEL_SWITCH, true),
-            iptvChannelInfoDurationSec = startupSnapshotPrefs.getInt(SNAP_IPTV_CHANNEL_INFO_DURATION, 4).coerceIn(2, 10)
+            iptvChannelInfoDurationSec = startupSnapshotPrefs.getInt(SNAP_IPTV_CHANNEL_INFO_DURATION, 4).coerceIn(2, 10),
+            castDiscoveryEnabled = startupSnapshotPrefs.getBoolean(SNAP_CAST_DISCOVERY_ENABLED, true),
+            castAutoDiscoverOnOpen = startupSnapshotPrefs.getBoolean(SNAP_CAST_AUTO_DISCOVER_ON_OPEN, true),
+            castStopDiscoveryOnClose = startupSnapshotPrefs.getBoolean(SNAP_CAST_STOP_DISCOVERY_ON_CLOSE, true),
+            castPreferredProtocol = CastProtocolPreference.fromId(startupSnapshotPrefs.getString(SNAP_CAST_PREFERRED_PROTOCOL, null)).id,
+            castDisconnectBehavior = CastDisconnectBehavior.fromId(startupSnapshotPrefs.getString(SNAP_CAST_DISCONNECT_BEHAVIOR, null)).id
         )
     }
 
@@ -1036,7 +1077,12 @@ class PlayerPreferences(private val context: Context) {
             autoPlayNextEnabled = prefs[KEY_AUTO_PLAY_NEXT] ?: true,
             decoderPreference = DecoderPreference.fromId(prefs[KEY_DECODER_PREF]).id,
             iptvSwipeChannelSwitch = prefs[KEY_IPTV_SWIPE_CHANNEL_SWITCH] ?: true,
-            iptvChannelInfoDurationSec = (prefs[KEY_IPTV_CHANNEL_INFO_DURATION] ?: 4).coerceIn(2, 10)
+            iptvChannelInfoDurationSec = (prefs[KEY_IPTV_CHANNEL_INFO_DURATION] ?: 4).coerceIn(2, 10),
+            castDiscoveryEnabled = prefs[KEY_CAST_DISCOVERY_ENABLED] ?: true,
+            castAutoDiscoverOnOpen = prefs[KEY_CAST_AUTO_DISCOVER_ON_OPEN] ?: true,
+            castStopDiscoveryOnClose = prefs[KEY_CAST_STOP_DISCOVERY_ON_CLOSE] ?: true,
+            castPreferredProtocol = CastProtocolPreference.fromId(prefs[KEY_CAST_PREFERRED_PROTOCOL]).id,
+            castDisconnectBehavior = CastDisconnectBehavior.fromId(prefs[KEY_CAST_DISCONNECT_BEHAVIOR]).id
         )
 
         // Backfill startup snapshot automatically for upgrades or out-of-band DataStore writes
@@ -1524,6 +1570,11 @@ class PlayerPreferences(private val context: Context) {
             prefs[KEY_DECODER_PREF] = DecoderPreference.fromId(imported.decoderPreference).id
             prefs[KEY_IPTV_SWIPE_CHANNEL_SWITCH] = imported.iptvSwipeChannelSwitch
             prefs[KEY_IPTV_CHANNEL_INFO_DURATION] = imported.iptvChannelInfoDurationSec.coerceIn(2, 10)
+            prefs[KEY_CAST_DISCOVERY_ENABLED] = imported.castDiscoveryEnabled
+            prefs[KEY_CAST_AUTO_DISCOVER_ON_OPEN] = imported.castAutoDiscoverOnOpen
+            prefs[KEY_CAST_STOP_DISCOVERY_ON_CLOSE] = imported.castStopDiscoveryOnClose
+            prefs[KEY_CAST_PREFERRED_PROTOCOL] = CastProtocolPreference.fromId(imported.castPreferredProtocol).id
+            prefs[KEY_CAST_DISCONNECT_BEHAVIOR] = CastDisconnectBehavior.fromId(imported.castDisconnectBehavior).id
         }
     }
 
@@ -1735,6 +1786,33 @@ class PlayerPreferences(private val context: Context) {
         val clamped = durationSec.coerceIn(2, 10)
         startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putInt(SNAP_IPTV_CHANNEL_INFO_DURATION, clamped).apply()
         appContext.dataStore.edit { it[KEY_IPTV_CHANNEL_INFO_DURATION] = clamped }
+    }
+
+    // --- TV Casting (Chromecast & DLNA) ---
+
+    suspend fun updateCastDiscoveryEnabled(enabled: Boolean) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_CAST_DISCOVERY_ENABLED, enabled).apply()
+        appContext.dataStore.edit { it[KEY_CAST_DISCOVERY_ENABLED] = enabled }
+    }
+
+    suspend fun updateCastAutoDiscoverOnOpen(enabled: Boolean) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_CAST_AUTO_DISCOVER_ON_OPEN, enabled).apply()
+        appContext.dataStore.edit { it[KEY_CAST_AUTO_DISCOVER_ON_OPEN] = enabled }
+    }
+
+    suspend fun updateCastStopDiscoveryOnClose(enabled: Boolean) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_CAST_STOP_DISCOVERY_ON_CLOSE, enabled).apply()
+        appContext.dataStore.edit { it[KEY_CAST_STOP_DISCOVERY_ON_CLOSE] = enabled }
+    }
+
+    suspend fun updateCastPreferredProtocol(pref: CastProtocolPreference) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_CAST_PREFERRED_PROTOCOL, pref.id).apply()
+        appContext.dataStore.edit { it[KEY_CAST_PREFERRED_PROTOCOL] = pref.id }
+    }
+
+    suspend fun updateCastDisconnectBehavior(behavior: CastDisconnectBehavior) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_CAST_DISCONNECT_BEHAVIOR, behavior.id).apply()
+        appContext.dataStore.edit { it[KEY_CAST_DISCONNECT_BEHAVIOR] = behavior.id }
     }
 
     suspend fun resetCustomizationCategory(category: CustomizationCategory, current: PlayerSettings) {

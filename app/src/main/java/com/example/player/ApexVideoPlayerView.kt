@@ -203,6 +203,18 @@ fun ApexVideoPlayerView(
     onIptvToggleFavorite: (com.example.data.model.IptvChannelEntity) -> Unit = {},
     onIptvRefreshEpg: () -> Unit = {},
     onIptvLogBrowserEvent: (String, String) -> Unit = { _, _ -> },
+    castState: com.example.cast.CastPlaybackUiState = com.example.cast.CastPlaybackUiState(),
+    onOpenCastPicker: () -> Unit = {},
+    onCloseCastPicker: () -> Unit = {},
+    onRefreshCastDiscovery: () -> Unit = {},
+    onEvaluateCastCompatibility: () -> com.example.cast.CastCompatibilityResult? = { null },
+    onSelectCastDevice: (com.example.cast.CastDevice) -> Unit = {},
+    onDisconnectCast: () -> Unit = {},
+    onCastPlayPause: () -> Unit = {},
+    onCastSeekTo: (Long) -> Unit = {},
+    onCastSeekBy: (Long) -> Unit = {},
+    onCastVolumeChange: (Float) -> Unit = {},
+    onClearCastError: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -235,6 +247,21 @@ fun ApexVideoPlayerView(
     var showChannelBrowser by remember { mutableStateOf(false) }
     var showLiveEpgOverlay by remember { mutableStateOf(false) }
     var showChannelInfoOverlay by remember { mutableStateOf(false) }
+    var showCastPicker by remember { mutableStateOf(false) }
+    fun openCastPickerSheet() {
+        showCastPicker = true
+        onOpenCastPicker()
+        resetAutoHideTimer()
+    }
+    fun closeCastPickerSheet() {
+        if (showCastPicker) {
+            showCastPicker = false
+            onCloseCastPicker()
+            resetAutoHideTimer()
+        }
+    }
+    val isRemoteCasting = castState.isMediaActiveOnReceiver
+    val effectiveIsPlaying = if (isRemoteCasting) castState.isPlaying else state.isPlaying
     val isStandaloneStream = state.isStandaloneStreamOnly
     val isIptvLiveActive = state.isIptvLiveSession && iptvSessionState.isActive
     LaunchedEffect(isStandaloneStream, isIptvLiveActive) {
@@ -329,7 +356,8 @@ fun ApexVideoPlayerView(
         showCustomizationSheet ||
         showQueueDrawer ||
         showChannelBrowser ||
-        showLiveEpgOverlay
+        showLiveEpgOverlay ||
+        showCastPicker
 
     var walkthroughController by remember { mutableStateOf<WalkthroughSessionController?>(null) }
     var walkthroughSnapshot by remember { mutableStateOf<WalkthroughPlayerSnapshot?>(null) }
@@ -435,6 +463,10 @@ fun ApexVideoPlayerView(
         showCustomizationSheet = false
         showChannelBrowser = false
         showLiveEpgOverlay = false
+        if (showCastPicker) {
+            showCastPicker = false
+            onCloseCastPicker()
+        }
     }
 
     fun startWalkthrough(startFeatureId: String? = null, fromExternalCaller: Boolean = false) {
@@ -522,9 +554,11 @@ fun ApexVideoPlayerView(
             showEqualizerSheet ||
             showGuideSheet ||
             showVideoEnhancementSheet ||
-            showCustomizationSheet
+            showCustomizationSheet ||
+            showCastPicker
     ) {
         when {
+            showCastPicker -> closeCastPickerSheet()
             showCustomizationSheet -> showCustomizationSheet = false
             showVideoEnhancementSheet -> showVideoEnhancementSheet = false
             showEqualizerSheet -> showEqualizerSheet = false
@@ -664,7 +698,7 @@ fun ApexVideoPlayerView(
     LaunchedEffect(
         controlsVisible,
         autoHideResetToken,
-        state.isPlaying,
+        effectiveIsPlaying,
         state.isLocked,
         settings.controlsTimeoutSec,
         anySheetOpen,
@@ -674,7 +708,7 @@ fun ApexVideoPlayerView(
     ) {
         if (PlayerAutoHidePolicy.shouldScheduleAutoHide(
                 controlsVisible = controlsVisible,
-                isPlaying = state.isPlaying,
+                isPlaying = effectiveIsPlaying,
                 isLocked = state.isLocked,
                 anySheetOpen = anySheetOpen,
                 isWalkthroughActive = isWalkthroughActive,
@@ -691,9 +725,9 @@ fun ApexVideoPlayerView(
         }
     }
 
-    DisposableEffect(state.isPlaying, settings.keepScreenAwake) {
+    DisposableEffect(effectiveIsPlaying, settings.keepScreenAwake) {
         val window = activity?.window
-        if (state.isPlaying && settings.keepScreenAwake) {
+        if (effectiveIsPlaying && settings.keepScreenAwake) {
             window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -1039,13 +1073,19 @@ fun ApexVideoPlayerView(
         if (!isInPiP) {
             PlayerGestureOverlay(
                 isLocked = state.isLocked,
-                isPlaying = state.isPlaying,
-                currentPositionMs = state.currentPositionMs,
-                durationMs = state.durationMs,
+                isPlaying = effectiveIsPlaying,
+                currentPositionMs = if (isRemoteCasting) castState.positionMs else state.currentPositionMs,
+                durationMs = if (isRemoteCasting) {
+                    castState.durationMs.takeIf { it > 0L } ?: state.durationMs
+                } else {
+                    state.durationMs
+                },
                 isTemporarySpeedActive = state.isTemporarySpeedActive,
                 isTemporarySpeedLocked = state.isTemporarySpeedLocked,
                 temporarySpeedValue = state.temporarySpeedValue,
-                volumePercent = if (state.audioBoostPercent > 100) {
+                volumePercent = if (isRemoteCasting && castState.supportsRemoteVolume) {
+                    castState.volumePercent
+                } else if (state.audioBoostPercent > 100) {
                     1f + ((state.audioBoostPercent - 100) / 100f)
                 } else {
                     state.volumePercent
@@ -1053,9 +1093,9 @@ fun ApexVideoPlayerView(
                 brightnessPercent = if (state.isNightMode) state.nightModeBrightness else state.brightnessPercent,
                 seekStepSec = settings.seekDurationSec,
                 enableBrightnessGesture = settings.gestureBrightness,
-                enableVolumeGesture = settings.gestureVolume,
-                enableSeekGesture = settings.gestureSeek,
-                enableZoomGesture = settings.gesturePinchZoom && !state.isAudioOnlyMode && !isInPiP,
+                enableVolumeGesture = settings.gestureVolume && (!isRemoteCasting || castState.supportsRemoteVolume),
+                enableSeekGesture = settings.gestureSeek && (!isRemoteCasting || castState.supportsSeek),
+                enableZoomGesture = settings.gesturePinchZoom && !state.isAudioOnlyMode && !isInPiP && !castState.isCastingActive,
                 zoomScale = zoomScaleAnim.value,
                 controlsVisible = controlsVisible && !isVideoEnhancementImmersive,
                 controlsTimeoutSec = settings.controlsTimeoutSec,
@@ -1066,11 +1106,11 @@ fun ApexVideoPlayerView(
                     resetAutoHideTimer()
                 },
                 onDoubleTapSeek = { delta ->
-                    playerManager.seekBy(delta)
+                    if (isRemoteCasting) onCastSeekBy(delta) else playerManager.seekBy(delta)
                     resetAutoHideTimer()
                 },
                 onDoubleTapPlayPause = {
-                    playerManager.togglePlayPause()
+                    if (isRemoteCasting) onCastPlayPause() else playerManager.togglePlayPause()
                     resetAutoHideTimer()
                 },
                 onTemporarySpeed = { active ->
@@ -1083,10 +1123,14 @@ fun ApexVideoPlayerView(
                     playerManager.setBrightnessPercent(newBrightness)
                 },
                 onAdjustVolume = { newVolume ->
-                    playerManager.setVolumePercent(newVolume)
+                    if (isRemoteCasting && castState.supportsRemoteVolume) {
+                        onCastVolumeChange(newVolume.coerceIn(0f, 1f))
+                    } else {
+                        playerManager.setVolumePercent(newVolume)
+                    }
                 },
                 onSeekConfirm = { targetMs ->
-                    playerManager.seekTo(targetMs)
+                    if (isRemoteCasting) onCastSeekTo(targetMs) else playerManager.seekTo(targetMs)
                     resetAutoHideTimer()
                 },
                 onPinchZoom = { scaleFactor, focusX, focusY, panDx, panDy ->
@@ -1267,9 +1311,25 @@ fun ApexVideoPlayerView(
                 )
             }
 
+            com.example.cast.ActiveCastSurfaceOverlay(
+                castState = castState,
+                controlsVisible = controlsVisible && !isVideoEnhancementImmersive,
+                isLocked = state.isLocked,
+                onOpenDevicePicker = { openCastPickerSheet() },
+                onDisconnect = {
+                    onDisconnectCast()
+                    resetAutoHideTimer()
+                },
+                onDismissError = {
+                    onClearCastError()
+                    resetAutoHideTimer()
+                }
+            )
+
             // Single standalone buffering indicator shown ONLY when center transport controls are hidden/locked
             val controlsShowingCenterTransport = controlsVisible && !state.isLocked && !isInPiP
             val showStandaloneBuffering = state.uri.isNotBlank() &&
+                !castState.isCastingActive &&
                 !state.isAudioOnlyMode &&
                 state.errorMessage == null &&
                 !controlsShowingCenterTransport &&
@@ -1470,7 +1530,21 @@ fun ApexVideoPlayerView(
                 hideCenterTransportForWalkthrough = walkthroughController
                     ?.takeIf { !anySheetOpen && !it.isCompleted }
                     ?.currentFeature
-                    ?.targetId == WalkthroughTargetId.CENTER_GESTURE_ZONE
+                    ?.targetId == WalkthroughTargetId.CENTER_GESTURE_ZONE,
+                castState = castState,
+                onOpenCastPicker = { openCastPickerSheet() },
+                onCastPlayPause = {
+                    onCastPlayPause()
+                    resetAutoHideTimer()
+                },
+                onCastSeekTo = { posMs ->
+                    onCastSeekTo(posMs)
+                    resetAutoHideTimer()
+                },
+                onCastSeekBy = { deltaMs ->
+                    onCastSeekBy(deltaMs)
+                    resetAutoHideTimer()
+                }
             )
 
             // Temporary TV-style Channel Information Overlay (shown during immersive viewing/zapping so it never overlaps open controls)
@@ -2147,6 +2221,35 @@ fun ApexVideoPlayerView(
                             showQueueDrawer = false
                             resetAutoHideTimer()
                         }
+                    )
+                }
+
+                PlayerOverlayFadeHost(visible = showCastPicker) {
+                    val compatPreview = remember(showCastPicker, state.uri, castState.activeDevice) {
+                        if (showCastPicker) onEvaluateCastCompatibility() else null
+                    }
+                    com.example.cast.CastDevicePickerDialog(
+                        castState = castState,
+                        preferredProtocol = settings.resolvedCastProtocolPreference(),
+                        compatibilityResult = compatPreview,
+                        mediaTitle = state.title,
+                        onSelectDevice = { dev ->
+                            onSelectCastDevice(dev)
+                            resetAutoHideTimer()
+                        },
+                        onDisconnect = {
+                            onDisconnectCast()
+                            resetAutoHideTimer()
+                        },
+                        onRefreshDiscovery = {
+                            onRefreshCastDiscovery()
+                            resetAutoHideTimer()
+                        },
+                        onClearError = {
+                            onClearCastError()
+                            resetAutoHideTimer()
+                        },
+                        onDismiss = { closeCastPickerSheet() }
                     )
                 }
             }
