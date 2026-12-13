@@ -2,6 +2,8 @@ package com.example.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,6 +20,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
@@ -77,9 +81,9 @@ import com.example.ui.theme.PlusJakartaFontFamily
 import kotlinx.coroutines.delay
 
 /**
- * In-player IPTV Channel Browser Drawer.
- * Opens directly over the video without leaving the player, reusing the app's existing
- * IPTV channels, favorites, recently watched channels, categories, and cached XMLTV EPG data.
+ * Redesigned In-player IPTV Channel Browser Drawer.
+ * Broadcast-grade glass drawer opening directly over the video with segmented tabs,
+ * category filter chips, live EPG previews, and accent-highlighted playing rows.
  */
 @Composable
 fun IptvChannelBrowserDrawer(
@@ -163,301 +167,373 @@ fun IptvChannelBrowserDrawer(
     }
 
     val drawerContent: @Composable () -> Unit = {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // Drawer Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.LiveTv,
-                        contentDescription = null,
-                        tint = PlayerPalette.accent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Channel Browser",
-                            color = PlayerPalette.textPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = OutfitFontFamily,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val subtitle = buildString {
-                            if (sessionState.playlistName.isNotBlank()) {
-                                append(sessionState.playlistName)
-                                append(" • ")
-                            }
-                            append("${displayedChannels.size} channels")
-                        }
-                        Text(
-                            text = subtitle,
-                            color = PlayerPalette.textSecondary,
-                            fontSize = 11.sp,
-                            fontFamily = PlusJakartaFontFamily,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onDismiss)
-                        .testTag("iptv_browser_close_button"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close Channel Browser",
-                        tint = PlayerPalette.textPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            // Search Input
-            Row(
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top atmospheric hairline
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(PlayerPalette.surfaceElevated)
-                    .border(1.dp, PlayerPalette.border, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = "Search channels",
-                    tint = PlayerPalette.textSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Box(modifier = Modifier.weight(1f)) {
-                    if (searchQuery.isEmpty()) {
-                        Text(
-                            text = "Search channels, group, or number...",
-                            color = PlayerPalette.textMuted,
-                            fontSize = 13.sp,
-                            fontFamily = PlusJakartaFontFamily,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                    .height(2.5.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                PlayerPalette.accent,
+                                PlayerPalette.secondaryAccent.copy(alpha = 0.7f),
+                                Color.Transparent
+                            )
                         )
-                    }
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = PlayerPalette.textPrimary,
-                            fontSize = 13.sp,
-                            fontFamily = PlusJakartaFontFamily
-                        ),
-                        cursorBrush = SolidColor(PlayerPalette.accent),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("iptv_browser_search_input")
                     )
-                }
-                if (searchQuery.isNotEmpty()) {
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (!isLandscape) {
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .align(Alignment.CenterHorizontally)
+                            .padding(top = 2.dp)
+                            .width(40.dp)
+                            .height(4.dp)
                             .clip(CircleShape)
-                            .clickable { searchQuery = "" }
-                            .testTag("iptv_browser_search_clear"),
+                            .background(PlayerPalette.borderStrong)
+                    )
+                }
+
+                // Drawer Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(PlayerPalette.accent.copy(alpha = 0.16f))
+                                .border(1.dp, PlayerPalette.accent.copy(alpha = 0.42f), RoundedCornerShape(11.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.LiveTv,
+                                contentDescription = null,
+                                tint = PlayerPalette.accent,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Channel Guide",
+                                    color = PlayerPalette.textPrimary,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = OutfitFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = PlayerPalette.surfaceSubtle,
+                                    border = BorderStroke(1.dp, PlayerPalette.border)
+                                ) {
+                                    Text(
+                                        text = "${displayedChannels.size}",
+                                        color = PlayerPalette.accent,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            if (sessionState.playlistName.isNotBlank()) {
+                                Text(
+                                    text = sessionState.playlistName,
+                                    color = PlayerPalette.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = PlusJakartaFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onDismiss)
+                            .testTag("iptv_browser_close_button"),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Clear search",
-                            tint = PlayerPalette.textSecondary,
-                            modifier = Modifier.size(16.dp)
+                            contentDescription = "Close Channel Browser",
+                            tint = PlayerPalette.textPrimary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
-            }
 
-            // Tabs: All Channels | Favorites | Recent
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                ChannelBrowserTab.entries.forEach { tab ->
-                    val isSelected = selectedTab == tab
-                    val countSuffix = when (tab) {
-                        ChannelBrowserTab.ALL -> ""
-                        ChannelBrowserTab.FAVORITES -> if (favorites.isNotEmpty()) " (${favorites.size})" else ""
-                        ChannelBrowserTab.RECENT -> if (recentChannels.isNotEmpty()) " (${recentChannels.size})" else ""
-                    }
-                    Surface(
-                        onClick = {
-                            selectedTab = tab
-                            selectedCategory = null
-                            onLogInteraction("Switched channel browser tab", "tab=${tab.name}")
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isSelected) PlayerPalette.accent.copy(alpha = 0.22f) else PlayerPalette.surfaceSubtle,
-                        border = BorderStroke(
+                // Search Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(PlayerPalette.surfaceElevated)
+                        .border(
                             1.dp,
-                            if (isSelected) PlayerPalette.accent.copy(alpha = 0.65f) else PlayerPalette.border
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 40.dp)
-                            .testTag("iptv_browser_tab_${tab.name.lowercase()}")
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
-                        ) {
+                            if (searchQuery.isNotEmpty()) PlayerPalette.accent.copy(alpha = 0.55f) else PlayerPalette.border,
+                            RoundedCornerShape(14.dp)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Search channels",
+                        tint = if (searchQuery.isNotEmpty()) PlayerPalette.accent else PlayerPalette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (searchQuery.isEmpty()) {
                             Text(
-                                text = "${tab.label}$countSuffix",
-                                color = if (isSelected) PlayerPalette.accent else PlayerPalette.textSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                fontFamily = OutfitFontFamily,
+                                text = "Search channel name, group, or #",
+                                color = PlayerPalette.textMuted,
+                                fontSize = 13.sp,
+                                fontFamily = PlusJakartaFontFamily,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                    }
-                }
-            }
-
-            // Category / Group Filter Chips
-            if (categories.size > 1) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .testTag("iptv_browser_categories_row"),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    CategoryFilterChip(
-                        label = "All Groups",
-                        selected = selectedCategory == null,
-                        onClick = { selectedCategory = null },
-                        testTag = "iptv_browser_cat_all"
-                    )
-                    categories.forEach { (catName, count) ->
-                        CategoryFilterChip(
-                            label = "$catName ($count)",
-                            selected = selectedCategory.equals(catName, ignoreCase = true),
-                            onClick = {
-                                selectedCategory = if (selectedCategory.equals(catName, ignoreCase = true)) null else catName
-                                onLogInteraction("Filtered channel browser category", "category=${selectedCategory ?: "ALL"}")
-                            },
-                            testTag = "iptv_browser_cat_${catName.lowercase().replace(" ", "_")}"
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = PlayerPalette.textPrimary,
+                                fontSize = 13.sp,
+                                fontFamily = PlusJakartaFontFamily
+                            ),
+                            cursorBrush = SolidColor(PlayerPalette.accent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("iptv_browser_search_input")
                         )
                     }
-                }
-            }
-
-            // Channel List
-            if (displayedChannels.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .testTag("iptv_browser_empty_state"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.LiveTv,
-                            contentDescription = null,
-                            tint = PlayerPalette.textMuted,
-                            modifier = Modifier.size(32.dp)
-                        )
-                        Text(
-                            text = when {
-                                searchQuery.isNotBlank() -> "No channels match \"$searchQuery\""
-                                selectedTab == ChannelBrowserTab.FAVORITES -> "No Favorite Channels Yet"
-                                selectedTab == ChannelBrowserTab.RECENT -> "No Recently Watched Channels"
-                                else -> "No Channels Available"
-                            },
-                            color = PlayerPalette.textPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = OutfitFontFamily
-                        )
-                        Text(
-                            text = when {
-                                searchQuery.isNotBlank() -> "Try another channel name, group, or clear the search filter."
-                                selectedTab == ChannelBrowserTab.FAVORITES -> "Tap the star icon on any channel to pin it here."
-                                selectedTab == ChannelBrowserTab.RECENT -> "Channels you watch appear here for quick switching."
-                                else -> "Import or refresh an IPTV playlist to browse channels."
-                            },
-                            color = PlayerPalette.textSecondary,
-                            fontSize = 12.sp,
-                            fontFamily = PlusJakartaFontFamily
-                        )
-                    }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .testTag("iptv_browser_channel_list"),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    contentPadding = PaddingValues(bottom = 8.dp)
-                ) {
-                    itemsIndexed(
-                        items = displayedChannels,
-                        key = { index, ch -> "${ch.playlistId}:${ch.id}:${ch.streamUrl}:$index" }
-                    ) { index, channel ->
-                        val isPlayingNow = sessionState.currentChannel?.streamUrl == channel.streamUrl
-                        val isFavorite = channel.streamUrl in favoriteUrls
-                        val channelNumber = IptvZapperLogic.resolveChannelNumber(channel, index)
-                        val epgLookup = remember(channel, epgByTvgId, nowMs) {
-                            IptvZapperLogic.resolveEpgForChannel(channel, epgByTvgId, nowMs)
+                    if (searchQuery.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(PlayerPalette.surfaceSubtle)
+                                .clickable { searchQuery = "" }
+                                .testTag("iptv_browser_search_clear"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear search",
+                                tint = PlayerPalette.textSecondary,
+                                modifier = Modifier.size(15.dp)
+                            )
                         }
-                        val nowProg = epgLookup.nowNext.current
+                    }
+                }
 
-                        ChannelBrowserRow(
-                            channel = channel,
-                            channelNumber = channelNumber,
-                            nowProgram = nowProg,
-                            nowMs = nowMs,
-                            isCurrent = isPlayingNow,
-                            isFavorite = isFavorite,
-                            onSelect = {
-                                onLogInteraction(
-                                    "Selected channel from browser",
-                                    "channel=#$channelNumber ${channel.name}, tab=${selectedTab.name}"
-                                )
-                                onSelectChannel(channel, displayedChannels)
-                                onDismiss()
-                            },
-                            onToggleFavorite = {
-                                onLogInteraction(
-                                    if (isFavorite) "Removed channel favorite from browser" else "Added channel favorite from browser",
-                                    "channel=#$channelNumber ${channel.name}"
-                                )
-                                onToggleFavorite(channel)
+                // Segmented Pill Switcher: All Channels | Favorites | Recent
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = PlayerPalette.surfaceSubtle,
+                    border = BorderStroke(1.dp, PlayerPalette.border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        ChannelBrowserTab.entries.forEach { tab ->
+                            val isSelected = selectedTab == tab
+                            val shortTabLabel = when (tab) {
+                                ChannelBrowserTab.ALL -> "All"
+                                ChannelBrowserTab.FAVORITES -> if (favorites.isNotEmpty()) "Favorites (${favorites.size})" else "Favorites"
+                                ChannelBrowserTab.RECENT -> if (recentChannels.isNotEmpty()) "Recent (${recentChannels.size})" else "Recent"
                             }
+                            Surface(
+                                onClick = {
+                                    selectedTab = tab
+                                    selectedCategory = null
+                                    onLogInteraction("Switched channel browser tab", "tab=${tab.name}")
+                                },
+                                shape = RoundedCornerShape(11.dp),
+                                color = if (isSelected) PlayerPalette.accent.copy(alpha = 0.22f) else Color.Transparent,
+                                border = if (isSelected) BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.55f)) else null,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 38.dp)
+                                    .testTag("iptv_browser_tab_${tab.name.lowercase()}")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp)
+                                ) {
+                                    Text(
+                                        text = shortTabLabel,
+                                        color = if (isSelected) PlayerPalette.accent else PlayerPalette.textSecondary,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        fontFamily = OutfitFontFamily,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Category / Group Filter Chips
+                if (categories.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("iptv_browser_categories_row"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CategoryFilterChip(
+                            label = "All Groups",
+                            selected = selectedCategory == null,
+                            onClick = { selectedCategory = null },
+                            testTag = "iptv_browser_cat_all"
                         )
+                        categories.forEach { (catName, count) ->
+                            CategoryFilterChip(
+                                label = "$catName ($count)",
+                                selected = selectedCategory.equals(catName, ignoreCase = true),
+                                onClick = {
+                                    selectedCategory = if (selectedCategory.equals(catName, ignoreCase = true)) null else catName
+                                    onLogInteraction("Filtered channel browser category", "category=${selectedCategory ?: "ALL"}")
+                                },
+                                testTag = "iptv_browser_cat_${catName.lowercase().replace(" ", "_")}"
+                            )
+                        }
+                    }
+                }
+
+                // Channel List
+                if (displayedChannels.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag("iptv_browser_empty_state"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 24.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(PlayerPalette.surfaceElevated),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LiveTv,
+                                    contentDescription = null,
+                                    tint = PlayerPalette.accent.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Text(
+                                text = when {
+                                    searchQuery.isNotBlank() -> "No channels match \"$searchQuery\""
+                                    selectedTab == ChannelBrowserTab.FAVORITES -> "No Favorite Channels Yet"
+                                    selectedTab == ChannelBrowserTab.RECENT -> "No Recently Watched Channels"
+                                    else -> "No Channels Available"
+                                },
+                                color = PlayerPalette.textPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = OutfitFontFamily
+                            )
+                            Text(
+                                text = when {
+                                    searchQuery.isNotBlank() -> "Try another channel name, group, or clear the search filter."
+                                    selectedTab == ChannelBrowserTab.FAVORITES -> "Tap the star icon on any channel to pin it here."
+                                    selectedTab == ChannelBrowserTab.RECENT -> "Channels you watch appear here for quick switching."
+                                    else -> "Import or refresh an IPTV playlist to browse channels."
+                                },
+                                color = PlayerPalette.textSecondary,
+                                fontSize = 12.sp,
+                                fontFamily = PlusJakartaFontFamily
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag("iptv_browser_channel_list"),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                        contentPadding = PaddingValues(bottom = 8.dp)
+                    ) {
+                        itemsIndexed(
+                            items = displayedChannels,
+                            key = { index, ch -> "${ch.playlistId}:${ch.id}:${ch.streamUrl}:$index" }
+                        ) { index, channel ->
+                            val isPlayingNow = sessionState.currentChannel?.streamUrl == channel.streamUrl
+                            val isFavorite = channel.streamUrl in favoriteUrls
+                            val channelNumber = IptvZapperLogic.resolveChannelNumber(channel, index)
+                            val epgLookup = remember(channel, epgByTvgId, nowMs) {
+                                IptvZapperLogic.resolveEpgForChannel(channel, epgByTvgId, nowMs)
+                            }
+                            val nowProg = epgLookup.nowNext.current
+
+                            ChannelBrowserRow(
+                                channel = channel,
+                                channelNumber = channelNumber,
+                                nowProgram = nowProg,
+                                nowMs = nowMs,
+                                isCurrent = isPlayingNow,
+                                isFavorite = isFavorite,
+                                onSelect = {
+                                    onLogInteraction(
+                                        "Selected channel from browser",
+                                        "channel=#$channelNumber ${channel.name}, tab=${selectedTab.name}"
+                                    )
+                                    onSelectChannel(channel, displayedChannels)
+                                    onDismiss()
+                                },
+                                onToggleFavorite = {
+                                    onLogInteraction(
+                                        if (isFavorite) "Removed channel favorite from browser" else "Added channel favorite from browser",
+                                        "channel=#$channelNumber ${channel.name}"
+                                    )
+                                    onToggleFavorite(channel)
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -473,7 +549,7 @@ fun IptvChannelBrowserDrawer(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.48f))
+                .background(Color.Black.copy(alpha = 0.52f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -483,20 +559,22 @@ fun IptvChannelBrowserDrawer(
             if (isLandscape) {
                 AnimatedVisibility(
                     visible = visible,
-                    enter = slideInHorizontally(tween(240)) { it },
-                    exit = slideOutHorizontally(tween(200)) { it },
+                    enter = slideInHorizontally(
+                        spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)
+                    ) { it },
+                    exit = slideOutHorizontally(tween(190)) { it },
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .safeDrawingPadding()
                         .padding(top = 8.dp, bottom = 8.dp, end = 8.dp)
-                        .width(370.dp)
+                        .width(384.dp)
                         .fillMaxHeight()
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = PlayerPalette.surface.copy(alpha = 0.96f),
+                        shape = RoundedCornerShape(22.dp),
+                        color = PlayerPalette.surface.copy(alpha = 0.97f),
                         border = BorderStroke(1.dp, PlayerPalette.borderStrong),
-                        shadowElevation = 18.dp,
+                        shadowElevation = 20.dp,
                         modifier = Modifier
                             .fillMaxSize()
                             .clickable(
@@ -512,19 +590,21 @@ fun IptvChannelBrowserDrawer(
             } else {
                 AnimatedVisibility(
                     visible = visible,
-                    enter = slideInVertically(tween(240)) { it },
-                    exit = slideOutVertically(tween(200)) { it },
+                    enter = slideInVertically(
+                        spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)
+                    ) { it },
+                    exit = slideOutVertically(tween(190)) { it },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .safeDrawingPadding()
                         .fillMaxWidth()
-                        .fillMaxHeight(0.76f)
+                        .fillMaxHeight(0.78f)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-                        color = PlayerPalette.surface.copy(alpha = 0.97f),
+                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                        color = PlayerPalette.surface.copy(alpha = 0.98f),
                         border = BorderStroke(1.dp, PlayerPalette.borderStrong),
-                        shadowElevation = 18.dp,
+                        shadowElevation = 20.dp,
                         modifier = Modifier
                             .fillMaxSize()
                             .clickable(
@@ -552,10 +632,10 @@ private fun CategoryFilterChip(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(999.dp),
-        color = if (selected) PlayerPalette.accent.copy(alpha = 0.22f) else PlayerPalette.surfaceSubtle,
+        color = if (selected) PlayerPalette.accent.copy(alpha = 0.22f) else PlayerPalette.surfaceElevated.copy(alpha = 0.72f),
         border = BorderStroke(
             1.dp,
-            if (selected) PlayerPalette.accent.copy(alpha = 0.6f) else PlayerPalette.border
+            if (selected) PlayerPalette.accent.copy(alpha = 0.65f) else PlayerPalette.border
         ),
         modifier = Modifier
             .heightIn(min = 34.dp)
@@ -569,7 +649,7 @@ private fun CategoryFilterChip(
                 text = label,
                 color = if (selected) PlayerPalette.accent else PlayerPalette.textSecondary,
                 fontSize = 11.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 fontFamily = PlusJakartaFontFamily,
                 maxLines = 1
             )
@@ -590,15 +670,11 @@ private fun ChannelBrowserRow(
 ) {
     Surface(
         onClick = onSelect,
-        shape = RoundedCornerShape(14.dp),
-        color = if (isCurrent) {
-            PlayerPalette.accent.copy(alpha = 0.16f)
-        } else {
-            PlayerPalette.surfaceElevated.copy(alpha = 0.85f)
-        },
+        shape = RoundedCornerShape(15.dp),
+        color = Color.Transparent,
         border = BorderStroke(
             width = if (isCurrent) 1.3.dp else 1.dp,
-            color = if (isCurrent) PlayerPalette.accent.copy(alpha = 0.65f) else PlayerPalette.border
+            color = if (isCurrent) PlayerPalette.accent.copy(alpha = 0.7f) else PlayerPalette.border
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -607,88 +683,127 @@ private fun ChannelBrowserRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            IptvChannelBadgeArtwork(
-                name = channel.name,
-                logoUrl = channel.logoUrl,
-                size = 42.dp
-            )
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "$channelNumber",
-                        color = if (isCurrent) PlayerPalette.accent else PlayerPalette.textMuted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = channel.name,
-                        color = if (isCurrent) PlayerPalette.accent else PlayerPalette.textPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = OutfitFontFamily,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
+                .height(IntrinsicSize.Min)
+                .background(
                     if (isCurrent) {
-                        LiveIndicatorBadge()
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                PlayerPalette.accent.copy(alpha = 0.18f),
+                                PlayerPalette.surfaceElevated.copy(alpha = 0.92f)
+                            )
+                        )
+                    } else {
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                PlayerPalette.surfaceElevated.copy(alpha = 0.80f),
+                                PlayerPalette.surfaceSubtle.copy(alpha = 0.85f)
+                            )
+                        )
+                    }
+                )
+        ) {
+            if (isCurrent) {
+                Box(
+                    modifier = Modifier
+                        .width(3.5.dp)
+                        .fillMaxHeight()
+                        .background(PlayerPalette.accent)
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = if (isCurrent) 9.dp else 11.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                IptvChannelBadgeArtwork(
+                    name = channel.name,
+                    logoUrl = channel.logoUrl,
+                    size = 44.dp,
+                    highlighted = isCurrent
+                )
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(5.dp),
+                            color = if (isCurrent) PlayerPalette.accent.copy(alpha = 0.22f) else PlayerPalette.surfaceSubtle
+                        ) {
+                            Text(
+                                text = channelNumber.toString().padStart(2, '0'),
+                                color = if (isCurrent) PlayerPalette.accent else PlayerPalette.textMuted,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                            )
+                        }
+                        Text(
+                            text = channel.name,
+                            color = if (isCurrent) PlayerPalette.accent else PlayerPalette.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = OutfitFontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (isCurrent) {
+                            LiveIndicatorBadge()
+                        }
+                    }
+
+                    if (nowProgram != null) {
+                        Text(
+                            text = nowProgram.title,
+                            color = PlayerPalette.textSecondary,
+                            fontSize = 11.sp,
+                            fontFamily = PlusJakartaFontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(1.dp))
+                        EpgLinearProgressBar(
+                            progress = IptvZapperLogic.computeProgramProgress(nowProgram, nowMs),
+                            height = 3.dp
+                        )
+                    } else {
+                        Text(
+                            text = channel.groupTitle.ifBlank { "Live Channel" },
+                            color = PlayerPalette.textMuted,
+                            fontSize = 11.sp,
+                            fontFamily = PlusJakartaFontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
-                if (nowProgram != null) {
-                    Text(
-                        text = nowProgram.title,
-                        color = PlayerPalette.textSecondary,
-                        fontSize = 11.sp,
-                        fontFamily = PlusJakartaFontFamily,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(1.dp))
-                    EpgLinearProgressBar(
-                        progress = IptvZapperLogic.computeProgramProgress(nowProgram, nowMs),
-                        height = 3.dp
-                    )
-                } else {
-                    Text(
-                        text = channel.groupTitle.ifBlank { "Live Channel" },
-                        color = PlayerPalette.textMuted,
-                        fontSize = 11.sp,
-                        fontFamily = PlusJakartaFontFamily,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                // Favorite star toggle (48dp touch target)
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onToggleFavorite)
+                        .testTag("iptv_browser_fav_toggle_$channelNumber"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                        contentDescription = if (isFavorite) "Remove ${channel.name} from favorites" else "Add ${channel.name} to favorites",
+                        tint = if (isFavorite) PlayerPalette.warning else PlayerPalette.textMuted,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-            }
-
-            // Favorite star toggle (48dp touch target)
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onToggleFavorite)
-                    .testTag("iptv_browser_fav_toggle_$channelNumber"),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                    contentDescription = if (isFavorite) "Remove ${channel.name} from favorites" else "Add ${channel.name} to favorites",
-                    tint = if (isFavorite) PlayerPalette.warning else PlayerPalette.textMuted,
-                    modifier = Modifier.size(20.dp)
-                )
             }
         }
     }

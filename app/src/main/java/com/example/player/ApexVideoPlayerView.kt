@@ -1486,12 +1486,12 @@ fun ApexVideoPlayerView(
                 },
                 onDismiss = { showChannelInfoOverlay = false },
                 modifier = Modifier
-                    .align(Alignment.TopStart)
+                    .align(if (isLandscape) Alignment.TopStart else Alignment.TopCenter)
                     .safeDrawingPadding()
                     .padding(
                         start = 14.dp,
                         end = 14.dp,
-                        top = if (controlsVisible && !state.isLocked) 68.dp else 16.dp
+                        top = if (controlsVisible && !state.isLocked) 76.dp else 18.dp
                     )
             )
 
@@ -1508,7 +1508,7 @@ fun ApexVideoPlayerView(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .safeDrawingPadding()
-                    .padding(top = 64.dp)
+                    .padding(top = if (controlsVisible && !state.isLocked) 76.dp else 18.dp)
             )
 
             // Non-obstructive Auto-Play Next 10s Countdown Overlay

@@ -1769,7 +1769,7 @@ fun PlayerGestureOverlay(
             }
         }
 
-        // 7. Live Zoom Magnification HUD (shown during pinch-to-zoom or double-tap zoom toggle)
+        // 7. Broadcast Channel Swipe HUD (shown during center vertical swipe in IPTV sessions)
         AnimatedVisibility(
             visible = activeHud == GestureHudType.CHANNEL_SWITCH,
             enter = fadeIn(tween(110)) + scaleIn(initialScale = 0.92f),
@@ -1778,26 +1778,41 @@ fun PlayerGestureOverlay(
                 .align(Alignment.Center)
                 .testTag("player_iptv_channel_swipe_hud")
         ) {
+            val isThresholdReached = hudProgress >= 1f
             Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = PlayerPalette.overlayPill,
+                shape = RoundedCornerShape(20.dp),
+                color = PlayerPalette.surface.copy(alpha = 0.95f),
                 border = BorderStroke(
-                    1.dp,
-                    if (hudProgress >= 1f) PlayerPalette.accent else PlayerPalette.borderStrong
+                    1.2.dp,
+                    if (isThresholdReached) PlayerPalette.accent else PlayerPalette.borderStrong
                 ),
-                shadowElevation = 8.dp
+                shadowElevation = 14.dp
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp)
                 ) {
-                    Icon(
-                        imageVector = if (channelSwipePendingUp) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription = hudText,
-                        tint = if (hudProgress >= 1f) PlayerPalette.accent else PlayerPalette.textPrimary,
-                        modifier = Modifier.size(26.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isThresholdReached) {
+                                    PlayerPalette.accent.copy(alpha = 0.22f)
+                                } else {
+                                    PlayerPalette.surfaceElevated
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (channelSwipePendingUp) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = hudText,
+                            tint = if (isThresholdReached) PlayerPalette.accent else PlayerPalette.textPrimary,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
                     Text(
                         text = hudText,
                         color = PlayerPalette.textPrimary,
@@ -1808,8 +1823,9 @@ fun PlayerGestureOverlay(
                     if (hudSubText.isNotBlank()) {
                         Text(
                             text = hudSubText,
-                            color = PlayerPalette.textSecondary,
+                            color = if (isThresholdReached) PlayerPalette.accent else PlayerPalette.textSecondary,
                             fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
                             fontFamily = JetBrainsMonoFontFamily,
                             textAlign = TextAlign.Center
                         )
@@ -1818,7 +1834,7 @@ fun PlayerGestureOverlay(
                     val trackAccent = PlayerPalette.accent
                     Canvas(
                         modifier = Modifier
-                            .width(120.dp)
+                            .width(136.dp)
                             .height(4.dp)
                     ) {
                         val r = CornerRadius(2.dp.toPx(), 2.dp.toPx())

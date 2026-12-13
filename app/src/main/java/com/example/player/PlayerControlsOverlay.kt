@@ -24,10 +24,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -35,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -642,17 +645,17 @@ fun PlayerControlsOverlay(
                             ) {
                                 if (isIptvActive) {
                                     Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = PlayerPalette.accent.copy(alpha = 0.2f),
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = PlayerPalette.accent.copy(alpha = 0.18f),
                                         border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.55f))
                                     ) {
                                         Text(
-                                            text = "#${iptvSessionState.currentChannelNumber}",
+                                            text = "CH ${iptvSessionState.currentChannelNumber}",
                                             color = PlayerPalette.accent,
                                             fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.ExtraBold,
                                             fontFamily = JetBrainsMonoFontFamily,
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp),
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                             maxLines = 1
                                         )
                                     }
@@ -682,22 +685,47 @@ fun PlayerControlsOverlay(
                                         append(iptvNextProgramTitle)
                                     }
                                 }
-                                Text(
-                                    text = epgSubtitle,
-                                    color = PlayerPalette.accent,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    fontFamily = PlusJakartaFontFamily,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                Surface(
+                                    onClick = {
+                                        onOpenLiveEpgOverlay()
+                                        onUserInteraction()
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = PlayerPalette.surface.copy(alpha = 0.72f),
+                                    border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.35f)),
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .clickable {
-                                            onOpenLiveEpgOverlay()
-                                            onUserInteraction()
-                                        }
+                                        .padding(top = 3.dp)
                                         .testTag("player_iptv_epg_subtitle")
-                                )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(5.dp)
+                                                .clip(CircleShape)
+                                                .background(PlayerPalette.accent)
+                                        )
+                                        Text(
+                                            text = epgSubtitle,
+                                            color = PlayerPalette.textPrimary,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            fontFamily = PlusJakartaFontFamily,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = PlayerPalette.accent,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
                             } else if (isWideBounds && metaLine.isNotBlank()) {
                                 Text(
                                     text = metaLine,
@@ -939,7 +967,7 @@ fun PlayerControlsOverlay(
                         }
                     }
 
-                    // In-Player IPTV Channel Zapper & Guide Strip (visible ONLY during IPTV live sessions)
+                    // In-Player IPTV Channel Zapper & Guide Remote Capsule (visible ONLY during IPTV live sessions)
                     val isIptvActive = state.isIptvLiveSession && iptvSessionState.isActive
                     val showChDown = HudControlId.IPTV_CHANNEL_DOWN.id !in hudHiddenControls
                     val showChUp = HudControlId.IPTV_CHANNEL_UP.id !in hudHiddenControls
@@ -948,18 +976,20 @@ fun PlayerControlsOverlay(
                     if (isIptvActive && (showChDown || showChUp || showChBrowser || showLiveEpgBtn)) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = PlayerPalette.overlayPill.copy(alpha = 0.90f),
+                            color = PlayerPalette.surface.copy(alpha = 0.92f),
                             border = BorderStroke(1.dp, PlayerPalette.borderStrong),
-                            shadowElevation = 6.dp,
+                            shadowElevation = 12.dp,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .padding(bottom = if (isCompactHeight) 4.dp else 10.dp)
                                 .testTag("player_iptv_zapper_bar")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 6.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 if (showChDown) {
                                     IptvZapperPillButton(
@@ -975,9 +1005,14 @@ fun PlayerControlsOverlay(
                                     )
                                 }
                                 if (showChBrowser) {
+                                    val channelsLabel = if (iptvSessionState.totalChannels > 1 && isWideBounds) {
+                                        "Channels ${iptvSessionState.currentIndex + 1}/${iptvSessionState.totalChannels}"
+                                    } else {
+                                        "Channels"
+                                    }
                                     IptvZapperPillButton(
                                         icon = Icons.Default.LiveTv,
-                                        label = "Channels",
+                                        label = channelsLabel,
                                         enabled = true,
                                         accent = true,
                                         contentDescription = "Open Channel Browser",
@@ -991,7 +1026,7 @@ fun PlayerControlsOverlay(
                                 if (showLiveEpgBtn) {
                                     IptvZapperPillButton(
                                         icon = Icons.Default.Schedule,
-                                        label = "EPG",
+                                        label = "TV Guide",
                                         enabled = true,
                                         contentDescription = "Open Live EPG Guide",
                                         onClick = {
@@ -1326,28 +1361,28 @@ private fun IptvZapperPillButton(
         color = when {
             !enabled -> Color.Transparent
             accent -> PlayerPalette.accent.copy(alpha = 0.22f)
-            else -> PlayerPalette.surfaceElevated.copy(alpha = 0.85f)
+            else -> PlayerPalette.surfaceElevated.copy(alpha = 0.92f)
         },
         border = BorderStroke(
             1.dp,
             when {
-                !enabled -> PlayerPalette.border.copy(alpha = 0.35f)
-                accent -> PlayerPalette.accent.copy(alpha = 0.55f)
+                !enabled -> PlayerPalette.border.copy(alpha = 0.30f)
+                accent -> PlayerPalette.accent.copy(alpha = 0.62f)
                 else -> PlayerPalette.border
             }
         ),
-        modifier = modifier.heightIn(min = 40.dp)
+        modifier = modifier.heightIn(min = 42.dp)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = when {
-                    !enabled -> PlayerPalette.textMuted.copy(alpha = 0.45f)
+                    !enabled -> PlayerPalette.textMuted.copy(alpha = 0.42f)
                     accent -> PlayerPalette.accent
                     else -> PlayerPalette.textPrimary
                 },
@@ -1356,12 +1391,12 @@ private fun IptvZapperPillButton(
             Text(
                 text = label,
                 color = when {
-                    !enabled -> PlayerPalette.textMuted.copy(alpha = 0.45f)
+                    !enabled -> PlayerPalette.textMuted.copy(alpha = 0.42f)
                     accent -> PlayerPalette.accent
                     else -> PlayerPalette.textPrimary
                 },
                 fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = if (accent) FontWeight.Bold else FontWeight.SemiBold,
                 fontFamily = OutfitFontFamily,
                 maxLines = 1
             )
