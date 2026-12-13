@@ -1466,7 +1466,11 @@ fun ApexVideoPlayerView(
                     resetAutoHideTimer()
                 },
                 onRegisterTargetBounds = { id, rect -> registerTargetBounds(id, rect) },
-                onClearTargetBounds = { id -> clearTargetBounds(id) }
+                onClearTargetBounds = { id -> clearTargetBounds(id) },
+                hideCenterTransportForWalkthrough = walkthroughController
+                    ?.takeIf { !anySheetOpen && !it.isCompleted }
+                    ?.currentFeature
+                    ?.targetId == WalkthroughTargetId.CENTER_GESTURE_ZONE
             )
 
             // Temporary TV-style Channel Information Overlay (shown during immersive viewing/zapping so it never overlaps open controls)
@@ -2261,7 +2265,9 @@ fun ApexVideoPlayerView(
                                 showCustomizationSheet = true
                             }
                             FeatureDemoType.OPEN_QUEUE_DRAWER -> {
-                                if (!isStandaloneStream) {
+                                if (isIptvLiveActive) {
+                                    showChannelBrowser = true
+                                } else if (!isStandaloneStream) {
                                     showQueueDrawer = true
                                 }
                             }

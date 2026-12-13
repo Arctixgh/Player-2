@@ -514,46 +514,115 @@ fun PlayerGestureOverlay(
         val isCompactEdgeSlider = maxHeight < 440.dp
 
         val gestureEdgeZoneHeight = (maxHeight * 0.34f).coerceIn(104.dp, 168.dp)
+        val isLeftZoneActive = activeWalkthroughTargetId == WalkthroughTargetId.LEFT_GESTURE_ZONE
+        val isRightZoneActive = activeWalkthroughTargetId == WalkthroughTargetId.RIGHT_GESTURE_ZONE
         val centerAnchorWidth = if (isWideViewport) {
-            (maxWidth * 0.30f).coerceIn(168.dp, 232.dp)
+            (maxWidth * 0.34f).coerceIn(192.dp, 248.dp)
         } else {
-            (maxWidth * 0.48f).coerceIn(156.dp, 208.dp)
+            (maxWidth * 0.62f).coerceIn(192.dp, 248.dp)
         }
-        val centerAnchorHeight = if (isWideViewport) {
-            (maxHeight * 0.23f).coerceIn(72.dp, 92.dp)
-        } else {
-            (maxHeight * 0.13f).coerceIn(78.dp, 98.dp)
-        }
+        val centerAnchorHeight = 52.dp
 
         // Measured compact anchors for walkthrough gesture targets (never full-screen cutouts)
+        DisposableEffect(Unit) {
+            onDispose {
+                onClearTargetBounds(WalkthroughTargetId.LEFT_GESTURE_ZONE)
+                onClearTargetBounds(WalkthroughTargetId.RIGHT_GESTURE_ZONE)
+                onClearTargetBounds(WalkthroughTargetId.CENTER_GESTURE_ZONE)
+            }
+        }
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .safeDrawingPadding()
-                .padding(start = 12.dp)
-                .width(64.dp)
-                .height(gestureEdgeZoneHeight)
+                .padding(start = 10.dp)
+                .width(if (isLeftZoneActive) 88.dp else 64.dp)
+                .height(if (isLeftZoneActive) 76.dp else gestureEdgeZoneHeight)
                 .onGloballyPositioned { coords ->
                     val b = coords.boundsInWindow()
                     if (b.width > 1f && b.height > 1f) {
                         onRegisterTargetBounds(WalkthroughTargetId.LEFT_GESTURE_ZONE, b)
                     }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            if (isLeftZoneActive) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = PlayerPalette.overlayPill.copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, PlayerPalette.warning.copy(alpha = 0.55f)),
+                    shadowElevation = 6.dp
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.BrightnessMedium,
+                            contentDescription = null,
+                            tint = PlayerPalette.warning,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Swipe ↑↓\nBrightness",
+                            color = PlayerPalette.textPrimary,
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = OutfitFontFamily,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
-        )
+            }
+        }
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .safeDrawingPadding()
-                .padding(end = 12.dp)
-                .width(64.dp)
-                .height(gestureEdgeZoneHeight)
+                .padding(end = 10.dp)
+                .width(if (isRightZoneActive) 88.dp else 64.dp)
+                .height(if (isRightZoneActive) 76.dp else gestureEdgeZoneHeight)
                 .onGloballyPositioned { coords ->
                     val b = coords.boundsInWindow()
                     if (b.width > 1f && b.height > 1f) {
                         onRegisterTargetBounds(WalkthroughTargetId.RIGHT_GESTURE_ZONE, b)
                     }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            if (isRightZoneActive) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = PlayerPalette.overlayPill.copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.55f)),
+                    shadowElevation = 6.dp
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = null,
+                            tint = PlayerPalette.accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Swipe ↑↓\nVolume",
+                            color = PlayerPalette.textPrimary,
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = OutfitFontFamily,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
-        )
+            }
+        }
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -571,12 +640,12 @@ fun PlayerGestureOverlay(
             if (activeWalkthroughTargetId == WalkthroughTargetId.CENTER_GESTURE_ZONE) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = PlayerPalette.overlayPill.copy(alpha = 0.86f),
-                    border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.5f)),
+                    color = PlayerPalette.overlayPill.copy(alpha = 0.90f),
+                    border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.55f)),
                     shadowElevation = 6.dp
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -591,13 +660,13 @@ fun PlayerGestureOverlay(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = if (activeWalkthroughFeatureId == "zoom_control") {
-                                "Pinch 1.0x–4.0x • Pan"
-                            } else {
-                                "Swipe Seek • Double-Tap ±${seekStepSec}s"
+                            text = when (activeWalkthroughFeatureId) {
+                                "zoom_control" -> "Pinch 1.0x–4.0x • Pan"
+                                "playback_speed" -> "Hold ${formatCompactSpeedLabel(temporarySpeedValue)} • Swipe ↓ Lock"
+                                else -> "Swipe Seek • Double-Tap ±${seekStepSec}s"
                             },
                             color = PlayerPalette.textPrimary,
-                            fontSize = 11.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = OutfitFontFamily,
                             maxLines = 1

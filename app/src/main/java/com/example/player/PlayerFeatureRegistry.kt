@@ -42,7 +42,11 @@ enum class WalkthroughTargetId(val controlTag: String) {
     LEFT_GESTURE_ZONE("gesture_zone_left"),
     RIGHT_GESTURE_ZONE("gesture_zone_right"),
     CENTER_GESTURE_ZONE("gesture_zone_center"),
-    LIVE_EDGE_PILL("player_live_edge_pill")
+    LIVE_EDGE_PILL("player_live_edge_pill"),
+    VIDEO_ENHANCEMENT_DOCK_BUTTON("player_dock_enhance"),
+    STATS_DOCK_BUTTON("player_dock_stats"),
+    IPTV_CHANNEL_BROWSER_BUTTON("player_iptv_channel_browser_button"),
+    IPTV_LIVE_EPG_BUTTON("player_iptv_live_epg_button")
 }
 
 enum class FeatureDemoType {
@@ -135,6 +139,64 @@ fun interface PlayerFeatureDetector {
  */
 object PlayerFeatureRegistry {
 
+    private fun isDockControlRendered(settings: PlayerSettings, control: HudControlId): Boolean {
+        if (!control.isDockControl) return false
+        return if (control.defaultVisible) {
+            control.id !in settings.hudHiddenControls
+        } else {
+            control.id in settings.hudVisibleOptionalDockControls
+        }
+    }
+
+    private fun dockControlTargetId(control: HudControlId): WalkthroughTargetId? = when (control) {
+        HudControlId.AUDIO -> WalkthroughTargetId.AUDIO_DOCK_BUTTON
+        HudControlId.SUBTITLES -> WalkthroughTargetId.SUBTITLES_DOCK_BUTTON
+        HudControlId.SPEED -> WalkthroughTargetId.SPEED_DOCK_BUTTON
+        HudControlId.QUALITY -> WalkthroughTargetId.QUALITY_DOCK_BUTTON
+        HudControlId.ASPECT_RATIO -> WalkthroughTargetId.DISPLAY_DOCK_BUTTON
+        HudControlId.TOOLS -> WalkthroughTargetId.TOOLS_DOCK_BUTTON
+        HudControlId.EQUALIZER -> WalkthroughTargetId.EQUALIZER_BUTTON
+        HudControlId.VIDEO_ENHANCEMENT -> WalkthroughTargetId.VIDEO_ENHANCEMENT_DOCK_BUTTON
+        HudControlId.PLAYBACK_STATS -> WalkthroughTargetId.STATS_DOCK_BUTTON
+        HudControlId.DOCK_PIP -> WalkthroughTargetId.PIP_BUTTON
+        else -> null
+    }
+
+    private fun resolveFirstVisibleDockTarget(
+        settings: PlayerSettings,
+        vararg preferred: HudControlId
+    ): WalkthroughTargetId {
+        preferred.forEach { control ->
+            if (isDockControlRendered(settings, control)) {
+                dockControlTargetId(control)?.let { return it }
+            }
+        }
+        val orderedVisible = HudControlId.sanitizeDockOrder(settings.hudDockOrder)
+            .mapNotNull { HudControlId.fromId(it) }
+            .firstOrNull { isDockControlRendered(settings, it) }
+        if (orderedVisible != null) {
+            dockControlTargetId(orderedVisible)?.let { return it }
+        }
+        if (HudControlId.TOOLS.id !in settings.hudHiddenControls) {
+            return WalkthroughTargetId.TOOLS_DOCK_BUTTON
+        }
+        return if (HudControlId.TOP_OPTIONS.id !in settings.hudHiddenControls) {
+            WalkthroughTargetId.MORE_OPTIONS_BUTTON
+        } else {
+            WalkthroughTargetId.TOOLS_DOCK_BUTTON
+        }
+    }
+
+    private fun resolveTopOrDockFallback(settings: PlayerSettings): WalkthroughTargetId {
+        if (HudControlId.TOP_OPTIONS.id !in settings.hudHiddenControls) {
+            return WalkthroughTargetId.MORE_OPTIONS_BUTTON
+        }
+        if (HudControlId.LOCK.id !in settings.hudHiddenControls) {
+            return WalkthroughTargetId.LOCK_BUTTON
+        }
+        return resolveFirstVisibleDockTarget(settings, HudControlId.TOOLS)
+    }
+
     private val registeredDetectors: List<PlayerFeatureDetector> = listOf(
         // 1. Brightness Control & Night Dim
         PlayerFeatureDetector { ctx ->
@@ -151,6 +213,7 @@ object PlayerFeatureRegistry {
                 state.isNightMode -> "Active in Night Dim mode (5%–95%)"
                 else -> "Edge slider & left-side swipe ready (1%–100%)"
             }
+            val sidePillVisible = settings.isHudControlVisible(HudControlId.SIDE_BRIGHTNESS)
             RegisteredPlayerFeature(
                 id = "brightness_control",
                 displayName = "Brightness & Night Dim",
@@ -158,10 +221,22 @@ object PlayerFeatureRegistry {
                 availability = availability,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.DISPLAY,
-                targetId = WalkthroughTargetId.BRIGHTNESS_EDGE_SLIDER,
-                associatedControlName = "Left Brightness Slider & Left Canvas Zone",
+                targetId = if (sidePillVisible) {
+                    WalkthroughTargetId.BRIGHTNESS_EDGE_SLIDER
+                } else {
+                    WalkthroughTargetId.LEFT_GESTURE_ZONE
+                },
+                associatedControlName = if (sidePillVisible) {
+                    "Left Brightness Slider & Left Canvas Zone"
+                } else {
+                    "Left Brightness Swipe Zone"
+                },
                 whatItDoes = "Controls window brightness cleanly from 1% to 100%, or extra software Night Dim (5%–95%) when Night Mode is active.",
-                whereToFind = "Look at the vertical rail on the left edge when controls are visible, or swipe vertically on the left 40% of the screen.",
+                whereToFind = if (sidePillVisible) {
+                    "Look at the vertical rail on the left edge when controls are visible, or swipe vertically on the left 40% of the screen."
+                } else {
+                    "Swipe vertically up or down on the left 40% of the video canvas."
+                },
                 howToUse = "Drag or tap along the left edge rail, or slide up/down on the left side. Try nudging the brightness safely below.",
                 demoType = FeatureDemoType.BRIGHTNESS_INTERACTIVE,
                 interactiveActionLabel = "Demo Brightness Nudge"
@@ -182,10 +257,11 @@ object PlayerFeatureRegistry {
             } else {
                 "Right-edge swipe disabled in Settings; Audio Booster slider still available"
             }
-            val target = if (settings.gestureVolume) {
-                WalkthroughTargetId.VOLUME_EDGE_SLIDER
-            } else {
-                WalkthroughTargetId.AUDIO_DOCK_BUTTON
+            val sideVolVisible = settings.isHudControlVisible(HudControlId.SIDE_VOLUME)
+            val target = when {
+                settings.gestureVolume && sideVolVisible -> WalkthroughTargetId.VOLUME_EDGE_SLIDER
+                settings.gestureVolume -> WalkthroughTargetId.RIGHT_GESTURE_ZONE
+                else -> resolveFirstVisibleDockTarget(settings, HudControlId.AUDIO, HudControlId.TOOLS)
             }
             RegisteredPlayerFeature(
                 id = "volume_control",
@@ -195,14 +271,16 @@ object PlayerFeatureRegistry {
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.AUDIO,
                 targetId = target,
-                associatedControlName = if (settings.gestureVolume) {
-                    "Right Volume Rail & Audio Booster"
-                } else {
-                    "Audio Dock -> Booster Slider"
+                associatedControlName = when {
+                    settings.gestureVolume && sideVolVisible -> "Right Volume Rail & Audio Booster"
+                    settings.gestureVolume -> "Right Volume Swipe Zone & Audio Booster"
+                    else -> "Audio Dock -> Booster Slider"
                 },
                 whatItDoes = "Syncs hardware media volume (0%–100%) and engages ExoPlayer LoudnessEnhancer from 101% up to 200% for quiet audio.",
-                whereToFind = if (settings.gestureVolume) {
+                whereToFind = if (settings.gestureVolume && sideVolVisible) {
                     "Vertical slider along the right edge when controls are visible, or swipe up/down on the right 40% of the canvas."
+                } else if (settings.gestureVolume) {
+                    "Swipe vertically up or down on the right 40% of the video canvas, or open Audio in the bottom dock."
                 } else {
                     "Tap the Audio icon in the bottom dock to open the 100%–200% Audio Booster slider."
                 },
@@ -236,8 +314,12 @@ object PlayerFeatureRegistry {
                 availability = availability,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.AUDIO,
-                targetId = WalkthroughTargetId.AUDIO_DOCK_BUTTON,
-                associatedControlName = "Audio Dock -> 10-Band Audio Equalizer",
+                targetId = resolveFirstVisibleDockTarget(ctx.settings, HudControlId.EQUALIZER, HudControlId.AUDIO, HudControlId.TOOLS),
+                associatedControlName = if (isDockControlRendered(ctx.settings, HudControlId.EQUALIZER)) {
+                    "EQ Dock Button"
+                } else {
+                    "Audio Dock -> 10-Band Audio Equalizer"
+                },
                 whatItDoes = "Processes live playback audio across 10 independent frequency bands (31Hz to 16kHz) with 10 presets and automatic Custom curve switching.",
                 whereToFind = "Tap 'Audio' in the bottom dock -> '10-Band Audio Equalizer', or open 'Tools' / 'More Options'.",
                 howToUse = "Toggle EQ ON, choose a preset like Rock, Pop, or Vocal, or drag any vertical band slider (-12 dB to +12 dB) to customize.",
@@ -266,8 +348,12 @@ object PlayerFeatureRegistry {
                 availability = availability,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.AUDIO,
-                targetId = WalkthroughTargetId.AUDIO_DOCK_BUTTON,
-                associatedControlName = "Audio -> Equalizer -> Bass Booster",
+                targetId = resolveFirstVisibleDockTarget(ctx.settings, HudControlId.EQUALIZER, HudControlId.AUDIO, HudControlId.TOOLS),
+                associatedControlName = if (isDockControlRendered(ctx.settings, HudControlId.EQUALIZER)) {
+                    "EQ Dock -> Bass Booster"
+                } else {
+                    "Audio -> Equalizer -> Bass Booster"
+                },
                 whatItDoes = "Applies real-time low-frequency BassBoost DSP (or sub-bass shelf on devices without dedicated BassBoost hardware) from 0% to 100%.",
                 whereToFind = "Open 'Audio' -> '10-Band Audio Equalizer' (or 'Tools' -> 'Equalizer') and scroll to the Bass Booster panel below the 10 band sliders.",
                 howToUse = "Slide Bass Booster smoothly or tap a quick percentage chip (25%, 50%, 75%, 100%). Changes apply immediately and save automatically.",
@@ -292,7 +378,7 @@ object PlayerFeatureRegistry {
                 availability = PlayerFeatureAvailability.AVAILABLE,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.AUDIO,
-                targetId = WalkthroughTargetId.SUBTITLES_DOCK_BUTTON,
+                targetId = resolveFirstVisibleDockTarget(ctx.settings, HudControlId.SUBTITLES, HudControlId.TOOLS),
                 associatedControlName = "Subtitles Dock Button",
                 whatItDoes = "Selects embedded subtitles, imports local or HTTP caption files, shifts sync in ±50ms steps, and customizes $fontCount fonts, size, colors, edges & independent Picture-in-Picture subtitle styles.",
                 whereToFind = "Tap 'Subs' in the bottom dock, or open Settings -> Subtitles for full Main & PiP customization.",
@@ -317,7 +403,7 @@ object PlayerFeatureRegistry {
                 availability = PlayerFeatureAvailability.AVAILABLE,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.AUDIO,
-                targetId = WalkthroughTargetId.AUDIO_DOCK_BUTTON,
+                targetId = resolveFirstVisibleDockTarget(ctx.settings, HudControlId.AUDIO, HudControlId.TOOLS),
                 associatedControlName = "Audio Dock Button",
                 whatItDoes = "Displays all detected audio streams with codec and channel layout labels (Stereo, 5.1, E-AC-3), mute toggle, and ±50ms delay controls.",
                 whereToFind = "Tap 'Audio' on the far left of the bottom player dock.",
@@ -337,7 +423,11 @@ object PlayerFeatureRegistry {
                 availability = PlayerFeatureAvailability.AVAILABLE,
                 availabilityReason = "0.25x–3.0x rate selector + $tempSpeed hold & swipe lock active",
                 category = PlayerFeatureCategory.PLAYBACK,
-                targetId = WalkthroughTargetId.SPEED_DOCK_BUTTON,
+                targetId = if (isDockControlRendered(ctx.settings, HudControlId.SPEED)) {
+                    WalkthroughTargetId.SPEED_DOCK_BUTTON
+                } else {
+                    WalkthroughTargetId.CENTER_GESTURE_ZONE
+                },
                 associatedControlName = "Speed Dock Button & Center Hold Zone",
                 whatItDoes = "Sets persistent playback speed from 0.25x to 3.0x and lets you hold the center video area for instant $tempSpeed speed.",
                 whereToFind = "Tap 'Speed' in the bottom dock, or touch & hold the center third of the screen.",
@@ -350,6 +440,7 @@ object PlayerFeatureRegistry {
         // 8. Screen Orientation & Rotation Lock
         PlayerFeatureDetector { ctx ->
             val rotLocked = ctx.playerState.isRotationLocked
+            val rotateVisible = HudControlId.ROTATE.id !in ctx.settings.hudHiddenControls
             RegisteredPlayerFeature(
                 id = "screen_orientation",
                 displayName = "Screen Rotation & Lock",
@@ -357,8 +448,12 @@ object PlayerFeatureRegistry {
                 availability = PlayerFeatureAvailability.AVAILABLE,
                 availabilityReason = if (rotLocked) "Rotation currently locked (tap Rotate or Display)" else "One-tap portrait/landscape switch ready",
                 category = PlayerFeatureCategory.DISPLAY,
-                targetId = WalkthroughTargetId.ROTATE_BUTTON,
-                associatedControlName = "Timeline Rotate Button",
+                targetId = if (rotateVisible) {
+                    WalkthroughTargetId.ROTATE_BUTTON
+                } else {
+                    resolveFirstVisibleDockTarget(ctx.settings, HudControlId.ASPECT_RATIO, HudControlId.TOOLS)
+                },
+                associatedControlName = if (rotateVisible) "Timeline Rotate Button" else "Display / Tools Dock",
                 whatItDoes = "Rotates the player activity between portrait and sensor-landscape layouts and lets you lock rotation against accidental tilting.",
                 whereToFind = "Tap the circular Rotate icon to the right of the timeline scrubber, or open Display -> Orientation.",
                 howToUse = "Tap the Rotate button to flip orientation immediately, or toggle Rotation Lock inside Display or Playback Tools.",
@@ -388,7 +483,7 @@ object PlayerFeatureRegistry {
                 availability = availability,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.DISPLAY,
-                targetId = WalkthroughTargetId.DISPLAY_DOCK_BUTTON,
+                targetId = resolveFirstVisibleDockTarget(ctx.settings, HudControlId.ASPECT_RATIO, HudControlId.TOOLS),
                 associatedControlName = "Display Dock Button",
                 whatItDoes = "Controls how video scales inside the screen (Best Fit, Fit Screen, Fill, 16:9, 4:3, Center) and whether video extends under camera cutouts.",
                 whereToFind = "Tap 'Display' in the bottom dock.",
@@ -473,6 +568,12 @@ object PlayerFeatureRegistry {
                 ctx.supportsSystemPip -> "In-App Floating PiP + Android OS PiP & immersive fullscreen ready"
                 else -> "In-App Floating PiP & immersive fullscreen ready"
             }
+            val topPipVisible = HudControlId.PIP.id !in ctx.settings.hudHiddenControls
+            val dockPipVisible = isDockControlRendered(ctx.settings, HudControlId.DOCK_PIP)
+            val target = when {
+                topPipVisible || dockPipVisible -> WalkthroughTargetId.PIP_BUTTON
+                else -> resolveTopOrDockFallback(ctx.settings)
+            }
             RegisteredPlayerFeature(
                 id = "fullscreen_pip_mode",
                 displayName = "Fullscreen & Picture-in-Picture",
@@ -480,10 +581,20 @@ object PlayerFeatureRegistry {
                 availability = availability,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.DISPLAY,
-                targetId = WalkthroughTargetId.PIP_BUTTON,
-                associatedControlName = "Top Bar PiP Button & Immersive Canvas",
+                targetId = target,
+                associatedControlName = if (topPipVisible) {
+                    "Top Bar PiP Button & Immersive Canvas"
+                } else if (dockPipVisible) {
+                    "Bottom Dock PiP Button"
+                } else {
+                    "More Options / HUD Controls"
+                },
                 whatItDoes = "Hides system bars during playback for distraction-free viewing, and minimizes video into a draggable floating window with a smooth live progress line and independent PiP subtitle styling.",
-                whereToFind = "Tap the Picture-in-Picture icon in the top-right bar next to Lock & Guide.",
+                whereToFind = if (topPipVisible) {
+                    "Tap the Picture-in-Picture icon in the top-right bar next to Lock & Guide."
+                } else {
+                    "Tap the PiP button in the bottom dock (or restore top-bar PiP in HUD Customization)."
+                },
                 howToUse = "Tap PiP to keep watching while browsing Library/IPTV; press Home while in floating PiP to transition seamlessly into system PiP.",
                 demoType = FeatureDemoType.PIP_OR_IMMERSIVE_INFO
             )
@@ -507,41 +618,79 @@ object PlayerFeatureRegistry {
             )
         },
 
-        // 13b. Up Next Queue & Auto-Play Next (Local Media & IPTV Channels — Hidden for Online Streams)
+        // 13b. Up Next Queue / IPTV Channel Browser & Auto-Play Next (Hidden for Standalone Online Streams)
         PlayerFeatureDetector { ctx ->
             val isStreamBlocked = ctx.playerState.isStandaloneStreamOnly && !ctx.isInteractiveWalkthroughPreview
+            val isIptvSession = ctx.playerState.isIptvLiveSession || ctx.playerState.queueSourceType == QueueSourceType.IPTV
             val availability = if (isStreamBlocked) {
                 PlayerFeatureAvailability.UNAVAILABLE
             } else {
                 PlayerFeatureAvailability.AVAILABLE
             }
-            val reason = if (isStreamBlocked) {
-                "Unavailable for standalone stream videos — Queue & Auto-Play Next apply to local media and IPTV playlists"
-            } else if (ctx.playerState.queueSourceType == QueueSourceType.IPTV) {
-                "IPTV channel queue drawer active (tap any channel to switch immediately)"
-            } else {
-                val autoPlayStatus = if (ctx.settings.autoPlayNextEnabled) "Auto-Play Next ON" else "Auto-Play Next OFF"
-                "Queue drawer, drag reorder & 10s countdown ($autoPlayStatus)"
+            val reason = when {
+                isStreamBlocked ->
+                    "Unavailable for standalone stream videos — Queue & Auto-Play Next apply to local media and IPTV playlists"
+                isIptvSession ->
+                    "IPTV Channel Browser & Live EPG active (tap Channels to browse categories, favorites & switch channels)"
+                else -> {
+                    val autoPlayStatus = if (ctx.settings.autoPlayNextEnabled) "Auto-Play Next ON" else "Auto-Play Next OFF"
+                    "Queue drawer, drag reorder & 10s countdown ($autoPlayStatus)"
+                }
             }
-            val target = if (HudControlId.UP_NEXT_QUEUE.id !in ctx.settings.hudHiddenControls) {
-                WalkthroughTargetId.UP_NEXT_QUEUE_BUTTON
+            val target = if (isIptvSession) {
+                when {
+                    HudControlId.IPTV_CHANNEL_BROWSER.id !in ctx.settings.hudHiddenControls ->
+                        WalkthroughTargetId.IPTV_CHANNEL_BROWSER_BUTTON
+                    HudControlId.IPTV_LIVE_EPG.id !in ctx.settings.hudHiddenControls ->
+                        WalkthroughTargetId.IPTV_LIVE_EPG_BUTTON
+                    else ->
+                        resolveFirstVisibleDockTarget(ctx.settings, HudControlId.TOOLS)
+                }
             } else {
-                WalkthroughTargetId.TOOLS_DOCK_BUTTON
+                if (HudControlId.UP_NEXT_QUEUE.id !in ctx.settings.hudHiddenControls) {
+                    WalkthroughTargetId.UP_NEXT_QUEUE_BUTTON
+                } else {
+                    resolveFirstVisibleDockTarget(ctx.settings, HudControlId.TOOLS)
+                }
             }
             RegisteredPlayerFeature(
                 id = "up_next_queue",
-                displayName = "Up Next Queue & Auto-Play Next",
-                summary = "Manage upcoming local videos or IPTV playlist channels, reorder items & auto-advance local queues.",
+                displayName = if (isIptvSession) {
+                    "Channel Browser & Live EPG"
+                } else {
+                    "Up Next Queue & Auto-Play Next"
+                },
+                summary = if (isIptvSession) {
+                    "Browse IPTV categories, favorites, recent channels & live TV schedules without leaving playback."
+                } else {
+                    "Manage upcoming local videos or IPTV playlist channels, reorder items & auto-advance local queues."
+                },
                 availability = availability,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.PLAYBACK,
                 targetId = target,
-                associatedControlName = "Top Bar Queue Button & Up Next Drawer",
-                whatItDoes = "Lists the current item and upcoming local videos or IPTV playlist channels with tap-to-play, drag-to-reorder, swipe-to-remove, and a 10s Auto-Play Next countdown for local playback. Hidden automatically during standalone online stream playback.",
-                whereToFind = "Tap the Queue icon in the top-right bar (or open Tools / More Options -> Up Next) while watching local media or IPTV channels.",
-                howToUse = "Tap any queued video or channel to play immediately, drag handles to reorder upcoming items, or tap Cancel on the Auto-Play countdown card to stop advancing.",
+                associatedControlName = if (isIptvSession) {
+                    "IPTV Bar -> Channels & TV Guide"
+                } else {
+                    "Top Bar Queue Button & Up Next Drawer"
+                },
+                whatItDoes = if (isIptvSession) {
+                    "Opens the in-player Channel Browser drawer over live video with All, Favorites, Recent, and Category filters plus live Now & Next EPG info."
+                } else {
+                    "Lists the current item and upcoming local videos or IPTV playlist channels with tap-to-play, drag-to-reorder, swipe-to-remove, and a 10s Auto-Play Next countdown for local playback. Hidden automatically during standalone online stream playback."
+                },
+                whereToFind = if (isIptvSession) {
+                    "Tap 'Channels' or 'TV Guide' in the IPTV bar directly above the timeline scrubber."
+                } else {
+                    "Tap the Queue icon in the top-right bar (or open Tools / More Options -> Up Next) while watching local media or IPTV channels."
+                },
+                howToUse = if (isIptvSession) {
+                    "Tap Channels to search or switch channels instantly, tap ★ to favorite any channel, or tap CH-/CH+ (or swipe vertically) to zap channels."
+                } else {
+                    "Tap any queued video or channel to play immediately, drag handles to reorder upcoming items, or tap Cancel on the Auto-Play countdown card to stop advancing."
+                },
                 demoType = FeatureDemoType.OPEN_QUEUE_DRAWER,
-                interactiveActionLabel = "Open Up Next Queue"
+                interactiveActionLabel = if (isIptvSession) "Open Channel Browser" else "Open Up Next Queue"
             )
         },
 
@@ -550,6 +699,7 @@ object PlayerFeatureRegistry {
             val isStreamBlocked = ctx.playerState.isStandaloneStreamOnly && !ctx.isInteractiveWalkthroughPreview
             val prevHidden = HudControlId.PREVIOUS_TRACK.id in ctx.settings.hudHiddenControls
             val nextHidden = HudControlId.NEXT_TRACK.id in ctx.settings.hudHiddenControls
+            val isIptvSession = ctx.playerState.isIptvLiveSession || ctx.playerState.queueSourceType == QueueSourceType.IPTV
             val availability = when {
                 isStreamBlocked -> PlayerFeatureAvailability.UNAVAILABLE
                 prevHidden && nextHidden -> PlayerFeatureAvailability.PARTIAL
@@ -558,8 +708,13 @@ object PlayerFeatureRegistry {
             val reason = when {
                 isStreamBlocked -> "Unavailable for standalone stream videos — Previous/Next transport buttons are hidden for streams"
                 prevHidden && nextHidden -> "Hidden in HUD Customization; Previous/Next buttons available for local media and IPTV channels"
-                ctx.playerState.queueSourceType == QueueSourceType.IPTV -> "Center Previous & Next buttons active for switching IPTV playlist channels"
+                isIptvSession -> "Center Previous & Next buttons plus CH-/CH+ bar active for switching IPTV playlist channels"
                 else -> "Center Previous (restarts after 3s) & Next queue buttons active for local media"
+            }
+            val target = if (prevHidden && nextHidden && isIptvSession && HudControlId.IPTV_CHANNEL_BROWSER.id !in ctx.settings.hudHiddenControls) {
+                WalkthroughTargetId.IPTV_CHANNEL_BROWSER_BUTTON
+            } else {
+                WalkthroughTargetId.TRANSPORT_CENTER
             }
             RegisteredPlayerFeature(
                 id = "previous_next_transport",
@@ -568,7 +723,7 @@ object PlayerFeatureRegistry {
                 availability = availability,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.PLAYBACK,
-                targetId = WalkthroughTargetId.TRANSPORT_CENTER,
+                targetId = target,
                 associatedControlName = "Center Previous & Next Buttons",
                 whatItDoes = "Adds Next and Previous queue buttons alongside Play/Pause for local media and IPTV playlist channels. Tapping Previous after 3 seconds restarts local videos; on IPTV playlists it switches directly to the previous channel. Hidden automatically for standalone stream videos.",
                 whereToFind = "Located on the outer sides of the center transport controls during local and IPTV playlist playback.",
@@ -597,7 +752,7 @@ object PlayerFeatureRegistry {
                 availability = availability,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.PLAYBACK,
-                targetId = WalkthroughTargetId.QUALITY_DOCK_BUTTON,
+                targetId = resolveFirstVisibleDockTarget(ctx.settings, HudControlId.QUALITY, HudControlId.TOOLS),
                 associatedControlName = "Quality Dock Button",
                 whatItDoes = "Adjusts adaptive bitrate track selection and switches Media3 pre-buffering profiles for unstable or fast connections.",
                 whereToFind = "Tap 'Quality' in the bottom dock.",
@@ -623,7 +778,7 @@ object PlayerFeatureRegistry {
                 availability = PlayerFeatureAvailability.AVAILABLE,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.UTILITIES,
-                targetId = WalkthroughTargetId.TOOLS_DOCK_BUTTON,
+                targetId = resolveFirstVisibleDockTarget(ctx.settings, HudControlId.TOOLS),
                 associatedControlName = "Tools Dock Button",
                 whatItDoes = "Centralizes Video Enhancement, Compact Playback Statistics, custom Hours/Minutes Sleep Timer, A-B section looping, Night Mode warm dim, and jump-to-timestamp.",
                 whereToFind = "Tap 'Tools' at the far right of the bottom dock.",
@@ -638,6 +793,7 @@ object PlayerFeatureRegistry {
             val unlockMode = ctx.settings.resolvedLockUnlockMode()
             val confirmLabel = if (ctx.settings.lockRequireConfirmation) " + confirm step" else ""
             val allowedCount = ctx.settings.lockAllowedControls.size
+            val lockVisible = HudControlId.LOCK.id !in ctx.settings.hudHiddenControls
             RegisteredPlayerFeature(
                 id = "screen_lock",
                 displayName = "Screen & Control Lock",
@@ -645,8 +801,8 @@ object PlayerFeatureRegistry {
                 availability = PlayerFeatureAvailability.AVAILABLE,
                 availabilityReason = "Unlock: ${unlockMode.label}$confirmLabel • $allowedCount allowed control(s)",
                 category = PlayerFeatureCategory.UTILITIES,
-                targetId = WalkthroughTargetId.LOCK_BUTTON,
-                associatedControlName = "Top Bar Lock Button",
+                targetId = if (lockVisible) WalkthroughTargetId.LOCK_BUTTON else resolveTopOrDockFallback(ctx.settings),
+                associatedControlName = if (lockVisible) "Top Bar Lock Button" else "Screen Lock Settings",
                 whatItDoes = "Shields playback buttons, timeline, and gestures against accidental touches while letting you choose your unlock method (Tap, Long-Press, or Double-Tap), optional confirmation, and allowed controls while locked.",
                 whereToFind = "Tap the Lock icon in the top-right bar, or configure unlock behavior in Player Customization -> Screen Lock.",
                 howToUse = "Tap Lock to shield controls. Tap the screen anytime to reveal your Lock badge, allowed quick controls, and Unlock pill.",
@@ -655,7 +811,8 @@ object PlayerFeatureRegistry {
         },
 
         // 17. More Options (Screenshot, Frame Step, Repeat, Audio-Only)
-        PlayerFeatureDetector { _ ->
+        PlayerFeatureDetector { ctx ->
+            val topOptionsVisible = HudControlId.TOP_OPTIONS.id !in ctx.settings.hudHiddenControls
             RegisteredPlayerFeature(
                 id = "more_options_tools",
                 displayName = "Frame Step, Screenshot & Repeat",
@@ -663,8 +820,12 @@ object PlayerFeatureRegistry {
                 availability = PlayerFeatureAvailability.AVAILABLE,
                 availabilityReason = "Screenshot save/copy, frame step, Repeat & Audio-Only ready",
                 category = PlayerFeatureCategory.UTILITIES,
-                targetId = WalkthroughTargetId.MORE_OPTIONS_BUTTON,
-                associatedControlName = "Top Bar More Options (⋮)",
+                targetId = if (topOptionsVisible) {
+                    WalkthroughTargetId.MORE_OPTIONS_BUTTON
+                } else {
+                    resolveFirstVisibleDockTarget(ctx.settings, HudControlId.TOOLS)
+                },
+                associatedControlName = if (topOptionsVisible) "Top Bar More Options (⋮)" else "Tools Dock Button",
                 whatItDoes = "Provides Copy Playing URL, Play as Audio background mode, Screenshot capture, Repeat Off/One/All, and paused Previous/Next Frame stepping.",
                 whereToFind = "Tap the three-dot (⋮) button on the far top-right of the player bar.",
                 howToUse = "Open More Options to snap a high-res screenshot to Gallery, toggle Repeat One/All, or step frame-by-frame while paused.",
@@ -733,8 +894,12 @@ object PlayerFeatureRegistry {
                 availability = availability,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.DISPLAY,
-                targetId = WalkthroughTargetId.TOOLS_DOCK_BUTTON,
-                associatedControlName = "Tools / More Options -> Video Enhancement",
+                targetId = resolveFirstVisibleDockTarget(ctx.settings, HudControlId.VIDEO_ENHANCEMENT, HudControlId.TOOLS),
+                associatedControlName = if (isDockControlRendered(ctx.settings, HudControlId.VIDEO_ENHANCEMENT)) {
+                    "Enhance Dock Button"
+                } else {
+                    "Tools / More Options -> Video Enhancement"
+                },
                 whatItDoes = "Applies real-time GPU Brightness, Contrast, Saturation, Gamma, Color Temperature, Sharpening, presets (Cinema, Vivid, Warm, Cool), and an independent Night Mode Low Brightness Filter (0%–100% with Dim, Night & Deep Night presets) across fullscreen and PiP. Dragging any horizontal slider hides the panel into a floating horizontal slider over unobstructed live video.",
                 whereToFind = "Open 'Tools' in the bottom dock or 'More Options' (⋮) and select Video Enhancement.",
                 howToUse = "Choose a preset, toggle Night Mode or tap Dim / Night / Deep Night, or slide any horizontal bar left or right—the controller hides automatically for unobstructed live preview, then reappears on release.",
@@ -753,8 +918,12 @@ object PlayerFeatureRegistry {
                 availability = PlayerFeatureAvailability.AVAILABLE,
                 availabilityReason = "Compact floating HUD ready ($enabledCount metrics visible • N/A for unavailable fields)",
                 category = PlayerFeatureCategory.UTILITIES,
-                targetId = WalkthroughTargetId.TOOLS_DOCK_BUTTON,
-                associatedControlName = "Tools / More Options -> Playback Stats",
+                targetId = resolveFirstVisibleDockTarget(ctx.settings, HudControlId.PLAYBACK_STATS, HudControlId.TOOLS),
+                associatedControlName = if (isDockControlRendered(ctx.settings, HudControlId.PLAYBACK_STATS)) {
+                    "Stats Dock Button"
+                } else {
+                    "Tools / More Options -> Playback Stats"
+                },
                 whatItDoes = "Displays a compact, unobtrusive floating corner readout of real ExoPlayer telemetry (resolution, video/audio codecs, FPS, bitrates, decoder, dropped frames & buffer) with per-metric chips and one-tap copy.",
                 whereToFind = "Open 'Tools' in the bottom dock or 'More Options' (⋮) and toggle Playback Statistics.",
                 howToUse = "Toggle Stats ON to pin the compact readout in the top-right corner, tap the tune icon to filter metrics, copy a troubleshooting report, or tap × to dismiss.",
@@ -778,7 +947,7 @@ object PlayerFeatureRegistry {
                 availability = PlayerFeatureAvailability.AVAILABLE,
                 availabilityReason = reason,
                 category = PlayerFeatureCategory.UTILITIES,
-                targetId = WalkthroughTargetId.MORE_OPTIONS_BUTTON,
+                targetId = resolveTopOrDockFallback(ctx.settings),
                 associatedControlName = "More Options (⋮) / Tools / Settings -> Customize",
                 whatItDoes = "Gives you unified control over HUD dock ordering & visibility, gesture actions & sensitivity, screen lock unlock rules, default orientation/zoom/audio/subtitles, and category or full reset.",
                 whereToFind = "Open 'More Options' (⋮) or 'Tools' -> Customize Player, or visit Settings -> Player Customization Center.",

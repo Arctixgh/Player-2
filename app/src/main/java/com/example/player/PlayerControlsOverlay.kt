@@ -163,6 +163,7 @@ fun PlayerControlsOverlay(
     onOpenLiveEpgOverlay: () -> Unit = {},
     onRegisterTargetBounds: (WalkthroughTargetId, Rect) -> Unit = { _, _ -> },
     onClearTargetBounds: (WalkthroughTargetId) -> Unit = {},
+    hideCenterTransportForWalkthrough: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var showRemainingTime by remember { mutableStateOf(false) }
@@ -687,6 +688,9 @@ fun PlayerControlsOverlay(
                         }
 
                         if (HudControlId.LOCK.id !in hudHiddenControls) {
+                            DisposableEffect(Unit) {
+                                onDispose { onClearTargetBounds(WalkthroughTargetId.LOCK_BUTTON) }
+                            }
                             PlayerCircleIconButton(
                                 icon = Icons.Default.Lock,
                                 contentDescription = "Lock controls",
@@ -756,6 +760,9 @@ fun PlayerControlsOverlay(
                         )
 
                         if (HudControlId.TOP_OPTIONS.id !in hudHiddenControls) {
+                            DisposableEffect(Unit) {
+                                onDispose { onClearTargetBounds(WalkthroughTargetId.MORE_OPTIONS_BUTTON) }
+                            }
                             PlayerCircleIconButton(
                                 icon = Icons.Default.MoreVert,
                                 contentDescription = "More options",
@@ -889,105 +896,110 @@ fun PlayerControlsOverlay(
                         .padding(horizontal = if (isWideBounds) 56.dp else 44.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(transportSpacing),
-                        modifier = Modifier.onGloballyPositioned {
-                            onRegisterTargetBounds(WalkthroughTargetId.TRANSPORT_CENTER, it.boundsInWindow())
+                    if (!hideCenterTransportForWalkthrough) {
+                        DisposableEffect(Unit) {
+                            onDispose { onClearTargetBounds(WalkthroughTargetId.TRANSPORT_CENTER) }
                         }
-                    ) {
-                        if (showPrevious) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(transportSpacing),
+                            modifier = Modifier.onGloballyPositioned {
+                                onRegisterTargetBounds(WalkthroughTargetId.TRANSPORT_CENTER, it.boundsInWindow())
+                            }
+                        ) {
+                            if (showPrevious) {
+                                PlayerCircleIconButton(
+                                    icon = Icons.Default.SkipPrevious,
+                                    contentDescription = "Previous video",
+                                    size = sideControlSize,
+                                    iconSize = transportGlyphSize,
+                                    enabled = hasPrevious,
+                                    onClick = {
+                                        onPrevious()
+                                        onUserInteraction()
+                                    },
+                                    modifier = Modifier.testTag("player_previous_button")
+                                )
+                            }
+
                             PlayerCircleIconButton(
-                                icon = Icons.Default.SkipPrevious,
-                                contentDescription = "Previous video",
+                                icon = Icons.Default.Replay10,
+                                contentDescription = "Rewind ${seekStepSec}s",
                                 size = sideControlSize,
                                 iconSize = transportGlyphSize,
-                                enabled = hasPrevious,
                                 onClick = {
-                                    onPrevious()
+                                    onSeekBy(-seekStepSec * 1000L)
                                     onUserInteraction()
                                 },
-                                modifier = Modifier.testTag("player_previous_button")
+                                modifier = Modifier.testTag("player_rewind_button")
                             )
-                        }
 
-                        PlayerCircleIconButton(
-                            icon = Icons.Default.Replay10,
-                            contentDescription = "Rewind ${seekStepSec}s",
-                            size = sideControlSize,
-                            iconSize = transportGlyphSize,
-                            onClick = {
-                                onSeekBy(-seekStepSec * 1000L)
-                                onUserInteraction()
-                            },
-                            modifier = Modifier.testTag("player_rewind_button")
-                        )
-
-                        if (state.isBuffering) {
-                            Surface(
-                                modifier = Modifier
-                                    .size(playControlSize)
-                                    .testTag("player_center_buffering_indicator"),
-                                shape = CircleShape,
-                                color = PlayerPalette.overlayPill,
-                                border = BorderStroke(1.dp, PlayerPalette.borderStrong)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(if (isWideBounds && !isCompactHeight) 26.dp else 22.dp),
-                                        color = PlayerPalette.accent,
-                                        strokeWidth = 2.5.dp
-                                    )
+                            if (state.isBuffering) {
+                                Surface(
+                                    modifier = Modifier
+                                        .size(playControlSize)
+                                        .testTag("player_center_buffering_indicator"),
+                                    shape = CircleShape,
+                                    color = PlayerPalette.overlayPill,
+                                    border = BorderStroke(1.dp, PlayerPalette.borderStrong)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(if (isWideBounds && !isCompactHeight) 26.dp else 22.dp),
+                                            color = PlayerPalette.accent,
+                                            strokeWidth = 2.5.dp
+                                        )
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    onClick = {
+                                        onPlayPause()
+                                        onUserInteraction()
+                                    },
+                                    modifier = Modifier
+                                        .size(playControlSize)
+                                        .testTag("player_play_pause_button"),
+                                    shape = CircleShape,
+                                    color = PlayerPalette.accent
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            contentDescription = if (state.isPlaying) "Pause" else "Play",
+                                            tint = PlayerPalette.onAccent,
+                                            modifier = Modifier.size(if (isWideBounds && !isCompactHeight) 32.dp else 27.dp)
+                                        )
+                                    }
                                 }
                             }
-                        } else {
-                            Surface(
-                                onClick = {
-                                    onPlayPause()
-                                    onUserInteraction()
-                                },
-                                modifier = Modifier
-                                    .size(playControlSize)
-                                    .testTag("player_play_pause_button"),
-                                shape = CircleShape,
-                                color = PlayerPalette.accent
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        contentDescription = if (state.isPlaying) "Pause" else "Play",
-                                        tint = PlayerPalette.onAccent,
-                                        modifier = Modifier.size(if (isWideBounds && !isCompactHeight) 32.dp else 27.dp)
-                                    )
-                                }
-                            }
-                        }
 
-                        PlayerCircleIconButton(
-                            icon = Icons.Default.Forward10,
-                            contentDescription = "Forward ${seekStepSec}s",
-                            size = sideControlSize,
-                            iconSize = transportGlyphSize,
-                            onClick = {
-                                onSeekBy(seekStepSec * 1000L)
-                                onUserInteraction()
-                            },
-                            modifier = Modifier.testTag("player_forward_button")
-                        )
-
-                        if (showNext) {
                             PlayerCircleIconButton(
-                                icon = Icons.Default.SkipNext,
-                                contentDescription = "Next video",
+                                icon = Icons.Default.Forward10,
+                                contentDescription = "Forward ${seekStepSec}s",
                                 size = sideControlSize,
                                 iconSize = transportGlyphSize,
-                                enabled = hasNext,
                                 onClick = {
-                                    onNext()
+                                    onSeekBy(seekStepSec * 1000L)
                                     onUserInteraction()
                                 },
-                                modifier = Modifier.testTag("player_next_button")
+                                modifier = Modifier.testTag("player_forward_button")
                             )
+
+                            if (showNext) {
+                                PlayerCircleIconButton(
+                                    icon = Icons.Default.SkipNext,
+                                    contentDescription = "Next video",
+                                    size = sideControlSize,
+                                    iconSize = transportGlyphSize,
+                                    enabled = hasNext,
+                                    onClick = {
+                                        onNext()
+                                        onUserInteraction()
+                                    },
+                                    modifier = Modifier.testTag("player_next_button")
+                                )
+                            }
                         }
                     }
                 }
@@ -1048,6 +1060,9 @@ fun PlayerControlsOverlay(
                                     IptvBarDivider()
                                 }
                                 if (showChBrowser) {
+                                    DisposableEffect(Unit) {
+                                        onDispose { onClearTargetBounds(WalkthroughTargetId.IPTV_CHANNEL_BROWSER_BUTTON) }
+                                    }
                                     IptvZapperSegmentButton(
                                         icon = Icons.Default.LiveTv,
                                         label = channelsLabel,
@@ -1061,6 +1076,9 @@ fun PlayerControlsOverlay(
                                         },
                                         modifier = Modifier
                                             .weight(if (isWideBounds) 1.35f else 1.2f)
+                                            .onGloballyPositioned {
+                                                onRegisterTargetBounds(WalkthroughTargetId.IPTV_CHANNEL_BROWSER_BUTTON, it.boundsInWindow())
+                                            }
                                             .testTag("player_iptv_channel_browser_button")
                                     )
                                 }
@@ -1068,6 +1086,9 @@ fun PlayerControlsOverlay(
                                     IptvBarDivider()
                                 }
                                 if (showLiveEpgBtn) {
+                                    DisposableEffect(Unit) {
+                                        onDispose { onClearTargetBounds(WalkthroughTargetId.IPTV_LIVE_EPG_BUTTON) }
+                                    }
                                     IptvZapperSegmentButton(
                                         icon = Icons.Default.Schedule,
                                         label = "TV Guide",
@@ -1080,6 +1101,9 @@ fun PlayerControlsOverlay(
                                         },
                                         modifier = Modifier
                                             .weight(if (isWideBounds) 1.15f else 1.1f)
+                                            .onGloballyPositioned {
+                                                onRegisterTargetBounds(WalkthroughTargetId.IPTV_LIVE_EPG_BUTTON, it.boundsInWindow())
+                                            }
                                             .testTag("player_iptv_live_epg_button")
                                     )
                                 }
@@ -1120,6 +1144,9 @@ fun PlayerControlsOverlay(
                             maxLines = 1
                         )
 
+                        DisposableEffect(Unit) {
+                            onDispose { onClearTargetBounds(WalkthroughTargetId.SEEK_SLIDER) }
+                        }
                         PrismSlider(
                             value = sliderValue,
                             bufferedValue = bufferedProgress,
@@ -1173,6 +1200,9 @@ fun PlayerControlsOverlay(
                         )
 
                         if (HudControlId.ROTATE.id !in hudHiddenControls) {
+                            DisposableEffect(Unit) {
+                                onDispose { onClearTargetBounds(WalkthroughTargetId.ROTATE_BUTTON) }
+                            }
                             PlayerCircleIconButton(
                                 icon = Icons.Default.ScreenRotation,
                                 contentDescription = "Rotate screen",
@@ -1229,6 +1259,7 @@ fun PlayerControlsOverlay(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val hasSub = state.subtitleTracks.any { it.isSelected }
+                            val isTopPipVisible = state.hasVideoTrack && !state.isAudioOnlyMode && HudControlId.PIP.id !in hudHiddenControls
                             visibleDockControls.forEach { control ->
                                 val itemModifier = if (useScrollableDock) {
                                     Modifier.widthIn(min = if (useHorizontalDockItem) 72.dp else 56.dp)
@@ -1236,145 +1267,219 @@ fun PlayerControlsOverlay(
                                     Modifier.weight(1f)
                                 }
                                 when (control) {
-                                    HudControlId.AUDIO -> PlayerDockAction(
-                                        icon = when {
-                                            state.isMuted -> Icons.AutoMirrored.Filled.VolumeOff
-                                            state.audioBoostPercent > 100 -> Icons.Default.GraphicEq
-                                            else -> Icons.Default.Audiotrack
-                                        },
-                                        label = if (state.audioBoostPercent > 100) "${state.audioBoostPercent}%" else "Audio",
-                                        active = state.isMuted || state.audioBoostPercent > 100,
-                                        activeTint = if (state.audioBoostPercent > 100) PlayerPalette.warning else PlayerPalette.accent,
-                                        horizontal = useHorizontalDockItem,
-                                        onClick = {
-                                            onOpenAudioSheet()
-                                            onUserInteraction()
-                                        },
-                                        modifier = itemModifier
-                                            .onGloballyPositioned {
-                                                onRegisterTargetBounds(WalkthroughTargetId.AUDIO_DOCK_BUTTON, it.boundsInWindow())
+                                    HudControlId.AUDIO -> {
+                                        DisposableEffect(Unit) {
+                                            onDispose { onClearTargetBounds(WalkthroughTargetId.AUDIO_DOCK_BUTTON) }
+                                        }
+                                        PlayerDockAction(
+                                            icon = when {
+                                                state.isMuted -> Icons.AutoMirrored.Filled.VolumeOff
+                                                state.audioBoostPercent > 100 -> Icons.Default.GraphicEq
+                                                else -> Icons.Default.Audiotrack
+                                            },
+                                            label = if (state.audioBoostPercent > 100) "${state.audioBoostPercent}%" else "Audio",
+                                            active = state.isMuted || state.audioBoostPercent > 100,
+                                            activeTint = if (state.audioBoostPercent > 100) PlayerPalette.warning else PlayerPalette.accent,
+                                            horizontal = useHorizontalDockItem,
+                                            onClick = {
+                                                onOpenAudioSheet()
+                                                onUserInteraction()
+                                            },
+                                            modifier = itemModifier
+                                                .onGloballyPositioned {
+                                                    onRegisterTargetBounds(WalkthroughTargetId.AUDIO_DOCK_BUTTON, it.boundsInWindow())
+                                                }
+                                                .testTag("player_dock_audio")
+                                        )
+                                    }
+                                    HudControlId.SUBTITLES -> {
+                                        DisposableEffect(Unit) {
+                                            onDispose { onClearTargetBounds(WalkthroughTargetId.SUBTITLES_DOCK_BUTTON) }
+                                        }
+                                        PlayerDockAction(
+                                            icon = Icons.Default.Subtitles,
+                                            label = "Subs",
+                                            active = hasSub,
+                                            horizontal = useHorizontalDockItem,
+                                            onClick = {
+                                                onOpenSubtitleSheet()
+                                                onUserInteraction()
+                                            },
+                                            modifier = itemModifier
+                                                .onGloballyPositioned {
+                                                    onRegisterTargetBounds(WalkthroughTargetId.SUBTITLES_DOCK_BUTTON, it.boundsInWindow())
+                                                }
+                                                .testTag("player_dock_subtitles")
+                                        )
+                                    }
+                                    HudControlId.SPEED -> {
+                                        DisposableEffect(Unit) {
+                                            onDispose { onClearTargetBounds(WalkthroughTargetId.SPEED_DOCK_BUTTON) }
+                                        }
+                                        PlayerDockAction(
+                                            icon = Icons.Default.Speed,
+                                            label = if (state.playbackSpeed == 1.0f) "Speed" else "${state.playbackSpeed}x",
+                                            active = state.playbackSpeed != 1.0f,
+                                            horizontal = useHorizontalDockItem,
+                                            onClick = {
+                                                onOpenSpeedSheet()
+                                                onUserInteraction()
+                                            },
+                                            modifier = itemModifier
+                                                .onGloballyPositioned {
+                                                    onRegisterTargetBounds(WalkthroughTargetId.SPEED_DOCK_BUTTON, it.boundsInWindow())
+                                                }
+                                                .testTag("player_dock_speed")
+                                        )
+                                    }
+                                    HudControlId.QUALITY -> {
+                                        DisposableEffect(Unit) {
+                                            onDispose { onClearTargetBounds(WalkthroughTargetId.QUALITY_DOCK_BUTTON) }
+                                        }
+                                        PlayerDockAction(
+                                            icon = Icons.Default.HighQuality,
+                                            label = if (state.isAutoQuality) "Quality" else state.videoTracks.firstOrNull { it.isSelected }?.let { "${it.height}p" } ?: "Quality",
+                                            active = !state.isAutoQuality,
+                                            horizontal = useHorizontalDockItem,
+                                            onClick = {
+                                                onOpenQualitySheet()
+                                                onUserInteraction()
+                                            },
+                                            modifier = itemModifier
+                                                .onGloballyPositioned {
+                                                    onRegisterTargetBounds(WalkthroughTargetId.QUALITY_DOCK_BUTTON, it.boundsInWindow())
+                                                }
+                                                .testTag("player_dock_quality")
+                                        )
+                                    }
+                                    HudControlId.ASPECT_RATIO -> {
+                                        DisposableEffect(Unit) {
+                                            onDispose { onClearTargetBounds(WalkthroughTargetId.DISPLAY_DOCK_BUTTON) }
+                                        }
+                                        PlayerDockAction(
+                                            icon = Icons.Default.AspectRatio,
+                                            label = state.aspectRatio.shortLabel,
+                                            active = state.aspectRatio != AspectRatioMode.BEST_FIT,
+                                            horizontal = useHorizontalDockItem,
+                                            onClick = {
+                                                onOpenDisplaySheet()
+                                                onUserInteraction()
+                                            },
+                                            modifier = itemModifier
+                                                .onGloballyPositioned {
+                                                    onRegisterTargetBounds(WalkthroughTargetId.DISPLAY_DOCK_BUTTON, it.boundsInWindow())
+                                                }
+                                                .testTag("player_dock_display")
+                                        )
+                                    }
+                                    HudControlId.TOOLS -> {
+                                        DisposableEffect(Unit) {
+                                            onDispose { onClearTargetBounds(WalkthroughTargetId.TOOLS_DOCK_BUTTON) }
+                                        }
+                                        PlayerDockAction(
+                                            icon = Icons.Default.Tune,
+                                            label = "Tools",
+                                            active = state.isNightMode || state.abRepeat.enabled || (state.sleepTimerRemainingSec ?: 0L) > 0L,
+                                            horizontal = useHorizontalDockItem,
+                                            onClick = {
+                                                onOpenToolsSheet()
+                                                onUserInteraction()
+                                            },
+                                            modifier = itemModifier
+                                                .onGloballyPositioned {
+                                                    onRegisterTargetBounds(WalkthroughTargetId.TOOLS_DOCK_BUTTON, it.boundsInWindow())
+                                                }
+                                                .testTag("player_dock_tools")
+                                        )
+                                    }
+                                    HudControlId.EQUALIZER -> {
+                                        DisposableEffect(Unit) {
+                                            onDispose { onClearTargetBounds(WalkthroughTargetId.EQUALIZER_BUTTON) }
+                                        }
+                                        PlayerDockAction(
+                                            icon = Icons.Default.Equalizer,
+                                            label = "EQ",
+                                            active = state.equalizer.enabled,
+                                            horizontal = useHorizontalDockItem,
+                                            onClick = {
+                                                onOpenEqualizerSheet()
+                                                onUserInteraction()
+                                            },
+                                            modifier = itemModifier
+                                                .onGloballyPositioned {
+                                                    onRegisterTargetBounds(WalkthroughTargetId.EQUALIZER_BUTTON, it.boundsInWindow())
+                                                }
+                                                .testTag("player_dock_equalizer")
+                                        )
+                                    }
+                                    HudControlId.VIDEO_ENHANCEMENT -> {
+                                        DisposableEffect(Unit) {
+                                            onDispose { onClearTargetBounds(WalkthroughTargetId.VIDEO_ENHANCEMENT_DOCK_BUTTON) }
+                                        }
+                                        PlayerDockAction(
+                                            icon = Icons.Default.AutoFixHigh,
+                                            label = "Enhance",
+                                            active = isVideoEnhancementActive,
+                                            horizontal = useHorizontalDockItem,
+                                            onClick = {
+                                                onOpenVideoEnhancementSheet()
+                                                onUserInteraction()
+                                            },
+                                            modifier = itemModifier
+                                                .onGloballyPositioned {
+                                                    onRegisterTargetBounds(WalkthroughTargetId.VIDEO_ENHANCEMENT_DOCK_BUTTON, it.boundsInWindow())
+                                                }
+                                                .testTag("player_dock_enhance")
+                                        )
+                                    }
+                                    HudControlId.PLAYBACK_STATS -> {
+                                        DisposableEffect(Unit) {
+                                            onDispose { onClearTargetBounds(WalkthroughTargetId.STATS_DOCK_BUTTON) }
+                                        }
+                                        PlayerDockAction(
+                                            icon = Icons.Default.Analytics,
+                                            label = "Stats",
+                                            active = isStatsOverlayVisible,
+                                            horizontal = useHorizontalDockItem,
+                                            onClick = {
+                                                onToggleStatsOverlay()
+                                                onUserInteraction()
+                                            },
+                                            modifier = itemModifier
+                                                .onGloballyPositioned {
+                                                    onRegisterTargetBounds(WalkthroughTargetId.STATS_DOCK_BUTTON, it.boundsInWindow())
+                                                }
+                                                .testTag("player_dock_stats")
+                                        )
+                                    }
+                                    HudControlId.DOCK_PIP -> {
+                                        if (!isTopPipVisible) {
+                                            DisposableEffect(Unit) {
+                                                onDispose { onClearTargetBounds(WalkthroughTargetId.PIP_BUTTON) }
                                             }
-                                            .testTag("player_dock_audio")
-                                    )
-                                    HudControlId.SUBTITLES -> PlayerDockAction(
-                                        icon = Icons.Default.Subtitles,
-                                        label = "Subs",
-                                        active = hasSub,
-                                        horizontal = useHorizontalDockItem,
-                                        onClick = {
-                                            onOpenSubtitleSheet()
-                                            onUserInteraction()
-                                        },
-                                        modifier = itemModifier
-                                            .onGloballyPositioned {
-                                                onRegisterTargetBounds(WalkthroughTargetId.SUBTITLES_DOCK_BUTTON, it.boundsInWindow())
-                                            }
-                                            .testTag("player_dock_subtitles")
-                                    )
-                                    HudControlId.SPEED -> PlayerDockAction(
-                                        icon = Icons.Default.Speed,
-                                        label = if (state.playbackSpeed == 1.0f) "Speed" else "${state.playbackSpeed}x",
-                                        active = state.playbackSpeed != 1.0f,
-                                        horizontal = useHorizontalDockItem,
-                                        onClick = {
-                                            onOpenSpeedSheet()
-                                            onUserInteraction()
-                                        },
-                                        modifier = itemModifier
-                                            .onGloballyPositioned {
-                                                onRegisterTargetBounds(WalkthroughTargetId.SPEED_DOCK_BUTTON, it.boundsInWindow())
-                                            }
-                                            .testTag("player_dock_speed")
-                                    )
-                                    HudControlId.QUALITY -> PlayerDockAction(
-                                        icon = Icons.Default.HighQuality,
-                                        label = if (state.isAutoQuality) "Quality" else state.videoTracks.firstOrNull { it.isSelected }?.let { "${it.height}p" } ?: "Quality",
-                                        active = !state.isAutoQuality,
-                                        horizontal = useHorizontalDockItem,
-                                        onClick = {
-                                            onOpenQualitySheet()
-                                            onUserInteraction()
-                                        },
-                                        modifier = itemModifier
-                                            .onGloballyPositioned {
-                                                onRegisterTargetBounds(WalkthroughTargetId.QUALITY_DOCK_BUTTON, it.boundsInWindow())
-                                            }
-                                            .testTag("player_dock_quality")
-                                    )
-                                    HudControlId.ASPECT_RATIO -> PlayerDockAction(
-                                        icon = Icons.Default.AspectRatio,
-                                        label = state.aspectRatio.shortLabel,
-                                        active = state.aspectRatio != AspectRatioMode.BEST_FIT,
-                                        horizontal = useHorizontalDockItem,
-                                        onClick = {
-                                            onOpenDisplaySheet()
-                                            onUserInteraction()
-                                        },
-                                        modifier = itemModifier
-                                            .onGloballyPositioned {
-                                                onRegisterTargetBounds(WalkthroughTargetId.DISPLAY_DOCK_BUTTON, it.boundsInWindow())
-                                            }
-                                            .testTag("player_dock_display")
-                                    )
-                                    HudControlId.TOOLS -> PlayerDockAction(
-                                        icon = Icons.Default.Tune,
-                                        label = "Tools",
-                                        active = state.isNightMode || state.abRepeat.enabled || (state.sleepTimerRemainingSec ?: 0L) > 0L,
-                                        horizontal = useHorizontalDockItem,
-                                        onClick = {
-                                            onOpenToolsSheet()
-                                            onUserInteraction()
-                                        },
-                                        modifier = itemModifier
-                                            .onGloballyPositioned {
-                                                onRegisterTargetBounds(WalkthroughTargetId.TOOLS_DOCK_BUTTON, it.boundsInWindow())
-                                            }
-                                            .testTag("player_dock_tools")
-                                    )
-                                    HudControlId.EQUALIZER -> PlayerDockAction(
-                                        icon = Icons.Default.Equalizer,
-                                        label = "EQ",
-                                        active = state.equalizer.enabled,
-                                        horizontal = useHorizontalDockItem,
-                                        onClick = {
-                                            onOpenEqualizerSheet()
-                                            onUserInteraction()
-                                        },
-                                        modifier = itemModifier.testTag("player_dock_equalizer")
-                                    )
-                                    HudControlId.VIDEO_ENHANCEMENT -> PlayerDockAction(
-                                        icon = Icons.Default.AutoFixHigh,
-                                        label = "Enhance",
-                                        active = isVideoEnhancementActive,
-                                        horizontal = useHorizontalDockItem,
-                                        onClick = {
-                                            onOpenVideoEnhancementSheet()
-                                            onUserInteraction()
-                                        },
-                                        modifier = itemModifier.testTag("player_dock_enhance")
-                                    )
-                                    HudControlId.PLAYBACK_STATS -> PlayerDockAction(
-                                        icon = Icons.Default.Analytics,
-                                        label = "Stats",
-                                        active = isStatsOverlayVisible,
-                                        horizontal = useHorizontalDockItem,
-                                        onClick = {
-                                            onToggleStatsOverlay()
-                                            onUserInteraction()
-                                        },
-                                        modifier = itemModifier.testTag("player_dock_stats")
-                                    )
-                                    HudControlId.DOCK_PIP -> PlayerDockAction(
-                                        icon = Icons.Default.PictureInPictureAlt,
-                                        label = "PiP",
-                                        active = false,
-                                        horizontal = useHorizontalDockItem,
-                                        onClick = {
-                                            onUserInteraction()
-                                            onEnterPiP()
-                                        },
-                                        modifier = itemModifier.testTag("player_dock_pip")
-                                    )
+                                        }
+                                        PlayerDockAction(
+                                            icon = Icons.Default.PictureInPictureAlt,
+                                            label = "PiP",
+                                            active = false,
+                                            horizontal = useHorizontalDockItem,
+                                            onClick = {
+                                                onUserInteraction()
+                                                onEnterPiP()
+                                            },
+                                            modifier = itemModifier
+                                                .then(
+                                                    if (!isTopPipVisible) {
+                                                        Modifier.onGloballyPositioned {
+                                                            onRegisterTargetBounds(WalkthroughTargetId.PIP_BUTTON, it.boundsInWindow())
+                                                        }
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                )
+                                                .testTag("player_dock_pip")
+                                        )
+                                    }
                                     else -> Unit
                                 }
                             }

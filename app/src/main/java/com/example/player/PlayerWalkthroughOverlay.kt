@@ -275,95 +275,114 @@ internal data class WalkthroughCardPlacementResult(
 internal fun resolveFallbackTargetRect(
     targetId: WalkthroughTargetId,
     containerWidthPx: Float,
-    containerHeightPx: Float
+    containerHeightPx: Float,
+    safeBounds: WalkthroughSafeBounds? = null
 ): Rect {
     val w = containerWidthPx.coerceAtLeast(320f)
     val h = containerHeightPx.coerceAtLeast(320f)
+    val sLeft = safeBounds?.left ?: 0f
+    val sTop = safeBounds?.top ?: 0f
+    val sRight = safeBounds?.right ?: w
+    val sBottom = safeBounds?.bottom ?: h
+    val sw = (sRight - sLeft).coerceAtLeast(200f)
+    val sh = (sBottom - sTop).coerceAtLeast(200f)
     val isWide = w > h
 
     return if (isWide) {
         when (targetId) {
             WalkthroughTargetId.BRIGHTNESS_EDGE_SLIDER ->
-                Rect(left = w * 0.02f, top = h * 0.30f, right = w * 0.08f, bottom = h * 0.70f)
+                Rect(left = sLeft + sw * 0.01f, top = sTop + sh * 0.28f, right = sLeft + sw * 0.07f, bottom = sTop + sh * 0.72f)
             WalkthroughTargetId.VOLUME_EDGE_SLIDER ->
-                Rect(left = w * 0.92f, top = h * 0.30f, right = w * 0.98f, bottom = h * 0.70f)
+                Rect(left = sLeft + sw * 0.93f, top = sTop + sh * 0.28f, right = sLeft + sw * 0.99f, bottom = sTop + sh * 0.72f)
             WalkthroughTargetId.EQUALIZER_BUTTON,
+            WalkthroughTargetId.VIDEO_ENHANCEMENT_DOCK_BUTTON,
+            WalkthroughTargetId.STATS_DOCK_BUTTON,
             WalkthroughTargetId.AUDIO_DOCK_BUTTON ->
-                Rect(left = w * 0.04f, top = h * 0.85f, right = w * 0.19f, bottom = h * 0.96f)
+                Rect(left = sLeft + sw * 0.04f, top = sTop + sh * 0.85f, right = sLeft + sw * 0.19f, bottom = sTop + sh * 0.97f)
             WalkthroughTargetId.LOCK_BUTTON ->
-                Rect(left = w * 0.69f, top = h * 0.04f, right = w * 0.76f, bottom = h * 0.15f)
+                Rect(left = sLeft + sw * 0.69f, top = sTop + sh * 0.02f, right = sLeft + sw * 0.76f, bottom = sTop + sh * 0.14f)
             WalkthroughTargetId.PIP_BUTTON ->
-                Rect(left = w * 0.76f, top = h * 0.04f, right = w * 0.83f, bottom = h * 0.15f)
+                Rect(left = sLeft + sw * 0.76f, top = sTop + sh * 0.02f, right = sLeft + sw * 0.83f, bottom = sTop + sh * 0.14f)
             WalkthroughTargetId.UP_NEXT_QUEUE_BUTTON ->
-                Rect(left = w * 0.83f, top = h * 0.04f, right = w * 0.89f, bottom = h * 0.15f)
+                Rect(left = sLeft + sw * 0.83f, top = sTop + sh * 0.02f, right = sLeft + sw * 0.89f, bottom = sTop + sh * 0.14f)
             WalkthroughTargetId.MORE_OPTIONS_BUTTON ->
-                Rect(left = w * 0.90f, top = h * 0.04f, right = w * 0.97f, bottom = h * 0.15f)
+                Rect(left = sLeft + sw * 0.90f, top = sTop + sh * 0.02f, right = sLeft + sw * 0.97f, bottom = sTop + sh * 0.14f)
             WalkthroughTargetId.LIVE_EDGE_PILL ->
-                Rect(left = w * 0.04f, top = h * 0.15f, right = w * 0.18f, bottom = h * 0.22f)
+                Rect(left = sLeft + sw * 0.04f, top = sTop + sh * 0.15f, right = sLeft + sw * 0.18f, bottom = sTop + sh * 0.23f)
             WalkthroughTargetId.TRANSPORT_CENTER ->
-                Rect(left = w * 0.37f, top = h * 0.40f, right = w * 0.63f, bottom = h * 0.59f)
+                Rect(left = sLeft + sw * 0.37f, top = sTop + sh * 0.40f, right = sLeft + sw * 0.63f, bottom = sTop + sh * 0.59f)
+            WalkthroughTargetId.IPTV_CHANNEL_BROWSER_BUTTON ->
+                Rect(left = sLeft + sw * 0.32f, top = sTop + sh * 0.58f, right = sLeft + sw * 0.52f, bottom = sTop + sh * 0.70f)
+            WalkthroughTargetId.IPTV_LIVE_EPG_BUTTON ->
+                Rect(left = sLeft + sw * 0.52f, top = sTop + sh * 0.58f, right = sLeft + sw * 0.68f, bottom = sTop + sh * 0.70f)
             WalkthroughTargetId.SEEK_SLIDER ->
-                Rect(left = w * 0.10f, top = h * 0.74f, right = w * 0.85f, bottom = h * 0.83f)
+                Rect(left = sLeft + sw * 0.10f, top = sTop + sh * 0.73f, right = sLeft + sw * 0.85f, bottom = sTop + sh * 0.83f)
             WalkthroughTargetId.ROTATE_BUTTON ->
-                Rect(left = w * 0.91f, top = h * 0.74f, right = w * 0.97f, bottom = h * 0.83f)
+                Rect(left = sLeft + sw * 0.91f, top = sTop + sh * 0.73f, right = sLeft + sw * 0.97f, bottom = sTop + sh * 0.83f)
             WalkthroughTargetId.SUBTITLES_DOCK_BUTTON ->
-                Rect(left = w * 0.19f, top = h * 0.85f, right = w * 0.35f, bottom = h * 0.96f)
+                Rect(left = sLeft + sw * 0.19f, top = sTop + sh * 0.85f, right = sLeft + sw * 0.35f, bottom = sTop + sh * 0.97f)
             WalkthroughTargetId.SPEED_DOCK_BUTTON ->
-                Rect(left = w * 0.35f, top = h * 0.85f, right = w * 0.50f, bottom = h * 0.96f)
+                Rect(left = sLeft + sw * 0.35f, top = sTop + sh * 0.85f, right = sLeft + sw * 0.50f, bottom = sTop + sh * 0.97f)
             WalkthroughTargetId.QUALITY_DOCK_BUTTON ->
-                Rect(left = w * 0.50f, top = h * 0.85f, right = w * 0.65f, bottom = h * 0.96f)
+                Rect(left = sLeft + sw * 0.50f, top = sTop + sh * 0.85f, right = sLeft + sw * 0.65f, bottom = sTop + sh * 0.97f)
             WalkthroughTargetId.DISPLAY_DOCK_BUTTON ->
-                Rect(left = w * 0.65f, top = h * 0.85f, right = w * 0.81f, bottom = h * 0.96f)
+                Rect(left = sLeft + sw * 0.65f, top = sTop + sh * 0.85f, right = sLeft + sw * 0.81f, bottom = sTop + sh * 0.97f)
             WalkthroughTargetId.TOOLS_DOCK_BUTTON ->
-                Rect(left = w * 0.81f, top = h * 0.85f, right = w * 0.96f, bottom = h * 0.96f)
+                Rect(left = sLeft + sw * 0.81f, top = sTop + sh * 0.85f, right = sLeft + sw * 0.96f, bottom = sTop + sh * 0.97f)
             WalkthroughTargetId.LEFT_GESTURE_ZONE ->
-                Rect(left = w * 0.03f, top = h * 0.32f, right = w * 0.12f, bottom = h * 0.68f)
+                Rect(left = sLeft + sw * 0.02f, top = sTop + sh * 0.32f, right = sLeft + sw * 0.12f, bottom = sTop + sh * 0.68f)
             WalkthroughTargetId.RIGHT_GESTURE_ZONE ->
-                Rect(left = w * 0.88f, top = h * 0.32f, right = w * 0.97f, bottom = h * 0.68f)
+                Rect(left = sLeft + sw * 0.88f, top = sTop + sh * 0.32f, right = sLeft + sw * 0.98f, bottom = sTop + sh * 0.68f)
             WalkthroughTargetId.CENTER_GESTURE_ZONE ->
-                Rect(left = w * 0.30f, top = h * 0.20f, right = w * 0.70f, bottom = h * 0.44f)
+                Rect(left = w * 0.35f, top = h * 0.42f, right = w * 0.65f, bottom = h * 0.58f)
         }
     } else {
         when (targetId) {
             WalkthroughTargetId.BRIGHTNESS_EDGE_SLIDER ->
-                Rect(left = w * 0.02f, top = h * 0.37f, right = w * 0.12f, bottom = h * 0.63f)
+                Rect(left = sLeft + sw * 0.02f, top = sTop + sh * 0.37f, right = sLeft + sw * 0.12f, bottom = sTop + sh * 0.63f)
             WalkthroughTargetId.VOLUME_EDGE_SLIDER ->
-                Rect(left = w * 0.88f, top = h * 0.37f, right = w * 0.98f, bottom = h * 0.63f)
+                Rect(left = sLeft + sw * 0.88f, top = sTop + sh * 0.37f, right = sLeft + sw * 0.98f, bottom = sTop + sh * 0.63f)
             WalkthroughTargetId.EQUALIZER_BUTTON,
+            WalkthroughTargetId.VIDEO_ENHANCEMENT_DOCK_BUTTON,
+            WalkthroughTargetId.STATS_DOCK_BUTTON,
             WalkthroughTargetId.AUDIO_DOCK_BUTTON ->
-                Rect(left = w * 0.03f, top = h * 0.87f, right = w * 0.19f, bottom = h * 0.96f)
+                Rect(left = sLeft + sw * 0.03f, top = sTop + sh * 0.88f, right = sLeft + sw * 0.19f, bottom = sTop + sh * 0.97f)
             WalkthroughTargetId.LOCK_BUTTON ->
-                Rect(left = w * 0.52f, top = h * 0.04f, right = w * 0.63f, bottom = h * 0.11f)
+                Rect(left = sLeft + sw * 0.52f, top = sTop + sh * 0.01f, right = sLeft + sw * 0.63f, bottom = sTop + sh * 0.08f)
             WalkthroughTargetId.PIP_BUTTON ->
-                Rect(left = w * 0.63f, top = h * 0.04f, right = w * 0.74f, bottom = h * 0.11f)
+                Rect(left = sLeft + sw * 0.63f, top = sTop + sh * 0.01f, right = sLeft + sw * 0.74f, bottom = sTop + sh * 0.08f)
             WalkthroughTargetId.UP_NEXT_QUEUE_BUTTON ->
-                Rect(left = w * 0.74f, top = h * 0.04f, right = w * 0.85f, bottom = h * 0.11f)
+                Rect(left = sLeft + sw * 0.74f, top = sTop + sh * 0.01f, right = sLeft + sw * 0.85f, bottom = sTop + sh * 0.08f)
             WalkthroughTargetId.MORE_OPTIONS_BUTTON ->
-                Rect(left = w * 0.86f, top = h * 0.04f, right = w * 0.97f, bottom = h * 0.11f)
+                Rect(left = sLeft + sw * 0.86f, top = sTop + sh * 0.01f, right = sLeft + sw * 0.97f, bottom = sTop + sh * 0.08f)
             WalkthroughTargetId.LIVE_EDGE_PILL ->
-                Rect(left = w * 0.04f, top = h * 0.18f, right = w * 0.32f, bottom = h * 0.23f)
+                Rect(left = sLeft + sw * 0.04f, top = sTop + sh * 0.11f, right = sLeft + sw * 0.32f, bottom = sTop + sh * 0.16f)
             WalkthroughTargetId.TRANSPORT_CENTER ->
-                Rect(left = w * 0.24f, top = h * 0.43f, right = w * 0.76f, bottom = h * 0.55f)
+                Rect(left = sLeft + sw * 0.24f, top = sTop + sh * 0.43f, right = sLeft + sw * 0.76f, bottom = sTop + sh * 0.55f)
+            WalkthroughTargetId.IPTV_CHANNEL_BROWSER_BUTTON ->
+                Rect(left = sLeft + sw * 0.24f, top = sTop + sh * 0.70f, right = sLeft + sw * 0.52f, bottom = sTop + sh * 0.77f)
+            WalkthroughTargetId.IPTV_LIVE_EPG_BUTTON ->
+                Rect(left = sLeft + sw * 0.52f, top = sTop + sh * 0.70f, right = sLeft + sw * 0.76f, bottom = sTop + sh * 0.77f)
             WalkthroughTargetId.SEEK_SLIDER ->
-                Rect(left = w * 0.14f, top = h * 0.79f, right = w * 0.80f, bottom = h * 0.85f)
+                Rect(left = sLeft + sw * 0.14f, top = sTop + sh * 0.80f, right = sLeft + sw * 0.80f, bottom = sTop + sh * 0.86f)
             WalkthroughTargetId.ROTATE_BUTTON ->
-                Rect(left = w * 0.86f, top = h * 0.79f, right = w * 0.97f, bottom = h * 0.85f)
+                Rect(left = sLeft + sw * 0.86f, top = sTop + sh * 0.80f, right = sLeft + sw * 0.97f, bottom = sTop + sh * 0.86f)
             WalkthroughTargetId.SUBTITLES_DOCK_BUTTON ->
-                Rect(left = w * 0.19f, top = h * 0.87f, right = w * 0.35f, bottom = h * 0.96f)
+                Rect(left = sLeft + sw * 0.19f, top = sTop + sh * 0.88f, right = sLeft + sw * 0.35f, bottom = sTop + sh * 0.97f)
             WalkthroughTargetId.SPEED_DOCK_BUTTON ->
-                Rect(left = w * 0.35f, top = h * 0.87f, right = w * 0.51f, bottom = h * 0.96f)
+                Rect(left = sLeft + sw * 0.35f, top = sTop + sh * 0.88f, right = sLeft + sw * 0.51f, bottom = sTop + sh * 0.97f)
             WalkthroughTargetId.QUALITY_DOCK_BUTTON ->
-                Rect(left = w * 0.51f, top = h * 0.87f, right = w * 0.67f, bottom = h * 0.96f)
+                Rect(left = sLeft + sw * 0.51f, top = sTop + sh * 0.88f, right = sLeft + sw * 0.67f, bottom = sTop + sh * 0.97f)
             WalkthroughTargetId.DISPLAY_DOCK_BUTTON ->
-                Rect(left = w * 0.67f, top = h * 0.87f, right = w * 0.83f, bottom = h * 0.96f)
+                Rect(left = sLeft + sw * 0.67f, top = sTop + sh * 0.88f, right = sLeft + sw * 0.83f, bottom = sTop + sh * 0.97f)
             WalkthroughTargetId.TOOLS_DOCK_BUTTON ->
-                Rect(left = w * 0.83f, top = h * 0.87f, right = w * 0.97f, bottom = h * 0.96f)
+                Rect(left = sLeft + sw * 0.83f, top = sTop + sh * 0.88f, right = sLeft + sw * 0.97f, bottom = sTop + sh * 0.97f)
             WalkthroughTargetId.LEFT_GESTURE_ZONE ->
-                Rect(left = w * 0.03f, top = h * 0.34f, right = w * 0.19f, bottom = h * 0.64f)
+                Rect(left = sLeft + sw * 0.03f, top = sTop + sh * 0.34f, right = sLeft + sw * 0.19f, bottom = sTop + sh * 0.64f)
             WalkthroughTargetId.RIGHT_GESTURE_ZONE ->
-                Rect(left = w * 0.81f, top = h * 0.34f, right = w * 0.97f, bottom = h * 0.64f)
+                Rect(left = sLeft + sw * 0.81f, top = sTop + sh * 0.34f, right = sLeft + sw * 0.97f, bottom = sTop + sh * 0.64f)
             WalkthroughTargetId.CENTER_GESTURE_ZONE ->
-                Rect(left = w * 0.20f, top = h * 0.22f, right = w * 0.80f, bottom = h * 0.44f)
+                Rect(left = w * 0.22f, top = h * 0.45f, right = w * 0.78f, bottom = h * 0.55f)
         }
     }
 }
@@ -618,7 +637,7 @@ fun InteractiveWalkthroughOverlay(
             measuredTargetRect != null ->
                 measuredTargetRect
             else ->
-                resolveFallbackTargetRect(currentFeature.targetId, containerWidthPx, containerHeightPx)
+                resolveFallbackTargetRect(currentFeature.targetId, containerWidthPx, containerHeightPx, safeBounds)
         }
 
         val padPx = with(density) { 8.dp.toPx() }
