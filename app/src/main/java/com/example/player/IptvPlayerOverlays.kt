@@ -213,12 +213,12 @@ fun IptvChannelInfoOverlay(
             )
 
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = PlayerPalette.surface.copy(alpha = 0.94f),
                 border = BorderStroke(1.dp, PlayerPalette.borderStrong),
-                shadowElevation = 16.dp,
+                shadowElevation = 14.dp,
                 modifier = Modifier
-                    .widthIn(min = 276.dp, max = 440.dp)
+                    .widthIn(min = 256.dp, max = 390.dp)
                     .clickable(onClick = onOpenFullEpg)
                     .testTag("iptv_channel_info_overlay")
             ) {
@@ -227,7 +227,7 @@ fun IptvChannelInfoOverlay(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(2.5.dp)
+                            .height(2.dp)
                             .background(
                                 Brush.horizontalGradient(
                                     colors = listOf(
@@ -245,24 +245,24 @@ fun IptvChannelInfoOverlay(
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        PlayerPalette.accent.copy(alpha = 0.10f),
+                                        PlayerPalette.accent.copy(alpha = 0.08f),
                                         Color.Transparent
                                     )
                                 )
                             )
-                            .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         // Channel Identity Row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             IptvChannelBadgeArtwork(
                                 name = channel.name,
                                 logoUrl = channel.logoUrl,
-                                size = 48.dp,
+                                size = 42.dp,
                                 highlighted = true
                             )
 

@@ -1469,11 +1469,12 @@ fun ApexVideoPlayerView(
                 onClearTargetBounds = { id -> clearTargetBounds(id) }
             )
 
-            // Temporary TV-style Channel Information Overlay (auto-hides after configurable duration, never blocks transport controls)
+            // Temporary TV-style Channel Information Overlay (shown during immersive viewing/zapping so it never overlaps open controls)
             IptvChannelInfoOverlay(
                 visible = !isInPiP &&
                     isIptvLiveActive &&
                     showChannelInfoOverlay &&
+                    !controlsVisible &&
                     !anySheetOpen &&
                     !isVideoEnhancementImmersive &&
                     state.errorMessage == null,
@@ -1489,13 +1490,9 @@ fun ApexVideoPlayerView(
                     .align(if (isLandscape) Alignment.TopStart else Alignment.TopCenter)
                     .safeDrawingPadding()
                     .padding(
-                        start = if (isLandscape && controlsVisible && !state.isLocked) 68.dp else 14.dp,
+                        start = 14.dp,
                         end = 14.dp,
-                        top = if (controlsVisible && !state.isLocked) {
-                            if (isLandscape) 94.dp else 88.dp
-                        } else {
-                            18.dp
-                        }
+                        top = 16.dp
                     )
             )
 
@@ -1512,7 +1509,7 @@ fun ApexVideoPlayerView(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .safeDrawingPadding()
-                    .padding(top = if (controlsVisible && !state.isLocked) 76.dp else 18.dp)
+                    .padding(top = if (controlsVisible && !state.isLocked) 80.dp else 16.dp)
             )
 
             // Non-obstructive Auto-Play Next 10s Countdown Overlay

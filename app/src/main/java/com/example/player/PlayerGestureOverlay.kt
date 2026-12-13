@@ -2126,11 +2126,11 @@ private fun EdgeVerticalSliderRail(
         label = "edgeSliderActiveColor"
     )
     val pillWidth by animateDpAsState(
-        targetValue = if (isRailPressed) 42.dp else 34.dp,
+        targetValue = if (isRailPressed) 40.dp else 30.dp,
         animationSpec = tween(140),
         label = "edgeSliderWidth"
     )
-    val trackHeight = if (compactHeight) 82.dp else 118.dp
+    val trackHeight = if (compactHeight) 82.dp else 102.dp
     val normProgress = ((value - minValue) / (maxValue - minValue).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
 
     Row(
