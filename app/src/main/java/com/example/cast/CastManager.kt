@@ -8,6 +8,7 @@ import android.net.NetworkRequest
 import com.example.diagnostics.AppLogger
 import com.example.diagnostics.LogCategory
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Locale
@@ -50,6 +52,7 @@ class CastManager(
     private var dlnaHasSeenPlaying = false
     private var dlnaConsecutivePollErrors = 0
     private var dlnaExpectedStartPosMs = 0L
+    private var dlnaPendingResumeSeekMs = 0L
     private var lastManualDisconnectAtMs = 0L
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
@@ -311,6 +314,7 @@ class CastManager(
 
                 var targetUrl = source.uri
                 var subtitleCastUrl: String? = null
+                var registeredContentLengthBytes: Long? = null
 
                 if (compat.requiresLocalProxy) {
                     val lanAddress = resolveLanIpv4Address()
@@ -320,42 +324,68 @@ class CastManager(
                             it.copy(
                                 connectionState = CastConnectionState.ERROR,
                                 serverStatus = localServer.currentStatus(),
-                                errorMessage = "Could not determine your phone's Wi-Fi IPv4 address for local media streaming."
+                                errorMessage = "Could not determine your phone's Wi-Fi IPv4 address for LAN TV streaming."
                             )
                         }
                         return@launch
                     }
 
-                    localServer.start(lanAddress)
-                    localServer.clearRegisteredEntries()
-                    val servedMediaUrl = localServer.registerMedia(
-                        sourceUri = source.uri,
-                        mimeType = compat.resolvedMimeType
-                    )
+                    // Show immediate connecting stage while HTTP range probe / local registration completes on IO
+                    _uiState.update {
+                        it.copy(
+                            connectionState = CastConnectionState.CONNECTING,
+                            activeDevice = device.copy(isConnected = true),
+                            castMediaTitle = source.title.ifBlank { "PrismPlay Media" },
+                            isPlaying = false,
+                            isBuffering = true,
+                            errorMessage = null
+                        )
+                    }
+
+                    val setupResult = withContext(Dispatchers.IO) {
+                        localServer.start(lanAddress)
+                        localServer.clearRegisteredEntries()
+                        val mediaUrl = localServer.registerMedia(
+                            sourceUri = source.uri,
+                            mimeType = compat.resolvedMimeType,
+                            headers = source.headers
+                        )
+                        val sizeBytes = mediaUrl?.let { localServer.resolveEntryTotalBytes(it) }
+                        val subUrl = if (mediaUrl != null &&
+                            device.protocol == CastProtocol.CHROMECAST &&
+                            compat.subtitleCompatibleForCast &&
+                            !source.subtitleUri.isNullOrBlank()
+                        ) {
+                            localServer.registerSubtitle(
+                                subtitleUri = source.subtitleUri,
+                                subtitleMimeType = source.subtitleMimeType
+                            )
+                        } else {
+                            null
+                        }
+                        Triple(mediaUrl, sizeBytes, subUrl)
+                    }
+
+                    val servedMediaUrl = setupResult.first
+                    registeredContentLengthBytes = setupResult.second
+                    subtitleCastUrl = setupResult.third
+
                     if (servedMediaUrl == null) {
                         localServer.stop()
                         _uiState.update {
                             it.copy(
                                 connectionState = CastConnectionState.ERROR,
+                                activeDevice = null,
+                                isBuffering = false,
                                 serverStatus = localServer.currentStatus(),
-                                errorMessage = "Unable to open this local media file for LAN streaming."
+                                errorMessage = "Unable to prepare this media stream for LAN TV relay. Check your connection or try Chromecast."
                             )
                         }
                         return@launch
                     }
                     targetUrl = servedMediaUrl
-
-                    if (device.protocol == CastProtocol.CHROMECAST &&
-                        compat.subtitleCompatibleForCast &&
-                        !source.subtitleUri.isNullOrBlank()
-                    ) {
-                        subtitleCastUrl = localServer.registerSubtitle(
-                            subtitleUri = source.subtitleUri,
-                            subtitleMimeType = source.subtitleMimeType
-                        )
-                    }
                 } else {
-                    // Online HTTP / IPTV playback does not need the local HTTP media server unless local WebVTT sub is attached
+                    // Direct URL stream (Chromecast online HTTP or DLNA adaptive stream)
                     if (device.protocol == CastProtocol.CHROMECAST &&
                         compat.subtitleCompatibleForCast &&
                         !source.subtitleUri.isNullOrBlank() &&
@@ -364,11 +394,13 @@ class CastManager(
                             source.subtitleUri.startsWith("/"))
                     ) {
                         resolveLanIpv4Address()?.let { lanAddress ->
-                            localServer.start(lanAddress)
-                            subtitleCastUrl = localServer.registerSubtitle(
-                                subtitleUri = source.subtitleUri,
-                                subtitleMimeType = source.subtitleMimeType
-                            )
+                            subtitleCastUrl = withContext(Dispatchers.IO) {
+                                localServer.start(lanAddress)
+                                localServer.registerSubtitle(
+                                    subtitleUri = source.subtitleUri,
+                                    subtitleMimeType = source.subtitleMimeType
+                                )
+                            }
                         }
                     } else {
                         localServer.stop()
@@ -410,7 +442,7 @@ class CastManager(
                     category = LogCategory.CAST,
                     component = "CastManager",
                     message = "Initiating ${device.protocol.label} cast to ${device.name} (${compat.resolvedMimeType}, proxy=${compat.requiresLocalProxy})",
-                    details = "source=${compat.sanitizedDisplaySource}, startPosMs=${source.startPositionMs}"
+                    details = "source=${compat.sanitizedDisplaySource}, startPosMs=${source.startPositionMs}, sizeBytes=$registeredContentLengthBytes"
                 )
 
                 when (device.protocol) {
@@ -453,18 +485,24 @@ class CastManager(
                             protocolInfo = compat.dlnaProtocolInfo,
                             mimeType = compat.resolvedMimeType,
                             isLiveStream = source.isLiveStream,
-                            startPositionMs = if (source.isLiveStream) 0L else source.startPositionMs
+                            contentLengthBytes = registeredContentLengthBytes,
+                            durationMs = source.durationMs
                         )
 
                         if (res.success) {
                             dlnaHasSeenPlaying = false
                             dlnaConsecutivePollErrors = 0
                             dlnaExpectedStartPosMs = if (source.isLiveStream) 0L else source.startPositionMs.coerceAtLeast(0L)
+                            dlnaPendingResumeSeekMs = if (!source.isLiveStream && source.startPositionMs >= 2_000L) {
+                                source.startPositionMs
+                            } else {
+                                0L
+                            }
                             _uiState.update {
                                 it.copy(
-                                    connectionState = CastConnectionState.CONNECTED,
-                                    isPlaying = true,
-                                    isBuffering = false,
+                                    connectionState = CastConnectionState.BUFFERING,
+                                    isPlaying = false,
+                                    isBuffering = true,
                                     serverStatus = localServer.currentStatus()
                                 )
                             }
@@ -498,6 +536,9 @@ class CastManager(
     private fun startDlnaPolling(endpoints: DlnaDeviceEndpoints) {
         dlnaPollingJob?.cancel()
         dlnaPollingJob = scope.launch {
+            val startedMs = System.currentTimeMillis()
+            var prePlayStoppedCount = 0
+
             while (isActive) {
                 val active = _uiState.value.activeDevice
                 if (active == null || active.protocol != CastProtocol.DLNA) break
@@ -517,6 +558,7 @@ class CastManager(
                         _uiState.update {
                             it.copy(
                                 connectionState = CastConnectionState.ERROR,
+                                activeDevice = null,
                                 isPlaying = false,
                                 isBuffering = false,
                                 serverStatus = localServer.currentStatus(),
@@ -528,8 +570,66 @@ class CastManager(
                 } else {
                     dlnaConsecutivePollErrors = 0
                     val isPlaying = transportState == "PLAYING"
-                    val isBuffering = transportState == "TRANSITIONING"
-                    if (isPlaying) dlnaHasSeenPlaying = true
+                    val isBuffering = transportState == "TRANSITIONING" || (!dlnaHasSeenPlaying && !isPlaying && transportState != "PAUSED_PLAYBACK")
+                    if (isPlaying) {
+                        dlnaHasSeenPlaying = true
+                        prePlayStoppedCount = 0
+                        if (dlnaPendingResumeSeekMs >= 2_000L) {
+                            val seekTargetMs = dlnaPendingResumeSeekMs
+                            dlnaPendingResumeSeekMs = 0L
+                            val seekRes = dlnaClient.seek(endpoints, seekTargetMs)
+                            AppLogger.info(
+                                category = LogCategory.CAST,
+                                component = "DlnaCast",
+                                message = "Applied post-PLAYING resume seek to ${seekTargetMs}ms (success=${seekRes.success})"
+                            )
+                        }
+                    } else if (!dlnaHasSeenPlaying) {
+                        if (transportState == "STOPPED" || transportState == "NO_MEDIA_PRESENT") {
+                            prePlayStoppedCount++
+                            if (prePlayStoppedCount >= 3) {
+                                localServer.stop()
+                                AppLogger.warn(
+                                    category = LogCategory.CAST,
+                                    component = "DlnaCast",
+                                    message = "${endpoints.friendlyName} returned $transportState before rendering playback"
+                                )
+                                _uiState.update {
+                                    it.copy(
+                                        connectionState = CastConnectionState.ERROR,
+                                        activeDevice = null,
+                                        isPlaying = false,
+                                        isBuffering = false,
+                                        serverStatus = localServer.currentStatus(),
+                                        errorMessage = "${endpoints.friendlyName} stopped before starting playback. The TV may not support this video codec or stream."
+                                    )
+                                }
+                                break
+                            }
+                        } else {
+                            prePlayStoppedCount = 0
+                        }
+
+                        if (System.currentTimeMillis() - startedMs >= 25_000L) {
+                            localServer.stop()
+                            AppLogger.warn(
+                                category = LogCategory.CAST,
+                                component = "DlnaCast",
+                                message = "DLNA startup buffer timeout after 25s on ${endpoints.friendlyName} (state=$transportState)"
+                            )
+                            _uiState.update {
+                                it.copy(
+                                    connectionState = CastConnectionState.ERROR,
+                                    activeDevice = null,
+                                    isPlaying = false,
+                                    isBuffering = false,
+                                    serverStatus = localServer.currentStatus(),
+                                    errorMessage = "${endpoints.friendlyName} timed out buffering this video. Check Wi-Fi or try Chromecast."
+                                )
+                            }
+                            break
+                        }
+                    }
 
                     val currentState = _uiState.value
                     val nextDuration = posSnapshot?.durationMs?.takeIf { it > 0L } ?: currentState.durationMs
@@ -678,6 +778,8 @@ class CastManager(
         lastManualDisconnectAtMs = System.currentTimeMillis()
         dlnaPollingJob?.cancel()
         dlnaHasSeenPlaying = false
+        dlnaPendingResumeSeekMs = 0L
+        dlnaExpectedStartPosMs = 0L
 
         val stopRemoteMedia = behavior != CastDisconnectBehavior.KEEP_PLAYING_REMOTE
         val resumeLocally = behavior == CastDisconnectBehavior.STOP_AND_RESUME_LOCAL

@@ -110,13 +110,20 @@ object CastCompatibilityResolver {
             )
         }
 
+        val isAdaptiveManifest = mime == "application/x-mpegURL" || mime == "application/dash+xml"
+        val needsDlnaHttpProxy = targetProtocol == CastProtocol.DLNA &&
+            !isLocal &&
+            !source.isLiveStream &&
+            !isAdaptiveManifest
+        val requiresProxy = isLocal || needsDlnaHttpProxy
+
         val warnings = mutableListOf<String>()
-        if (isHttp && source.headers.isNotEmpty()) {
+        if (isHttp && !needsDlnaHttpProxy && source.headers.isNotEmpty()) {
             warnings += "External TVs stream directly from the source URL and may ignore custom HTTP headers."
         }
-        if (source.isIptv && targetProtocol == CastProtocol.DLNA && (mime == "application/x-mpegURL" || mime == "application/dash+xml")) {
+        if (source.isIptv && targetProtocol == CastProtocol.DLNA && isAdaptiveManifest) {
             warnings += "Adaptive HLS/DASH IPTV streams depend on TV firmware support under DLNA; Chromecast is recommended if the TV fails to start."
-        } else if (!isLocal && targetProtocol == CastProtocol.DLNA && (mime == "application/x-mpegURL" || mime == "application/dash+xml")) {
+        } else if (!isLocal && targetProtocol == CastProtocol.DLNA && isAdaptiveManifest) {
             warnings += "Some DLNA TVs only support progressive MP4/TS streams rather than adaptive HLS/DASH manifests."
         }
         if (source.audioTrackCount > 1) {
@@ -134,7 +141,7 @@ object CastCompatibilityResolver {
         return CastCompatibilityResult.Compatible(
             resolvedMimeType = mime,
             dlnaProtocolInfo = protocolInfo,
-            requiresLocalProxy = isLocal,
+            requiresLocalProxy = requiresProxy,
             subtitleCompatibleForCast = subtitleEval.first,
             subtitleCompatibleForDlna = false,
             warnings = warnings,

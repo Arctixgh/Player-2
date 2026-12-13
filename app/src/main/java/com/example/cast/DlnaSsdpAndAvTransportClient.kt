@@ -308,7 +308,8 @@ class DlnaSsdpAndAvTransportClient(
         protocolInfo: String,
         mimeType: String = "video/mp4",
         isLiveStream: Boolean = false,
-        startPositionMs: Long = 0L
+        contentLengthBytes: Long? = null,
+        durationMs: Long = 0L
     ): DlnaActionResult = withContext(Dispatchers.IO) {
         // Pre-stop any stale or locked renderer session (critical for Sony BRAVIA TVs).
         val preStop = stop(endpoints)
@@ -325,6 +326,7 @@ class DlnaSsdpAndAvTransportClient(
 
         var lastSetRes = Triple<Boolean, String?, Int?>(false, "TV rejected media stream", null)
         var accepted = false
+        var acceptedProtocolInfo: String? = null
 
         outer@ for (candidateProtocol in candidates) {
             val metadataXml = if (candidateProtocol == null) {
@@ -333,7 +335,9 @@ class DlnaSsdpAndAvTransportClient(
                 buildDidlLiteMetadata(
                     title = title,
                     mediaUrl = mediaUrl,
-                    protocolInfo = candidateProtocol
+                    protocolInfo = candidateProtocol,
+                    contentLengthBytes = contentLengthBytes,
+                    durationMs = durationMs
                 )
             }
             val setBody = buildSoapBody(
@@ -354,6 +358,7 @@ class DlnaSsdpAndAvTransportClient(
                 )
                 if (res.first) {
                     accepted = true
+                    acceptedProtocolInfo = candidateProtocol
                     break@outer
                 }
                 val code = res.fourth
@@ -381,6 +386,12 @@ class DlnaSsdpAndAvTransportClient(
             return@withContext DlnaActionResult(false, friendlyMsg, code)
         }
 
+        AppLogger.info(
+            category = LogCategory.CAST,
+            component = "DlnaCast",
+            message = "SetAVTransportURI accepted by ${endpoints.friendlyName} (proto=${acceptedProtocolInfo ?: "empty_metadata"}, size=$contentLengthBytes)"
+        )
+
         var playRes = DlnaActionResult(false, "TV rejected Play")
         for (attempt in 0..2) {
             playRes = play(endpoints)
@@ -400,15 +411,6 @@ class DlnaSsdpAndAvTransportClient(
             return@withContext playRes.copy(errorMessage = msg)
         }
 
-        if (!isLiveStream && startPositionMs >= 2_000L) {
-            // Wait briefly until TV exits TRANSITIONING before sending initial resume Seek
-            for (waitIdx in 0..4) {
-                val state = getTransportState(endpoints)
-                if (state == "PLAYING") break
-                delay(420L)
-            }
-            seek(endpoints, startPositionMs)
-        }
         DlnaActionResult(true)
     }
 
@@ -694,7 +696,9 @@ class DlnaSsdpAndAvTransportClient(
         fun buildDidlLiteMetadata(
             title: String,
             mediaUrl: String,
-            protocolInfo: String
+            protocolInfo: String,
+            contentLengthBytes: Long? = null,
+            durationMs: Long = 0L
         ): String {
             val safeTitle = escapeXml(title.ifBlank { "PrismPlay Media" })
             val safeUrl = escapeXml(mediaUrl)
@@ -704,13 +708,23 @@ class DlnaSsdpAndAvTransportClient(
             } else {
                 "object.item.videoItem.movie"
             }
+            val sizeAttr = if (contentLengthBytes != null && contentLengthBytes > 0L) {
+                " size=\"$contentLengthBytes\""
+            } else {
+                ""
+            }
+            val durationAttr = if (durationMs > 0L) {
+                " duration=\"${formatUpnpDuration(durationMs)}\""
+            } else {
+                ""
+            }
             return "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" " +
                 "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" " +
                 "xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">" +
                 "<item id=\"0\" parentID=\"-1\" restricted=\"1\">" +
                 "<dc:title>$safeTitle</dc:title>" +
                 "<upnp:class>$itemClass</upnp:class>" +
-                "<res protocolInfo=\"$safeProto\">$safeUrl</res>" +
+                "<res protocolInfo=\"$safeProto\"$sizeAttr$durationAttr>$safeUrl</res>" +
                 "</item></DIDL-Lite>"
         }
 

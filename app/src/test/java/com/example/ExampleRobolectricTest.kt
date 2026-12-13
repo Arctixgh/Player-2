@@ -41,7 +41,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class ExampleRobolectricTest {
 
     @Test
@@ -234,8 +234,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 88)
-        assertEquals("3.36.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 89)
+        assertEquals("3.37.0", BuildConfig.VERSION_NAME)
         assertEquals("4K UHD", com.example.ui.screens.extractChannelQualityBadge("Cinema 4K Live"))
         assertEquals("FHD", com.example.ui.screens.extractChannelQualityBadge("Sports 1080p Stream"))
         assertEquals("HD", com.example.ui.screens.extractChannelQualityBadge("World News HD"))

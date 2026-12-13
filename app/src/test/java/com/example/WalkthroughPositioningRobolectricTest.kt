@@ -44,7 +44,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w960dp-h960dp")
+@Config(sdk = [36], qualifiers = "w960dp-h960dp")
 class WalkthroughPositioningRobolectricTest {
 
     @get:Rule

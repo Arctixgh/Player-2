@@ -21,7 +21,7 @@ import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicLong
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class LocalCastMediaServerTest {
 
     private var server: LocalCastMediaServer? = null
@@ -264,6 +264,94 @@ class LocalCastMediaServerTest {
         assertTrue(
             LocalCastMediaServer.parseHttpRangeHeader("bytes=500-100", 1000L) is ParsedHttpRange.Unsatisfiable
         )
+    }
+
+    @Test
+    fun `openStreamRange receives exact range bounds and open failures return 502`() {
+        val payload = "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345".toByteArray(StandardCharsets.US_ASCII)
+        var capturedRange: Pair<Long, Long>? = null
+        var shouldFailOpen = false
+
+        val opener = object : CastMediaDataOpener {
+            override fun openSource(uriString: String): ResolvedByteSource? {
+                return ResolvedByteSource(
+                    totalBytes = payload.size.toLong(),
+                    openStreamAtOffset = { off ->
+                        if (shouldFailOpen) throw java.io.IOException("Simulated upstream failure")
+                        ByteArrayInputStream(payload, off.toInt(), payload.size - off.toInt())
+                    },
+                    openStreamRange = { start, end ->
+                        if (shouldFailOpen) throw java.io.IOException("Simulated upstream failure")
+                        capturedRange = start to end
+                        val len = (end - start + 1L).toInt()
+                        ByteArrayInputStream(payload, start.toInt(), len)
+                    }
+                )
+            }
+
+            override fun readSmallTextUtf8(uriString: String, maxBytes: Int): String? = null
+        }
+
+        val srv = LocalCastMediaServer(opener)
+        server = srv
+        srv.start(InetAddress.getByName("127.0.0.1"))
+        val mediaUrl = srv.registerMedia("https://cdn.example.com/movie.mp4", "video/mp4")!!
+        assertEquals(payload.size.toLong(), srv.resolveEntryTotalBytes(mediaUrl))
+
+        val conn = (URL(mediaUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            setRequestProperty("Range", "bytes=3-7")
+        }
+        assertEquals(206, conn.responseCode)
+        assertEquals("DEFGH", String(conn.inputStream.readBytes(), StandardCharsets.US_ASCII))
+        assertEquals(3L to 7L, capturedRange)
+        conn.disconnect()
+
+        shouldFailOpen = true
+        val failConn = (URL(mediaUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+        }
+        assertEquals(502, failConn.responseCode)
+        failConn.disconnect()
+    }
+
+    @Test
+    fun `androidCastMediaDataOpener relays upstream http byte ranges through proxy server`() {
+        val upstreamPayload = "PrismPlay-HTTP-Relay-Stream-Payload-9876543210".toByteArray(StandardCharsets.US_ASCII)
+        val upstreamServer = LocalCastMediaServer(fakeOpener("content://origin/video.mp4" to upstreamPayload))
+        try {
+            upstreamServer.start(InetAddress.getByName("127.0.0.1"))
+            val originUrl = upstreamServer.registerMedia("content://origin/video.mp4", "video/mp4")!!
+
+            val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            val proxyOpener = AndroidCastMediaDataOpener(context)
+            val proxyServer = LocalCastMediaServer(proxyOpener)
+            server = proxyServer
+            proxyServer.start(InetAddress.getByName("127.0.0.1"))
+
+            val relayedUrl = proxyServer.registerMedia(
+                sourceUri = originUrl,
+                mimeType = "video/mp4",
+                headers = mapOf("User-Agent" to "CustomAgent/1.0")
+            )
+            assertNotNull(relayedUrl)
+            assertEquals(upstreamPayload.size.toLong(), proxyServer.resolveEntryTotalBytes(relayedUrl!!))
+
+            val fullConn = (URL(relayedUrl).openConnection() as HttpURLConnection)
+            assertEquals(200, fullConn.responseCode)
+            assertEquals("Streaming", fullConn.getHeaderField("transferMode.dlna.org"))
+            assertArrayEquals(upstreamPayload, fullConn.inputStream.readBytes())
+            fullConn.disconnect()
+
+            val rangeConn = (URL(relayedUrl).openConnection() as HttpURLConnection).apply {
+                setRequestProperty("Range", "bytes=10-19")
+            }
+            assertEquals(206, rangeConn.responseCode)
+            assertEquals("HTTP-Relay", String(rangeConn.inputStream.readBytes(), StandardCharsets.US_ASCII))
+            rangeConn.disconnect()
+        } finally {
+            upstreamServer.stop()
+        }
     }
 
     private fun fakeOpener(vararg entries: Pair<String, ByteArray>): CastMediaDataOpener {

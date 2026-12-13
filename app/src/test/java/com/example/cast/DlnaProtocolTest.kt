@@ -11,7 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class DlnaProtocolTest {
 
     @Test
@@ -128,6 +128,16 @@ class DlnaProtocolTest {
         assertTrue(didl.contains("Tom &amp; Jerry &lt;HD&gt; &quot;Episode 1&quot;"))
         assertTrue(didl.contains("a=1&amp;b=2"))
         assertTrue(didl.contains("object.item.videoItem.movie"))
+
+        val didlWithMeta = DlnaSsdpAndAvTransportClient.buildDidlLiteMetadata(
+            title = "Episode 31",
+            mediaUrl = "http://192.168.29.102:9090/cast/tok/v.mp4",
+            protocolInfo = "http-get:*:video/mp4:*",
+            contentLengthBytes = 104_857_600L,
+            durationMs = 1_294_000L
+        )
+        assertTrue(didlWithMeta.contains("size=\"104857600\""))
+        assertTrue(didlWithMeta.contains("duration=\"00:21:34\""))
 
         val soap = DlnaSsdpAndAvTransportClient.buildSoapBody(
             serviceType = DlnaSsdpAndAvTransportClient.TARGET_AV_TRANSPORT,

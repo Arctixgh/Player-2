@@ -1,0 +1,485 @@
+=== PrismPlay Diagnostic Report ===
+Generated: 2026-12-13 21:46:39.276
+App Version: 3.36.0 (Build 88)
+Device Model: OPPO CPH2495
+Android Version: Android 15 (API 35)
+Memory Telemetry: heap=77MB/384MB, sysAvail=2778MB/7639MB, lowMem=false, lowRamDevice=false
+
+--- Playback Configuration ---
+Buffer Profile: BALANCED
+Streaming Quality Limit: CAP_480P
+Streaming Protocol: None
+Media Target: None
+State: playing=false, buffering=false, pos=948967ms, dur=1294607ms, buffered=0ms
+Stream Metrics: res=1280×720, codec=H.264 (AVC), audio=AAC • 48kHz
+
+--- Recent Diagnostic Events (400) ---
+[2026-12-13 21:46:27.917] [INFO/Lifecycle] [Lifecycle] Activity returned to foreground (pos=948967ms, buf=0ms)
+[2026-12-13 21:46:27.915] [INFO/Lifecycle] [Lifecycle] Activity returned to foreground (pos=948967ms, buf=0ms)
+[2026-12-13 21:46:27.099] [WARN/System] [MemoryTrim] System requested memory trim (level=20, aggressive=true) (pos=948967ms, buf=0ms)
+    heap=103MB/384MB, sysAvail=2557MB/7639MB, lowMem=false, lowRamDevice=false
+[2026-12-13 21:46:27.057] [INFO/Lifecycle] [Lifecycle] Activity entered background (inPiP=false, audioOnly=false) (pos=948967ms, buf=0ms)
+[2026-12-13 21:46:18.874] [INFO/Lifecycle] [PrismPlaybackService] MediaSessionService stopped (pos=948967ms, buf=0ms)
+[2026-12-13 21:46:18.479] [INFO/Player] [ApexPlayerManager] Playback and media notification stopped (proto=Progressive HTTP) (pos=948849ms, buf=0ms)
+[2026-12-13 21:46:18.456] [INFO/Buffer] [ExoPlayer] Buffering completed (9ms) (proto=Progressive HTTP) (pos=948849ms, buf=0ms)
+[2026-12-13 21:46:18.447] [DEBUG/Buffer] [ExoPlayer] Buffering started (proto=Progressive HTTP) (pos=948849ms, buf=0ms)
+[2026-12-13 21:46:18.442] [INFO/Casting] [CastManager] Disconnecting from KDL-32W6100 (behavior=stop_resume, posMs=948849) (proto=Progressive HTTP) (pos=948858ms, buf=63300ms)
+[2026-12-13 21:46:16.596] [INFO/Casting] [DlnaDiscovery] Stopped DLNA SSDP discovery and released multicast lock (proto=Progressive HTTP) (pos=948858ms, buf=63300ms)
+[2026-12-13 21:46:04.719] [INFO/Casting] [DlnaDiscovery] Starting SSDP discovery for DLNA MediaRenderers (proto=Progressive HTTP) (pos=948858ms, buf=63300ms)
+[2026-12-13 21:45:53.209] [INFO/Casting] [DlnaDiscovery] Stopped DLNA SSDP discovery and released multicast lock (proto=Progressive HTTP) (pos=948858ms, buf=63300ms)
+[2026-12-13 21:45:53.204] [INFO/Casting] [CastManager] Initiating DLNA / UPnP cast to KDL-32W6100 (video/mp4, proxy=false) (proto=Progressive HTTP) (pos=948858ms, buf=63300ms)
+    source=https://file-to-link-bot-85935a97a0ef.herokuapp.com/88467/31_S03_Phineas_And_Ferb_720p_WEBRiP_Hindi_%2B_English_%2B_Tamil_%2B_Telugu.mp4?hash=<present>, startPosMs=948849
+[2026-12-13 21:45:45.039] [INFO/Casting] [DlnaDiscovery] Starting SSDP discovery for DLNA MediaRenderers (proto=Progressive HTTP) (pos=933287ms, buf=78761ms)
+[2026-12-13 21:45:43.797] [INFO/Casting] [DlnaDiscovery] Stopped DLNA SSDP discovery and released multicast lock (proto=Progressive HTTP) (pos=933287ms, buf=78761ms)
+[2026-12-13 21:45:39.836] [INFO/Casting] [DlnaDiscovery] Starting SSDP discovery for DLNA MediaRenderers (proto=Progressive HTTP) (pos=933287ms, buf=78761ms)
+[2026-12-13 21:45:37.618] [INFO/Buffer] [ExoPlayer] Buffering completed (131ms) (proto=Progressive HTTP) (pos=933277ms, buf=78761ms)
+[2026-12-13 21:45:37.486] [DEBUG/Buffer] [ExoPlayer] Buffering started (proto=Progressive HTTP) (pos=933247ms, buf=78791ms)
+[2026-12-13 21:45:37.478] [INFO/Casting] [CastManager] Disconnecting from KDL-32W6100 (behavior=stop_resume, posMs=933247) (proto=Progressive HTTP) (pos=933247ms, buf=1880ms)
+[2026-12-13 21:44:38.125] [INFO/Buffer] [ExoPlayer] Buffering completed (3783ms) (proto=Progressive HTTP) (pos=933247ms, buf=1880ms)
+[2026-12-13 21:44:36.819] [INFO/Casting] [DlnaDiscovery] Stopped DLNA SSDP discovery and released multicast lock (proto=Progressive HTTP) (pos=933247ms, buf=0ms)
+[2026-12-13 21:44:36.808] [INFO/Casting] [CastManager] Initiating DLNA / UPnP cast to KDL-32W6100 (video/mp4, proxy=false) (proto=Progressive HTTP) (pos=933247ms, buf=0ms)
+    source=https://file-to-link-bot-85935a97a0ef.herokuapp.com/88467/31_S03_Phineas_And_Ferb_720p_WEBRiP_Hindi_%2B_English_%2B_Tamil_%2B_Telugu.mp4?hash=<present>, startPosMs=933247
+[2026-12-13 21:44:34.342] [DEBUG/Buffer] [ExoPlayer] Buffering started (proto=Progressive HTTP) (pos=933971ms, buf=0ms)
+[2026-12-13 21:44:33.743] [INFO/Buffer] [ExoPlayer] Buffering completed (6853ms) (proto=Progressive HTTP) (pos=953735ms, buf=3672ms)
+[2026-12-13 21:44:33.666] [INFO/Streaming] [ExoPlayer] Selected video resolution 1280x720 (proto=Progressive HTTP) (pos=953721ms, buf=0ms)
+[2026-12-13 21:44:31.785] [INFO/Decoder] [AudioDecoder] Initialized ffmpegLavc60.3.100-aac (3ms) (proto=Progressive HTTP) (pos=953721ms, buf=0ms)
+[2026-12-13 21:44:31.761] [INFO/Decoder] [VideoDecoder] Initialized c2.mtk.avc.decoder (144ms, hw=true) (proto=Progressive HTTP) (pos=953721ms, buf=0ms)
+[2026-12-13 21:44:31.619] [INFO/Streaming] [ABR] Adaptive quality changed to 1280x720 (auto) (proto=Progressive HTTP) (pos=953721ms, buf=0ms)
+    codec=video/avc, limit=480p Cap
+[2026-12-13 21:44:27.191] [INFO/Lifecycle] [PrismPlaybackService] MediaSessionService started (ColorOS / Media3 controls active with Close action) (proto=Progressive HTTP) (pos=953721ms, buf=0ms)
+[2026-12-13 21:44:26.890] [DEBUG/Buffer] [ExoPlayer] Buffering started (pos=953721ms, buf=0ms)
+[2026-12-13 21:44:26.867] [DEBUG/Buffer] [LoadControl] Configured SafeBufferPolicy (BALANCED) (pos=0ms, buf=0ms)
+    min=20000ms, max=75000ms, play=1500ms, rebuf=3500ms, back=30000ms, targetBytes=24MB, lowRam=false
+[2026-12-13 21:44:26.846] [INFO/Streaming] [Playback] Starting playback (Direct Video via ProgressiveMediaSource) (proto=Direct Video) (pos=953721ms, buf=0ms)
+    uri=https://file-to-link-bot-85935a97a0ef.herokuapp.com/88467/31_S03_Phineas_And_Ferb_720p_WEBRiP_Hindi_%2B_English_%2B_Tamil_%2B_Telugu.mp4?hash=<present>, title=31 S03 Phineas And Ferb 720p WEBRiP Hindi + English + Tamil + Telugu, startPos=953721ms, dur=1294607ms, live=false, headers=none, drm=None, qualityLimit=480p Cap
+[2026-12-13 21:44:23.994] [INFO/Lifecycle] [Lifecycle] Activity returned to foreground (pos=0ms, buf=0ms)
+[2026-12-13 21:43:51.139] [INFO/Lifecycle] [Lifecycle] Activity returned to foreground (pos=0ms, buf=0ms)
+[2026-12-13 21:43:51.129] [INFO/Lifecycle] [Lifecycle] Activity returned to foreground (pos=0ms, buf=0ms)
+[2026-12-13 21:43:50.756] [WARN/System] [MemoryTrim] System requested memory trim (level=40, aggressive=true) (pos=0ms, buf=0ms)
+    heap=62MB/384MB, sysAvail=2680MB/7639MB, lowMem=false, lowRamDevice=false
+[2026-12-13 21:43:27.399] [WARN/System] [MemoryTrim] System requested memory trim (level=20, aggressive=true) (pos=0ms, buf=0ms)
+    heap=61MB/384MB, sysAvail=2638MB/7639MB, lowMem=false, lowRamDevice=false
+[2026-12-13 21:43:27.388] [INFO/Lifecycle] [Lifecycle] Activity entered background (inPiP=false, audioOnly=false) (pos=0ms, buf=0ms)
+[2026-12-13 21:43:25.020] [INFO/Lifecycle] [Lifecycle] Activity returned to foreground (pos=0ms, buf=0ms)
+[2026-12-13 21:43:25.018] [INFO/Lifecycle] [Lifecycle] Activity returned to foreground (pos=0ms, buf=0ms)
+[2026-12-13 21:42:55.789] [INFO/Lifecycle] [Lifecycle] Activity entered background (inPiP=false, audioOnly=false) (pos=0ms, buf=0ms)
+[2026-12-13 21:42:55.746] [WARN/System] [MemoryTrim] System requested memory trim (level=20, aggressive=true) (pos=0ms, buf=0ms)
+    heap=59MB/384MB, sysAvail=2695MB/7639MB, lowMem=false, lowRamDevice=false
+[2026-12-13 21:42:50.409] [INFO/Lifecycle] [Lifecycle] Activity returned to foreground (pos=0ms, buf=0ms)
+[2026-12-13 21:42:50.392] [INFO/Lifecycle] [Lifecycle] Activity returned to foreground (pos=0ms, buf=0ms)
+[2026-12-13 21:41:22.679] [INFO/Lifecycle] [Lifecycle] Activity entered background (inPiP=false, audioOnly=false) (pos=0ms, buf=0ms)
+[2026-12-13 21:41:22.592] [WARN/System] [MemoryTrim] System requested memory trim (level=20, aggressive=true) (pos=0ms, buf=0ms)
+    heap=75MB/384MB, sysAvail=2617MB/7639MB, lowMem=false, lowRamDevice=false
+[2026-12-13 21:41:20.926] [INFO/Player] [ApexPlayerManager] Playback and media notification stopped (proto=DASH) (pos=0ms, buf=0ms)
+[2026-12-13 21:41:19.747] [INFO/Lifecycle] [PrismPlaybackService] MediaSessionService stopped (proto=DASH) (pos=0ms, buf=0ms)
+[2026-12-13 21:41:19.363] [INFO/Buffer] [ExoPlayer] Buffering completed (6358ms) (proto=DASH) (pos=0ms, buf=0ms)
+[2026-12-13 21:41:19.354] [WARN/Streaming] [IptvZapper] Channel load failed: #6 Zee Cinema (proto=DASH) (pos=0ms, buf=0ms)
+    Access to this stream was forbidden (HTTP 403). It may be geo-restricted, token-expired, or require custom Referer, Origin, or User-Agent headers.
+[2026-12-13 21:41:19.353] [ERROR/Network] [ExoPlayer] PlaybackException [ERROR_CODE_IO_BAD_HTTP_STATUS] [Authentication Required] HTTP=403 (proto=DASH) (pos=0ms, buf=0ms)
+    [AUTHENTICATION_FAILURE] Access to this stream was forbidden (HTTP 403). It may be geo-restricted, token-expired, or require custom Referer, Origin, or User-Agent headers., http=403, cause=InvalidResponseCodeException: Response code: 403, audioTracks=0, subTracks=0 | heap=62MB/384MB, sysAvail=2645MB/7639MB, lowMem=false, lowRamDevice=false
+    ExoPlaybackException: Source error
+    androidx.media3.exoplayer.ExoPlaybackException: Source error
+    	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:737)
+    	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:709)
+    	at android.os.Handler.dispatchMessage(Handler.java:103)
+    	at android.os.Looper.loopOnce(Looper.java:282)
+    	at android.os.Looper.loop(Looper.java:387)
+    	at android.os.HandlerThread.run(HandlerThread.java:85)
+    Caused by: androidx.media3.datasource.HttpDataSource$InvalidResponseCodeException: Response code: 403
+    	at androidx.media3.datasource.okhttp.OkHttpDataSource.open(OkHttpDataSource.java:310)
+    	at androidx.media3.datasource.DefaultDataSource.open(DefaultDataSource.java:275)
+    	at androidx.media3.datasource.StatsDataSource.open(StatsDataSource.java:87)
+    	at androidx.media3.datasource.DataSourceInputStream.checkOpened(DataSourceInputStream.java:101)
+    	at androidx.media3.datasource.DataSourceInputStream.open(DataSourceInputStream.java:64)
+    	at androidx.media3.exoplayer.upstream.ParsingLoadable.load(ParsingLoadable.java:182)
+    	at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:450)
+    	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1154)
+    	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:652)
+    	at java.lang.Thread.run(Thread.java:1564)
+    
+[2026-12-13 21:41:19.334] [WARN/Network] [DataSource] HTTP 403 load error (proto=DASH) (pos=0ms, buf=0ms)
+    uri=https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeCinema_BTS/WDVLive/index.mpd, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:41:16.301] [WARN/Network] [DataSource] HTTP 403 load error (proto=DASH) (pos=0ms, buf=0ms)
+    uri=https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeCinema_BTS/WDVLive/index.mpd, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:41:14.278] [WARN/Network] [DataSource] HTTP 403 load error (proto=DASH) (pos=0ms, buf=0ms)
+    uri=https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeCinema_BTS/WDVLive/index.mpd, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:41:13.598] [WARN/Network] [DataSource] HTTP 403 load error (proto=DASH) (pos=0ms, buf=0ms)
+    uri=https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeCinema_BTS/WDVLive/index.mpd, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:41:13.597] [WARN/Network] [DataSource] HTTP 403 load error (proto=DASH) (pos=0ms, buf=0ms)
+    uri=https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeCinema_BTS/WDVLive/index.mpd, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:41:13.491] [INFO/Lifecycle] [PrismPlaybackService] MediaSessionService started (ColorOS / Media3 controls active with Close action) (proto=DASH) (pos=0ms, buf=0ms)
+[2026-12-13 21:41:13.005] [DEBUG/Buffer] [ExoPlayer] Buffering started (pos=0ms, buf=0ms)
+[2026-12-13 21:41:12.992] [DEBUG/Buffer] [LoadControl] Configured SafeBufferPolicy (BALANCED) (pos=0ms, buf=0ms)
+    min=20000ms, max=75000ms, play=1500ms, rebuf=3500ms, back=30000ms, targetBytes=24MB, lowRam=false
+[2026-12-13 21:41:12.991] [INFO/Streaming] [DRM] Configured ClearKey DRM session manager (multiSession=true) (pos=0ms, buf=0ms)
+[2026-12-13 21:41:12.969] [INFO/Streaming] [Playback] Starting playback (DASH+ClearKey via DashMediaSource) (proto=DASH+ClearKey) (pos=0ms, buf=0ms)
+    uri=https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeCinema_BTS/WDVLive/index.mpd, title=Zee Cinema, startPos=0ms, dur=0ms, live=false, headers=User-Agent, drm=ClearKey, qualityLimit=480p Cap
+[2026-12-13 21:41:12.960] [INFO/Player] [Queue] Queue initialized (46 items, source=IPTV, index=6) (pos=0ms, buf=0ms)
+    label=Live Channels, current=https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeCinema_BTS/WDVLive/index.mpd
+[2026-12-13 21:41:12.949] [DEBUG/Streaming] [IptvEpg] EPG unavailable for Zee Cinema: No EPG mapping for tvgId='484' (pos=0ms, buf=0ms)
+[2026-12-13 21:41:12.947] [INFO/Streaming] [IptvZapper] Channel switch requested: #6 Zee Cinema (source=iptv_screen, dir=DIRECT) (pos=0ms, buf=0ms)
+    playlist=jiobkl.ytzinadabaad.workers, index=6/1208, host=jiotvpllive.cdn.jio.com
+[2026-12-13 21:41:05.221] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://jiobkl.ytzinadabaad.workers.dev/, headers=none
+[2026-12-13 21:40:58.977] [INFO/Player] [ApexPlayerManager] Playback and media notification stopped (proto=DASH) (pos=0ms, buf=0ms)
+[2026-12-13 21:40:57.752] [INFO/Lifecycle] [PrismPlaybackService] MediaSessionService stopped (proto=DASH) (pos=0ms, buf=0ms)
+[2026-12-13 21:40:57.430] [INFO/Buffer] [ExoPlayer] Buffering completed (6813ms) (proto=DASH) (pos=0ms, buf=0ms)
+[2026-12-13 21:40:57.426] [WARN/Streaming] [IptvZapper] Channel load failed: #10 Sony Pal (proto=DASH) (pos=0ms, buf=0ms)
+    Access to this stream was forbidden (HTTP 403). It may be geo-restricted, token-expired, or require custom Referer, Origin, or User-Agent headers.
+[2026-12-13 21:40:57.425] [ERROR/Network] [ExoPlayer] PlaybackException [ERROR_CODE_IO_BAD_HTTP_STATUS] [Authentication Required] HTTP=403 (proto=DASH) (pos=0ms, buf=0ms)
+    [AUTHENTICATION_FAILURE] Access to this stream was forbidden (HTTP 403). It may be geo-restricted, token-expired, or require custom Referer, Origin, or User-Agent headers., http=403, cause=InvalidResponseCodeException: Response code: 403, audioTracks=0, subTracks=0 | heap=64MB/384MB, sysAvail=2634MB/7639MB, lowMem=false, lowRamDevice=false
+    ExoPlaybackException: Source error
+    androidx.media3.exoplayer.ExoPlaybackException: Source error
+    	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:737)
+    	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:709)
+    	at android.os.Handler.dispatchMessage(Handler.java:103)
+    	at android.os.Looper.loopOnce(Looper.java:282)
+    	at android.os.Looper.loop(Looper.java:387)
+    	at android.os.HandlerThread.run(HandlerThread.java:85)
+    Caused by: androidx.media3.datasource.HttpDataSource$InvalidResponseCodeException: Response code: 403
+    	at androidx.media3.datasource.okhttp.OkHttpDataSource.open(OkHttpDataSource.java:310)
+    	at androidx.media3.datasource.DefaultDataSource.open(DefaultDataSource.java:275)
+    	at androidx.media3.datasource.StatsDataSource.open(StatsDataSource.java:87)
+    	at androidx.media3.datasource.DataSourceInputStream.checkOpened(DataSourceInputStream.java:101)
+    	at androidx.media3.datasource.DataSourceInputStream.open(DataSourceInputStream.java:64)
+    	at androidx.media3.exoplayer.upstream.ParsingLoadable.load(ParsingLoadable.java:182)
+    	at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:450)
+    	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1154)
+    	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:652)
+    	at java.lang.Thread.run(Thread.java:1564)
+    
+[2026-12-13 21:40:57.421] [WARN/Network] [DataSource] HTTP 403 load error (proto=DASH) (pos=0ms, buf=0ms)
+    uri=https://jiotvmblive.cdn.jio.com/bpk-tv/SonyPAL_MOB/WDVLive/index.mpd?__hdnea__=<present>, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:40:54.312] [WARN/Network] [DataSource] HTTP 403 load error (proto=DASH) (pos=0ms, buf=0ms)
+    uri=https://jiotvmblive.cdn.jio.com/bpk-tv/SonyPAL_MOB/WDVLive/index.mpd?__hdnea__=<present>, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:40:52.286] [WARN/Network] [DataSource] HTTP 403 load error (proto=DASH) (pos=0ms, buf=0ms)
+    uri=https://jiotvmblive.cdn.jio.com/bpk-tv/SonyPAL_MOB/WDVLive/index.mpd?__hdnea__=<present>, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:40:51.322] [WARN/Network] [DataSource] HTTP 403 load error (proto=DASH) (pos=0ms, buf=0ms)
+    uri=https://jiotvmblive.cdn.jio.com/bpk-tv/SonyPAL_MOB/WDVLive/index.mpd?__hdnea__=<present>, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:40:51.316] [WARN/Network] [DataSource] HTTP 403 load error (proto=DASH) (pos=0ms, buf=0ms)
+    uri=https://jiotvmblive.cdn.jio.com/bpk-tv/SonyPAL_MOB/WDVLive/index.mpd?__hdnea__=<present>, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:40:50.864] [INFO/Lifecycle] [PrismPlaybackService] MediaSessionService started (ColorOS / Media3 controls active with Close action) (proto=DASH) (pos=0ms, buf=0ms)
+[2026-12-13 21:40:50.616] [DEBUG/Buffer] [ExoPlayer] Buffering started (pos=0ms, buf=0ms)
+[2026-12-13 21:40:50.597] [DEBUG/Buffer] [LoadControl] Configured SafeBufferPolicy (BALANCED) (pos=0ms, buf=0ms)
+    min=20000ms, max=75000ms, play=1500ms, rebuf=3500ms, back=30000ms, targetBytes=24MB, lowRam=false
+[2026-12-13 21:40:50.596] [INFO/Streaming] [DRM] Configured ClearKey DRM session manager (multiSession=true) (pos=0ms, buf=0ms)
+[2026-12-13 21:40:50.568] [INFO/Streaming] [Playback] Starting playback (DASH+ClearKey via DashMediaSource) (proto=DASH+ClearKey) (pos=0ms, buf=0ms)
+    uri=https://jiotvmblive.cdn.jio.com/bpk-tv/SonyPAL_MOB/WDVLive/index.mpd?__hdnea__=<present>, title=Sony Pal, startPos=0ms, dur=0ms, live=false, headers=User-Agent, drm=ClearKey, qualityLimit=480p Cap
+[2026-12-13 21:40:50.154] [INFO/Player] [Queue] Queue initialized (50 items, source=IPTV, index=10) (pos=0ms, buf=0ms)
+    label=Live Channels, current=https://jiotvmblive.cdn.jio.com/bpk-tv/SonyPAL_MOB/WDVLive/index.mpd?__hdnea__=<present>
+[2026-12-13 21:40:50.152] [DEBUG/Streaming] [IptvEpg] EPG unavailable for Sony Pal: No EPG mapping for tvgId='Sony Pal' (pos=0ms, buf=0ms)
+[2026-12-13 21:40:50.152] [INFO/Streaming] [IptvZapper] Channel switch requested: #10 Sony Pal (source=iptv_screen, dir=DIRECT) (pos=0ms, buf=0ms)
+    playlist=jiotvplus3, index=10/1123, host=jiotvmblive.cdn.jio.com
+[2026-12-13 21:40:44.764] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/zmhd-cpu/m3uplaylist/refs/heads/main/jiotvplus3.m3u, headers=none
+[2026-12-13 21:40:37.358] [INFO/Player] [ApexPlayerManager] Playback and media notification stopped (proto=HLS) (pos=0ms, buf=0ms)
+[2026-12-13 21:40:36.265] [INFO/Lifecycle] [PrismPlaybackService] MediaSessionService stopped (proto=HLS) (pos=0ms, buf=0ms)
+[2026-12-13 21:40:35.884] [INFO/Buffer] [ExoPlayer] Buffering completed (6404ms) (proto=HLS) (pos=0ms, buf=0ms)
+[2026-12-13 21:40:35.880] [WARN/Streaming] [IptvZapper] Channel load failed: #6 SONY YAY (proto=HLS) (pos=0ms, buf=0ms)
+    Access to this stream was forbidden (HTTP 403). It may be geo-restricted, token-expired, or require custom Referer, Origin, or User-Agent headers.
+[2026-12-13 21:40:35.879] [ERROR/Network] [ExoPlayer] PlaybackException [ERROR_CODE_IO_BAD_HTTP_STATUS] [Authentication Required] HTTP=403 (proto=HLS) (pos=0ms, buf=0ms)
+    [AUTHENTICATION_FAILURE] Access to this stream was forbidden (HTTP 403). It may be geo-restricted, token-expired, or require custom Referer, Origin, or User-Agent headers., http=403, cause=InvalidResponseCodeException: Response code: 403, audioTracks=0, subTracks=0 | heap=54MB/384MB, sysAvail=2611MB/7639MB, lowMem=false, lowRamDevice=false
+    ExoPlaybackException: Source error
+    androidx.media3.exoplayer.ExoPlaybackException: Source error
+    	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:737)
+    	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:709)
+    	at android.os.Handler.dispatchMessage(Handler.java:103)
+    	at android.os.Looper.loopOnce(Looper.java:282)
+    	at android.os.Looper.loop(Looper.java:387)
+    	at android.os.HandlerThread.run(HandlerThread.java:85)
+    Caused by: androidx.media3.datasource.HttpDataSource$InvalidResponseCodeException: Response code: 403
+    	at androidx.media3.datasource.okhttp.OkHttpDataSource.open(OkHttpDataSource.java:310)
+    	at androidx.media3.datasource.DefaultDataSource.open(DefaultDataSource.java:275)
+    	at androidx.media3.datasource.StatsDataSource.open(StatsDataSource.java:87)
+    	at androidx.media3.datasource.DataSourceInputStream.checkOpened(DataSourceInputStream.java:101)
+    	at androidx.media3.datasource.DataSourceInputStream.open(DataSourceInputStream.java:64)
+    	at androidx.media3.exoplayer.upstream.ParsingLoadable.load(ParsingLoadable.java:182)
+    	at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:450)
+    	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1154)
+    	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:652)
+    	at java.lang.Thread.run(Thread.java:1564)
+    
+[2026-12-13 21:40:35.858] [WARN/Network] [DataSource] HTTP 403 load error (proto=HLS) (pos=0ms, buf=0ms)
+    uri=https://dishmt.slivcdn.com/hls/live/2011746/SonyYaySD/master.m3u8?hdnea=<present>, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:40:32.766] [WARN/Network] [DataSource] HTTP 403 load error (proto=HLS) (pos=0ms, buf=0ms)
+    uri=https://dishmt.slivcdn.com/hls/live/2011746/SonyYaySD/master.m3u8?hdnea=<present>, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:40:30.684] [WARN/Network] [DataSource] HTTP 403 load error (proto=HLS) (pos=0ms, buf=0ms)
+    uri=https://dishmt.slivcdn.com/hls/live/2011746/SonyYaySD/master.m3u8?hdnea=<present>, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:40:29.848] [WARN/Network] [DataSource] HTTP 403 load error (proto=HLS) (pos=0ms, buf=0ms)
+    uri=https://dishmt.slivcdn.com/hls/live/2011746/SonyYaySD/master.m3u8?hdnea=<present>, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:40:29.831] [WARN/Network] [DataSource] HTTP 403 load error (proto=HLS) (pos=0ms, buf=0ms)
+    uri=https://dishmt.slivcdn.com/hls/live/2011746/SonyYaySD/master.m3u8?hdnea=<present>, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:40:29.705] [INFO/Lifecycle] [PrismPlaybackService] MediaSessionService started (ColorOS / Media3 controls active with Close action) (proto=HLS) (pos=0ms, buf=0ms)
+[2026-12-13 21:40:29.480] [DEBUG/Buffer] [ExoPlayer] Buffering started (pos=0ms, buf=0ms)
+[2026-12-13 21:40:29.475] [INFO/Streaming] [Playback] Starting playback (HLS via HlsMediaSource) (proto=HLS) (pos=0ms, buf=0ms)
+    uri=https://dishmt.slivcdn.com/hls/live/2011746/SonyYaySD/master.m3u8?hdnea=<present>, title=SONY YAY, startPos=0ms, dur=0ms, live=false, headers=User-Agent,Referer, drm=None, qualityLimit=480p Cap
+[2026-12-13 21:40:28.934] [INFO/Player] [Queue] Queue initialized (22 items, source=IPTV, index=6) (pos=0ms, buf=0ms)
+    label=Live Channels, current=https://dishmt.slivcdn.com/hls/live/2011746/SonyYaySD/master.m3u8?hdnea=<present>
+[2026-12-13 21:40:28.929] [INFO/Streaming] [IptvZapper] Channel switch requested: #6 SONY YAY (source=iptv_screen, dir=DIRECT) (pos=0ms, buf=0ms)
+    playlist=sonyliv, index=6/22, host=dishmt.slivcdn.com
+[2026-12-13 21:40:26.032] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/gramnaters/iptv-hub/refs/heads/main/playlists/sonyliv.m3u, headers=none
+[2026-12-13 21:40:19.722] [INFO/Player] [ApexPlayerManager] Playback and media notification stopped (proto=HLS) (pos=0ms, buf=0ms)
+[2026-12-13 21:40:17.554] [INFO/Lifecycle] [PrismPlaybackService] MediaSessionService stopped (proto=HLS) (pos=0ms, buf=0ms)
+[2026-12-13 21:40:17.272] [INFO/Buffer] [ExoPlayer] Buffering completed (6800ms) (proto=HLS) (pos=0ms, buf=0ms)
+[2026-12-13 21:40:17.267] [WARN/Streaming] [IptvZapper] Channel load failed: #6 SONY YAY (proto=HLS) (pos=0ms, buf=0ms)
+    Access to this stream was forbidden (HTTP 403). It may be geo-restricted, token-expired, or require custom Referer, Origin, or User-Agent headers.
+[2026-12-13 21:40:17.266] [ERROR/Network] [ExoPlayer] PlaybackException [ERROR_CODE_IO_BAD_HTTP_STATUS] [Authentication Required] HTTP=403 (proto=HLS) (pos=0ms, buf=0ms)
+    [AUTHENTICATION_FAILURE] Access to this stream was forbidden (HTTP 403). It may be geo-restricted, token-expired, or require custom Referer, Origin, or User-Agent headers., http=403, cause=InvalidResponseCodeException: Response code: 403, audioTracks=0, subTracks=0 | heap=45MB/384MB, sysAvail=2645MB/7639MB, lowMem=false, lowRamDevice=false
+    ExoPlaybackException: Source error
+    androidx.media3.exoplayer.ExoPlaybackException: Source error
+    	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:737)
+    	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:709)
+    	at android.os.Handler.dispatchMessage(Handler.java:103)
+    	at android.os.Looper.loopOnce(Looper.java:282)
+    	at android.os.Looper.loop(Looper.java:387)
+    	at android.os.HandlerThread.run(HandlerThread.java:85)
+    Caused by: androidx.media3.datasource.HttpDataSource$InvalidResponseCodeException: Response code: 403
+    	at androidx.media3.datasource.okhttp.OkHttpDataSource.open(OkHttpDataSource.java:310)
+    	at androidx.media3.datasource.DefaultDataSource.open(DefaultDataSource.java:275)
+    	at androidx.media3.datasource.StatsDataSource.open(StatsDataSource.java:87)
+    	at androidx.media3.datasource.DataSourceInputStream.checkOpened(DataSourceInputStream.java:101)
+    	at androidx.media3.datasource.DataSourceInputStream.open(DataSourceInputStream.java:64)
+    	at androidx.media3.exoplayer.upstream.ParsingLoadable.load(ParsingLoadable.java:182)
+    	at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:450)
+    	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1154)
+    	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:652)
+    	at java.lang.Thread.run(Thread.java:1564)
+    
+[2026-12-13 21:40:17.254] [WARN/Network] [DataSource] HTTP 403 load error (proto=HLS) (pos=0ms, buf=0ms)
+    uri=https://dishmt.slivcdn.com/hls/live/2011746/SonyYaySD/master.m3u8?hdnea=<present>, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:40:16.910] [INFO/Casting] [DlnaDiscovery] Starting SSDP discovery for DLNA MediaRenderers (proto=HLS) (pos=0ms, buf=0ms)
+[2026-12-13 21:40:14.295] [WARN/Network] [DataSource] HTTP 403 load error (proto=HLS) (pos=0ms, buf=0ms)
+    uri=https://dishmt.slivcdn.com/hls/live/2011746/SonyYaySD/master.m3u8?hdnea=<present>, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:40:12.125] [WARN/Network] [DataSource] HTTP 403 load error (proto=HLS) (pos=0ms, buf=0ms)
+    uri=https://dishmt.slivcdn.com/hls/live/2011746/SonyYaySD/master.m3u8?hdnea=<present>, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:40:11.246] [WARN/Network] [DataSource] HTTP 403 load error (proto=HLS) (pos=0ms, buf=0ms)
+    uri=https://dishmt.slivcdn.com/hls/live/2011746/SonyYaySD/master.m3u8?hdnea=<present>, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:40:11.245] [WARN/Network] [DataSource] HTTP 403 load error (proto=HLS) (pos=0ms, buf=0ms)
+    uri=https://dishmt.slivcdn.com/hls/live/2011746/SonyYaySD/master.m3u8?hdnea=<present>, type=InvalidResponseCodeException: Response code: 403
+[2026-12-13 21:40:10.905] [INFO/Lifecycle] [PrismPlaybackService] MediaSessionService started (ColorOS / Media3 controls active with Close action) (proto=HLS) (pos=0ms, buf=0ms)
+[2026-12-13 21:40:10.472] [DEBUG/Buffer] [ExoPlayer] Buffering started (pos=0ms, buf=0ms)
+[2026-12-13 21:40:10.363] [DEBUG/Buffer] [LoadControl] Configured SafeBufferPolicy (BALANCED) (pos=0ms, buf=0ms)
+    min=20000ms, max=75000ms, play=1500ms, rebuf=3500ms, back=30000ms, targetBytes=24MB, lowRam=false
+[2026-12-13 21:40:10.353] [INFO/Streaming] [Playback] Starting playback (HLS via HlsMediaSource) (proto=HLS) (pos=0ms, buf=0ms)
+    uri=https://dishmt.slivcdn.com/hls/live/2011746/SonyYaySD/master.m3u8?hdnea=<present>, title=SONY YAY, startPos=0ms, dur=0ms, live=false, headers=User-Agent,Referer, drm=None, qualityLimit=480p Cap
+[2026-12-13 21:40:09.445] [INFO/Player] [Queue] Queue initialized (22 items, source=IPTV, index=6) (pos=0ms, buf=0ms)
+    label=Live Channels, current=https://dishmt.slivcdn.com/hls/live/2011746/SonyYaySD/master.m3u8?hdnea=<present>
+[2026-12-13 21:40:09.441] [DEBUG/Streaming] [IptvEpg] EPG unavailable for SONY YAY: No EPG mapping for tvgId='sony-yay.sonyliv' (pos=0ms, buf=0ms)
+[2026-12-13 21:40:09.440] [INFO/Streaming] [IptvZapper] Channel switch requested: #6 SONY YAY (source=iptv_screen, dir=DIRECT) (pos=0ms, buf=0ms)
+    playlist=sonyliv, index=6/22, host=dishmt.slivcdn.com
+[2026-12-13 21:40:02.058] [INFO/Lifecycle] [Lifecycle] Activity returned to foreground (pos=0ms, buf=0ms)
+[2026-12-13 21:40:02.047] [INFO/Lifecycle] [Lifecycle] Activity returned to foreground (pos=0ms, buf=0ms)
+[2026-12-13 21:38:34.594] [WARN/Network] [Connectivity] Network connection lost (pos=0ms, buf=0ms)
+[2026-12-13 21:38:33.898] [INFO/Network] [Connectivity] Network available (pos=0ms, buf=0ms)
+[2026-12-13 21:33:33.927] [INFO/Network] [Connectivity] Network connection restored (pos=0ms, buf=0ms)
+[2026-12-13 21:21:52.836] [WARN/Network] [Connectivity] Network connection lost (pos=0ms, buf=0ms)
+[2026-12-13 21:20:20.822] [INFO/Network] [Connectivity] Network connection restored (pos=0ms, buf=0ms)
+[2026-12-13 21:20:20.587] [WARN/Network] [Connectivity] Network connection lost (pos=0ms, buf=0ms)
+[2026-12-13 21:19:25.015] [INFO/Network] [Connectivity] Network connection restored (pos=0ms, buf=0ms)
+[2026-12-13 21:19:23.229] [WARN/Network] [Connectivity] Network connection lost (pos=0ms, buf=0ms)
+[2026-12-13 21:19:04.231] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/PRTSTREAM/Jiotv/refs/heads/main/playlist/sports.m3u, headers=none
+[2026-12-13 21:19:04.061] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8, headers=none
+[2026-12-13 21:19:03.903] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/JOGINDHARR/iptv/refs/heads/main/categories/kids.m3u, headers=none
+[2026-12-13 21:19:03.568] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/zmhd-cpu/m3uplaylist/refs/heads/main/jiotvplus3.m3u, headers=none
+[2026-12-13 21:19:03.345] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/blendersb/jiotvgo/refs/heads/main/playlist.m3u, headers=none
+[2026-12-13 21:19:03.196] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/bugsfreeweb/LiveTVCollector/refs/heads/main/LiveTV/India/LiveTV.m3u, headers=none
+[2026-12-13 21:19:03.137] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/Mrbotrx/Tvbox_KB/main/kb_tv.m3u, headers=none
+[2026-12-13 21:19:03.025] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/gramnaters/iptv-hub/refs/heads/main/playlists/free.m3u, headers=none
+[2026-12-13 21:19:02.937] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/gramnaters/iptv-hub/refs/heads/main/playlists/Combined.m3u, headers=none
+[2026-12-13 21:19:02.913] [INFO/Network] [Connectivity] Network connection restored (pos=0ms, buf=0ms)
+[2026-12-13 21:19:02.890] [WARN/Network] [AppUpdateBackgroundJob] Background update check failed: StandaloneCoroutine was cancelled (pos=0ms, buf=0ms)
+[2026-12-13 21:19:02.701] [WARN/Network] [Connectivity] Network connection lost (pos=0ms, buf=0ms)
+[2026-12-13 21:17:19.502] [WARN/System] [MemoryTrim] System requested memory trim (level=40, aggressive=true) (pos=0ms, buf=0ms)
+    heap=42MB/384MB, sysAvail=2652MB/7639MB, lowMem=false, lowRamDevice=false
+[2026-12-13 21:17:15.427] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/gramnaters/iptv-hub/refs/heads/main/playlists/zee5.m3u, headers=none
+[2026-12-13 21:17:12.552] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/gramnaters/iptv-hub/refs/heads/main/playlists/sonyliv.m3u, headers=none
+[2026-12-13 21:17:12.294] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/zmhd-cpu/m3uplaylist/refs/heads/main/jiotvplus.m3u, headers=none
+[2026-12-13 21:17:12.204] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/zmhd-cpu/m3uplaylist/refs/heads/main/jiotvplus2.m3u, headers=none
+[2026-12-13 21:17:12.045] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/amazeyourself/m3u/refs/heads/main/samsungtvplus/in.m3u, headers=none
+[2026-12-13 21:16:22.113] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/Babuperumana/IN_IptV/refs/heads/main/jtvplus3.m3u, headers=none
+[2026-12-13 21:16:21.986] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/CybermanXD/zio-tv-via-livetgtv/refs/heads/main/playlists/all.m3u, headers=none
+[2026-12-13 21:16:21.885] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://dearbulut.github.io/iptv/playlists/online.m3u, headers=none
+[2026-12-13 21:16:21.662] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/Krishanuk009/IndTv/refs/heads/main/jtv2.m3u, headers=none
+[2026-12-13 21:16:21.431] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://jiobkl.ytzinadabaad.workers.dev/, headers=none
+[2026-12-13 21:16:21.282] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://aravind9643.github.io/iptv-playlists/odia.m3u, headers=none
+[2026-12-13 21:16:21.156] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://aravind9643.github.io/iptv-playlists/all.m3u, headers=none
+[2026-12-13 21:16:21.055] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://iptv-org.github.io/iptv/categories/kids.m3u, headers=none
+[2026-12-13 21:16:20.907] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://iptv-org.github.io/iptv/index.m3u, headers=none
+[2026-12-13 21:16:20.785] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://iptv-org.github.io/iptv/languages/ori.m3u, headers=none
+[2026-12-13 21:16:20.692] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://iptv-org.github.io/iptv/languages/hin.m3u, headers=none
+[2026-12-13 21:16:20.528] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/iptv-org/iptv/refs/heads/master/streams/us_samsung.m3u, headers=none
+[2026-12-13 21:16:20.251] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://iptv-org.github.io/iptv/countries/in.m3u, headers=none
+[2026-12-13 21:16:20.034] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://dearbulut.github.io/iptv/playlists/country/in.m3u, headers=none
+[2026-12-13 21:16:19.831] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://dearbulut.github.io/iptv/playlists/category/kids.m3u, headers=none
+[2026-12-13 21:16:04.928] [WARN/Network] [AppUpdateBackgroundJob] Background update check failed: StandaloneCoroutine was cancelled (pos=0ms, buf=0ms)
+[2026-12-13 21:16:03.364] [WARN/System] [MemoryTrim] System requested memory trim (level=40, aggressive=true) (pos=0ms, buf=0ms)
+    heap=39MB/384MB, sysAvail=2538MB/7639MB, lowMem=false, lowRamDevice=false
+[2026-12-13 20:12:18.021] [WARN/System] [MemoryTrim] System requested memory trim (level=40, aggressive=true) (pos=0ms, buf=0ms)
+    heap=38MB/384MB, sysAvail=2793MB/7639MB, lowMem=false, lowRamDevice=false
+[2026-12-13 20:08:57.102] [WARN/Network] [AppUpdateBackgroundJob] Background update check failed: StandaloneCoroutine was cancelled (pos=0ms, buf=0ms)
+[2026-12-13 20:08:56.464] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://dearbulut.github.io/iptv/playlists/language/hin.m3u, headers=none
+[2026-12-13 20:08:53.627] [WARN/System] [MemoryTrim] System requested memory trim (level=40, aggressive=true) (pos=0ms, buf=0ms)
+    heap=33MB/384MB, sysAvail=3037MB/7639MB, lowMem=false, lowRamDevice=false
+[2026-12-13 19:59:47.635] [INFO/Lifecycle] [Lifecycle] Activity entered background (inPiP=false, audioOnly=false) (pos=0ms, buf=0ms)
+[2026-12-13 19:59:41.617] [WARN/System] [MemoryTrim] System requested memory trim (level=20, aggressive=true) (pos=0ms, buf=0ms)
+    heap=21MB/384MB, sysAvail=2295MB/7639MB, lowMem=false, lowRamDevice=false
+[2026-12-13 19:59:31.688] [INFO/Casting] [GoogleCast] Google Cast context initialized (pos=0ms, buf=0ms)
+[2026-12-13 19:59:29.238] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://dearbulut.github.io/iptv/playlists/language/eng.m3u, headers=none
+[2026-12-13 19:59:28.986] [INFO/Lifecycle] [Lifecycle] Activity returned to foreground (pos=0ms, buf=0ms)
+[2026-12-13 19:59:28.979] [INFO/Lifecycle] [Lifecycle] Activity returned to foreground (pos=0ms, buf=0ms)
+[2026-12-13 19:59:28.725] [INFO/Network] [Connectivity] Network available (pos=0ms, buf=0ms)
+[2026-12-13 19:59:28.626] [INFO/Player] [ApexPlayerManager] Player manager initialized (pos=0ms, buf=0ms)
+    bufferMode=BALANCED, qualityLimit=CAP_480P
+[2026-12-13 19:59:28.438] [DEBUG/Buffer] [LoadControl] Configured SafeBufferPolicy (BALANCED) (pos=0ms, buf=0ms)
+    min=20000ms, max=75000ms, play=1500ms, rebuf=3500ms, back=30000ms, targetBytes=24MB, lowRam=false
+[2026-12-13 19:59:28.095] [INFO/Lifecycle] [AppLogger] Application diagnostics initialized (pos=0ms, buf=0ms)
+    Version=3.36.0 (88), Device=OPPO CPH2495, Android=Android 15 (API 35), heap=11MB/384MB, sysAvail=2582MB/7639MB, lowMem=false, lowRamDevice=false
+[2026-12-13 19:58:57.124] [WARN/System] [MemoryTrim] System requested memory trim (level=20, aggressive=true) (pos=0ms, buf=0ms)
+    heap=34MB/384MB, sysAvail=2578MB/7639MB, lowMem=false, lowRamDevice=false
+[2026-12-13 19:58:57.102] [INFO/Lifecycle] [Lifecycle] Activity entered background (inPiP=false, audioOnly=false) (pos=0ms, buf=0ms)
+[2026-12-13 19:58:19.779] [INFO/Lifecycle] [Lifecycle] Activity returned to foreground (pos=0ms, buf=0ms)
+[2026-12-13 19:58:19.757] [INFO/Lifecycle] [Lifecycle] Activity returned to foreground (pos=0ms, buf=0ms)
+[2026-12-13 19:56:40.446] [WARN/System] [MemoryTrim] System requested memory trim (level=40, aggressive=true) (pos=0ms, buf=0ms)
+    heap=62MB/384MB, sysAvail=2490MB/7639MB, lowMem=false, lowRamDevice=false
+[2026-12-13 19:55:36.505] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/PRTSTREAM/Jiotv/refs/heads/main/playlist/sports.m3u, headers=none
+[2026-12-13 19:55:35.286] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8, headers=none
+[2026-12-13 19:55:34.653] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/JOGINDHARR/iptv/refs/heads/main/categories/kids.m3u, headers=none
+[2026-12-13 19:55:32.582] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/zmhd-cpu/m3uplaylist/refs/heads/main/jiotvplus3.m3u, headers=none
+[2026-12-13 19:55:31.698] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/blendersb/jiotvgo/refs/heads/main/playlist.m3u, headers=none
+[2026-12-13 19:55:31.022] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/bugsfreeweb/LiveTVCollector/refs/heads/main/LiveTV/India/LiveTV.m3u, headers=none
+[2026-12-13 19:55:30.222] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/Mrbotrx/Tvbox_KB/main/kb_tv.m3u, headers=none
+[2026-12-13 19:55:29.822] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/gramnaters/iptv-hub/refs/heads/main/playlists/free.m3u, headers=none
+[2026-12-13 19:55:29.263] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/gramnaters/iptv-hub/refs/heads/main/playlists/Combined.m3u, headers=none
+[2026-12-13 19:55:28.759] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/gramnaters/iptv-hub/refs/heads/main/playlists/zee5.m3u, headers=none
+[2026-12-13 19:55:28.286] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/gramnaters/iptv-hub/refs/heads/main/playlists/sonyliv.m3u, headers=none
+[2026-12-13 19:55:27.176] [WARN/System] [MemoryTrim] System requested memory trim (level=20, aggressive=true) (pos=0ms, buf=0ms)
+    heap=71MB/384MB, sysAvail=2608MB/7639MB, lowMem=false, lowRamDevice=false
+[2026-12-13 19:55:27.133] [INFO/Lifecycle] [Lifecycle] Activity entered background (inPiP=false, audioOnly=false) (pos=0ms, buf=0ms)
+[2026-12-13 19:55:26.522] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/zmhd-cpu/m3uplaylist/refs/heads/main/jiotvplus.m3u, headers=none
+[2026-12-13 19:55:25.495] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/zmhd-cpu/m3uplaylist/refs/heads/main/jiotvplus2.m3u, headers=none
+[2026-12-13 19:55:25.116] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/amazeyourself/m3u/refs/heads/main/samsungtvplus/in.m3u, headers=none
+[2026-12-13 19:55:24.297] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/Babuperumana/IN_IptV/refs/heads/main/jtvplus3.m3u, headers=none
+[2026-12-13 19:55:23.595] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/CybermanXD/zio-tv-via-livetgtv/refs/heads/main/playlists/all.m3u, headers=none
+[2026-12-13 19:55:21.062] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://dearbulut.github.io/iptv/playlists/online.m3u, headers=none
+[2026-12-13 19:55:20.271] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/Krishanuk009/IndTv/refs/heads/main/jtv2.m3u, headers=none
+[2026-12-13 19:55:18.709] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://jiobkl.ytzinadabaad.workers.dev/, headers=none
+[2026-12-13 19:55:18.388] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://aravind9643.github.io/iptv-playlists/odia.m3u, headers=none
+[2026-12-13 19:55:17.435] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://aravind9643.github.io/iptv-playlists/all.m3u, headers=none
+[2026-12-13 19:55:17.248] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://iptv-org.github.io/iptv/categories/kids.m3u, headers=none
+[2026-12-13 19:55:15.723] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://iptv-org.github.io/iptv/index.m3u, headers=none
+[2026-12-13 19:55:15.620] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://iptv-org.github.io/iptv/languages/ori.m3u, headers=none
+[2026-12-13 19:55:15.403] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://iptv-org.github.io/iptv/languages/hin.m3u, headers=none
+[2026-12-13 19:55:14.598] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://raw.githubusercontent.com/iptv-org/iptv/refs/heads/master/streams/us_samsung.m3u, headers=none
+[2026-12-13 19:55:14.040] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://iptv-org.github.io/iptv/countries/in.m3u, headers=none
+[2026-12-13 19:55:13.542] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://dearbulut.github.io/iptv/playlists/country/in.m3u, headers=none
+[2026-12-13 19:55:13.158] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://dearbulut.github.io/iptv/playlists/category/kids.m3u, headers=none
+[2026-12-13 19:55:12.749] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://dearbulut.github.io/iptv/playlists/language/hin.m3u, headers=none
+[2026-12-13 19:55:10.952] [INFO/Casting] [GoogleCast] Google Cast context initialized (pos=0ms, buf=0ms)
+[2026-12-13 19:55:08.528] [INFO/Lifecycle] [Lifecycle] Activity returned to foreground (pos=0ms, buf=0ms)
+[2026-12-13 19:55:08.523] [INFO/Lifecycle] [Lifecycle] Activity returned to foreground (pos=0ms, buf=0ms)
+[2026-12-13 19:55:08.403] [INFO/Streaming] [IPTV] Refreshing IPTV playlist (pos=0ms, buf=0ms)
+    url=https://dearbulut.github.io/iptv/playlists/language/eng.m3u, headers=none
+[2026-12-13 19:55:08.254] [INFO/Network] [Connectivity] Network available (pos=0ms, buf=0ms)
+[2026-12-13 19:55:08.246] [INFO/Player] [ApexPlayerManager] Player manager initialized (pos=0ms, buf=0ms)
+    bufferMode=BALANCED, qualityLimit=CAP_480P
+[2026-12-13 19:55:08.126] [DEBUG/Buffer] [LoadControl] Configured SafeBufferPolicy (BALANCED) (pos=0ms, buf=0ms)
+    min=20000ms, max=75000ms, play=1500ms, rebuf=3500ms, back=30000ms, targetBytes=24MB, lowRam=false
+[2026-12-13 19:55:07.871] [INFO/Lifecycle] [AppLogger] Application diagnostics initialized (pos=0ms, buf=0ms)
+    Version=3.35.0 (87), Device=OPPO CPH2495, Android=Android 15 (API 35), heap=11MB/384MB, sysAvail=2667MB/7639MB, lowMem=false, lowRamDevice=false
+[2026-12-13 19:23:53.038] [INFO/Player] [ApexPlayerManager] Player released cleanly (proto=Progressive HTTP) (pos=953716ms, buf=11656ms)
+[2026-12-13 19:23:52.944] [INFO/Casting] [DlnaDiscovery] Stopped DLNA SSDP discovery and released multicast lock (proto=Progressive HTTP) (pos=953716ms, buf=11656ms)
+[2026-12-13 19:23:51.642] [WARN/System] [MemoryTrim] System requested memory trim (level=20, aggressive=true) (proto=Progressive HTTP) (pos=953716ms, buf=11656ms)
+    heap=70MB/384MB, sysAvail=2871MB/7639MB, lowMem=false, lowRamDevice=false
+[2026-12-13 19:23:51.610] [INFO/Lifecycle] [Lifecycle] Activity entered background (inPiP=false, audioOnly=false) (proto=Progressive HTTP) (pos=953716ms, buf=11656ms)
+[2026-12-13 19:23:43.793] [WARN/Casting] [DlnaCast] DLNA playback start rejected: TV Error 705: Transport locked (proto=Progressive HTTP) (pos=953716ms, buf=11656ms)
+[2026-12-13 19:23:43.678] [INFO/Casting] [DlnaDiscovery] Stopped DLNA SSDP discovery and released multicast lock (proto=Progressive HTTP) (pos=953716ms, buf=11656ms)
+[2026-12-13 19:23:43.674] [INFO/Casting] [CastManager] Initiating DLNA / UPnP cast to KDL-32W6100 (video/mp4, proxy=false) (proto=Progressive HTTP) (pos=953716ms, buf=11656ms)
+    source=https://file-to-link-bot-85935a97a0ef.herokuapp.com/88467/31_S03_Phineas_And_Ferb_720p_WEBRiP_Hindi_%2B_English_%2B_Tamil_%2B_Telugu.mp4?hash=<present>, startPosMs=953721
+[2026-12-13 19:23:39.011] [INFO/Casting] [DlnaDiscovery] Starting SSDP discovery for DLNA MediaRenderers (proto=Progressive HTTP) (pos=953716ms, buf=11656ms)
+[2026-12-13 19:23:16.325] [INFO/Casting] [DlnaDiscovery] Stopped DLNA SSDP discovery and released multicast lock (proto=Progressive HTTP) (pos=953716ms, buf=11656ms)
+[2026-12-13 19:23:16.322] [INFO/Casting] [CastManager] Initiating DLNA / UPnP cast to KDL-32W6100 (video/mp4, proxy=false) (proto=Progressive HTTP) (pos=953716ms, buf=11656ms)
+    source=https://file-to-link-bot-85935a97a0ef.herokuapp.com/88467/31_S03_Phineas_And_Ferb_720p_WEBRiP_Hindi_%2B_English_%2B_Tamil_%2B_Telugu.mp4?hash=<present>, startPosMs=953716
+[2026-12-13 19:23:15.022] [INFO/Casting] [DlnaDiscovery] Starting SSDP discovery for DLNA MediaRenderers (proto=Progressive HTTP) (pos=951068ms, buf=1521ms)
+[2026-12-13 19:23:13.619] [INFO/Buffer] [ExoPlayer] Buffering completed (5038ms) (proto=Progressive HTTP) (pos=951046ms, buf=1521ms)
+[2026-12-13 19:23:13.566] [INFO/Streaming] [ExoPlayer] Selected video resolution 1280x720 (proto=Progressive HTTP) (pos=951045ms, buf=0ms)
+[2026-12-13 19:23:12.920] [INFO/Decoder] [AudioDecoder] Initialized ffmpegLavc60.3.100-aac (2ms) (proto=Progressive HTTP) (pos=951045ms, buf=0ms)
+[2026-12-13 19:23:12.916] [INFO/Decoder] [VideoDecoder] Initialized c2.mtk.avc.decoder (66ms, hw=true) (proto=Progressive HTTP) (pos=951045ms, buf=0ms)
+[2026-12-13 19:23:12.872] [INFO/Streaming] [ABR] Adaptive quality changed to 1280x720 (auto) (proto=Progressive HTTP) (pos=951045ms, buf=0ms)
+    codec=video/avc, limit=480p Cap
+[2026-12-13 19:23:08.754] [INFO/Lifecycle] [PrismPlaybackService] MediaSessionService started (ColorOS / Media3 controls active with Close action) (proto=Progressive HTTP) (pos=951045ms, buf=0ms)
+[2026-12-13 19:23:08.581] [DEBUG/Buffer] [ExoPlayer] Buffering started (pos=951045ms, buf=0ms)
+[2026-12-13 19:23:08.570] [DEBUG/Buffer] [LoadControl] Configured SafeBufferPolicy (BALANCED) (pos=11743ms, buf=0ms)
+    min=20000ms, max=75000ms, play=1500ms, rebuf=3500ms, back=30000ms, targetBytes=24MB, lowRam=false
+[2026-12-13 19:23:08.550] [INFO/Streaming] [Playback] Starting playback (Direct Video via ProgressiveMediaSource) (proto=Direct Video) (pos=951045ms, buf=0ms)
+    uri=https://file-to-link-bot-85935a97a0ef.herokuapp.com/88467/31_S03_Phineas_And_Ferb_720p_WEBRiP_Hindi_%2B_English_%2B_Tamil_%2B_Telugu.mp4?hash=<present>, title=31 S03 Phineas And Ferb 720p WEBRiP Hindi + English + Tamil + Telugu, startPos=951045ms, dur=1294607ms, live=false, headers=none, drm=None, qualityLimit=480p Cap
+[2026-12-13 19:23:05.383] [INFO/Lifecycle] [PrismPlaybackService] MediaSessionService stopped (pos=11743ms, buf=0ms)
+[2026-12-13 19:23:04.959] [INFO/Player] [ApexPlayerManager] Playback and media notification stopped (proto=HLS) (pos=11743ms, buf=0ms)
+[2026-12-13 19:23:04.349] [INFO/Casting] [DlnaDiscovery] Stopped DLNA SSDP discovery and released multicast lock (proto=HLS) (pos=10906ms, buf=21190ms)
+[2026-12-13 19:23:01.993] [INFO/Casting] [DlnaDiscovery] Starting SSDP discovery for DLNA MediaRenderers (proto=HLS) (pos=10906ms, buf=21190ms)
+[2026-12-13 19:22:46.593] [WARN/Casting] [DlnaCast] DLNA playback start rejected: TV Error 714: Illegal mime type (proto=HLS) (pos=14898ms, buf=21190ms)
+[2026-12-13 19:22:46.426] [INFO/Casting] [DlnaDiscovery] Stopped DLNA SSDP discovery and released multicast lock (proto=HLS) (pos=14898ms, buf=21190ms)
+[2026-12-13 19:22:46.423] [INFO/Casting] [CastManager] Initiating DLNA / UPnP cast to KDL-32W6100 (application/x-mpegURL, proxy=false) (proto=HLS) (pos=14898ms, buf=21190ms)
+    source=https://dishmt.slivcdn.com/hls/live/2011746/SonyYaySD/master.m3u8?hdnea=<present>, startPosMs=0
+[2026-12-13 19:22:44.964] [INFO/Casting] [DlnaDiscovery] Starting SSDP discovery for DLNA MediaRenderers (proto=HLS) (pos=15102ms, buf=5805ms)

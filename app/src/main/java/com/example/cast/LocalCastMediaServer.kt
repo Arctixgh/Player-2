@@ -6,12 +6,16 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.example.diagnostics.AppLogger
 import com.example.diagnostics.LogCategory
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.File
 import java.io.FileInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
@@ -27,22 +31,51 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 data class ResolvedByteSource(
     val totalBytes: Long,
-    val openStreamAtOffset: (Long) -> InputStream
+    val openStreamAtOffset: (Long) -> InputStream,
+    val openStreamRange: ((Long, Long) -> InputStream)? = null
 )
 
 interface CastMediaDataOpener {
     fun openSource(uriString: String): ResolvedByteSource?
+    fun openSource(uriString: String, headers: Map<String, String>): ResolvedByteSource? = openSource(uriString)
     fun readSmallTextUtf8(uriString: String, maxBytes: Int = 2 * 1024 * 1024): String?
 }
 
+private data class CachedRemoteHttpMeta(
+    val resolvedUrl: String,
+    val totalBytes: Long,
+    val cachedAtMs: Long
+)
+
 class AndroidCastMediaDataOpener(private val context: Context) : CastMediaDataOpener {
-    override fun openSource(uriString: String): ResolvedByteSource? {
+    private val httpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .connectTimeout(12_000, TimeUnit.MILLISECONDS)
+            .readTimeout(25_000, TimeUnit.MILLISECONDS)
+            .build()
+    }
+
+    private val remoteMetaCache = ConcurrentHashMap<String, CachedRemoteHttpMeta>()
+
+    override fun openSource(uriString: String): ResolvedByteSource? =
+        openSource(uriString, emptyMap())
+
+    override fun openSource(uriString: String, headers: Map<String, String>): ResolvedByteSource? {
         val trimmed = uriString.trim()
         if (trimmed.isBlank()) return null
+
+        if (trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            return openHttpSource(trimmed, headers)
+        }
 
         val asFile = resolveDirectFile(trimmed)
         if (asFile != null && asFile.isFile && asFile.canRead()) {
@@ -165,6 +198,187 @@ class AndroidCastMediaDataOpener(private val context: Context) : CastMediaDataOp
         return stream
     }
 
+    private fun openHttpSource(uriString: String, headers: Map<String, String>): ResolvedByteSource? {
+        val now = System.currentTimeMillis()
+        val cached = remoteMetaCache[uriString]?.takeIf { now - it.cachedAtMs < 5 * 60_000L }
+        val meta = cached ?: resolveRemoteHttpMeta(uriString, headers)?.also { resolved ->
+            remoteMetaCache[uriString] = resolved
+            AppLogger.info(
+                category = LogCategory.CAST,
+                component = "CastHttpProxy",
+                message = "Resolved remote HTTP media for LAN DLNA relay (${resolved.totalBytes} bytes)"
+            )
+        } ?: return null
+
+        return ResolvedByteSource(
+            totalBytes = meta.totalBytes,
+            openStreamAtOffset = { offset ->
+                openHttpRange(meta.resolvedUrl, headers, offset, (meta.totalBytes - 1L).coerceAtLeast(offset))
+            },
+            openStreamRange = { start, endInclusive ->
+                openHttpRange(meta.resolvedUrl, headers, start, endInclusive)
+            }
+        )
+    }
+
+    private fun resolveRemoteHttpMeta(uriString: String, headers: Map<String, String>): CachedRemoteHttpMeta? {
+        // 1. Try HEAD first (with Accept-Encoding: identity so Content-Length reflects raw bytes)
+        try {
+            val headReqBuilder = Request.Builder()
+                .url(uriString)
+                .header("Accept-Encoding", "identity")
+                .head()
+            applyCustomHeaders(headReqBuilder, headers)
+            httpClient.newCall(headReqBuilder.build()).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val len = resp.header("Content-Length")?.toLongOrNull() ?: -1L
+                    if (len > 0L) {
+                        return CachedRemoteHttpMeta(
+                            resolvedUrl = resp.request.url.toString(),
+                            totalBytes = len,
+                            cachedAtMs = System.currentTimeMillis()
+                        )
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            AppLogger.debug(
+                category = LogCategory.CAST,
+                component = "CastHttpProxy",
+                message = "HEAD probe failed, trying byte-range GET: ${t.message ?: t.javaClass.simpleName}"
+            )
+        }
+
+        // 2. Fallback to GET with Range: bytes=0-0 (works even when CDNs block HEAD or omit HEAD Content-Length)
+        return try {
+            val probeReqBuilder = Request.Builder()
+                .url(uriString)
+                .header("Accept-Encoding", "identity")
+                .header("Range", "bytes=0-0")
+                .get()
+            applyCustomHeaders(probeReqBuilder, headers)
+            httpClient.newCall(probeReqBuilder.build()).execute().use { resp ->
+                if (!resp.isSuccessful && resp.code != 206) {
+                    AppLogger.warn(
+                        category = LogCategory.CAST,
+                        component = "CastHttpProxy",
+                        message = "Remote HTTP probe rejected with HTTP ${resp.code}"
+                    )
+                    return null
+                }
+                val finalUrl = resp.request.url.toString()
+                val contentRangeTotal = parseTotalLengthFromContentRange(resp.header("Content-Range"))
+                val totalBytes = contentRangeTotal
+                    ?: resp.header("Content-Length")?.toLongOrNull()?.takeIf { it > 1L || resp.code == 200 }
+                    ?: -1L
+                if (totalBytes <= 0L) {
+                    AppLogger.warn(
+                        category = LogCategory.CAST,
+                        component = "CastHttpProxy",
+                        message = "Remote HTTP stream did not expose Content-Length for DLNA seeking"
+                    )
+                    return null
+                }
+                CachedRemoteHttpMeta(
+                    resolvedUrl = finalUrl,
+                    totalBytes = totalBytes,
+                    cachedAtMs = System.currentTimeMillis()
+                )
+            }
+        } catch (t: Throwable) {
+            AppLogger.warn(
+                category = LogCategory.CAST,
+                component = "CastHttpProxy",
+                message = "Remote HTTP probe error: ${t.message ?: t.javaClass.simpleName}"
+            )
+            null
+        }
+    }
+
+    private fun openHttpRange(
+        url: String,
+        headers: Map<String, String>,
+        offset: Long,
+        endInclusive: Long
+    ): InputStream {
+        val safeStart = offset.coerceAtLeast(0L)
+        val safeEnd = endInclusive.coerceAtLeast(safeStart)
+        val reqBuilder = Request.Builder()
+            .url(url)
+            .header("Accept-Encoding", "identity")
+            .header("Range", "bytes=$safeStart-$safeEnd")
+            .get()
+        applyCustomHeaders(reqBuilder, headers)
+
+        val response = httpClient.newCall(reqBuilder.build()).execute()
+        if (!response.isSuccessful && response.code != 206) {
+            val code = response.code
+            response.close()
+            throw IOException("Upstream HTTP $code")
+        }
+        val body = response.body
+        if (body == null) {
+            response.close()
+            throw IOException("Empty upstream HTTP body")
+        }
+        val stream = body.byteStream()
+        if (safeStart > 0L && response.code == 200) {
+            // Upstream ignored Range header and returned from offset 0
+            try {
+                LocalCastMediaServer.skipFully(stream, safeStart)
+            } catch (t: Throwable) {
+                try { stream.close() } catch (_: Throwable) {}
+                try { response.close() } catch (_: Throwable) {}
+                throw t
+            }
+        }
+        return HttpResponseInputStream(stream, response)
+    }
+
+    private fun applyCustomHeaders(builder: Request.Builder, headers: Map<String, String>) {
+        var hasUserAgent = false
+        headers.forEach { (k, v) ->
+            val key = k.trim()
+            if (key.isNotEmpty() && !key.equals("Range", ignoreCase = true) &&
+                !key.equals("Accept-Encoding", ignoreCase = true)
+            ) {
+                if (key.equals("User-Agent", ignoreCase = true)) hasUserAgent = true
+                builder.header(key, v)
+            }
+        }
+        if (!hasUserAgent) {
+            builder.header("User-Agent", "PrismPlay/1.0 (Linux; Android)")
+        }
+    }
+
+    private fun parseTotalLengthFromContentRange(headerValue: String?): Long? {
+        val raw = headerValue?.trim().orEmpty()
+        if (!raw.contains('/')) return null
+        val totalPart = raw.substringAfter('/').trim()
+        return totalPart.toLongOrNull()?.takeIf { it > 0L }
+    }
+
+    private class HttpResponseInputStream(
+        private val delegate: InputStream,
+        private val response: Response
+    ) : InputStream() {
+        override fun read(): Int = delegate.read()
+        override fun read(b: ByteArray): Int = delegate.read(b)
+        override fun read(b: ByteArray, off: Int, len: Int): Int = delegate.read(b, off, len)
+        override fun skip(n: Long): Long = delegate.skip(n)
+        override fun available(): Int = delegate.available()
+        override fun close() {
+            try {
+                delegate.close()
+            } finally {
+                try {
+                    response.close()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
     private class AssetWrappedInputStream(
         private val delegate: InputStream,
         private val closeableResource: AutoCloseable
@@ -196,6 +410,8 @@ data class RegisteredCastEntry(
     val mediaId: String,
     val sourceUri: String,
     val mimeType: String,
+    val headers: Map<String, String> = emptyMap(),
+    val resolvedTotalBytes: Long? = null,
     val inlineBytes: ByteArray? = null
 )
 
@@ -283,11 +499,12 @@ class LocalCastMediaServer(
     fun registerMedia(
         sourceUri: String,
         mimeType: String,
-        preferredExtension: String? = null
+        preferredExtension: String? = null,
+        headers: Map<String, String> = emptyMap()
     ): String? {
         val status = currentStatus()
         if (!status.isRunning || status.bindHost.isNullOrBlank() || status.port <= 0) return null
-        val source = dataOpener.openSource(sourceUri) ?: return null
+        val source = dataOpener.openSource(sourceUri, headers) ?: return null
         if (source.totalBytes <= 0L) return null
 
         val ext = (preferredExtension ?: guessExtensionFromMime(mimeType))
@@ -298,9 +515,16 @@ class LocalCastMediaServer(
         registeredEntries[mediaId] = RegisteredCastEntry(
             mediaId = mediaId,
             sourceUri = sourceUri,
-            mimeType = mimeType
+            mimeType = mimeType,
+            headers = headers,
+            resolvedTotalBytes = source.totalBytes
         )
         return "http://${status.bindHost}:${status.port}/cast/$sessionToken/$mediaId"
+    }
+
+    fun resolveEntryTotalBytes(mediaUrlOrId: String): Long? {
+        val mediaId = mediaUrlOrId.substringAfterLast('/').substringBefore('?')
+        return registeredEntries[mediaId]?.resolvedTotalBytes
     }
 
     @Synchronized
@@ -495,7 +719,7 @@ class LocalCastMediaServer(
             return
         }
 
-        val resolvedSource = dataOpener.openSource(entry.sourceUri)
+        val resolvedSource = dataOpener.openSource(entry.sourceUri, entry.headers)
         if (resolvedSource == null || resolvedSource.totalBytes <= 0L) {
             writeErrorResponse(output, 404, "Not Found")
             return
@@ -504,20 +728,24 @@ class LocalCastMediaServer(
         serveByteSource(
             output = output,
             method = method,
+            mediaId = mediaId,
             mimeType = entry.mimeType,
             totalBytes = resolvedSource.totalBytes,
             rangeHeader = headers["range"],
-            openAtOffset = resolvedSource.openStreamAtOffset
+            openAtOffset = { offset -> resolvedSource.openStreamAtOffset(offset) },
+            openRange = resolvedSource.openStreamRange
         )
     }
 
     private fun serveByteSource(
         output: OutputStream,
         method: String,
+        mediaId: String = "",
         mimeType: String,
         totalBytes: Long,
         rangeHeader: String?,
-        openAtOffset: (Long) -> InputStream
+        openAtOffset: (Long) -> InputStream,
+        openRange: ((Long, Long) -> InputStream)? = null
     ) {
         when (val parsedRange = parseHttpRangeHeader(rangeHeader, totalBytes)) {
             is ParsedHttpRange.Unsatisfiable -> {
@@ -530,6 +758,25 @@ class LocalCastMediaServer(
             }
             is ParsedHttpRange.ValidRange -> {
                 val lengthToSend = (parsedRange.endInclusive - parsedRange.start + 1L).coerceAtLeast(0L)
+                // Open stream BEFORE sending 200/206 headers so upstream failures cleanly return 502
+                val openedStream: InputStream? = if (method == "HEAD" || lengthToSend == 0L) {
+                    null
+                } else {
+                    try {
+                        openRange?.invoke(parsedRange.start, parsedRange.endInclusive)
+                            ?: openAtOffset(parsedRange.start)
+                    } catch (t: Throwable) {
+                        AppLogger.warn(
+                            category = LogCategory.CAST,
+                            component = "LocalCastMediaServer",
+                            message = "Upstream open failed for $method $mediaId (${rangeHeader ?: "full"}): ${t.message ?: t.javaClass.simpleName}"
+                        )
+                        writeErrorResponse(output, 502, "Bad Gateway")
+                        return
+                    }
+                }
+
+                val statusCode = if (parsedRange.isPartial) 206 else 200
                 val statusLine = if (parsedRange.isPartial) "HTTP/1.1 206 Partial Content" else "HTTP/1.1 200 OK"
                 val headerBuilder = StringBuilder().apply {
                     append(statusLine).append("\r\n")
@@ -555,22 +802,34 @@ class LocalCastMediaServer(
                     append("Cache-Control: no-store\r\n")
                     append("Connection: close\r\n\r\n")
                 }
-                output.write(headerBuilder.toString().toByteArray(StandardCharsets.US_ASCII))
-                output.flush()
 
-                if (method == "HEAD" || lengthToSend == 0L) return
+                AppLogger.debug(
+                    category = LogCategory.CAST,
+                    component = "LocalCastMediaServer",
+                    message = "TV $method $mediaId -> HTTP $statusCode (${rangeHeader ?: "full"}, len=$lengthToSend)"
+                )
 
-                openAtOffset(parsedRange.start).use { input ->
-                    val buffer = ByteArray(STREAM_CHUNK_BYTES)
-                    var remaining = lengthToSend
-                    while (remaining > 0L && running.get()) {
-                        val toRead = minOf(remaining, buffer.size.toLong()).toInt()
-                        val read = input.read(buffer, 0, toRead)
-                        if (read == -1) break
-                        output.write(buffer, 0, read)
-                        remaining -= read
-                    }
+                try {
+                    output.write(headerBuilder.toString().toByteArray(StandardCharsets.US_ASCII))
                     output.flush()
+
+                    if (openedStream == null) return
+
+                    openedStream.use { input ->
+                        val buffer = ByteArray(STREAM_CHUNK_BYTES)
+                        var remaining = lengthToSend
+                        while (remaining > 0L && running.get()) {
+                            val toRead = minOf(remaining, buffer.size.toLong()).toInt()
+                            val read = input.read(buffer, 0, toRead)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            remaining -= read
+                        }
+                        output.flush()
+                    }
+                } catch (_: IOException) {
+                    // Normal when TV cancels a metadata/seek probe socket early
+                    try { openedStream?.close() } catch (_: Throwable) {}
                 }
             }
         }

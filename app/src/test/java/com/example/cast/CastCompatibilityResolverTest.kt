@@ -9,7 +9,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class CastCompatibilityResolverTest {
 
     @Test
@@ -69,6 +69,22 @@ class CastCompatibilityResolverTest {
         assertTrue(dlnaRes is CastCompatibilityResult.Compatible)
         val dlnaCompat = dlnaRes as CastCompatibilityResult.Compatible
         assertTrue(dlnaCompat.warnings.any { it.contains("DLNA") })
+        assertFalse(dlnaCompat.requiresLocalProxy)
+
+        val progressiveHttps = CastMediaSource(
+            uri = "https://cdn.example.com/movies/episode_720p.mp4?hash=abc123",
+            title = "Episode 720p",
+            isStream = true,
+            isLiveStream = false
+        )
+        val dlnaProgressive = CastCompatibilityResolver.evaluate(progressiveHttps, CastProtocol.DLNA)
+        assertTrue(dlnaProgressive is CastCompatibilityResult.Compatible)
+        assertTrue((dlnaProgressive as CastCompatibilityResult.Compatible).requiresLocalProxy)
+        assertEquals("video/mp4", dlnaProgressive.resolvedMimeType)
+
+        val chromecastProgressive = CastCompatibilityResolver.evaluate(progressiveHttps, CastProtocol.CHROMECAST)
+        assertTrue(chromecastProgressive is CastCompatibilityResult.Compatible)
+        assertFalse((chromecastProgressive as CastCompatibilityResult.Compatible).requiresLocalProxy)
     }
 
     @Test
