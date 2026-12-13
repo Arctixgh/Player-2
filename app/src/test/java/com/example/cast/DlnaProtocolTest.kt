@@ -379,4 +379,82 @@ class DlnaProtocolTest {
             serverThread.interrupt()
         }
     }
+
+    @Test
+    fun `play SOAP action waits beyond 5 seconds when TV pre-buffers before replying`() {
+        val serverSocket = java.net.ServerSocket(0, 10, java.net.InetAddress.getByName("127.0.0.1"))
+        val serverThread = Thread {
+            while (!serverSocket.isClosed) {
+                val client = try {
+                    serverSocket.accept()
+                } catch (_: Throwable) {
+                    break
+                }
+                client.use { sock ->
+                    val input = sock.getInputStream()
+                    val reqBytes = java.io.ByteArrayOutputStream()
+                    val headerBuf = ByteArray(4096)
+                    var headerEnd = -1
+                    while (headerEnd < 0) {
+                        val n = input.read(headerBuf)
+                        if (n <= 0) break
+                        reqBytes.write(headerBuf, 0, n)
+                        val idx = reqBytes.toString("UTF-8").indexOf("\r\n\r\n")
+                        if (idx >= 0) headerEnd = idx + 4
+                    }
+                    val fullHeader = reqBytes.toString("UTF-8")
+                    val contentLength = Regex("Content-Length:\\s*(\\d+)", RegexOption.IGNORE_CASE)
+                        .find(fullHeader)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                    while (headerEnd >= 0 && reqBytes.size() - headerEnd < contentLength) {
+                        val n = input.read(headerBuf)
+                        if (n <= 0) break
+                        reqBytes.write(headerBuf, 0, n)
+                    }
+                    val fullReq = reqBytes.toString("UTF-8")
+                    if (fullReq.contains("AVTransport:1#Play")) {
+                        // Exceeds previous 4.5s SOAP readTimeout
+                        Thread.sleep(5_200L)
+                    }
+                    val respXml = "<s:Envelope><s:Body><u:ActionResponse/></s:Body></s:Envelope>"
+                    val respBytes = respXml.toByteArray(Charsets.UTF_8)
+                    val httpResp = "HTTP/1.1 200 OK\r\nContent-Type: text/xml; charset=\"utf-8\"\r\nContent-Length: ${respBytes.size}\r\nConnection: close\r\n\r\n"
+                    sock.getOutputStream().write(httpResp.toByteArray(Charsets.US_ASCII))
+                    sock.getOutputStream().write(respBytes)
+                    sock.getOutputStream().flush()
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+
+        try {
+            val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO)
+            val client = DlnaSsdpAndAvTransportClient(ctx, scope)
+            val endpoints = DlnaDeviceEndpoints(
+                udn = "uuid:mock-webos-tv",
+                locationUrl = "http://127.0.0.1:${serverSocket.localPort}/desc.xml",
+                avTransportControlUrl = "http://127.0.0.1:${serverSocket.localPort}/upnp/control/AVTransport",
+                friendlyName = "webOS TV 32HS500G"
+            )
+            val result = kotlinx.coroutines.runBlocking {
+                client.setAvTransportUriAndPlay(
+                    endpoints = endpoints,
+                    mediaUrl = "http://127.0.0.1:8080/cast/tok/media.mkv",
+                    title = "Slow MKV",
+                    protocolInfo = "http-get:*:video/x-matroska:DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000",
+                    mimeType = "video/x-matroska",
+                    isLiveStream = false,
+                    contentLengthBytes = 3_577_755_580L,
+                    durationMs = 26_607_112L,
+                    isLocalProxyUrl = true
+                )
+            }
+            assertTrue("Expected slow Play response (>5s) to succeed, got: ${result.errorMessage}", result.success)
+        } finally {
+            serverSocket.close()
+            serverThread.interrupt()
+        }
+    }
 }

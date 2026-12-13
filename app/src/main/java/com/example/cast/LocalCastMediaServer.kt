@@ -218,10 +218,24 @@ class AndroidCastMediaDataOpener(private val context: Context) : CastMediaDataOp
         return ResolvedByteSource(
             totalBytes = meta.totalBytes,
             openStreamAtOffset = { offset ->
-                openHttpRange(meta.resolvedUrl, headers, offset, (meta.totalBytes - 1L).coerceAtLeast(offset))
+                openHttpRangeWithFallback(
+                    originalUri = uriString,
+                    targetUrl = meta.resolvedUrl,
+                    headers = headers,
+                    offset = offset,
+                    endInclusive = (meta.totalBytes - 1L).coerceAtLeast(offset),
+                    totalBytes = meta.totalBytes
+                )
             },
             openStreamRange = { start, endInclusive ->
-                openHttpRange(meta.resolvedUrl, headers, start, endInclusive)
+                openHttpRangeWithFallback(
+                    originalUri = uriString,
+                    targetUrl = meta.resolvedUrl,
+                    headers = headers,
+                    offset = start,
+                    endInclusive = endInclusive,
+                    totalBytes = meta.totalBytes
+                )
             }
         )
     }
@@ -300,18 +314,47 @@ class AndroidCastMediaDataOpener(private val context: Context) : CastMediaDataOp
         }
     }
 
+    private class UpstreamHttpStatusException(val statusCode: Int) :
+        IOException("Upstream HTTP $statusCode")
+
+    private fun openHttpRangeWithFallback(
+        originalUri: String,
+        targetUrl: String,
+        headers: Map<String, String>,
+        offset: Long,
+        endInclusive: Long,
+        totalBytes: Long
+    ): InputStream {
+        return try {
+            openHttpRange(targetUrl, headers, offset, endInclusive, totalBytes)
+        } catch (err: UpstreamHttpStatusException) {
+            if (targetUrl != originalUri && err.statusCode in setOf(401, 403, 404, 410)) {
+                remoteMetaCache.remove(originalUri)
+                openHttpRange(originalUri, headers, offset, endInclusive, totalBytes)
+            } else {
+                throw err
+            }
+        }
+    }
+
     private fun openHttpRange(
         url: String,
         headers: Map<String, String>,
         offset: Long,
-        endInclusive: Long
+        endInclusive: Long,
+        totalBytes: Long = Long.MAX_VALUE
     ): InputStream {
         val safeStart = offset.coerceAtLeast(0L)
         val safeEnd = endInclusive.coerceAtLeast(safeStart)
+        val rangeHeaderValue = if (totalBytes in 1L until Long.MAX_VALUE && safeEnd >= totalBytes - 1L) {
+            "bytes=$safeStart-"
+        } else {
+            "bytes=$safeStart-$safeEnd"
+        }
         val reqBuilder = Request.Builder()
             .url(url)
             .header("Accept-Encoding", "identity")
-            .header("Range", "bytes=$safeStart-$safeEnd")
+            .header("Range", rangeHeaderValue)
             .get()
         applyCustomHeaders(reqBuilder, headers)
 
@@ -319,7 +362,7 @@ class AndroidCastMediaDataOpener(private val context: Context) : CastMediaDataOp
         if (!response.isSuccessful && response.code != 206) {
             val code = response.code
             response.close()
-            throw IOException("Upstream HTTP $code")
+            throw UpstreamHttpStatusException(code)
         }
         val body = response.body
         if (body == null) {
@@ -850,6 +893,7 @@ class LocalCastMediaServer(
             }
             is ParsedHttpRange.ValidRange -> {
                 val lengthToSend = (parsedRange.endInclusive - parsedRange.start + 1L).coerceAtLeast(0L)
+                val openStartedMs = System.currentTimeMillis()
                 // Open stream BEFORE sending 200/206 headers so upstream failures cleanly return 502
                 val openedStream: InputStream? = if (method == "HEAD" || lengthToSend == 0L) {
                     null
@@ -867,6 +911,7 @@ class LocalCastMediaServer(
                         return
                     }
                 }
+                val openElapsedMs = System.currentTimeMillis() - openStartedMs
 
                 val statusCode = if (parsedRange.isPartial) 206 else 200
                 val statusLine = if (parsedRange.isPartial) "HTTP/1.1 206 Partial Content" else "HTTP/1.1 200 OK"
@@ -899,7 +944,7 @@ class LocalCastMediaServer(
                 }
 
                 val reqCount = loggedRequestsThisSession.incrementAndGet()
-                val reqSummary = "TV ($remoteIp) $method $mediaId -> HTTP $statusCode (${rangeHeader ?: "full"}, len=$lengthToSend)"
+                val reqSummary = "TV ($remoteIp) $method $mediaId -> HTTP $statusCode (${rangeHeader ?: "full"}, len=$lengthToSend, open=${openElapsedMs}ms)"
                 if (method == "HEAD" || reqCount <= 5) {
                     AppLogger.info(
                         category = LogCategory.CAST,

@@ -651,12 +651,12 @@ class CastManager(
                             prePlayStoppedCount = 0
                         }
 
-                        if (System.currentTimeMillis() - startedMs >= 25_000L) {
+                        if (System.currentTimeMillis() - startedMs >= 35_000L) {
                             localServer.stop()
                             AppLogger.warn(
                                 category = LogCategory.CAST,
                                 component = "DlnaCast",
-                                message = "DLNA startup buffer timeout after 25s on ${endpoints.friendlyName} (state=$transportState)"
+                                message = "DLNA startup buffer timeout after 35s on ${endpoints.friendlyName} (state=$transportState)"
                             )
                             _uiState.update {
                                 it.copy(

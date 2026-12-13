@@ -448,19 +448,37 @@ class DlnaSsdpAndAvTransportClient(
             }
         }
         if (!playRes.success) {
+            val isTimeout = playRes.upnpErrorCode == null &&
+                playRes.errorMessage?.contains("timeout", ignoreCase = true) == true
+            if (isTimeout) {
+                val postTimeoutState = getTransportState(endpoints)
+                if (postTimeoutState == "PLAYING" || postTimeoutState == "TRANSITIONING") {
+                    AppLogger.info(
+                        category = LogCategory.CAST,
+                        component = "DlnaCast",
+                        message = "Play SOAP response timed out, but ${endpoints.friendlyName} is already $postTimeoutState; continuing playback monitoring"
+                    )
+                    return@withContext DlnaActionResult(true)
+                }
+            }
+
             AppLogger.warn(
                 category = LogCategory.CAST,
                 component = "DlnaCast",
                 message = "Play rejected by ${endpoints.friendlyName} (code=${playRes.upnpErrorCode})",
                 details = playRes.errorMessage.orEmpty()
             )
-            val msg = when (playRes.upnpErrorCode) {
-                705 -> "${endpoints.friendlyName} reported Transport Locked (Error 705). Wait a moment or exit the active TV input and retry."
-                716 -> formatResourceNotFoundUserMessage(
-                    deviceName = endpoints.friendlyName,
-                    mimeType = mimeType,
-                    isLocalProxyUrl = isLocalProxyUrl
-                )
+            val msg = when {
+                playRes.upnpErrorCode == 705 ->
+                    "${endpoints.friendlyName} reported Transport Locked (Error 705). Wait a moment or exit the active TV input and retry."
+                playRes.upnpErrorCode == 716 ->
+                    formatResourceNotFoundUserMessage(
+                        deviceName = endpoints.friendlyName,
+                        mimeType = mimeType,
+                        isLocalProxyUrl = isLocalProxyUrl
+                    )
+                isTimeout ->
+                    "${endpoints.friendlyName} took too long to start buffering this video (Play timed out). Retry once or try Chromecast for faster remote playback."
                 else -> playRes.errorMessage
             }
             return@withContext playRes.copy(errorMessage = msg)
@@ -569,12 +587,28 @@ class DlnaSsdpAndAvTransportClient(
         soapEnvelope: String
     ): SoapResult {
         return try {
+            val readTimeoutMs = when (action) {
+                "Play" -> 30_000L
+                "SetAVTransportURI" -> 25_000L
+                "Seek" -> 20_000L
+                "Stop", "Pause", "SetVolume" -> 6_000L
+                else -> 4_500L
+            }
+            val connectTimeoutMs = if (readTimeoutMs > 10_000L) 6_000L else 4_000L
+            val actionClient = if (readTimeoutMs == 4_500L) {
+                httpClient
+            } else {
+                httpClient.newBuilder()
+                    .connectTimeout(connectTimeoutMs, TimeUnit.MILLISECONDS)
+                    .readTimeout(readTimeoutMs, TimeUnit.MILLISECONDS)
+                    .build()
+            }
             val req = Request.Builder()
                 .url(controlUrl)
                 .header("SOAPACTION", "\"$serviceType#$action\"")
                 .post(soapEnvelope.toRequestBody("text/xml; charset=\"utf-8\"".toMediaType()))
                 .build()
-            httpClient.newCall(req).execute().use { resp ->
+            actionClient.newCall(req).execute().use { resp ->
                 val respBody = resp.body?.string().orEmpty()
                 if (resp.isSuccessful) {
                     SoapResult(true, respBody, null, null)
