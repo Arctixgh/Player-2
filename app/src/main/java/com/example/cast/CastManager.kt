@@ -49,6 +49,7 @@ class CastManager(
     private var dlnaPollingJob: Job? = null
     private var dlnaHasSeenPlaying = false
     private var dlnaConsecutivePollErrors = 0
+    private var dlnaExpectedStartPosMs = 0L
     private var lastManualDisconnectAtMs = 0L
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
@@ -450,12 +451,15 @@ class CastManager(
                             mediaUrl = targetUrl,
                             title = source.title.ifBlank { "PrismPlay Media" },
                             protocolInfo = compat.dlnaProtocolInfo,
+                            mimeType = compat.resolvedMimeType,
+                            isLiveStream = source.isLiveStream,
                             startPositionMs = if (source.isLiveStream) 0L else source.startPositionMs
                         )
 
                         if (res.success) {
                             dlnaHasSeenPlaying = false
                             dlnaConsecutivePollErrors = 0
+                            dlnaExpectedStartPosMs = if (source.isLiveStream) 0L else source.startPositionMs.coerceAtLeast(0L)
                             _uiState.update {
                                 it.copy(
                                     connectionState = CastConnectionState.CONNECTED,
@@ -529,7 +533,13 @@ class CastManager(
 
                     val currentState = _uiState.value
                     val nextDuration = posSnapshot?.durationMs?.takeIf { it > 0L } ?: currentState.durationMs
-                    val nextPos = posSnapshot?.positionMs ?: currentState.positionMs
+                    val polledPos = posSnapshot?.positionMs ?: currentState.positionMs
+                    val nextPos = if (!dlnaHasSeenPlaying && polledPos == 0L && dlnaExpectedStartPosMs >= 2_000L) {
+                        dlnaExpectedStartPosMs
+                    } else {
+                        if (polledPos > 0L) dlnaExpectedStartPosMs = 0L
+                        polledPos
+                    }
 
                     if (dlnaHasSeenPlaying && (transportState == "STOPPED" || transportState == "NO_MEDIA_PRESENT")) {
                         val completedNaturally = nextDuration > 10_000L && nextPos >= nextDuration - 4_000L
@@ -672,6 +682,7 @@ class CastManager(
         val stopRemoteMedia = behavior != CastDisconnectBehavior.KEEP_PLAYING_REMOTE
         val resumeLocally = behavior == CastDisconnectBehavior.STOP_AND_RESUME_LOCAL
 
+        var delayedDlnaStop = false
         if (active != null) {
             AppLogger.info(
                 category = LogCategory.CAST,
@@ -683,15 +694,25 @@ class CastManager(
                 CastProtocol.DLNA -> {
                     val ep = active.dlnaEndpoints
                     if (stopRemoteMedia && ep != null) {
-                        scope.launch { dlnaClient.stop(ep) }
+                        delayedDlnaStop = true
+                        scope.launch {
+                            try {
+                                kotlinx.coroutines.withTimeoutOrNull(800L) {
+                                    dlnaClient.stop(ep)
+                                }
+                            } finally {
+                                localServer.stop()
+                                _uiState.update { it.copy(serverStatus = localServer.currentStatus()) }
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // Note: if user detached while local server was serving a local file, we MUST stop local server
-        // per security requirements ("stop local server on disconnect/session end").
-        localServer.stop()
+        if (!delayedDlnaStop) {
+            localServer.stop()
+        }
 
         _uiState.update {
             it.copy(

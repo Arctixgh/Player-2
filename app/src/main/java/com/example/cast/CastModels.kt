@@ -87,6 +87,8 @@ data class DlnaDeviceEndpoints(
     val locationUrl: String,
     val avTransportControlUrl: String,
     val renderingControlUrl: String? = null,
+    val connectionManagerControlUrl: String? = null,
+    val supportedSinkMimeTypes: Set<String> = emptySet(),
     val friendlyName: String,
     val manufacturer: String = "",
     val modelName: String = ""
@@ -205,4 +207,7 @@ data class CastPlaybackUiState(
             CastConnectionState.CONNECTED,
             CastConnectionState.RECONNECTING
         )
+
+    val hasCastError: Boolean
+        get() = connectionState == CastConnectionState.ERROR && !errorMessage.isNullOrBlank()
 }

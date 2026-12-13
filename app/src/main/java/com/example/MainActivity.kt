@@ -1983,7 +1983,10 @@ private fun PlayerScreenDestination(
         onCastSeekTo = { posMs -> viewModel.seekCastTo(posMs) },
         onCastSeekBy = { deltaMs -> viewModel.seekCastBy(deltaMs) },
         onCastVolumeChange = { vol -> viewModel.setCastVolumePercent(vol) },
-        onClearCastError = { viewModel.clearCastError() }
+        onClearCastError = { viewModel.clearCastError() },
+        onResumeLocalFromCastError = {
+            viewModel.disconnectCast(com.example.cast.CastDisconnectBehavior.STOP_AND_RESUME_LOCAL)
+        }
     )
 }
 

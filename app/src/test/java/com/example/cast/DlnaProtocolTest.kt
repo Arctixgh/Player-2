@@ -155,5 +155,90 @@ class DlnaProtocolTest {
 
         val faultXml = "<UPnPError><errorCode>714</errorCode><errorDescription>Illegal MIME-type</errorDescription></UPnPError>"
         assertEquals("TV Error 714: Illegal MIME-type", DlnaSsdpAndAvTransportClient.parseUpnpSoapFaultXml(faultXml))
+        assertEquals(714, DlnaSsdpAndAvTransportClient.extractUpnpErrorCode(faultXml))
+        assertEquals(
+            705,
+            DlnaSsdpAndAvTransportClient.extractUpnpErrorCode(
+                "<UPnPError><errorCode>705</errorCode><errorDescription>Transport locked</errorDescription></UPnPError>"
+            )
+        )
+    }
+
+    @Test
+    fun `parseUpnpDeviceDescriptionXml extracts connectionManagerControlUrl and Sink MIME types`() {
+        val xml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <root xmlns="urn:schemas-upnp-org:device-1-0">
+              <device>
+                <friendlyName>BRAVIA KDL-32W6100</friendlyName>
+                <manufacturer>Sony</manufacturer>
+                <modelName>KDL-32W6100</modelName>
+                <UDN>uuid:sony-bravia-1</UDN>
+                <serviceList>
+                  <service>
+                    <serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>
+                    <controlURL>/upnp/control/AVTransport</controlURL>
+                  </service>
+                  <service>
+                    <serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType>
+                    <controlURL>/upnp/control/ConnectionManager</controlURL>
+                  </service>
+                </serviceList>
+              </device>
+            </root>
+        """.trimIndent()
+
+        val endpoints = DlnaSsdpAndAvTransportClient.parseUpnpDeviceDescriptionXml(
+            locationUrl = "http://192.168.1.99:52323/dmr.xml",
+            xml = xml
+        )
+        assertNotNull(endpoints)
+        assertEquals(
+            "http://192.168.1.99:52323/upnp/control/ConnectionManager",
+            endpoints!!.connectionManagerControlUrl
+        )
+
+        val sinkXml = """
+            <u:GetProtocolInfoResponse xmlns:u="urn:schemas-upnp-org:service:ConnectionManager:1">
+              <Source></Source>
+              <Sink>http-get:*:video/mp4:*,http-get:*:video/vnd.dlna.mpeg-tts:DLNA.ORG_PN=MPEG_TS_SD_EU,http-get:*:video/mkv:*</Sink>
+            </u:GetProtocolInfoResponse>
+        """.trimIndent()
+        val parsedMimes = DlnaSsdpAndAvTransportClient.parseProtocolInfoSinkMimeTypes(sinkXml)
+        assertTrue("video/mp4" in parsedMimes)
+        assertTrue("video/vnd.dlna.mpeg-tts" in parsedMimes)
+        assertTrue("video/mkv" in parsedMimes)
+    }
+
+    @Test
+    fun `buildProtocolInfoCandidates handles live streams aliases sink priority and empty metadata fallback`() {
+        val liveDashCandidates = DlnaSsdpAndAvTransportClient.buildProtocolInfoCandidates(
+            mimeType = "application/dash+xml",
+            primaryProtocolInfo = "http-get:*:application/dash+xml:DLNA.ORG_OP=01;DLNA.ORG_CI=0",
+            isLiveStream = true,
+            supportedSinkMimeTypes = setOf("video/vnd.dlna.mpeg-tts")
+        )
+        assertTrue(liveDashCandidates.none { it?.contains("DLNA.ORG_OP=01") == true })
+        assertEquals("http-get:*:application/dash+xml:*", liveDashCandidates.first())
+        assertTrue("http-get:*:video/vnd.dlna.mpeg-tts:*" in liveDashCandidates)
+        assertTrue("http-get:*:*:*" in liveDashCandidates)
+        assertNull(liveDashCandidates.last())
+
+        val mkvCandidates = DlnaSsdpAndAvTransportClient.buildProtocolInfoCandidates(
+            mimeType = "video/x-matroska",
+            primaryProtocolInfo = "http-get:*:video/x-matroska:DLNA.ORG_OP=01;DLNA.ORG_CI=0",
+            isLiveStream = false,
+            supportedSinkMimeTypes = setOf("video/mkv")
+        )
+        val mkvAliasIdx = mkvCandidates.indexOf("http-get:*:video/mkv:*")
+        val mp4AliasIdx = mkvCandidates.indexOf("http-get:*:video/mp4:*")
+        assertTrue(mkvAliasIdx in 0 until mp4AliasIdx)
+
+        val dashMsg = DlnaSsdpAndAvTransportClient.formatIllegalMimeUserMessage("BRAVIA", "application/dash+xml")
+        assertTrue(dashMsg.contains("DASH") && dashMsg.contains("Chromecast"))
+        val hlsMsg = DlnaSsdpAndAvTransportClient.formatIllegalMimeUserMessage("BRAVIA", "application/x-mpegurl")
+        assertTrue(hlsMsg.contains("HLS") && hlsMsg.contains("Chromecast"))
+        val genericMsg = DlnaSsdpAndAvTransportClient.formatIllegalMimeUserMessage("BRAVIA", "video/webm")
+        assertTrue(genericMsg.contains("video/webm") && genericMsg.contains("714"))
     }
 }

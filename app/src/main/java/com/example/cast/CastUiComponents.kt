@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -678,11 +680,11 @@ fun ActiveCastSurfaceOverlay(
     onOpenDevicePicker: () -> Unit,
     onDisconnect: () -> Unit,
     onDismissError: () -> Unit,
+    onResumeLocal: () -> Unit = onDisconnect,
     modifier: Modifier = Modifier
 ) {
     val activeDevice = castState.activeDevice
-    val hasCastError = castState.connectionState == CastConnectionState.ERROR &&
-        !castState.errorMessage.isNullOrBlank()
+    val hasCastError = castState.hasCastError
     val showStage = castState.isCastingActive || hasCastError
 
     AnimatedVisibility(
@@ -753,7 +755,7 @@ fun ActiveCastSurfaceOverlay(
                         } else {
                             Icon(
                                 imageVector = Icons.Default.CastConnected,
-                                contentDescription = "Casting to ${activeDevice!!.name}",
+                                contentDescription = "Casting to ${activeDevice.name}",
                                 tint = PlayerPalette.accent,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -765,7 +767,7 @@ fun ActiveCastSurfaceOverlay(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = "Casting to ${activeDevice!!.name}",
+                                    text = "Casting to ${activeDevice.name}",
                                     color = PlayerPalette.textPrimary,
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -796,7 +798,7 @@ fun ActiveCastSurfaceOverlay(
                             color = PlayerPalette.danger.copy(alpha = 0.16f),
                             border = BorderStroke(1.dp, PlayerPalette.danger.copy(alpha = 0.45f)),
                             modifier = Modifier
-                                .heightIn(min = 36.dp)
+                                .heightIn(min = 40.dp)
                                 .testTag("cast_overlay_disconnect_button")
                         ) {
                             Box(
@@ -815,9 +817,11 @@ fun ActiveCastSurfaceOverlay(
                     }
                 }
             } else {
+                val heroTopPad = if (controlsVisible && !isLocked) 62.dp else 20.dp
+                val heroBottomPad = if (controlsVisible && !isLocked) 112.dp else 20.dp
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = PlayerPalette.surface.copy(alpha = 0.90f),
+                    color = PlayerPalette.surface.copy(alpha = 0.92f),
                     border = BorderStroke(
                         1.dp,
                         if (hasCastError) PlayerPalette.danger.copy(alpha = 0.55f) else PlayerPalette.borderStrong
@@ -825,7 +829,12 @@ fun ActiveCastSurfaceOverlay(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .safeDrawingPadding()
-                        .padding(horizontal = 24.dp)
+                        .padding(
+                            start = 20.dp,
+                            end = 20.dp,
+                            top = heroTopPad,
+                            bottom = heroBottomPad
+                        )
                         .widthIn(max = 420.dp)
                         .fillMaxWidth()
                         .testTag("active_cast_hero_card")
@@ -833,7 +842,8 @@ fun ActiveCastSurfaceOverlay(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 20.dp),
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -957,8 +967,10 @@ fun ActiveCastSurfaceOverlay(
                                     onClick = {
                                         if (hasCastError && activeDevice == null) {
                                             onDismissError()
+                                            onResumeLocal()
+                                        } else {
+                                            onDisconnect()
                                         }
-                                        onDisconnect()
                                     },
                                     modifier = Modifier
                                         .weight(1f)

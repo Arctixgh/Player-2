@@ -51,7 +51,8 @@ data class DlnaPositionSnapshot(
 
 data class DlnaActionResult(
     val success: Boolean,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val upnpErrorCode: Int? = null
 )
 
 class DlnaSsdpAndAvTransportClient(
@@ -263,13 +264,40 @@ class DlnaSsdpAndAvTransportClient(
     private fun fetchAndParseDeviceDescription(locationUrl: String): DlnaDeviceEndpoints? {
         return try {
             val req = Request.Builder().url(locationUrl).get().build()
-            httpClient.newCall(req).execute().use { resp ->
+            val parsed = httpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return null
                 val body = resp.body?.string()?.take(512 * 1024) ?: return null
                 parseUpnpDeviceDescriptionXml(locationUrl, body)
+            } ?: return null
+
+            val cmUrl = parsed.connectionManagerControlUrl
+            val sinkMimes = if (!cmUrl.isNullOrBlank()) {
+                querySinkMimeTypes(cmUrl)
+            } else {
+                emptySet()
             }
+            parsed.copy(supportedSinkMimeTypes = sinkMimes)
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    private fun querySinkMimeTypes(connectionManagerControlUrl: String): Set<String> {
+        val body = buildSoapBody(
+            serviceType = TARGET_CONNECTION_MANAGER,
+            action = "GetProtocolInfo",
+            innerXml = ""
+        )
+        val res = executeSoapAction(
+            controlUrl = connectionManagerControlUrl,
+            serviceType = TARGET_CONNECTION_MANAGER,
+            action = "GetProtocolInfo",
+            soapEnvelope = body
+        )
+        return if (res.first && !res.second.isNullOrBlank()) {
+            parseProtocolInfoSinkMimeTypes(res.second!!)
+        } else {
+            emptySet()
         }
     }
 
@@ -278,29 +306,107 @@ class DlnaSsdpAndAvTransportClient(
         mediaUrl: String,
         title: String,
         protocolInfo: String,
+        mimeType: String = "video/mp4",
+        isLiveStream: Boolean = false,
         startPositionMs: Long = 0L
     ): DlnaActionResult = withContext(Dispatchers.IO) {
-        val didl = buildDidlLiteMetadata(
-            title = title,
-            mediaUrl = mediaUrl,
-            protocolInfo = protocolInfo
-        )
-        val setBody = buildSoapBody(
-            serviceType = TARGET_AV_TRANSPORT,
-            action = "SetAVTransportURI",
-            innerXml = "<InstanceID>0</InstanceID>" +
-                "<CurrentURI>${escapeXml(mediaUrl)}</CurrentURI>" +
-                "<CurrentURIMetaData>${escapeXml(didl)}</CurrentURIMetaData>"
-        )
-        val setRes = executeSoapAction(endpoints.avTransportControlUrl, TARGET_AV_TRANSPORT, "SetAVTransportURI", setBody)
-        if (!setRes.first) {
-            return@withContext DlnaActionResult(false, setRes.third ?: "TV rejected SetAVTransportURI")
+        // Pre-stop any stale or locked renderer session (critical for Sony BRAVIA TVs).
+        val preStop = stop(endpoints)
+        if (preStop.success) {
+            delay(250L)
         }
 
-        val playRes = play(endpoints)
-        if (!playRes.success) return@withContext playRes
+        val candidates = buildProtocolInfoCandidates(
+            mimeType = mimeType,
+            primaryProtocolInfo = protocolInfo,
+            isLiveStream = isLiveStream,
+            supportedSinkMimeTypes = endpoints.supportedSinkMimeTypes
+        )
 
-        if (startPositionMs >= 2_000L) {
+        var lastSetRes = Triple<Boolean, String?, Int?>(false, "TV rejected media stream", null)
+        var accepted = false
+
+        outer@ for (candidateProtocol in candidates) {
+            val metadataXml = if (candidateProtocol == null) {
+                ""
+            } else {
+                buildDidlLiteMetadata(
+                    title = title,
+                    mediaUrl = mediaUrl,
+                    protocolInfo = candidateProtocol
+                )
+            }
+            val setBody = buildSoapBody(
+                serviceType = TARGET_AV_TRANSPORT,
+                action = "SetAVTransportURI",
+                innerXml = "<InstanceID>0</InstanceID>" +
+                    "<CurrentURI>${escapeXml(mediaUrl)}</CurrentURI>" +
+                    "<CurrentURIMetaData>${escapeXml(metadataXml)}</CurrentURIMetaData>"
+            )
+
+            // Retry up to 3 times on 705 (Transport locked) / 701 (Transition not available)
+            for (attempt in 0..2) {
+                val res = executeSoapAction(
+                    endpoints.avTransportControlUrl,
+                    TARGET_AV_TRANSPORT,
+                    "SetAVTransportURI",
+                    setBody
+                )
+                if (res.first) {
+                    accepted = true
+                    break@outer
+                }
+                val code = res.fourth
+                lastSetRes = Triple(false, res.third, code)
+                if (code == 705 || code == 701) {
+                    stop(endpoints)
+                    delay(if (attempt == 0) 550L else 850L)
+                    continue
+                }
+                if (code == 714 || code == 715 || code == 402) {
+                    // Try next relaxed/alias protocolInfo candidate
+                    break
+                }
+                break@outer
+            }
+        }
+
+        if (!accepted) {
+            val code = lastSetRes.third
+            val friendlyMsg = when (code) {
+                714 -> formatIllegalMimeUserMessage(endpoints.friendlyName, mimeType)
+                705 -> "${endpoints.friendlyName} reported Transport Locked (Error 705). Switch the TV away from broadcast/another app or wait a moment, then retry."
+                else -> lastSetRes.second ?: "TV rejected SetAVTransportURI"
+            }
+            return@withContext DlnaActionResult(false, friendlyMsg, code)
+        }
+
+        var playRes = DlnaActionResult(false, "TV rejected Play")
+        for (attempt in 0..2) {
+            playRes = play(endpoints)
+            if (playRes.success) break
+            if (playRes.upnpErrorCode == 705 || playRes.upnpErrorCode == 701) {
+                delay(if (attempt == 0) 450L else 750L)
+            } else {
+                break
+            }
+        }
+        if (!playRes.success) {
+            val msg = if (playRes.upnpErrorCode == 705) {
+                "${endpoints.friendlyName} reported Transport Locked (Error 705). Wait a moment or exit the active TV input and retry."
+            } else {
+                playRes.errorMessage
+            }
+            return@withContext playRes.copy(errorMessage = msg)
+        }
+
+        if (!isLiveStream && startPositionMs >= 2_000L) {
+            // Wait briefly until TV exits TRANSITIONING before sending initial resume Seek
+            for (waitIdx in 0..4) {
+                val state = getTransportState(endpoints)
+                if (state == "PLAYING") break
+                delay(420L)
+            }
             seek(endpoints, startPositionMs)
         }
         DlnaActionResult(true)
@@ -313,7 +419,7 @@ class DlnaSsdpAndAvTransportClient(
             innerXml = "<InstanceID>0</InstanceID><Speed>1</Speed>"
         )
         val res = executeSoapAction(endpoints.avTransportControlUrl, TARGET_AV_TRANSPORT, "Play", body)
-        DlnaActionResult(res.first, res.third)
+        DlnaActionResult(res.first, res.third, res.fourth)
     }
 
     suspend fun pause(endpoints: DlnaDeviceEndpoints): DlnaActionResult = withContext(Dispatchers.IO) {
@@ -323,7 +429,7 @@ class DlnaSsdpAndAvTransportClient(
             innerXml = "<InstanceID>0</InstanceID>"
         )
         val res = executeSoapAction(endpoints.avTransportControlUrl, TARGET_AV_TRANSPORT, "Pause", body)
-        DlnaActionResult(res.first, res.third)
+        DlnaActionResult(res.first, res.third, res.fourth)
     }
 
     suspend fun stop(endpoints: DlnaDeviceEndpoints): DlnaActionResult = withContext(Dispatchers.IO) {
@@ -333,18 +439,27 @@ class DlnaSsdpAndAvTransportClient(
             innerXml = "<InstanceID>0</InstanceID>"
         )
         val res = executeSoapAction(endpoints.avTransportControlUrl, TARGET_AV_TRANSPORT, "Stop", body)
-        DlnaActionResult(res.first, res.third)
+        DlnaActionResult(res.first, res.third, res.fourth)
     }
 
     suspend fun seek(endpoints: DlnaDeviceEndpoints, positionMs: Long): DlnaActionResult = withContext(Dispatchers.IO) {
         val target = formatUpnpDuration(positionMs)
-        val body = buildSoapBody(
+        val relBody = buildSoapBody(
             serviceType = TARGET_AV_TRANSPORT,
             action = "Seek",
             innerXml = "<InstanceID>0</InstanceID><Unit>REL_TIME</Unit><Target>$target</Target>"
         )
-        val res = executeSoapAction(endpoints.avTransportControlUrl, TARGET_AV_TRANSPORT, "Seek", body)
-        DlnaActionResult(res.first, res.third)
+        val relRes = executeSoapAction(endpoints.avTransportControlUrl, TARGET_AV_TRANSPORT, "Seek", relBody)
+        if (!relRes.first && relRes.fourth == 710) {
+            val absBody = buildSoapBody(
+                serviceType = TARGET_AV_TRANSPORT,
+                action = "Seek",
+                innerXml = "<InstanceID>0</InstanceID><Unit>ABS_TIME</Unit><Target>$target</Target>"
+            )
+            val absRes = executeSoapAction(endpoints.avTransportControlUrl, TARGET_AV_TRANSPORT, "Seek", absBody)
+            return@withContext DlnaActionResult(absRes.first, absRes.third, absRes.fourth)
+        }
+        DlnaActionResult(relRes.first, relRes.third, relRes.fourth)
     }
 
     suspend fun getTransportState(endpoints: DlnaDeviceEndpoints): String? = withContext(Dispatchers.IO) {
@@ -380,15 +495,22 @@ class DlnaSsdpAndAvTransportClient(
                 innerXml = "<InstanceID>0</InstanceID><Channel>Master</Channel><DesiredVolume>$volInt</DesiredVolume>"
             )
             val res = executeSoapAction(url, TARGET_RENDERING_CONTROL, "SetVolume", body)
-            DlnaActionResult(res.first, res.third)
+            DlnaActionResult(res.first, res.third, res.fourth)
         }
+
+    private data class SoapResult(
+        val first: Boolean,
+        val second: String?,
+        val third: String?,
+        val fourth: Int?
+    )
 
     private fun executeSoapAction(
         controlUrl: String,
         serviceType: String,
         action: String,
         soapEnvelope: String
-    ): Triple<Boolean, String?, String?> {
+    ): SoapResult {
         return try {
             val req = Request.Builder()
                 .url(controlUrl)
@@ -398,15 +520,16 @@ class DlnaSsdpAndAvTransportClient(
             httpClient.newCall(req).execute().use { resp ->
                 val respBody = resp.body?.string().orEmpty()
                 if (resp.isSuccessful) {
-                    Triple(true, respBody, null)
+                    SoapResult(true, respBody, null, null)
                 } else {
+                    val errCode = extractUpnpErrorCode(respBody)
                     val fault = parseUpnpSoapFaultXml(respBody)
                     val msg = fault ?: "DLNA $action failed (HTTP ${resp.code})"
-                    Triple(false, respBody, msg)
+                    SoapResult(false, respBody, msg, errCode)
                 }
             }
         } catch (t: Throwable) {
-            Triple(false, null, "TV connection error during $action: ${t.message ?: t.javaClass.simpleName}")
+            SoapResult(false, null, "TV connection error during $action: ${t.message ?: t.javaClass.simpleName}", null)
         }
     }
 
@@ -416,6 +539,7 @@ class DlnaSsdpAndAvTransportClient(
         const val TARGET_MEDIA_RENDERER = "urn:schemas-upnp-org:device:MediaRenderer:1"
         const val TARGET_AV_TRANSPORT = "urn:schemas-upnp-org:service:AVTransport:1"
         const val TARGET_RENDERING_CONTROL = "urn:schemas-upnp-org:service:RenderingControl:1"
+        const val TARGET_CONNECTION_MANAGER = "urn:schemas-upnp-org:service:ConnectionManager:1"
 
         fun buildMSearchRequest(searchTarget: String): String =
             "M-SEARCH * HTTP/1.1\r\n" +
@@ -477,6 +601,7 @@ class DlnaSsdpAndAvTransportClient(
 
                 var avTransportControlUrl: String? = null
                 var renderingControlUrl: String? = null
+                var connectionManagerControlUrl: String? = null
 
                 var currentTag = ""
                 var event = parser.eventType
@@ -522,6 +647,11 @@ class DlnaSsdpAndAvTransportClient(
                                     renderingControlUrl == null
                                 ) {
                                     renderingControlUrl = resolveUrl(urlBase ?: locationUrl, currentControlUrl)
+                                } else if (currentServiceType.contains("ConnectionManager", ignoreCase = true) &&
+                                    currentControlUrl.isNotBlank() &&
+                                    connectionManagerControlUrl == null
+                                ) {
+                                    connectionManagerControlUrl = resolveUrl(urlBase ?: locationUrl, currentControlUrl)
                                 }
                                 inService = false
                             }
@@ -537,6 +667,7 @@ class DlnaSsdpAndAvTransportClient(
                     locationUrl = locationUrl,
                     avTransportControlUrl = resolvedTransport,
                     renderingControlUrl = renderingControlUrl,
+                    connectionManagerControlUrl = connectionManagerControlUrl,
                     friendlyName = friendlyName.ifBlank { modelName.ifBlank { "DLNA TV" } },
                     manufacturer = manufacturer,
                     modelName = modelName
@@ -606,6 +737,76 @@ class DlnaSsdpAndAvTransportClient(
 
         fun parseTransportStateResponseXml(xml: String): String? =
             extractXmlTagValue(xml, "CurrentTransportState")?.uppercase(Locale.US)
+
+        fun extractUpnpErrorCode(xml: String): Int? {
+            if (xml.isBlank()) return null
+            return extractXmlTagValue(xml, "errorCode")?.trim()?.toIntOrNull()
+        }
+
+        fun parseProtocolInfoSinkMimeTypes(xml: String): Set<String> {
+            val sinkCsv = extractXmlTagValue(xml, "Sink") ?: return emptySet()
+            return sinkCsv.split(',')
+                .mapNotNull { entry ->
+                    val parts = entry.trim().split(':')
+                    if (parts.size >= 3) parts[2].trim().lowercase(Locale.US).takeIf { it.isNotEmpty() && it != "*" }
+                    else null
+                }
+                .toSet()
+        }
+
+        fun buildProtocolInfoCandidates(
+            mimeType: String,
+            primaryProtocolInfo: String,
+            isLiveStream: Boolean,
+            supportedSinkMimeTypes: Set<String> = emptySet()
+        ): List<String?> {
+            val cleanMime = mimeType.substringBefore(';').trim().ifBlank { "video/mp4" }
+            val lowerMime = cleanMime.lowercase(Locale.US)
+            val ordered = LinkedHashSet<String?>()
+
+            if (!isLiveStream && lowerMime != "application/x-mpegurl" && lowerMime != "application/dash+xml") {
+                ordered += primaryProtocolInfo
+            } else {
+                ordered += "http-get:*:$cleanMime:*"
+                ordered += "http-get:*:$cleanMime:DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+            }
+
+            ordered += "http-get:*:$cleanMime:*"
+
+            val aliases = when (lowerMime) {
+                "video/x-matroska" -> listOf("video/mkv", "video/mp4")
+                "video/mp2t" -> listOf("video/vnd.dlna.mpeg-tts", "video/mpeg")
+                "application/x-mpegurl" -> listOf("application/vnd.apple.mpegurl", "video/vnd.dlna.mpeg-tts")
+                "application/dash+xml" -> listOf("video/vnd.dlna.mpeg-tts")
+                "audio/mp4" -> listOf("audio/m4a", "audio/aac")
+                else -> emptyList()
+            }
+            val prioritizedAliases = if (supportedSinkMimeTypes.isNotEmpty()) {
+                aliases.sortedByDescending { it.lowercase(Locale.US) in supportedSinkMimeTypes }
+            } else {
+                aliases
+            }
+            prioritizedAliases.forEach { alias ->
+                ordered += "http-get:*:$alias:*"
+            }
+
+            ordered += "http-get:*:*:*"
+            // null signals empty CurrentURIMetaData fallback for strict Sony/Samsung TVs
+            ordered += null
+            return ordered.toList()
+        }
+
+        fun formatIllegalMimeUserMessage(deviceName: String, mimeType: String): String {
+            val lower = mimeType.lowercase(Locale.US)
+            return when {
+                lower.contains("dash") ->
+                    "$deviceName does not support live DASH streams over DLNA (Error 714). Use Chromecast for live IPTV streams, or cast progressive MP4/MKV videos."
+                lower.contains("mpegurl") || lower.contains("hls") ->
+                    "$deviceName does not support live HLS playlists over DLNA (Error 714). Use Chromecast for live IPTV streams, or cast progressive MP4/MKV videos."
+                else ->
+                    "$deviceName cannot play this media format ($mimeType) over DLNA (Error 714)."
+            }
+        }
 
         fun parseUpnpSoapFaultXml(xml: String): String? {
             if (xml.isBlank()) return null

@@ -178,7 +178,8 @@ fun PlayerControlsOverlay(
     var scrubFraction by remember { mutableFloatStateOf(0f) }
     val latestOnScrubbingChange by androidx.compose.runtime.rememberUpdatedState(onScrubbingChange)
 
-    val isRemoteCasting = castState.isMediaActiveOnReceiver
+    val isRemoteCasting = castState.isCastingActive
+    val hasCastError = castState.hasCastError
     val effectiveIsPlaying = if (isRemoteCasting) castState.isPlaying else state.isPlaying
     val effectiveIsBuffering = if (isRemoteCasting) castState.isBuffering else state.isBuffering
     val effectivePositionMs = if (isRemoteCasting) castState.positionMs else state.currentPositionMs
@@ -932,7 +933,7 @@ fun PlayerControlsOverlay(
                         .padding(horizontal = if (isWideBounds) 56.dp else 44.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (!hideCenterTransportForWalkthrough) {
+                    if (!hideCenterTransportForWalkthrough && !hasCastError) {
                         DisposableEffect(Unit) {
                             onDispose { onClearTargetBounds(WalkthroughTargetId.TRANSPORT_CENTER) }
                         }

@@ -215,6 +215,7 @@ fun ApexVideoPlayerView(
     onCastSeekBy: (Long) -> Unit = {},
     onCastVolumeChange: (Float) -> Unit = {},
     onClearCastError: () -> Unit = {},
+    onResumeLocalFromCastError: () -> Unit = onDisconnectCast,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -260,7 +261,7 @@ fun ApexVideoPlayerView(
             resetAutoHideTimer()
         }
     }
-    val isRemoteCasting = castState.isMediaActiveOnReceiver
+    val isRemoteCasting = castState.isCastingActive
     val effectiveIsPlaying = if (isRemoteCasting) castState.isPlaying else state.isPlaying
     val isStandaloneStream = state.isStandaloneStreamOnly
     val isIptvLiveActive = state.isIptvLiveSession && iptvSessionState.isActive
@@ -1093,9 +1094,9 @@ fun ApexVideoPlayerView(
                 brightnessPercent = if (state.isNightMode) state.nightModeBrightness else state.brightnessPercent,
                 seekStepSec = settings.seekDurationSec,
                 enableBrightnessGesture = settings.gestureBrightness,
-                enableVolumeGesture = settings.gestureVolume && (!isRemoteCasting || castState.supportsRemoteVolume),
-                enableSeekGesture = settings.gestureSeek && (!isRemoteCasting || castState.supportsSeek),
-                enableZoomGesture = settings.gesturePinchZoom && !state.isAudioOnlyMode && !isInPiP && !castState.isCastingActive,
+                enableVolumeGesture = settings.gestureVolume && !castState.hasCastError && (!isRemoteCasting || castState.supportsRemoteVolume),
+                enableSeekGesture = settings.gestureSeek && !castState.hasCastError && (!isRemoteCasting || castState.supportsSeek),
+                enableZoomGesture = settings.gesturePinchZoom && !state.isAudioOnlyMode && !isInPiP && !castState.isCastingActive && !castState.hasCastError,
                 zoomScale = zoomScaleAnim.value,
                 controlsVisible = controlsVisible && !isVideoEnhancementImmersive,
                 controlsTimeoutSec = settings.controlsTimeoutSec,
@@ -1322,6 +1323,10 @@ fun ApexVideoPlayerView(
                 },
                 onDismissError = {
                     onClearCastError()
+                    resetAutoHideTimer()
+                },
+                onResumeLocal = {
+                    onResumeLocalFromCastError()
                     resetAutoHideTimer()
                 }
             )

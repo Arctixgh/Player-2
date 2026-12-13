@@ -545,6 +545,11 @@ class LocalCastMediaServer(
                             .append(totalBytes)
                             .append("\r\n")
                     }
+                    if (!mimeType.startsWith("text/", ignoreCase = true)) {
+                        append("transferMode.dlna.org: Streaming\r\n")
+                        append("contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n")
+                        append("realTimeInfo.dlna.org: DLNA.ORG_TLAG=*\r\n")
+                    }
                     append("Access-Control-Allow-Origin: *\r\n")
                     append("Access-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges, Content-Type\r\n")
                     append("Cache-Control: no-store\r\n")
@@ -582,28 +587,14 @@ class LocalCastMediaServer(
             if (b == -1) break
             buf.write(b)
             count++
-            if ((prev2 == '\r'.code && prev1 == '\n'.code && prev3 == '\r'.code && b == '\n'.code) ||
-                (prev3 == '\n'.code && b == '\n'.code)
-            ) {
-                break
-            }
-            if (prev2 == '\r'.code && prev1 == '\n'.code && b == '\n'.code) {
+            val isCrLfCrLf = prev3 == '\r'.code && prev2 == '\n'.code && prev1 == '\r'.code && b == '\n'.code
+            val isLfLf = prev1 == '\n'.code && b == '\n'.code
+            if (isCrLfCrLf || isLfLf) {
                 break
             }
             prev3 = prev2
             prev2 = prev1
             prev1 = b
-            if (buf.size() >= 4) {
-                val arr = buf.toByteArray()
-                val n = arr.size
-                if (arr[n - 4] == '\r'.code.toByte() &&
-                    arr[n - 3] == '\n'.code.toByte() &&
-                    arr[n - 2] == '\r'.code.toByte() &&
-                    arr[n - 1] == '\n'.code.toByte()
-                ) {
-                    break
-                }
-            }
         }
         return if (buf.size() == 0) null else buf.toString(StandardCharsets.US_ASCII.name())
     }

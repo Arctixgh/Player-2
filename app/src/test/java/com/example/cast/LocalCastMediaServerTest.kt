@@ -92,15 +92,20 @@ class LocalCastMediaServerTest {
         assertEquals("*", getConn.getHeaderField("Access-Control-Allow-Origin"))
         assertEquals("bytes", getConn.getHeaderField("Accept-Ranges"))
         assertEquals(payload.size.toString(), getConn.getHeaderField("Content-Length"))
+        assertEquals("Streaming", getConn.getHeaderField("transferMode.dlna.org"))
+        assertTrue(getConn.getHeaderField("contentFeatures.dlna.org").orEmpty().contains("DLNA.ORG_OP=01"))
+        assertEquals("DLNA.ORG_TLAG=*", getConn.getHeaderField("realTimeInfo.dlna.org"))
         assertArrayEquals(payload, getConn.inputStream.readBytes())
         getConn.disconnect()
 
-        // 2. Valid HEAD returns 200 OK with Content-Length and empty body
+        // 2. Valid HEAD returns 200 OK with Content-Length, DLNA headers, and empty body
         val headConn = (URL(baseUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "HEAD"
         }
         assertEquals(200, headConn.responseCode)
         assertEquals(payload.size.toString(), headConn.getHeaderField("Content-Length"))
+        assertEquals("Streaming", headConn.getHeaderField("transferMode.dlna.org"))
+        assertTrue(headConn.getHeaderField("contentFeatures.dlna.org").orEmpty().contains("DLNA.ORG_OP=01"))
         assertEquals(0, headConn.inputStream.readBytes().size)
         headConn.disconnect()
 
@@ -203,6 +208,8 @@ class LocalCastMediaServerTest {
         val conn = (URL(subUrl).openConnection() as HttpURLConnection)
         assertEquals(200, conn.responseCode)
         assertTrue(conn.getHeaderField("Content-Type").orEmpty().contains("text/vtt"))
+        assertNull(conn.getHeaderField("transferMode.dlna.org"))
+        assertNull(conn.getHeaderField("contentFeatures.dlna.org"))
         val servedText = String(conn.inputStream.readBytes(), StandardCharsets.UTF_8)
         conn.disconnect()
 
@@ -210,6 +217,27 @@ class LocalCastMediaServerTest {
         assertTrue(servedText.contains("00:00:01.250 --> 00:00:03.500"))
         assertTrue(servedText.contains("Hello TV!"))
         assertFalse(servedText.contains("00:00:01,250"))
+    }
+
+    @Test
+    fun `short one-character header line does not truncate subsequent Range header`() {
+        val payload = "0123456789".toByteArray(StandardCharsets.US_ASCII)
+        val srv = LocalCastMediaServer(fakeOpener("content://local/clip.mp4" to payload))
+        server = srv
+        val status = srv.start(InetAddress.getByName("127.0.0.1"))
+        val url = URL(srv.registerMedia("content://local/clip.mp4", "video/mp4")!!)
+
+        Socket("127.0.0.1", status.port).use { socket ->
+            val rawReq = "GET ${url.path} HTTP/1.1\r\n" +
+                "X: a\r\n" +
+                "Range: bytes=2-5\r\n" +
+                "Connection: close\r\n\r\n"
+            socket.getOutputStream().write(rawReq.toByteArray(StandardCharsets.US_ASCII))
+            socket.getOutputStream().flush()
+            val responseText = String(socket.getInputStream().readBytes(), StandardCharsets.US_ASCII)
+            assertTrue(responseText.startsWith("HTTP/1.1 206 Partial Content"))
+            assertTrue(responseText.endsWith("2345"))
+        }
     }
 
     @Test
