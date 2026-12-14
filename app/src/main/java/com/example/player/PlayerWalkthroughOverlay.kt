@@ -299,6 +299,8 @@ internal fun resolveFallbackTargetRect(
             WalkthroughTargetId.STATS_DOCK_BUTTON,
             WalkthroughTargetId.AUDIO_DOCK_BUTTON ->
                 Rect(left = sLeft + sw * 0.04f, top = sTop + sh * 0.85f, right = sLeft + sw * 0.19f, bottom = sTop + sh * 0.97f)
+            WalkthroughTargetId.CAST_BUTTON ->
+                Rect(left = sLeft + sw * 0.62f, top = sTop + sh * 0.02f, right = sLeft + sw * 0.69f, bottom = sTop + sh * 0.14f)
             WalkthroughTargetId.LOCK_BUTTON ->
                 Rect(left = sLeft + sw * 0.69f, top = sTop + sh * 0.02f, right = sLeft + sw * 0.76f, bottom = sTop + sh * 0.14f)
             WalkthroughTargetId.PIP_BUTTON ->
@@ -347,6 +349,8 @@ internal fun resolveFallbackTargetRect(
             WalkthroughTargetId.STATS_DOCK_BUTTON,
             WalkthroughTargetId.AUDIO_DOCK_BUTTON ->
                 Rect(left = sLeft + sw * 0.03f, top = sTop + sh * 0.88f, right = sLeft + sw * 0.19f, bottom = sTop + sh * 0.97f)
+            WalkthroughTargetId.CAST_BUTTON ->
+                Rect(left = sLeft + sw * 0.41f, top = sTop + sh * 0.01f, right = sLeft + sw * 0.52f, bottom = sTop + sh * 0.08f)
             WalkthroughTargetId.LOCK_BUTTON ->
                 Rect(left = sLeft + sw * 0.52f, top = sTop + sh * 0.01f, right = sLeft + sw * 0.63f, bottom = sTop + sh * 0.08f)
             WalkthroughTargetId.PIP_BUTTON ->

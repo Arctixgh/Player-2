@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.BrightnessMedium
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.Equalizer
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speaker
@@ -89,16 +91,18 @@ fun PlayerGuideSheet(
     settings: PlayerSettings,
     isInteractivePreviewFallback: Boolean = false,
     hasCompletedWalkthrough: Boolean = false,
+    castState: com.example.cast.CastPlaybackUiState = com.example.cast.CastPlaybackUiState(),
     onPlayWalkthrough: (startFeatureId: String?) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val auditContext = remember(context, playerState, settings, isInteractivePreviewFallback) {
+    val auditContext = remember(context, playerState, settings, isInteractivePreviewFallback, castState) {
         FeatureAuditContext.from(
             context = context,
             playerState = playerState,
             settings = settings,
-            isInteractivePreview = isInteractivePreviewFallback
+            isInteractivePreview = isInteractivePreviewFallback,
+            castState = castState
         )
     }
     val allFeatures = remember(auditContext) {
@@ -190,7 +194,7 @@ fun PlayerGuideSheet(
                                 fontFamily = OutfitFontFamily
                             )
                             Text(
-                                text = "Step-by-step spotlight tour covering real controls, Up Next Queue & Previous/Next for local media and IPTV playlists, Auto-Play Next, Video Enhancement, Playback Stats, Equalizer & Player Customization.",
+                                text = "Step-by-step spotlight tour covering real controls, TV Casting (Chromecast & DLNA), IPTV Zapper & Live EPG, Up Next Queue, Video Enhancement, Playback Stats, Equalizer & Player Customization.",
                                 color = PlayerPalette.textSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp,
@@ -647,6 +651,8 @@ internal fun iconForFeature(featureId: String): ImageVector {
         "live_edge_catchup" -> Icons.Default.LiveTv
         "video_enhancement" -> Icons.Default.AutoFixHigh
         "playback_stats" -> Icons.Default.QueryStats
+        "tv_casting" -> Icons.Default.Cast
+        "iptv_zapper_epg" -> Icons.Default.Schedule
         "player_customization" -> Icons.Default.DashboardCustomize
         else -> Icons.AutoMirrored.Filled.HelpOutline
     }

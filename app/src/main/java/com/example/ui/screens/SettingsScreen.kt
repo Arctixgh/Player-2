@@ -990,7 +990,7 @@ fun SettingsScreen(
             SettingsGroup(title = "Help & About") {
                 SettingsActionRow(
                     title = "PrismPlay Feature Guide",
-                    subtitle = "Interactive walkthrough, 10-band equalizer, bass booster & live HUD audit",
+                    subtitle = "Interactive walkthrough, TV casting, IPTV guide, equalizer & live HUD audit",
                     icon = Icons.AutoMirrored.Filled.HelpOutline,
                     accent = colors.accent,
                     accentSoft = colors.accentSoft,
@@ -1017,6 +1017,7 @@ fun SettingsScreen(
             settings = settings,
             isInteractivePreviewFallback = playerState.uri.isBlank(),
             hasCompletedWalkthrough = hasCompletedWalkthrough,
+            castState = castState,
             onPlayWalkthrough = { startFeatureId ->
                 showGuideSheet = false
                 onPlayWalkthrough(startFeatureId)

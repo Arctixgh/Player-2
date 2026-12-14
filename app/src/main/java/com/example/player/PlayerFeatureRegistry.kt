@@ -45,6 +45,7 @@ enum class WalkthroughTargetId(val controlTag: String) {
     LIVE_EDGE_PILL("player_live_edge_pill"),
     VIDEO_ENHANCEMENT_DOCK_BUTTON("player_dock_enhance"),
     STATS_DOCK_BUTTON("player_dock_stats"),
+    CAST_BUTTON("player_cast_button"),
     IPTV_CHANNEL_BROWSER_BUTTON("player_iptv_channel_browser_button"),
     IPTV_LIVE_EPG_BUTTON("player_iptv_live_epg_button")
 }
@@ -70,7 +71,9 @@ enum class FeatureDemoType {
     OPEN_VIDEO_ENHANCEMENT,
     TOGGLE_PLAYBACK_STATS,
     OPEN_CUSTOMIZATION_CENTER,
-    OPEN_QUEUE_DRAWER
+    OPEN_QUEUE_DRAWER,
+    OPEN_CAST_PICKER,
+    OPEN_LIVE_EPG
 }
 
 data class RegisteredPlayerFeature(
@@ -97,14 +100,16 @@ data class FeatureAuditContext(
     val settings: PlayerSettings,
     val isInteractiveWalkthroughPreview: Boolean = false,
     val supportsSystemPip: Boolean = true,
-    val isDspSupported: Boolean = true
+    val isDspSupported: Boolean = true,
+    val castState: com.example.cast.CastPlaybackUiState = com.example.cast.CastPlaybackUiState()
 ) {
     companion object {
         fun from(
             context: Context,
             playerState: PlayerUiState,
             settings: PlayerSettings,
-            isInteractivePreview: Boolean = false
+            isInteractivePreview: Boolean = false,
+            castState: com.example.cast.CastPlaybackUiState = com.example.cast.CastPlaybackUiState()
         ): FeatureAuditContext {
             val pipSupported = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 try {
@@ -120,7 +125,8 @@ data class FeatureAuditContext(
                 settings = settings,
                 isInteractiveWalkthroughPreview = isInteractivePreview,
                 supportsSystemPip = pipSupported,
-                isDspSupported = playerState.equalizer.dspAvailable
+                isDspSupported = playerState.equalizer.dspAvailable,
+                castState = castState
             )
         }
     }
@@ -556,14 +562,16 @@ object PlayerFeatureRegistry {
         // 12. Picture-in-Picture & Immersive Fullscreen
         PlayerFeatureDetector { ctx ->
             val state = ctx.playerState
+            val blockedByCast = ctx.castState.isCastingActive && !ctx.isInteractiveWalkthroughPreview
             val pipAvailable = ctx.isInteractiveWalkthroughPreview ||
-                (state.hasVideoTrack && !state.isAudioOnlyMode)
+                (!blockedByCast && state.hasVideoTrack && !state.isAudioOnlyMode)
             val availability = if (pipAvailable) {
                 PlayerFeatureAvailability.AVAILABLE
             } else {
                 PlayerFeatureAvailability.UNAVAILABLE
             }
             val reason = when {
+                blockedByCast -> "Paused while actively casting playback to TV"
                 !pipAvailable -> "Unavailable in Audio-Only mode or without a video track"
                 ctx.supportsSystemPip -> "In-App Floating PiP + Android OS PiP & immersive fullscreen ready"
                 else -> "In-App Floating PiP & immersive fullscreen ready"
@@ -932,7 +940,94 @@ object PlayerFeatureRegistry {
             )
         },
 
-        // 21. Player Customization Center
+        // 21. TV Casting (Chromecast & DLNA / UPnP)
+        PlayerFeatureDetector { ctx ->
+            val state = ctx.playerState
+            val isDrm = state.stats.drmStatus != "None" &&
+                state.stats.drmStatus.isNotBlank() &&
+                state.stats.drmStatus != "N/A"
+            val castVisible = HudControlId.CAST.id !in ctx.settings.hudHiddenControls
+            val availability = when {
+                isDrm && !ctx.isInteractiveWalkthroughPreview -> PlayerFeatureAvailability.UNAVAILABLE
+                (!ctx.settings.castDiscoveryEnabled && !ctx.isInteractiveWalkthroughPreview) || !castVisible ->
+                    PlayerFeatureAvailability.PARTIAL
+                else -> PlayerFeatureAvailability.AVAILABLE
+            }
+            val activeDev = ctx.castState.activeDevice
+            val reason = when {
+                isDrm && !ctx.isInteractiveWalkthroughPreview ->
+                    "Unavailable for DRM-protected playback"
+                ctx.castState.isCastingActive && activeDev != null ->
+                    "Casting to ${activeDev.name} (${activeDev.protocol.badge}) • ${ctx.settings.resolvedCastDisconnectBehavior().shortLabel} on exit"
+                !castVisible ->
+                    "Top-bar Cast button hidden in HUD Customization; restore it in Customize Player -> HUD"
+                !ctx.settings.castDiscoveryEnabled && !ctx.isInteractiveWalkthroughPreview ->
+                    "Wi-Fi TV discovery disabled in Settings -> TV Casting"
+                else ->
+                    "Chromecast & DLNA/UPnP Smart TVs (${ctx.settings.resolvedCastProtocolPreference().shortLabel} • ${ctx.settings.resolvedCastDisconnectBehavior().shortLabel})"
+            }
+            val target = if (castVisible) {
+                WalkthroughTargetId.CAST_BUTTON
+            } else {
+                resolveTopOrDockFallback(ctx.settings)
+            }
+            RegisteredPlayerFeature(
+                id = "tv_casting",
+                displayName = "TV Casting (Chromecast & DLNA)",
+                summary = "Stream local videos, streams & IPTV to nearby Chromecast or DLNA/UPnP Smart TVs.",
+                availability = availability,
+                availabilityReason = reason,
+                category = PlayerFeatureCategory.PLAYBACK,
+                targetId = target,
+                associatedControlName = if (castVisible) "Top Bar Cast Button & Device Picker" else "HUD Customization -> TV Cast",
+                whatItDoes = "Discovers Chromecast and DLNA/UPnP Smart TVs on Wi-Fi, relays local files and compatible streams via an adaptive LAN HTTP server, and syncs play, pause, seek, volume & disconnect handoff.",
+                whereToFind = "Tap the Cast icon in the top-right bar (left of Lock), or configure protocol priority & disconnect behavior in Settings -> TV Casting.",
+                howToUse = "Pick a discovered TV in the Cast dialog to transfer playback. Use the player transport and timeline to control the TV, or tap Disconnect to stop TV playback or resume locally.",
+                demoType = FeatureDemoType.OPEN_CAST_PICKER,
+                interactiveActionLabel = "Open TV Cast Picker"
+            )
+        },
+
+        // 22. IPTV Channel Zapper, Swipe & Live EPG
+        PlayerFeatureDetector { ctx ->
+            val isIptvSession = ctx.playerState.isIptvLiveSession || ctx.playerState.queueSourceType == QueueSourceType.IPTV
+            val availability = if (isIptvSession || ctx.isInteractiveWalkthroughPreview) {
+                PlayerFeatureAvailability.AVAILABLE
+            } else {
+                PlayerFeatureAvailability.UNAVAILABLE
+            }
+            val reason = if (!isIptvSession && !ctx.isInteractiveWalkthroughPreview) {
+                "Only active during IPTV playlist playback — open an IPTV channel for CH-/CH+, swipe zap & TV Guide"
+            } else {
+                val swipeStatus = if (ctx.settings.iptvSwipeChannelSwitch) "Vertical swipe ON" else "Vertical swipe OFF"
+                "CH-/CH+ bar, TV Guide EPG, $swipeStatus & ${ctx.settings.iptvChannelInfoDurationSec}s Channel Banner ready"
+            }
+            val target = when {
+                HudControlId.IPTV_LIVE_EPG.id !in ctx.settings.hudHiddenControls ->
+                    WalkthroughTargetId.IPTV_LIVE_EPG_BUTTON
+                HudControlId.IPTV_CHANNEL_BROWSER.id !in ctx.settings.hudHiddenControls ->
+                    WalkthroughTargetId.IPTV_CHANNEL_BROWSER_BUTTON
+                else ->
+                    WalkthroughTargetId.TRANSPORT_CENTER
+            }
+            RegisteredPlayerFeature(
+                id = "iptv_zapper_epg",
+                displayName = "IPTV Zapper, Swipe & Live EPG",
+                summary = "Zap channels with CH-/CH+ or vertical swipe, view Now & Next banners & open Live TV Guide.",
+                availability = availability,
+                availabilityReason = reason,
+                category = PlayerFeatureCategory.PLAYBACK,
+                targetId = target,
+                associatedControlName = "IPTV Zapper Bar (CH- / TV Guide / CH+) & Swipe",
+                whatItDoes = "Adds CH-/CH+ stepping, vertical swipe-to-zap channel switching, a timed TV-style Channel Info banner with Now/Next program details, and a live EPG schedule overlay.",
+                whereToFind = "Appears directly above the timeline scrubber during IPTV playback (CH-, Channels, TV Guide, CH+) plus the 'Now:' pill below the channel title.",
+                howToUse = "Tap CH-/CH+ or swipe up/down on unzoomed live TV to zap channels, and tap TV Guide or the 'Now:' pill to check upcoming schedules & favorite channels.",
+                demoType = FeatureDemoType.OPEN_LIVE_EPG,
+                interactiveActionLabel = if (isIptvSession) "Open Live TV Guide" else null
+            )
+        },
+
+        // 23. Player Customization Center
         PlayerFeatureDetector { ctx ->
             val hiddenHudCount = ctx.settings.hudHiddenControls.size
             val reason = if (hiddenHudCount > 0) {

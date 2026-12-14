@@ -499,7 +499,8 @@ fun ApexVideoPlayerView(
             context = context,
             playerState = playerManager.uiState.value,
             settings = settings,
-            isInteractivePreview = playerManager.uiState.value.uri.isBlank()
+            isInteractivePreview = playerManager.uiState.value.uri.isBlank(),
+            castState = castState
         )
         val steps = PlayerFeatureRegistry.buildWalkthroughSteps(auditCtx)
         walkthroughController = WalkthroughSessionController(steps = steps, initialFeatureId = startFeatureId)
@@ -1835,7 +1836,8 @@ fun ApexVideoPlayerView(
                 onDismiss = {
                     showLiveEpgOverlay = false
                     resetAutoHideTimer()
-                }
+                },
+                modifier = Modifier.zIndex(100f)
             )
 
             // In-Player IPTV Channel Browser Drawer
@@ -1856,7 +1858,8 @@ fun ApexVideoPlayerView(
                 onDismiss = {
                     showChannelBrowser = false
                     resetAutoHideTimer()
-                }
+                },
+                modifier = Modifier.zIndex(100f)
             )
             CompositionLocalProvider(LocalUseInWindowSheetOverlay provides true) {
                 PlayerOverlayFadeHost(visible = showAudioSheet) {
@@ -2183,6 +2186,7 @@ fun ApexVideoPlayerView(
                         settings = settings,
                         isInteractivePreviewFallback = state.uri.isBlank(),
                         hasCompletedWalkthrough = hasCompletedWalkthrough,
+                        castState = castState,
                         onPlayWalkthrough = { startFeatureId ->
                             startWalkthrough(startFeatureId = startFeatureId)
                         },
@@ -2377,6 +2381,14 @@ fun ApexVideoPlayerView(
                                     showChannelBrowser = true
                                 } else if (!isStandaloneStream) {
                                     showQueueDrawer = true
+                                }
+                            }
+                            FeatureDemoType.OPEN_CAST_PICKER -> {
+                                openCastPickerSheet()
+                            }
+                            FeatureDemoType.OPEN_LIVE_EPG -> {
+                                if (isIptvLiveActive) {
+                                    showLiveEpgOverlay = true
                                 }
                             }
                             else -> Unit

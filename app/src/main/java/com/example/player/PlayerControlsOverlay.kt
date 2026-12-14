@@ -708,6 +708,9 @@ fun PlayerControlsOverlay(
                         }
 
                         if (HudControlId.CAST.id !in hudHiddenControls) {
+                            DisposableEffect(Unit) {
+                                onDispose { onClearTargetBounds(WalkthroughTargetId.CAST_BUTTON) }
+                            }
                             PlayerCircleIconButton(
                                 icon = if (castState.isCastingActive) Icons.Default.CastConnected else Icons.Default.Cast,
                                 contentDescription = if (castState.isCastingActive) "Casting to TV" else "Cast to TV",
@@ -718,7 +721,11 @@ fun PlayerControlsOverlay(
                                     onOpenCastPicker()
                                     onUserInteraction()
                                 },
-                                modifier = Modifier.testTag("player_cast_button")
+                                modifier = Modifier
+                                    .onGloballyPositioned {
+                                        onRegisterTargetBounds(WalkthroughTargetId.CAST_BUTTON, it.boundsInWindow())
+                                    }
+                                    .testTag("player_cast_button")
                             )
                         }
 

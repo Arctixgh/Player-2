@@ -140,4 +140,108 @@ class WalkthroughTargetRegistryUnitTest {
             assertFalse("Landscape card overlapped $targetId", lPlaced.overlapsCutout)
         }
     }
+
+    @Test
+    fun `tv casting feature audits availability, active cast device, drm block, and hidden button fallback`() {
+        val normalSteps = PlayerFeatureRegistry.buildWalkthroughSteps(
+            FeatureAuditContext(
+                playerState = PlayerUiState(hasVideoTrack = true),
+                settings = PlayerSettings(),
+                supportsSystemPip = true,
+                isDspSupported = true
+            )
+        ).associateBy { it.id }
+
+        val castFeature = normalSteps["tv_casting"]
+        assertTrue(castFeature != null)
+        assertEquals(WalkthroughTargetId.CAST_BUTTON, castFeature?.targetId)
+        assertEquals(FeatureDemoType.OPEN_CAST_PICKER, castFeature?.demoType)
+        assertEquals("Open TV Cast Picker", castFeature?.interactiveActionLabel)
+
+        val activeCastingAudit = PlayerFeatureRegistry.auditFeatures(
+            FeatureAuditContext(
+                playerState = PlayerUiState(hasVideoTrack = true),
+                settings = PlayerSettings(),
+                supportsSystemPip = true,
+                isDspSupported = true,
+                castState = com.example.cast.CastPlaybackUiState(
+                    connectionState = com.example.cast.CastConnectionState.CONNECTED,
+                    activeDevice = com.example.cast.CastDevice(
+                        id = "dlna_living_room",
+                        name = "BRAVIA 4K",
+                        protocol = com.example.cast.CastProtocol.DLNA
+                    )
+                )
+            )
+        ).associateBy { it.id }
+
+        assertEquals(PlayerFeatureAvailability.AVAILABLE, activeCastingAudit["tv_casting"]?.availability)
+        assertTrue(activeCastingAudit["tv_casting"]?.availabilityReason?.contains("BRAVIA 4K") == true)
+        assertEquals(PlayerFeatureAvailability.UNAVAILABLE, activeCastingAudit["fullscreen_pip_mode"]?.availability)
+
+        val drmAudit = PlayerFeatureRegistry.auditFeatures(
+            FeatureAuditContext(
+                playerState = PlayerUiState(
+                    hasVideoTrack = true,
+                    stats = com.example.player.PlaybackStats(drmStatus = "Widevine L1")
+                ),
+                settings = PlayerSettings(),
+                supportsSystemPip = true,
+                isDspSupported = true
+            )
+        ).associateBy { it.id }
+        assertEquals(PlayerFeatureAvailability.UNAVAILABLE, drmAudit["tv_casting"]?.availability)
+
+        val hiddenCastAudit = PlayerFeatureRegistry.auditFeatures(
+            FeatureAuditContext(
+                playerState = PlayerUiState(hasVideoTrack = true),
+                settings = PlayerSettings(hudHiddenControls = setOf(HudControlId.CAST.id)),
+                supportsSystemPip = true,
+                isDspSupported = true
+            )
+        ).associateBy { it.id }
+        assertEquals(PlayerFeatureAvailability.PARTIAL, hiddenCastAudit["tv_casting"]?.availability)
+        assertEquals(WalkthroughTargetId.MORE_OPTIONS_BUTTON, hiddenCastAudit["tv_casting"]?.targetId)
+    }
+
+    @Test
+    fun `iptv zapper and live epg feature activates for iptv sessions and interactive preview only`() {
+        val localAudit = PlayerFeatureRegistry.auditFeatures(
+            FeatureAuditContext(
+                playerState = PlayerUiState(hasVideoTrack = true),
+                settings = PlayerSettings(),
+                isInteractiveWalkthroughPreview = false
+            )
+        ).associateBy { it.id }
+        assertEquals(PlayerFeatureAvailability.UNAVAILABLE, localAudit["iptv_zapper_epg"]?.availability)
+
+        val previewAudit = PlayerFeatureRegistry.auditFeatures(
+            FeatureAuditContext(
+                playerState = PlayerUiState(),
+                settings = PlayerSettings(),
+                isInteractiveWalkthroughPreview = true
+            )
+        ).associateBy { it.id }
+        assertEquals(PlayerFeatureAvailability.AVAILABLE, previewAudit["iptv_zapper_epg"]?.availability)
+        assertEquals(null, previewAudit["iptv_zapper_epg"]?.interactiveActionLabel)
+
+        val iptvSteps = PlayerFeatureRegistry.buildWalkthroughSteps(
+            FeatureAuditContext(
+                playerState = PlayerUiState(
+                    title = "Sports HD",
+                    hasVideoTrack = true,
+                    isStream = true,
+                    isLiveStream = true,
+                    queueSourceType = QueueSourceType.IPTV
+                ),
+                settings = PlayerSettings(iptvSwipeChannelSwitch = true, iptvChannelInfoDurationSec = 5),
+                isInteractiveWalkthroughPreview = false
+            )
+        ).associateBy { it.id }
+        val zapperStep = iptvSteps["iptv_zapper_epg"]
+        assertEquals(PlayerFeatureAvailability.AVAILABLE, zapperStep?.availability)
+        assertEquals(WalkthroughTargetId.IPTV_LIVE_EPG_BUTTON, zapperStep?.targetId)
+        assertEquals(FeatureDemoType.OPEN_LIVE_EPG, zapperStep?.demoType)
+        assertEquals("Open Live TV Guide", zapperStep?.interactiveActionLabel)
+    }
 }
