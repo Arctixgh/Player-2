@@ -86,7 +86,7 @@ jobs:
           fi
           echo "Debug keystore verified."
 
-      - name: Check release signing configuration
+      - name: Configure release signing
         id: release_signing
         env:
           UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
@@ -103,14 +103,28 @@ jobs:
               exit 1
             fi
             echo "KEYSTORE_PATH=${KEYSTORE_OUT}" >> "$GITHUB_ENV"
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-            echo "Release signing keystore restored from UPLOAD_KEYSTORE_BASE64."
+            echo "STORE_PASSWORD=${STORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${KEY_PASSWORD}" >> "$GITHUB_ENV"
+            echo "custom_secrets=true" >> "$GITHUB_OUTPUT"
+            echo "Release signing keystore restored from repository UPLOAD_KEYSTORE_BASE64 secret."
           elif [ -f "./my-upload-key.jks" ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "KEYSTORE_PATH=$(pwd)/my-upload-key.jks" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=${STORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${KEY_PASSWORD}" >> "$GITHUB_ENV"
+            echo "custom_secrets=true" >> "$GITHUB_OUTPUT"
             echo "Using repository ./my-upload-key.jks with provided store/key password secrets."
           else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Release signing secrets (UPLOAD_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are not configured; building Debug APK and skipping signed Release APK/AAB."
+            echo "Custom release secrets not configured; generating automatic CI release signing key..."
+            KEYSTORE_OUT="${RUNNER_TEMP}/my-upload-key.jks"
+            keytool -genkeypair -v -keystore "$KEYSTORE_OUT" \
+              -alias upload -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "prismplay123" -keypass "prismplay123" \
+              -dname "CN=PrismPlay Release, OU=Mobile, O=PrismPlay, L=San Francisco, S=CA, C=US"
+            echo "KEYSTORE_PATH=${KEYSTORE_OUT}" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=prismplay123" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=prismplay123" >> "$GITHUB_ENV"
+            echo "custom_secrets=false" >> "$GITHUB_OUTPUT"
+            echo "Generated CI release keystore at ${KEYSTORE_OUT}."
           fi
 
       - name: Build debug APK
@@ -141,10 +155,6 @@ jobs:
           if-no-files-found: error
 
       - name: Build release ABI-split & universal APKs
-        if: steps.release_signing.outputs.enabled == 'true'
-        env:
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
@@ -152,10 +162,6 @@ jobs:
           ls -lh app/build/outputs/apk/release/*.apk
 
       - name: Build release Android App Bundle (AAB)
-        if: steps.release_signing.outputs.enabled == 'true'
-        env:
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
@@ -163,7 +169,6 @@ jobs:
           ls -lh app/build/outputs/bundle/release/app-release.aab
 
       - name: Verify release APKs and AAB
-        if: steps.release_signing.outputs.enabled == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -180,7 +185,6 @@ jobs:
           done
 
       - name: Upload release APKs artifact
-        if: steps.release_signing.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: app-release-apks
@@ -188,7 +192,6 @@ jobs:
           if-no-files-found: error
 
       - name: Upload release AAB artifact
-        if: steps.release_signing.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: app-release-aab
@@ -196,7 +199,6 @@ jobs:
           if-no-files-found: error
 
       - name: Upload R8 mapping artifact
-        if: steps.release_signing.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: app-release-r8-mapping
@@ -216,17 +218,11 @@ jobs:
           RELEASE_DIR="${RUNNER_TEMP}/release-asset-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           mkdir -p "$RELEASE_DIR"
 
-          if [ "${{ steps.release_signing.outputs.enabled }}" = "true" ]; then
-            cp "app/build/outputs/apk/release/app-universal-release.apk" "${RELEASE_DIR}/PrismPlay-v${APP_VERSION_NAME}-universal-release-build-${GITHUB_RUN_NUMBER}.apk"
-            cp "app/build/outputs/apk/release/app-arm64-v8a-release.apk" "${RELEASE_DIR}/PrismPlay-v${APP_VERSION_NAME}-arm64-v8a-release-build-${GITHUB_RUN_NUMBER}.apk"
-            cp "app/build/outputs/apk/release/app-armeabi-v7a-release.apk" "${RELEASE_DIR}/PrismPlay-v${APP_VERSION_NAME}-armeabi-v7a-release-build-${GITHUB_RUN_NUMBER}.apk"
-            cp "app/build/outputs/bundle/release/app-release.aab" "${RELEASE_DIR}/PrismPlay-v${APP_VERSION_NAME}-release-build-${GITHUB_RUN_NUMBER}.aab"
-            PRIMARY_NAME="PrismPlay-v${APP_VERSION_NAME}-universal-release-build-${GITHUB_RUN_NUMBER}.apk"
-          else
-            SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
-            PRIMARY_NAME="PrismPlay-v${APP_VERSION_NAME}-universal-build-${GITHUB_RUN_NUMBER}.apk"
-            cp "$SOURCE_APK" "${RELEASE_DIR}/${PRIMARY_NAME}"
-          fi
+          cp "app/build/outputs/apk/release/app-universal-release.apk" "${RELEASE_DIR}/PrismPlay-v${APP_VERSION_NAME}-universal-release-build-${GITHUB_RUN_NUMBER}.apk"
+          cp "app/build/outputs/apk/release/app-arm64-v8a-release.apk" "${RELEASE_DIR}/PrismPlay-v${APP_VERSION_NAME}-arm64-v8a-release-build-${GITHUB_RUN_NUMBER}.apk"
+          cp "app/build/outputs/apk/release/app-armeabi-v7a-release.apk" "${RELEASE_DIR}/PrismPlay-v${APP_VERSION_NAME}-armeabi-v7a-release-build-${GITHUB_RUN_NUMBER}.apk"
+          cp "app/build/outputs/bundle/release/app-release.aab" "${RELEASE_DIR}/PrismPlay-v${APP_VERSION_NAME}-release-build-${GITHUB_RUN_NUMBER}.aab"
+          PRIMARY_NAME="PrismPlay-v${APP_VERSION_NAME}-universal-release-build-${GITHUB_RUN_NUMBER}.apk"
 
           echo "release_dir=${RELEASE_DIR}" >> "$GITHUB_OUTPUT"
           echo "asset_name=${PRIMARY_NAME}" >> "$GITHUB_OUTPUT"
@@ -289,7 +285,7 @@ jobs:
           UPLOAD_OUTCOME: ${{ steps.upload_debug_artifact.outcome }}
           RELEASE_OUTCOME: ${{ steps.publish_release.outcome }}
           ASSET_NAME: ${{ steps.prepare_asset.outputs.asset_name }}
-          RELEASE_ENABLED: ${{ steps.release_signing.outputs.enabled }}
+          CUSTOM_SECRETS: ${{ steps.release_signing.outputs.custom_secrets }}
         shell: bash
         run: |
           set -euo pipefail
@@ -307,14 +303,11 @@ jobs:
             echo "## PrismPlay Build Summary"
             echo ""
             echo "- Debug APK size: \`$(wc -c < app/build/outputs/apk/debug/app-debug.apk) bytes\`"
-            if [ "$RELEASE_ENABLED" = "true" ]; then
-              echo "- Universal Release APK: \`$(wc -c < app/build/outputs/apk/release/app-universal-release.apk) bytes\`"
-              echo "- arm64-v8a Release APK: \`$(wc -c < app/build/outputs/apk/release/app-arm64-v8a-release.apk) bytes\`"
-              echo "- armeabi-v7a Release APK: \`$(wc -c < app/build/outputs/apk/release/app-armeabi-v7a-release.apk) bytes\`"
-              echo "- Release AAB: \`$(wc -c < app/build/outputs/bundle/release/app-release.aab) bytes\`"
-            else
-              echo "- Signed Release APK/AAB: Skipped (configure \`UPLOAD_KEYSTORE_BASE64\`, \`STORE_PASSWORD\`, and \`KEY_PASSWORD\` repository secrets to enable signed Release builds)."
-            fi
+            echo "- Universal Release APK: \`$(wc -c < app/build/outputs/apk/release/app-universal-release.apk) bytes\`"
+            echo "- arm64-v8a Release APK: \`$(wc -c < app/build/outputs/apk/release/app-arm64-v8a-release.apk) bytes\`"
+            echo "- armeabi-v7a Release APK: \`$(wc -c < app/build/outputs/apk/release/app-armeabi-v7a-release.apk) bytes\`"
+            echo "- Release AAB: \`$(wc -c < app/build/outputs/bundle/release/app-release.aab) bytes\`"
+            echo "- Custom Production Secrets: \`${CUSTOM_SECRETS}\`"
             if [ "$RELEASE_OUTCOME" = "success" ]; then
               RELEASE_URL=$(gh release view "$RELEASE_TAG" --json url -q .url)
               echo "- GitHub Release: ${RELEASE_TITLE} (${RELEASE_URL})"
