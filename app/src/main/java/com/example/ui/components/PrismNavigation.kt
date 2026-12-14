@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -38,19 +40,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.LiveTv
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -96,16 +86,16 @@ data class PrismNavItem(
     val id: String,
     val destination: AppDestination,
     val label: String,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
+    @androidx.annotation.DrawableRes val selectedIconRes: Int,
+    @androidx.annotation.DrawableRes val unselectedIconRes: Int,
     val canHide: Boolean = true
 )
 
 val ALL_PRISM_NAV_ITEMS = listOf(
-    PrismNavItem("HOME", AppDestination.HOME, "Home", Icons.Filled.Home, Icons.Outlined.Home, canHide = false),
-    PrismNavItem("LIBRARY", AppDestination.LIBRARY, "Library", Icons.Filled.VideoLibrary, Icons.Outlined.VideoLibrary),
-    PrismNavItem("ONLINE", AppDestination.ONLINE, "Stream", Icons.Filled.Public, Icons.Outlined.Public),
-    PrismNavItem("IPTV", AppDestination.IPTV, "IPTV", Icons.Filled.LiveTv, Icons.Outlined.LiveTv)
+    PrismNavItem("HOME", AppDestination.HOME, "Home", com.example.R.drawable.ic_m_home, com.example.R.drawable.ic_m_home_outlined, canHide = false),
+    PrismNavItem("LIBRARY", AppDestination.LIBRARY, "Library", com.example.R.drawable.ic_m_video_library, com.example.R.drawable.ic_m_video_library_outlined),
+    PrismNavItem("ONLINE", AppDestination.ONLINE, "Stream", com.example.R.drawable.ic_m_public, com.example.R.drawable.ic_m_public_outlined),
+    PrismNavItem("IPTV", AppDestination.IPTV, "IPTV", com.example.R.drawable.ic_m_live_tv, com.example.R.drawable.ic_m_live_tv_outlined)
 )
 
 fun resolveVisibleNavItems(order: List<String>, hiddenIds: Set<String>): List<PrismNavItem> {
@@ -571,7 +561,7 @@ private fun FloatingPillNav(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                                 contentDescription = item.label,
                                 tint = itemTint,
                                 modifier = Modifier
@@ -790,7 +780,7 @@ private fun DockedNavBar(
                                     horizontalArrangement = Arrangement.Center
                                 ) {
                                     Icon(
-                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                        imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                                         contentDescription = item.label,
                                         tint = activeForegroundColor,
                                         modifier = Modifier
@@ -825,7 +815,7 @@ private fun DockedNavBar(
                                     verticalArrangement = Arrangement.Center
                                 ) {
                                     Icon(
-                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                        imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                                         contentDescription = item.label,
                                         tint = activeForegroundColor,
                                         modifier = Modifier
@@ -887,7 +877,7 @@ private fun ExpandableSwitcherNav(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = activeItem.selectedIcon,
+                        imageVector = ImageVector.vectorResource(activeItem.selectedIconRes),
                         contentDescription = "Open navigation menu",
                         tint = colors.accent,
                         modifier = Modifier.size(20.dp)
@@ -961,7 +951,7 @@ private fun ExpandableSwitcherNav(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                        imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                                         contentDescription = item.label,
                                         tint = iconTint,
                                         modifier = Modifier.size(20.dp)
@@ -1085,7 +1075,7 @@ private fun GlassCapsuleNav(
                             horizontalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                                 contentDescription = item.label,
                                 tint = fgColor,
                                 modifier = Modifier
@@ -1229,7 +1219,7 @@ private fun NeonHorizonNav(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                                 contentDescription = item.label,
                                 tint = itemTint,
                                 modifier = Modifier
@@ -1376,7 +1366,7 @@ private fun DetachedIslandsNav(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Icon(
-                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                            imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                             contentDescription = item.label,
                             tint = contentTint,
                             modifier = Modifier.size(20.dp)
@@ -1544,7 +1534,7 @@ private fun ElevatedOrbitNav(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                        imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                                         contentDescription = item.label,
                                         tint = iconTint,
                                         modifier = Modifier.size(20.dp)
@@ -1689,7 +1679,7 @@ private fun MinimalLineNav(
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Icon(
-                                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                    imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                                     contentDescription = item.label,
                                     tint = tint,
                                     modifier = Modifier
@@ -1827,7 +1817,7 @@ private fun CyberBracketNav(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                                 contentDescription = item.label,
                                 tint = tint,
                                 modifier = Modifier
@@ -1964,7 +1954,7 @@ private fun HaloRingNav(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                    imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                                     contentDescription = item.label,
                                     tint = itemTint,
                                     modifier = Modifier.size(19.dp)
@@ -2111,7 +2101,7 @@ private fun SplitDockNav(
                                     verticalArrangement = Arrangement.Center
                                 ) {
                                     Icon(
-                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                        imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                                         contentDescription = item.label,
                                         tint = fgTint,
                                         modifier = Modifier
@@ -2283,7 +2273,7 @@ private fun CurvedWaveNav(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                                 contentDescription = item.label,
                                 tint = tint,
                                 modifier = Modifier
@@ -2414,7 +2404,7 @@ private fun AnimatedGlassCapsuleNav(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                                 contentDescription = item.label,
                                 tint = fgColor,
                                 modifier = Modifier
@@ -2528,7 +2518,7 @@ private fun MinimalUnderlineNav(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                                 contentDescription = item.label,
                                 tint = fgColor,
                                 modifier = Modifier.size(20.dp)
@@ -2641,7 +2631,7 @@ private fun ExpandingPillNav(
                             modifier = Modifier.padding(horizontal = 8.dp)
                         ) {
                             Icon(
-                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                                 contentDescription = item.label,
                                 tint = fgColor,
                                 modifier = Modifier.size(20.dp)
@@ -2753,7 +2743,7 @@ private fun FloatingRoundedNav(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                                 contentDescription = item.label,
                                 tint = fgColor,
                                 modifier = Modifier.size(20.dp)
@@ -2862,7 +2852,7 @@ private fun CompactIconNav(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                            imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                             contentDescription = item.label,
                             tint = fgColor,
                             modifier = Modifier.size(20.dp)
@@ -2974,7 +2964,7 @@ private fun ModernFrostNav(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
                                 contentDescription = item.label,
                                 tint = fgColor,
                                 modifier = Modifier.size(20.dp)

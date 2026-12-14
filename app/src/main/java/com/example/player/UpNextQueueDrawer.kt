@@ -1,5 +1,8 @@
 package com.example.player
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -32,20 +35,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -232,7 +224,7 @@ fun UpNextQueueDrawer(
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.DeleteSweep,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_delete_sweep),
                                 contentDescription = "Clear upcoming queue",
                                 tint = PlayerPalette.danger,
                                 modifier = Modifier.size(16.dp)
@@ -306,7 +298,7 @@ fun UpNextQueueDrawer(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.GraphicEq,
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_graphic_eq),
                                     contentDescription = "Now playing",
                                     tint = PlayerPalette.accent,
                                     modifier = Modifier.size(14.dp)
@@ -360,7 +352,7 @@ fun UpNextQueueDrawer(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_queue_music),
                             contentDescription = null,
                             tint = PlayerPalette.textMuted,
                             modifier = Modifier.size(30.dp)
@@ -509,7 +501,7 @@ fun UpNextQueueDrawer(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.DragHandle,
+                                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_drag_handle),
                                             contentDescription = "Reorder ${item.title}",
                                             tint = if (isDragging) PlayerPalette.accent else PlayerPalette.textMuted,
                                             modifier = Modifier.size(20.dp)
@@ -742,7 +734,7 @@ private fun AddVideosToQueueSheet(
                                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Default.PlaylistPlay,
+                                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_playlist_play),
                                                 contentDescription = null,
                                                 tint = PlayerPalette.accent
                                             )

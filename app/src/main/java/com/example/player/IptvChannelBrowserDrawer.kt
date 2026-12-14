@@ -1,5 +1,8 @@
 package com.example.player
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -41,10 +44,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -222,7 +223,7 @@ fun IptvChannelBrowserDrawer(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.LiveTv,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                                 contentDescription = null,
                                 tint = PlayerPalette.accent,
                                 modifier = Modifier.size(19.dp)
@@ -458,7 +459,7 @@ fun IptvChannelBrowserDrawer(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.LiveTv,
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                                     contentDescription = null,
                                     tint = PlayerPalette.accent.copy(alpha = 0.7f),
                                     modifier = Modifier.size(24.dp)
@@ -798,7 +799,7 @@ private fun ChannelBrowserRow(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                        imageVector = if (isFavorite) Icons.Filled.Star else ImageVector.vectorResource(R.drawable.ic_m_star_border_outlined),
                         contentDescription = if (isFavorite) "Remove ${channel.name} from favorites" else "Add ${channel.name} to favorites",
                         tint = if (isFavorite) PlayerPalette.warning else PlayerPalette.textMuted,
                         modifier = Modifier.size(20.dp)

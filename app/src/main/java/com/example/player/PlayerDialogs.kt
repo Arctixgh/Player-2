@@ -1,5 +1,7 @@
 package com.example.player
 
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,49 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.Audiotrack
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.BrightnessMedium
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Equalizer
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.HighQuality
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PictureInPicture
-import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.QueryStats
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.ScreenLockRotation
-import androidx.compose.material.icons.filled.ScreenRotation
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Smartphone
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material.icons.filled.Swipe
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.ViewCarousel
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -158,7 +118,7 @@ fun AudioTrackSheet(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                             ) {
                                 Icon(
-                                    imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                    imageVector = if (isMuted) ImageVector.vectorResource(R.drawable.ic_m_volume_off) else ImageVector.vectorResource(R.drawable.ic_m_volume_up),
                                     contentDescription = "Toggle mute",
                                     tint = if (isMuted) PlayerPalette.danger else PlayerPalette.accent,
                                     modifier = Modifier.size(16.dp)
@@ -206,7 +166,7 @@ fun AudioTrackSheet(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.GraphicEq,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_graphic_eq),
                                 contentDescription = null,
                                 tint = if (boostActive) PlayerPalette.warning else PlayerPalette.accent,
                                 modifier = Modifier.size(17.dp)
@@ -297,7 +257,7 @@ fun AudioTrackSheet(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Equalizer,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_equalizer),
                                 contentDescription = "Open 10-Band Audio Equalizer",
                                 tint = PlayerPalette.accent,
                                 modifier = Modifier.size(19.dp)
@@ -425,14 +385,14 @@ fun SubtitleSheet(
                 ) {
                     PrismButton(
                         text = "Load File",
-                        icon = Icons.Default.FolderOpen,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_folder_open),
                         style = PrismButtonStyle.TONAL,
                         onClick = { subtitlePicker.launch(arrayOf("*/*")) },
                         modifier = Modifier.weight(1f)
                     )
                     PrismButton(
                         text = "Load URL",
-                        icon = Icons.Default.Link,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_link),
                         style = PrismButtonStyle.TONAL,
                         onClick = { showUrlInput = !showUrlInput },
                         modifier = Modifier.weight(1f)
@@ -940,7 +900,7 @@ fun DisplayAspectSheet(
                         PlayerSheetSectionLabel("Video Zoom (${VideoZoomMath.formatZoomLabel(currentZoomScale)})")
                         PrismButton(
                             text = "Reset Zoom to Fit (${VideoZoomMath.formatZoomLabel(currentZoomScale)} -> 1.0x)",
-                            icon = Icons.Default.ZoomOutMap,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_zoom_out_map),
                             style = PrismButtonStyle.PRIMARY,
                             onClick = {
                                 onResetZoom()
@@ -961,14 +921,14 @@ fun DisplayAspectSheet(
                     ) {
                         PlayerToolTile(
                             label = "Under Notch",
-                            icon = Icons.Default.Smartphone,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_smartphone),
                             active = videoUnderNotch,
                             onClick = { onToggleVideoUnderNotch(true) },
                             modifier = Modifier.weight(1f)
                         )
                         PlayerToolTile(
                             label = "Safe Area",
-                            icon = Icons.Default.AspectRatio,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_aspect_ratio),
                             active = !videoUnderNotch,
                             onClick = { onToggleVideoUnderNotch(false) },
                             modifier = Modifier.weight(1f)
@@ -984,14 +944,14 @@ fun DisplayAspectSheet(
                     ) {
                         PrismButton(
                             text = "Rotate",
-                            icon = Icons.Default.ScreenRotation,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_screen_rotation),
                             style = PrismButtonStyle.TONAL,
                             onClick = onRotateScreen,
                             modifier = Modifier.weight(1f)
                         )
                         PrismButton(
                             text = if (isRotationLocked) "Locked" else "Lock",
-                            icon = Icons.Default.ScreenLockRotation,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_screen_lock_rotation),
                             style = if (isRotationLocked) PrismButtonStyle.PRIMARY else PrismButtonStyle.TONAL,
                             onClick = onToggleRotationLock,
                             modifier = Modifier.weight(1f)
@@ -1093,7 +1053,7 @@ fun PlaybackToolsSheet(
                 add(
                     SheetToolAction(
                         label = if (queueCount > 1) "Up Next ($queueCount)" else "Up Next",
-                        icon = Icons.AutoMirrored.Filled.QueueMusic,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_queue_music),
                         active = queueCount > 1,
                         activeTint = PlayerPalette.accent,
                         testTag = "tools_open_queue_tile",
@@ -1108,7 +1068,7 @@ fun PlaybackToolsSheet(
                 add(
                     SheetToolAction(
                         label = if (isStatsOverlayVisible) "Stats: On" else "Playback Stats",
-                        icon = Icons.Default.QueryStats,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_query_stats),
                         active = isStatsOverlayVisible,
                         activeTint = PlayerPalette.accent,
                         testTag = "tools_toggle_stats_tile",
@@ -1123,7 +1083,7 @@ fun PlaybackToolsSheet(
                 add(
                     SheetToolAction(
                         label = if (isVideoEnhancementActive) "Enhance: On" else "Video Enhance",
-                        icon = Icons.Default.AutoFixHigh,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_auto_fix_high),
                         active = isVideoEnhancementActive,
                         activeTint = PlayerPalette.accent,
                         testTag = "tools_open_enhance_tile",
@@ -1138,7 +1098,7 @@ fun PlaybackToolsSheet(
                 add(
                     SheetToolAction(
                         label = if (state.isNightMode) "Night: On" else "Night Mode",
-                        icon = Icons.Default.Bedtime,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_bedtime),
                         active = state.isNightMode,
                         activeTint = PlayerPalette.warning,
                         onClick = {
@@ -1152,7 +1112,7 @@ fun PlaybackToolsSheet(
                 add(
                     SheetToolAction(
                         label = if (state.isAudioOnlyMode) "Video Mode" else "Audio Only",
-                        icon = Icons.Default.Headphones,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_headphones),
                         active = state.isAudioOnlyMode,
                         onClick = {
                             onToggleAudioOnly()
@@ -1165,7 +1125,7 @@ fun PlaybackToolsSheet(
                 add(
                     SheetToolAction(
                         label = "Screenshot",
-                        icon = Icons.Default.CameraAlt,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_camera_alt),
                         active = false,
                         onClick = {
                             onDismiss()
@@ -1177,7 +1137,7 @@ fun PlaybackToolsSheet(
             add(
                 SheetToolAction(
                     label = if (videoUnderNotch) "Notch: Full" else "Notch: Safe",
-                    icon = Icons.Default.Smartphone,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_smartphone),
                     active = videoUnderNotch,
                     onClick = { onToggleVideoUnderNotch(!videoUnderNotch) }
                 )
@@ -1185,7 +1145,7 @@ fun PlaybackToolsSheet(
             add(
                 SheetToolAction(
                     label = "Rotate",
-                    icon = Icons.Default.ScreenRotation,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_screen_rotation),
                     active = false,
                     onClick = onRotateScreen
                 )
@@ -1193,7 +1153,7 @@ fun PlaybackToolsSheet(
             add(
                 SheetToolAction(
                     label = if (state.isRotationLocked) "Rotate Locked" else "Rotate Lock",
-                    icon = Icons.Default.ScreenLockRotation,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_screen_lock_rotation),
                     active = state.isRotationLocked,
                     onClick = onToggleRotationLock
                 )
@@ -1202,7 +1162,7 @@ fun PlaybackToolsSheet(
                 add(
                     SheetToolAction(
                         label = if (state.equalizer.enabled) "EQ: ${state.equalizer.preset.label}" else "Equalizer",
-                        icon = Icons.Default.Equalizer,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_equalizer),
                         active = state.equalizer.enabled,
                         activeTint = PlayerPalette.accent,
                         testTag = "tools_open_eq_tile",
@@ -1216,7 +1176,7 @@ fun PlaybackToolsSheet(
             add(
                 SheetToolAction(
                     label = "Boost ${state.audioBoostPercent}%",
-                    icon = Icons.Default.GraphicEq,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_graphic_eq),
                     active = state.audioBoostPercent > 100,
                     activeTint = PlayerPalette.warning,
                     onClick = {
@@ -1228,7 +1188,7 @@ fun PlaybackToolsSheet(
             add(
                 SheetToolAction(
                     label = "Ratio • ${state.aspectRatio.shortLabel}",
-                    icon = Icons.Default.AspectRatio,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_aspect_ratio),
                     active = state.aspectRatio != AspectRatioMode.BEST_FIT,
                     onClick = {
                         onDismiss()
@@ -1240,7 +1200,7 @@ fun PlaybackToolsSheet(
                 add(
                     SheetToolAction(
                         label = "Customize HUD",
-                        icon = Icons.Default.Tune,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_tune),
                         active = false,
                         testTag = "tools_open_customization_tile",
                         onClick = {
@@ -1561,7 +1521,7 @@ fun PlayerOptionsSheet(
                 add(
                     SheetToolAction(
                         label = if (queueCount > 1) "Up Next ($queueCount)" else "Up Next",
-                        icon = Icons.AutoMirrored.Filled.QueueMusic,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_queue_music),
                         active = queueCount > 1,
                         activeTint = PlayerPalette.accent,
                         testTag = "player_option_queue",
@@ -1576,7 +1536,7 @@ fun PlayerOptionsSheet(
                 add(
                     SheetToolAction(
                         label = if (isStatsOverlayVisible) "Stats: On" else "Playback Stats",
-                        icon = Icons.Default.QueryStats,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_query_stats),
                         active = isStatsOverlayVisible,
                         activeTint = PlayerPalette.accent,
                         testTag = "player_option_stats",
@@ -1591,7 +1551,7 @@ fun PlayerOptionsSheet(
                 add(
                     SheetToolAction(
                         label = if (isVideoEnhancementActive) "Enhance: On" else "Video Enhance",
-                        icon = Icons.Default.AutoFixHigh,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_auto_fix_high),
                         active = isVideoEnhancementActive,
                         activeTint = PlayerPalette.accent,
                         testTag = "player_option_video_enhance",
@@ -1606,7 +1566,7 @@ fun PlayerOptionsSheet(
                 add(
                     SheetToolAction(
                         label = "Customize Player",
-                        icon = Icons.Default.Tune,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_tune),
                         active = false,
                         testTag = "player_option_customize",
                         onClick = {
@@ -1620,7 +1580,7 @@ fun PlayerOptionsSheet(
                 add(
                     SheetToolAction(
                         label = if (state.equalizer.enabled) "EQ: ${state.equalizer.preset.label}" else "Equalizer",
-                        icon = Icons.Default.Equalizer,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_equalizer),
                         active = state.equalizer.enabled,
                         activeTint = PlayerPalette.accent,
                         testTag = "player_option_equalizer",
@@ -1635,7 +1595,7 @@ fun PlayerOptionsSheet(
                 add(
                     SheetToolAction(
                         label = if (state.isAudioOnlyMode) "Switch to Video" else "Play as Audio",
-                        icon = Icons.Default.Headphones,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_headphones),
                         active = state.isAudioOnlyMode,
                         testTag = "player_option_audio_only",
                         onClick = {
@@ -1649,7 +1609,7 @@ fun PlayerOptionsSheet(
                 add(
                     SheetToolAction(
                         label = if (state.isNightMode) "Night: On" else "Night Mode",
-                        icon = Icons.Default.Bedtime,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_bedtime),
                         active = state.isNightMode,
                         activeTint = PlayerPalette.warning,
                         testTag = "player_option_night_mode",
@@ -1664,7 +1624,7 @@ fun PlayerOptionsSheet(
                 add(
                     SheetToolAction(
                         label = "Screenshot",
-                        icon = Icons.Default.CameraAlt,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_camera_alt),
                         active = false,
                         testTag = "player_option_screenshot",
                         onClick = {
@@ -1677,7 +1637,7 @@ fun PlayerOptionsSheet(
             add(
                 SheetToolAction(
                     label = "Repeat: ${state.repeatOption.label}",
-                    icon = if (state.repeatOption == RepeatOption.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                    icon = if (state.repeatOption == RepeatOption.ONE) ImageVector.vectorResource(R.drawable.ic_m_repeat_one) else ImageVector.vectorResource(R.drawable.ic_m_repeat),
                     active = state.repeatOption != RepeatOption.OFF,
                     testTag = "player_option_repeat",
                     onClick = { onToggleRepeat() }
@@ -1686,7 +1646,7 @@ fun PlayerOptionsSheet(
             add(
                 SheetToolAction(
                     label = if (state.isRotationLocked) "Unlock Rotation" else "Lock Rotation",
-                    icon = Icons.Default.ScreenLockRotation,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_screen_lock_rotation),
                     active = state.isRotationLocked,
                     testTag = "player_option_rotation_lock",
                     onClick = { onToggleRotationLock() }
@@ -1695,7 +1655,7 @@ fun PlayerOptionsSheet(
             add(
                 SheetToolAction(
                     label = if (videoUnderNotch) "Notch: Full" else "Notch: Safe",
-                    icon = Icons.Default.Smartphone,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_smartphone),
                     active = videoUnderNotch,
                     testTag = "player_option_notch",
                     onClick = { onToggleVideoUnderNotch() }
@@ -1743,7 +1703,7 @@ fun PlayerOptionsSheet(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.ContentCopy,
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_content_copy),
                                         contentDescription = "Copy URL",
                                         tint = PlayerPalette.accent,
                                         modifier = Modifier.size(18.dp)
@@ -1800,7 +1760,7 @@ fun PlayerOptionsSheet(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_help_outline),
                                     contentDescription = "Player Guide",
                                     tint = PlayerPalette.accent,
                                     modifier = Modifier.size(19.dp)
@@ -1854,7 +1814,7 @@ fun PlayerOptionsSheet(
             ) {
                 PlayerToolTile(
                     label = "Previous Frame",
-                    icon = Icons.Default.SkipPrevious,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_skip_previous),
                     active = false,
                     onClick = { onStepFrame(false) },
                     modifier = Modifier
@@ -1863,7 +1823,7 @@ fun PlayerOptionsSheet(
                 )
                 PlayerToolTile(
                     label = "Next Frame",
-                    icon = Icons.Default.SkipNext,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_skip_next),
                     active = false,
                     onClick = { onStepFrame(true) },
                     modifier = Modifier

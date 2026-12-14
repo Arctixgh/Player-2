@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,11 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -296,9 +295,9 @@ private fun LiveInAppNavBarPreviewCard(
                             ) {
                                 Icon(
                                     imageVector = when (previewDestination) {
-                                        AppDestination.LIBRARY -> Icons.Filled.VideoLibrary
-                                        AppDestination.ONLINE -> Icons.Filled.Public
-                                        AppDestination.IPTV -> Icons.Filled.LiveTv
+                                        AppDestination.LIBRARY -> ImageVector.vectorResource(R.drawable.ic_m_video_library)
+                                        AppDestination.ONLINE -> ImageVector.vectorResource(R.drawable.ic_m_public)
+                                        AppDestination.IPTV -> ImageVector.vectorResource(R.drawable.ic_m_live_tv)
                                         else -> Icons.Filled.Home
                                     },
                                     contentDescription = null,
@@ -485,7 +484,7 @@ private fun NavBarStyleOptionCard(
                     imageVector = if (selected) {
                         Icons.Default.CheckCircle
                     } else {
-                        Icons.Outlined.RadioButtonUnchecked
+                        ImageVector.vectorResource(R.drawable.ic_m_radio_button_unchecked_outlined)
                     },
                     contentDescription = if (selected) "Selected" else "Not selected",
                     tint = if (selected) colors.accent else colors.textMuted,

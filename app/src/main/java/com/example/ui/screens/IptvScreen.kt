@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -39,26 +41,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudQueue
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.SettingsEthernet
-import androidx.compose.material.icons.filled.Subscriptions
-import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -768,7 +758,7 @@ fun IptvScreen(
                                         "No channels matched your active search, category, or language filter. Try another query or reset filters."
                                 }
                                 PrismEmptyState(
-                                    icon = if (favoritesOnly) Icons.Default.FavoriteBorder else Icons.Default.LiveTv,
+                                    icon = if (favoritesOnly) Icons.Default.FavoriteBorder else ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                                     title = emptyTitle,
                                     description = emptyDesc,
                                     actionLabel = if (searchQuery.isNotBlank() || selectedCategory != null || selectedLanguage != null || favoritesOnly) {
@@ -852,7 +842,7 @@ fun IptvScreen(
                     if (targetPlaylist == null) {
                         item(key = "guide_no_playlist") {
                             PrismEmptyState(
-                                icon = Icons.Default.Schedule,
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_schedule),
                                 title = "XMLTV Live Program Guide",
                                 description = "Add an IPTV playlist first, then link an optional XMLTV (.xml or .xml.gz) feed to see live On-Air progress and Up-Next broadcast schedules.",
                                 actionLabel = "Add IPTV Source",
@@ -885,7 +875,7 @@ fun IptvScreen(
                         if (guideChannels.isEmpty()) {
                             item(key = "guide_empty_matches") {
                                 PrismEmptyState(
-                                    icon = Icons.Default.Schedule,
+                                    icon = ImageVector.vectorResource(R.drawable.ic_m_schedule),
                                     title = if (targetPlaylist.epgUrl.isNullOrBlank()) "No XMLTV Guide Linked" else "No Active Program Schedules",
                                     description = if (targetPlaylist.epgUrl.isNullOrBlank()) {
                                         "Link an optional XMLTV URL matching your channels' tvg-id attributes to unlock live On-Air progress bars and Up-Next schedules."
@@ -967,7 +957,7 @@ fun IptvScreen(
                                     if (selectedPlaylistId != null) {
                                         PrismButton(
                                             text = "Browse All Sources (${allChannels.size} CH)",
-                                            icon = Icons.Default.LiveTv,
+                                            icon = ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                                             style = PrismButtonStyle.TONAL,
                                             onClick = {
                                                 controller.selectPlaylist(null)
@@ -994,7 +984,7 @@ fun IptvScreen(
                                 ) {
                                     PrismButton(
                                         text = "Export M3U Links",
-                                        icon = Icons.Default.Upload,
+                                        icon = ImageVector.vectorResource(R.drawable.ic_m_upload),
                                         style = PrismButtonStyle.OUTLINED,
                                         enabled = !isBusy && hasRemoteM3uLinks,
                                         onClick = {
@@ -1007,7 +997,7 @@ fun IptvScreen(
                                     )
                                     PrismButton(
                                         text = "Import M3U Links",
-                                        icon = Icons.Default.Download,
+                                        icon = ImageVector.vectorResource(R.drawable.ic_m_download),
                                         style = PrismButtonStyle.TONAL,
                                         enabled = !isBusy,
                                         onClick = {
@@ -1407,7 +1397,7 @@ internal fun IptvCommandDeckHeader(
                             )
                             LiveDeckActionPill(
                                 label = "Sources",
-                                icon = Icons.Default.Subscriptions,
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_subscriptions),
                                 contentDescription = "Manage IPTV playlists",
                                 isLoading = false,
                                 enabled = true,
@@ -1504,7 +1494,7 @@ internal fun IptvCommandDeckHeader(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Subscriptions,
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_subscriptions),
                                     contentDescription = "Manage IPTV playlists",
                                     tint = colors.textPrimary,
                                     modifier = Modifier.size(20.dp)
@@ -1551,7 +1541,7 @@ internal fun IptvCommandDeckHeader(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.LiveTv,
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                                     contentDescription = null,
                                     tint = colors.accent,
                                     modifier = Modifier.size(17.dp)
@@ -1925,7 +1915,7 @@ private fun IptvFilterAndSearchConsole(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Category,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_category),
                                 contentDescription = null,
                                 tint = if (selectedCategory != null) colors.accent else colors.textSecondary,
                                 modifier = Modifier.size(16.dp)
@@ -1977,7 +1967,7 @@ private fun IptvFilterAndSearchConsole(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.LiveTv,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                                 contentDescription = null,
                                 tint = if (selectedLanguage != null) colors.accent else colors.textSecondary,
                                 modifier = Modifier.size(16.dp)
@@ -2021,7 +2011,7 @@ private fun IptvFilterAndSearchConsole(
                         .testTag("iptv_sort_toggle")
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_sort),
                         contentDescription = "Sort channels (${sortMode.label})",
                         tint = if (sortMode != IptvChannelSort.DEFAULT) colors.accent else colors.textSecondary,
                         modifier = Modifier.size(20.dp)
@@ -2067,9 +2057,9 @@ private fun IptvFilterAndSearchConsole(
             ) {
                 Icon(
                     imageVector = if (viewMode == IptvViewMode.COMPACT) {
-                        Icons.Default.GridView
+                        ImageVector.vectorResource(R.drawable.ic_m_grid_view)
                     } else {
-                        Icons.AutoMirrored.Filled.ViewList
+                        ImageVector.vectorResource(R.drawable.ic_m_view_list)
                     },
                     contentDescription = if (viewMode == IptvViewMode.COMPACT) {
                         "Switch to grid view"
@@ -2190,7 +2180,7 @@ private fun IptvEpgCommandCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Schedule,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_schedule),
                         contentDescription = null,
                         tint = colors.accent,
                         modifier = Modifier.size(22.dp)
@@ -2255,7 +2245,7 @@ private fun IptvEpgCommandCard(
             ) {
                 PrismButton(
                     text = if (!hasEpgUrl) "Link XMLTV Feed" else "Edit XMLTV URL",
-                    icon = Icons.Default.Schedule,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_schedule),
                     onClick = onConfigureEpg,
                     style = PrismButtonStyle.TONAL,
                     modifier = Modifier
@@ -2315,7 +2305,7 @@ private fun IptvOnboardingHeroDeck(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.LiveTv,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                         contentDescription = null,
                         tint = colors.accent,
                         modifier = Modifier.size(28.dp)
@@ -2346,13 +2336,13 @@ private fun IptvOnboardingHeroDeck(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OnboardingFeatureBadge(
-                    icon = Icons.Default.CloudQueue,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_cloud_queue),
                     title = "M3U / M3U8",
                     subtitle = "Remote URL & Local Files",
                     modifier = Modifier.weight(1f)
                 )
                 OnboardingFeatureBadge(
-                    icon = Icons.Default.Schedule,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_schedule),
                     title = "XMLTV EPG",
                     subtitle = "Live On-Air & Up-Next",
                     modifier = Modifier.weight(1f)
@@ -2369,7 +2359,7 @@ private fun IptvOnboardingHeroDeck(
                     modifier = Modifier.weight(1f)
                 )
                 OnboardingFeatureBadge(
-                    icon = Icons.Default.SettingsEthernet,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_settings_ethernet),
                     title = "HTTP Headers",
                     subtitle = "User-Agent & Referer",
                     modifier = Modifier.weight(1f)
@@ -2385,7 +2375,7 @@ private fun IptvOnboardingHeroDeck(
                 )
                 PrismButton(
                     text = "Import M3U Links Backup",
-                    icon = Icons.Default.Download,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_download),
                     style = PrismButtonStyle.TONAL,
                     onClick = onImportM3uLinks,
                     modifier = Modifier

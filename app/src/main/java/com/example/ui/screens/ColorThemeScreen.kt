@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -25,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -322,7 +324,7 @@ private fun ColorThemeOptionCard(
                     imageVector = if (selected) {
                         Icons.Default.CheckCircle
                     } else {
-                        Icons.Outlined.RadioButtonUnchecked
+                        ImageVector.vectorResource(R.drawable.ic_m_radio_button_unchecked_outlined)
                     },
                     contentDescription = if (selected) "Selected" else "Not selected",
                     tint = if (selected) colors.accent else colors.textMuted,

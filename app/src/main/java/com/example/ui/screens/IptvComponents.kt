@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,23 +23,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.SettingsEthernet
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -362,7 +357,7 @@ internal fun IptvChannelListItem(
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Folder,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_folder),
                                 contentDescription = null,
                                 tint = colors.danger,
                                 modifier = Modifier.size(11.dp)
@@ -652,7 +647,7 @@ internal fun IptvChannelGridCard(
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Folder,
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_folder),
                             contentDescription = null,
                             tint = colors.danger,
                             modifier = Modifier.size(9.dp)
@@ -965,9 +960,9 @@ internal fun IptvPlaylistCompactCard(
                 ) {
                     Icon(
                         imageVector = if (playlist.sourceType == IptvSourceType.LOCAL_FILE) {
-                            Icons.Default.Folder
+                            ImageVector.vectorResource(R.drawable.ic_m_folder)
                         } else {
-                            Icons.Default.CloudQueue
+                            ImageVector.vectorResource(R.drawable.ic_m_cloud_queue)
                         },
                         contentDescription = null,
                         tint = if (isActive) colors.accent else colors.textSecondary,
@@ -1108,7 +1103,7 @@ internal fun IptvPlaylistCompactCard(
                         )
                         DropdownMenuItem(
                             text = { Text("Tune Source Channels", color = colors.textPrimary) },
-                            leadingIcon = { Icon(Icons.Default.LiveTv, null, tint = colors.accent) },
+                            leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_m_live_tv), null, tint = colors.accent) },
                             onClick = {
                                 menuExpanded = false
                                 onSelectAndBrowse()
@@ -1124,7 +1119,7 @@ internal fun IptvPlaylistCompactCard(
                         )
                         DropdownMenuItem(
                             text = { Text("Update M3U Link", color = colors.textPrimary) },
-                            leadingIcon = { Icon(Icons.Default.Link, null, tint = colors.accent) },
+                            leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_m_link), null, tint = colors.accent) },
                             onClick = {
                                 menuExpanded = false
                                 onUpdateLink()
@@ -1140,7 +1135,7 @@ internal fun IptvPlaylistCompactCard(
                         )
                         DropdownMenuItem(
                             text = { Text("XMLTV Guide (EPG)", color = colors.textPrimary) },
-                            leadingIcon = { Icon(Icons.Default.Schedule, null, tint = colors.textSecondary) },
+                            leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_m_schedule), null, tint = colors.textSecondary) },
                             onClick = {
                                 menuExpanded = false
                                 onConfigureEpg()
@@ -1148,7 +1143,7 @@ internal fun IptvPlaylistCompactCard(
                         )
                         DropdownMenuItem(
                             text = { Text("HTTP Headers & Details", color = colors.textPrimary) },
-                            leadingIcon = { Icon(Icons.Default.Tune, null, tint = colors.textSecondary) },
+                            leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_m_tune), null, tint = colors.textSecondary) },
                             onClick = {
                                 menuExpanded = false
                                 onOpenDetails()
@@ -1180,7 +1175,7 @@ internal fun IptvPlaylistCompactCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Icon(
-                    imageVector = Icons.Default.Link,
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_link),
                     contentDescription = "Edit M3U link",
                     tint = colors.accent,
                     modifier = Modifier.size(14.dp)
@@ -1220,14 +1215,14 @@ internal fun IptvPlaylistCompactCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PlaylistActionChip(
-                    icon = Icons.Default.LiveTv,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                     label = "Browse",
                     emphasized = true,
                     onClick = onSelectAndBrowse,
                     modifier = Modifier.weight(1f)
                 )
                 PlaylistActionChip(
-                    icon = Icons.Default.Link,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_link),
                     label = "Link",
                     emphasized = false,
                     onClick = onUpdateLink,
@@ -1236,14 +1231,14 @@ internal fun IptvPlaylistCompactCard(
                         .testTag("iptv_playlist_link_chip_${playlist.id}")
                 )
                 PlaylistActionChip(
-                    icon = Icons.Default.Schedule,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_schedule),
                     label = if (hasEpg) "EPG" else "Add EPG",
                     emphasized = false,
                     onClick = onConfigureEpg,
                     modifier = Modifier.weight(1f)
                 )
                 PlaylistActionChip(
-                    icon = Icons.Default.SettingsEthernet,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_settings_ethernet),
                     label = "Headers",
                     emphasized = false,
                     onClick = onOpenDetails,
@@ -1262,7 +1257,7 @@ internal fun IptvPlaylistCompactCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ErrorOutline,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_error_outline),
                         contentDescription = null,
                         tint = colors.danger,
                         modifier = Modifier.size(15.dp)
@@ -1407,7 +1402,7 @@ internal fun IptvGuideChannelRow(
                     modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Schedule,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_schedule),
                         contentDescription = "Full schedule for ${channel.name}",
                         tint = colors.accent,
                         modifier = Modifier.size(20.dp)
@@ -1633,7 +1628,7 @@ internal fun IptvFeedbackStrip(
                 Icon(
                     imageVector = when {
                         isBusy -> Icons.Default.Refresh
-                        isError -> Icons.Default.ErrorOutline
+                        isError -> ImageVector.vectorResource(R.drawable.ic_m_error_outline)
                         else -> Icons.Default.CheckCircle
                     },
                     contentDescription = null,

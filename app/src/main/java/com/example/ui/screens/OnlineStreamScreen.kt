@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,17 +23,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -180,7 +174,7 @@ fun OnlineStreamScreen(
                             feedbackMessage = null
                         },
                         placeholder = "https://example.com/stream.m3u8",
-                        leadingIcon = Icons.Default.Link,
+                        leadingIcon = ImageVector.vectorResource(R.drawable.ic_m_link),
                         useMonospace = true,
                         modifier = Modifier.testTag("stream_url_input"),
                         trailing = {
@@ -216,7 +210,7 @@ fun OnlineStreamScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.ContentPaste,
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_content_paste),
                                         contentDescription = "Paste URL",
                                         tint = colors.accent,
                                         modifier = Modifier.size(18.dp)
@@ -248,7 +242,7 @@ fun OnlineStreamScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Tune,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_tune),
                                 contentDescription = null,
                                 tint = colors.textSecondary,
                                 modifier = Modifier.size(17.dp)
@@ -260,7 +254,7 @@ fun OnlineStreamScreen(
                             )
                         }
                         Icon(
-                            imageVector = if (showHeaders) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            imageVector = if (showHeaders) ImageVector.vectorResource(R.drawable.ic_m_expand_less) else ImageVector.vectorResource(R.drawable.ic_m_expand_more),
                             contentDescription = "Toggle custom headers and DRM",
                             tint = colors.textSecondary,
                             modifier = Modifier.size(20.dp)
@@ -363,7 +357,7 @@ fun OnlineStreamScreen(
                         )
                         PrismButton(
                             text = "Bookmark",
-                            icon = Icons.Default.BookmarkAdd,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_bookmark_add),
                             style = PrismButtonStyle.TONAL,
                             onClick = {
                                 val trimmed = streamUrl.trim()
@@ -452,7 +446,7 @@ fun OnlineStreamScreen(
                     )
                 } else if (bookmarks.isEmpty()) {
                     PrismEmptyState(
-                        icon = Icons.Default.Public,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_public),
                         title = "No Saved Bookmarks",
                         description = "Bookmark frequently watched HLS, DASH, or direct streams along with their custom HTTP headers."
                     )
@@ -589,7 +583,7 @@ private fun StreamEntryRow(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.ContentCopy,
+                imageVector = ImageVector.vectorResource(R.drawable.ic_m_content_copy),
                 contentDescription = "Copy URL",
                 tint = colors.textSecondary,
                 modifier = Modifier.size(17.dp)
@@ -603,7 +597,7 @@ private fun StreamEntryRow(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.DeleteOutline,
+                imageVector = ImageVector.vectorResource(R.drawable.ic_m_delete_outline),
                 contentDescription = "Delete",
                 tint = colors.danger,
                 modifier = Modifier.size(18.dp)

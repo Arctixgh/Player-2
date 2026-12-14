@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import android.graphics.Color as AndroidColor
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -31,8 +34,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -304,7 +305,7 @@ fun InAppFloatingPipWindow(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.OpenInFull,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_open_in_full),
                                 contentDescription = "Expand to fullscreen player",
                                 tint = PlayerPalette.textPrimary,
                                 modifier = Modifier.size(15.dp)
@@ -346,7 +347,7 @@ fun InAppFloatingPipWindow(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            imageVector = if (state.isPlaying) ImageVector.vectorResource(R.drawable.ic_m_pause) else Icons.Default.PlayArrow,
                             contentDescription = if (state.isPlaying) "Pause" else "Play",
                             tint = Color.Black,
                             modifier = Modifier.size(20.dp)

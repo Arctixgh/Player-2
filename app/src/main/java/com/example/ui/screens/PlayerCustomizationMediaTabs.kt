@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -21,11 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Equalizer
-import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -286,7 +283,7 @@ internal fun VideoCustomizationTab(
                 CustomizationNavigationRow(
                     title = "Fine-Tune Sliders Live",
                     subtitle = "Open Brightness, Contrast, Saturation, Gamma, Temperature & Sharpening",
-                    icon = Icons.Filled.AutoFixHigh,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_auto_fix_high),
                     onClick = openSheet,
                     palette = palette,
                     testTag = "custom_open_video_enhancement_sheet"
@@ -344,7 +341,7 @@ internal fun AudioCustomizationTab(
                 CustomizationNavigationRow(
                     title = "Open 10-Band Custom Equalizer",
                     subtitle = "Fine-tune individual frequency bands from 32Hz to 16kHz",
-                    icon = Icons.Filled.Equalizer,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_equalizer),
                     onClick = openEq,
                     palette = palette,
                     testTag = "custom_open_eq_sheet"
@@ -489,7 +486,7 @@ internal fun SubtitleCustomizationTab(
                 CustomizationNavigationRow(
                     title = "Full Main Subtitle Studio",
                     subtitle = "All ${SubtitleFontOption.entries.size} fonts, live preview, outline & weight",
-                    icon = Icons.Filled.Subtitles,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_subtitles),
                     onClick = openMain,
                     palette = palette,
                     testTag = "custom_open_main_subtitles"
@@ -499,7 +496,7 @@ internal fun SubtitleCustomizationTab(
                 CustomizationNavigationRow(
                     title = "Dedicated PiP Subtitle Studio",
                     subtitle = "Independent Picture-in-Picture font, size, weight & backdrop",
-                    icon = Icons.Filled.PictureInPictureAlt,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_picture_in_picture_alt),
                     onClick = openPip,
                     palette = palette,
                     testTag = "custom_open_pip_subtitles"
@@ -895,7 +892,7 @@ internal fun CustomizationResetRow(
         horizontalArrangement = Arrangement.Center
     ) {
         Icon(
-            imageVector = Icons.Filled.RestartAlt,
+            imageVector = ImageVector.vectorResource(R.drawable.ic_m_restart_alt),
             contentDescription = label,
             tint = palette.accent,
             modifier = Modifier.size(17.dp)

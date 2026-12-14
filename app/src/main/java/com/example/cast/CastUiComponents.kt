@@ -1,5 +1,8 @@
 package com.example.cast
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -32,15 +35,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -130,7 +128,7 @@ fun CastDevicePickerDialog(
                         )
                     } else {
                         Icon(
-                            imageVector = if (castState.isCastingActive) Icons.Default.CastConnected else Icons.Default.Cast,
+                            imageVector = if (castState.isCastingActive) ImageVector.vectorResource(R.drawable.ic_m_cast_connected) else ImageVector.vectorResource(R.drawable.ic_m_cast),
                             contentDescription = null,
                             tint = if (castState.isCastingActive) PlayerPalette.accent else PlayerPalette.textSecondary,
                             modifier = Modifier.size(18.dp)
@@ -236,7 +234,7 @@ fun CastDevicePickerDialog(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Default.CastConnected,
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_cast_connected),
                                     contentDescription = "Connected TV",
                                     tint = PlayerPalette.accent,
                                     modifier = Modifier.size(22.dp)
@@ -285,7 +283,7 @@ fun CastDevicePickerDialog(
             // Wi-Fi offline warning
             if (!castState.wifiConnected) {
                 CastFeedbackBanner(
-                    icon = Icons.Default.WifiOff,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_wifi_off),
                     title = "Wi-Fi Network Required",
                     message = "Connect your Android device and TV to the same Wi-Fi network to discover Chromecast and DLNA receivers.",
                     tint = PlayerPalette.warning,
@@ -296,7 +294,7 @@ fun CastDevicePickerDialog(
             // Error / notice banner
             if (!castState.errorMessage.isNullOrBlank()) {
                 CastFeedbackBanner(
-                    icon = Icons.Default.WarningAmber,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_warning_amber),
                     title = "Casting Issue",
                     message = castState.errorMessage,
                     tint = PlayerPalette.danger,
@@ -320,7 +318,7 @@ fun CastDevicePickerDialog(
             when (compatibilityResult) {
                 is CastCompatibilityResult.Blocked -> {
                     CastFeedbackBanner(
-                        icon = Icons.Default.WarningAmber,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_warning_amber),
                         title = "Media Cannot Be Cast",
                         message = compatibilityResult.userMessage,
                         tint = PlayerPalette.danger,
@@ -431,7 +429,7 @@ private fun CastProtocolSectionCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = if (protocol == CastProtocol.CHROMECAST) Icons.Default.Cast else Icons.Default.Tv,
+                        imageVector = if (protocol == CastProtocol.CHROMECAST) ImageVector.vectorResource(R.drawable.ic_m_cast) else ImageVector.vectorResource(R.drawable.ic_m_tv),
                         contentDescription = null,
                         tint = PlayerPalette.accent,
                         modifier = Modifier.size(17.dp)
@@ -527,9 +525,9 @@ private fun CastDeviceRow(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = when {
-                            isActive -> Icons.Default.CastConnected
-                            device.protocol == CastProtocol.CHROMECAST -> Icons.Default.Cast
-                            else -> Icons.Default.Tv
+                            isActive -> ImageVector.vectorResource(R.drawable.ic_m_cast_connected)
+                            device.protocol == CastProtocol.CHROMECAST -> ImageVector.vectorResource(R.drawable.ic_m_cast)
+                            else -> ImageVector.vectorResource(R.drawable.ic_m_tv)
                         },
                         contentDescription = "${device.protocol.label} device",
                         tint = if (isActive) PlayerPalette.accent else PlayerPalette.textPrimary,
@@ -760,7 +758,7 @@ fun ActiveCastSurfaceOverlay(
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.Default.CastConnected,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_cast_connected),
                                 contentDescription = "Casting to ${activeDevice.name}",
                                 tint = PlayerPalette.accent,
                                 modifier = Modifier.size(18.dp)
@@ -873,7 +871,7 @@ fun ActiveCastSurfaceOverlay(
                                 )
                             } else {
                                 Icon(
-                                    imageVector = if (hasCastError) Icons.Default.WarningAmber else Icons.Default.CastConnected,
+                                    imageVector = if (hasCastError) ImageVector.vectorResource(R.drawable.ic_m_warning_amber) else ImageVector.vectorResource(R.drawable.ic_m_cast_connected),
                                     contentDescription = if (hasCastError) "Cast error" else "Casting active",
                                     tint = accentGlow,
                                     modifier = Modifier.size(30.dp)
@@ -960,7 +958,7 @@ fun ActiveCastSurfaceOverlay(
                             ) {
                                 PrismButton(
                                     text = "Devices",
-                                    icon = Icons.Default.Cast,
+                                    icon = ImageVector.vectorResource(R.drawable.ic_m_cast),
                                     style = PrismButtonStyle.TONAL,
                                     onClick = onOpenDevicePicker,
                                     modifier = Modifier

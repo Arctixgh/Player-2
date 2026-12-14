@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,17 +29,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -207,7 +205,7 @@ fun VideoLibraryScreen(
             applyStatusBarPadding = false,
             actions = {
                 PrismIconButton(
-                    icon = Icons.AutoMirrored.Filled.QueueMusic,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_queue_music),
                     contentDescription = "Open Media Vault",
                     onClick = onOpenVault,
                     modifier = Modifier.testTag("library_vault_button")
@@ -220,7 +218,7 @@ fun VideoLibraryScreen(
                 )
                 Box {
                     PrismIconButton(
-                        icon = Icons.AutoMirrored.Filled.Sort,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_sort),
                         contentDescription = "Sort media",
                         onClick = { showSortMenu = true },
                         modifier = Modifier.testTag("library_sort_button")
@@ -257,7 +255,7 @@ fun VideoLibraryScreen(
                     }
                 }
                 PrismIconButton(
-                    icon = Icons.Default.FolderOpen,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_folder_open),
                     contentDescription = "Open file from storage",
                     onClick = { openDocumentLauncher.launch(arrayOf("video/*", "audio/*")) },
                     containerColor = colors.accentSoft,
@@ -321,7 +319,7 @@ fun VideoLibraryScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 PrismEmptyState(
-                    icon = Icons.Default.VideoLibrary,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_video_library),
                     title = "Media Permission Required",
                     description = "Allow PrismPlay to scan your device videos and audio tracks, or open files manually.",
                     actionLabel = "Grant Permission",
@@ -354,7 +352,7 @@ fun VideoLibraryScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 PrismEmptyState(
-                    icon = Icons.Default.FolderOpen,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_folder_open),
                     title = if (searchQuery.isNotBlank()) "No Matching Media" else "Library is Empty",
                     description = if (searchQuery.isNotBlank()) {
                         "Try another search term or switch the active folder filter."
@@ -429,7 +427,7 @@ fun VideoLibraryScreen(
                                 DropdownMenuItem(
                                     text = { Text("Add to Playlist", color = colors.textPrimary) },
                                     leadingIcon = {
-                                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, tint = colors.textSecondary)
+                                        Icon(ImageVector.vectorResource(R.drawable.ic_m_playlist_add), null, tint = colors.textSecondary)
                                     },
                                     onClick = {
                                         menuOpen = false

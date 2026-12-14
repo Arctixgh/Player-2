@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.res.vectorResource
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,15 +26,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -169,7 +163,7 @@ fun HomeScreen(
                     title = "Library",
                     value = "${localVideos.size + localAudio.size}",
                     isLoadingValue = showMediaLoadingPlaceholder,
-                    icon = Icons.Default.VideoLibrary,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_video_library),
                     accent = colors.accent,
                     accentSoft = colors.accentSoft,
                     onClick = onNavigateToLibrary,
@@ -180,7 +174,7 @@ fun HomeScreen(
                 OverviewMetricCard(
                     title = "Live TV",
                     value = "IPTV",
-                    icon = Icons.Default.LiveTv,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                     accent = colors.secondaryAccent,
                     accentSoft = colors.accentSoft,
                     onClick = onNavigateToIptv,
@@ -203,7 +197,7 @@ fun HomeScreen(
                 OverviewMetricCard(
                     title = "Stream",
                     value = "URL",
-                    icon = Icons.Default.Public,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_public),
                     accent = colors.success,
                     accentSoft = colors.successSoft,
                     onClick = onNavigateToOnline,
@@ -307,7 +301,7 @@ fun HomeScreen(
                 if (!hasMediaPermission) {
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         PrismEmptyState(
-                            icon = Icons.Default.VideoLibrary,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_video_library),
                             title = "Access Device Media",
                             description = "Grant media access to automatically index your local videos and audio files, or open any file directly.",
                             actionLabel = "Grant Access",
@@ -324,7 +318,7 @@ fun HomeScreen(
                 } else if (localVideos.isEmpty()) {
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         PrismEmptyState(
-                            icon = Icons.Default.FolderOpen,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_folder_open),
                             title = "No Local Videos Found",
                             description = "Open a video or audio file from device storage using the file picker.",
                             actionLabel = "Browse Files",
@@ -681,9 +675,9 @@ internal fun HomeScreenHeader(
     val fontScale = LocalDensity.current.fontScale
     val activeSlot = ThemeProvider.quickSlotForTheme(selectedColorTheme)
     val themeToggleIcon = when (activeSlot) {
-        QuickThemeSlot.LIGHT -> Icons.Default.LightMode
-        QuickThemeSlot.DARK -> Icons.Default.DarkMode
-        QuickThemeSlot.CUSTOM -> Icons.Default.Palette
+        QuickThemeSlot.LIGHT -> ImageVector.vectorResource(R.drawable.ic_m_light_mode)
+        QuickThemeSlot.DARK -> ImageVector.vectorResource(R.drawable.ic_m_dark_mode)
+        QuickThemeSlot.CUSTOM -> ImageVector.vectorResource(R.drawable.ic_m_palette)
     }
     val themeToggleDescription = when (activeSlot) {
         QuickThemeSlot.LIGHT -> "Theme: Light. Switch to Classic Dark"
@@ -746,7 +740,7 @@ internal fun HomeScreenHeader(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     PrismIconButton(
-                        icon = Icons.Default.FolderOpen,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_folder_open),
                         contentDescription = "Open local file",
                         onClick = onOpenFile,
                         containerColor = colors.accentSoft,
@@ -819,7 +813,7 @@ internal fun HomeScreenHeader(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     PrismIconButton(
-                        icon = Icons.Default.FolderOpen,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_folder_open),
                         contentDescription = "Open local file",
                         onClick = onOpenFile,
                         containerColor = colors.accentSoft,

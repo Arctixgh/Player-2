@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -28,30 +30,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.CastConnected
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Upload
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -321,7 +302,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = "Customize Player",
                     subtitle = "HUD layout, gestures, screen lock, video enhance, audio EQ & playback",
-                    icon = Icons.Default.Tune,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_tune),
                     accent = colors.accent,
                     accentSoft = colors.accentSoft,
                     onClick = onOpenPlayerCustomization,
@@ -419,7 +400,7 @@ fun SettingsScreen(
                         )
                     }
                     Icon(
-                        imageVector = if (showNavOrderEditor) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        imageVector = if (showNavOrderEditor) ImageVector.vectorResource(R.drawable.ic_m_expand_less) else ImageVector.vectorResource(R.drawable.ic_m_expand_more),
                         contentDescription = "Toggle tab order editor",
                         tint = colors.textSecondary
                     )
@@ -450,7 +431,7 @@ fun SettingsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Icon(
-                                        imageVector = navItem.selectedIcon,
+                                        imageVector = ImageVector.vectorResource(navItem.selectedIconRes),
                                         contentDescription = null,
                                         tint = if (isHidden) colors.textMuted else colors.accent,
                                         modifier = Modifier.size(18.dp)
@@ -464,20 +445,20 @@ fun SettingsScreen(
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     SmallSquareIconAction(
-                                        icon = Icons.Default.ArrowUpward,
+                                        icon = ImageVector.vectorResource(R.drawable.ic_m_arrow_upward),
                                         contentDescription = "Move up",
                                         enabled = idx > 0,
                                         onClick = { onMoveNavItem(id, -1) }
                                     )
                                     SmallSquareIconAction(
-                                        icon = Icons.Default.ArrowDownward,
+                                        icon = ImageVector.vectorResource(R.drawable.ic_m_arrow_downward),
                                         contentDescription = "Move down",
                                         enabled = idx < settings.navOrder.lastIndex,
                                         onClick = { onMoveNavItem(id, 1) }
                                     )
                                     if (navItem.canHide) {
                                         SmallSquareIconAction(
-                                            icon = if (isHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                            icon = if (isHidden) ImageVector.vectorResource(R.drawable.ic_m_visibility_off) else ImageVector.vectorResource(R.drawable.ic_m_visibility),
                                             contentDescription = if (isHidden) "Show tab" else "Hide tab",
                                             enabled = true,
                                             tint = if (isHidden) colors.textMuted else colors.accent,
@@ -673,7 +654,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = "Main Player Subtitles",
                     subtitle = "${mainFont.label} · ${settings.subtitleFontSize}sp · $mainWeightLabel",
-                    icon = Icons.Default.Subtitles,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_subtitles),
                     accent = colors.accent,
                     accentSoft = colors.accentSoft,
                     onClick = onOpenMainSubtitleSettings,
@@ -683,7 +664,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = "PiP Subtitles",
                     subtitle = "${pipFont.label} · ${pipStyle.fontSizeSp}sp · $pipWeightLabel · ${pipStyle.backgroundOpacityPercent}% backdrop",
-                    icon = Icons.Default.PictureInPictureAlt,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_picture_in_picture_alt),
                     accent = colors.secondaryAccent,
                     accentSoft = colors.secondaryAccent.copy(alpha = 0.16f),
                     onClick = onOpenPipSubtitleSettings,
@@ -777,7 +758,7 @@ fun SettingsScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (castState.isCastingActive) Icons.Default.CastConnected else Icons.Default.Dns,
+                            imageVector = if (castState.isCastingActive) ImageVector.vectorResource(R.drawable.ic_m_cast_connected) else ImageVector.vectorResource(R.drawable.ic_m_dns),
                             contentDescription = "Local media server status",
                             tint = if (serverRunning) colors.success else colors.textSecondary,
                             modifier = Modifier.size(18.dp)
@@ -806,7 +787,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = "Cast Diagnostics",
                     subtitle = "Inspect SSDP discovery, Chromecast session & local HTTP server logs",
-                    icon = Icons.Default.Cast,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_cast),
                     accent = colors.accent,
                     accentSoft = colors.accentSoft,
                     onClick = onOpenCastDiagnostics,
@@ -851,7 +832,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = "Export Settings",
                     subtitle = "Save theme, navigation, playback, gestures & subtitles to JSON",
-                    icon = Icons.Default.Upload,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_upload),
                     accent = colors.accent,
                     accentSoft = colors.accentSoft,
                     onClick = { exportSettingsLauncher.launch("prismplay_settings.json") },
@@ -861,7 +842,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = "Import Settings",
                     subtitle = "Restore app preferences from a PrismPlay JSON backup",
-                    icon = Icons.Default.Download,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_download),
                     accent = colors.success,
                     accentSoft = colors.successSoft,
                     onClick = {
@@ -877,7 +858,7 @@ fun SettingsScreen(
                     } else {
                         "No remote M3U links added yet"
                     },
-                    icon = Icons.Default.Link,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_link),
                     accent = colors.secondaryAccent,
                     accentSoft = colors.secondaryAccent.copy(alpha = 0.16f),
                     onClick = {
@@ -895,7 +876,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = "Import M3U Playlist Links",
                     subtitle = "Load remote M3U URLs from JSON backup or plain-text list",
-                    icon = Icons.Default.CloudDownload,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_cloud_download),
                     accent = colors.accent,
                     accentSoft = colors.accentSoft,
                     onClick = {
@@ -912,7 +893,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = "Playback Logs",
                     subtitle = "$logCount events stored locally on device",
-                    icon = Icons.Default.Description,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_description),
                     accent = colors.accent,
                     accentSoft = colors.accentSoft,
                     onClick = onOpenDiagnostics,
@@ -922,7 +903,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = "Crash Reports",
                     subtitle = if (crashReportCount == 0) "No crashes recorded" else "$crashReportCount report(s) captured",
-                    icon = Icons.Default.BugReport,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_bug_report),
                     accent = if (crashReportCount > 0) colors.danger else colors.success,
                     accentSoft = if (crashReportCount > 0) colors.dangerSoft else colors.successSoft,
                     onClick = onOpenCrashReports,
@@ -932,7 +913,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = "Export TXT Report",
                     subtitle = "Save diagnostic report via Android file picker",
-                    icon = Icons.Default.Download,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_download),
                     accent = colors.success,
                     accentSoft = colors.successSoft,
                     onClick = { exportLogsLauncher.launch("prismplay_diagnostics.txt") },
@@ -952,7 +933,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = "Clear Local Logs",
                     subtitle = "Delete all diagnostic events and crash reports",
-                    icon = Icons.Default.DeleteSweep,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_delete_sweep),
                     accent = colors.danger,
                     accentSoft = colors.dangerSoft,
                     onClick = { showClearLogsConfirm = true },
@@ -991,7 +972,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = "PrismPlay Feature Guide",
                     subtitle = "Interactive walkthrough, TV casting, IPTV guide, equalizer & live HUD audit",
-                    icon = Icons.AutoMirrored.Filled.HelpOutline,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_help_outline),
                     accent = colors.accent,
                     accentSoft = colors.accentSoft,
                     onClick = { showGuideSheet = true },

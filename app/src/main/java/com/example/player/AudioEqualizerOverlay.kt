@@ -1,5 +1,8 @@
 package com.example.player
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -27,11 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Equalizer
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -133,7 +132,7 @@ fun AudioEqualizerSheet(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.PowerSettingsNew,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_power_settings_new),
                                 contentDescription = if (isEnabled) "Turn Equalizer Off" else "Turn Equalizer On",
                                 tint = powerTint,
                                 modifier = Modifier.size(16.dp)
@@ -281,7 +280,7 @@ fun AudioEqualizerSheet(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Equalizer,
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_equalizer),
                                     contentDescription = null,
                                     tint = PlayerPalette.accent,
                                     modifier = Modifier.size(16.dp)
@@ -373,7 +372,7 @@ fun AudioEqualizerSheet(
                                 horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Speaker,
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_speaker),
                                     contentDescription = null,
                                     tint = if (bassActive) PlayerPalette.warning else PlayerPalette.accent,
                                     modifier = Modifier.size(17.dp)

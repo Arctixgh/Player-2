@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,16 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -219,7 +211,7 @@ fun AboutScreen(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Verified,
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_verified),
                                     contentDescription = null,
                                     tint = colors.success,
                                     modifier = Modifier.size(14.dp)
@@ -275,7 +267,7 @@ fun AboutScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Code,
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_code),
                                         contentDescription = null,
                                         tint = colors.accent,
                                         modifier = Modifier.size(18.dp)
@@ -296,7 +288,7 @@ fun AboutScreen(
                                 }
                             }
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_open_in_new),
                                 contentDescription = "Open GitHub",
                                 tint = colors.accent,
                                 modifier = Modifier.size(18.dp)
@@ -327,7 +319,7 @@ fun AboutScreen(
                     CapabilityCard(
                         title = "Adaptive Streaming",
                         detail = "HLS, DASH, and progressive MP4/MKV with anti-buffer profiles",
-                        icon = Icons.Default.Public,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_public),
                         accent = colors.accent,
                         accentSoft = colors.accentSoft,
                         modifier = Modifier.weight(1f)
@@ -335,7 +327,7 @@ fun AboutScreen(
                     CapabilityCard(
                         title = "Hi-Res Audio + 200%",
                         detail = "FFmpeg decoder for E-AC-3, AC-3, DTS, FLAC with loudness boost",
-                        icon = Icons.Default.GraphicEq,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_graphic_eq),
                         accent = colors.success,
                         accentSoft = colors.successSoft,
                         modifier = Modifier.weight(1f)
@@ -349,7 +341,7 @@ fun AboutScreen(
                     CapabilityCard(
                         title = "Media Shade & PiP",
                         detail = "Background audio service, lockscreen controls, and smart video PiP",
-                        icon = Icons.Default.NotificationsActive,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_notifications_active),
                         accent = colors.danger,
                         accentSoft = colors.dangerSoft,
                         modifier = Modifier.weight(1f)
@@ -357,7 +349,7 @@ fun AboutScreen(
                     CapabilityCard(
                         title = "Custom Subtitles",
                         detail = "7 bold bundled fonts, sync offset, external files, and web URLs",
-                        icon = Icons.Default.Subtitles,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_subtitles),
                         accent = colors.warning,
                         accentSoft = colors.warningSoft,
                         modifier = Modifier.weight(1f)
@@ -384,7 +376,7 @@ fun AboutScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Layers,
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_layers),
                             contentDescription = null,
                             tint = colors.accent,
                             modifier = Modifier.size(18.dp)
@@ -400,7 +392,7 @@ fun AboutScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.PictureInPictureAlt,
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_picture_in_picture_alt),
                             contentDescription = null,
                             tint = colors.success,
                             modifier = Modifier.size(15.dp)

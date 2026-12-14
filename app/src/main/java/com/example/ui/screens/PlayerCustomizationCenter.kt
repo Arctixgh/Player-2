@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -28,13 +31,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Upload
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -287,7 +283,7 @@ private fun HudCustomizationTab(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         HudOrderActionButton(
-                            icon = Icons.Filled.ArrowUpward,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_arrow_upward),
                             contentDescription = "Move ${control.label} up",
                             enabled = idx > 0,
                             tint = palette.textPrimary,
@@ -296,7 +292,7 @@ private fun HudCustomizationTab(
                             onClick = { callbacks.onMoveHudDockControl(id, -1) }
                         )
                         HudOrderActionButton(
-                            icon = Icons.Filled.ArrowDownward,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_arrow_downward),
                             contentDescription = "Move ${control.label} down",
                             enabled = idx < visibleDockControls.lastIndex,
                             tint = palette.textPrimary,
@@ -305,7 +301,7 @@ private fun HudCustomizationTab(
                             onClick = { callbacks.onMoveHudDockControl(id, 1) }
                         )
                         HudOrderActionButton(
-                            icon = Icons.Filled.Visibility,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_visibility),
                             contentDescription = "Hide ${control.label}",
                             enabled = true,
                             tint = palette.accent,
@@ -376,7 +372,7 @@ private fun HudCustomizationTab(
                                 modifier = Modifier.weight(1f)
                             )
                             HudOrderActionButton(
-                                icon = Icons.Filled.VisibilityOff,
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_visibility_off),
                                 contentDescription = "Show ${control.label}",
                                 enabled = true,
                                 tint = palette.textMuted,
@@ -698,7 +694,7 @@ private fun ResetAndBackupTab(
                     CustomizationNavigationRow(
                         title = "Export Player Customizations",
                         subtitle = "Save HUD, gestures, lock rules, video enhancements, EQ & subtitles to JSON",
-                        icon = Icons.Filled.Upload,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_upload),
                         onClick = { exportLauncher.launch("prismplay_player_profile.json") },
                         palette = palette,
                         testTag = "custom_export_json"
@@ -708,7 +704,7 @@ private fun ResetAndBackupTab(
                     CustomizationNavigationRow(
                         title = "Import Player Customizations",
                         subtitle = "Restore saved player customizations from a PrismPlay JSON backup",
-                        icon = Icons.Filled.Download,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_download),
                         onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                         palette = palette,
                         testTag = "custom_import_json"
@@ -754,7 +750,7 @@ private fun ResetAndBackupTab(
                 horizontalArrangement = Arrangement.Center
             ) {
                 Icon(
-                    imageVector = Icons.Filled.RestartAlt,
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_restart_alt),
                     contentDescription = "Reset All Customizations",
                     tint = palette.danger,
                     modifier = Modifier.size(18.dp)

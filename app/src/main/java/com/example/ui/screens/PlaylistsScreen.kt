@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,12 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -212,7 +211,7 @@ fun PlaylistsScreen(
                     VaultTab.HISTORY -> {
                         if (history.isNotEmpty()) {
                             PrismIconButton(
-                                icon = Icons.Default.DeleteSweep,
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_delete_sweep),
                                 contentDescription = "Clear history",
                                 onClick = { showClearHistoryDialog = true },
                                 containerColor = colors.dangerSoft,
@@ -261,7 +260,7 @@ fun PlaylistsScreen(
                     } else if (playlists.isEmpty()) {
                         item {
                             PrismEmptyState(
-                                icon = Icons.AutoMirrored.Filled.QueueMusic,
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_queue_music),
                                 title = "No Playlists Yet",
                                 description = "Create custom queues for local videos, audio albums, or online streams.",
                                 actionLabel = "Create Playlist",
@@ -298,7 +297,7 @@ fun PlaylistsScreen(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_queue_music),
                                                 contentDescription = null,
                                                 tint = colors.accent,
                                                 modifier = Modifier.size(22.dp)
@@ -327,7 +326,7 @@ fun PlaylistsScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.DeleteOutline,
+                                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_delete_outline),
                                             contentDescription = "Delete playlist",
                                             tint = colors.danger,
                                             modifier = Modifier.size(19.dp)
@@ -415,7 +414,7 @@ fun PlaylistsScreen(
                     } else if (history.isEmpty()) {
                         item {
                             PrismEmptyState(
-                                icon = Icons.Default.History,
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_history),
                                 title = "Watch History is Empty",
                                 description = "Videos and streams you watch appear here so you can resume right where you left off."
                             )
@@ -445,7 +444,7 @@ fun PlaylistsScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.DeleteOutline,
+                                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_delete_outline),
                                             contentDescription = "Remove from history",
                                             tint = colors.textSecondary,
                                             modifier = Modifier.size(18.dp)
@@ -641,7 +640,7 @@ private fun PlaylistDetailView(
             if (playlistItems.isEmpty()) {
                 item {
                     PrismEmptyState(
-                        icon = Icons.AutoMirrored.Filled.QueueMusic,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_queue_music),
                         title = "Playlist is Empty",
                         description = "Add local videos, audio tracks, or reference streams to start building this queue.",
                         actionLabel = "Add Media",
@@ -699,7 +698,7 @@ private fun PlaylistDetailView(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.DeleteOutline,
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_delete_outline),
                                     contentDescription = "Remove item",
                                     tint = colors.danger,
                                     modifier = Modifier.size(18.dp)

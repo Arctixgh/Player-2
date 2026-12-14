@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.vectorResource
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
@@ -73,8 +74,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -1623,7 +1622,7 @@ fun VideoThumbnailPreview(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.MusicNote,
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_music_note),
                     contentDescription = contentDescription,
                     tint = PrismTheme.colors.accent,
                     modifier = Modifier.size(30.dp)

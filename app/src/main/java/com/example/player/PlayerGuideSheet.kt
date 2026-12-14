@@ -1,5 +1,7 @@
 package com.example.player
 
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -18,36 +20,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.Audiotrack
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.BrightnessMedium
-import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DashboardCustomize
-import androidx.compose.material.icons.filled.Equalizer
-import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.ScreenRotation
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.Speaker
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -176,7 +155,7 @@ fun PlayerGuideSheet(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_help_outline),
                                 contentDescription = null,
                                 tint = PlayerPalette.accent,
                                 modifier = Modifier.size(22.dp)
@@ -627,33 +606,34 @@ private fun GuideFilterChip(
     }
 }
 
+@Composable
 internal fun iconForFeature(featureId: String): ImageVector {
     return when (featureId) {
-        "brightness_control" -> Icons.Default.BrightnessMedium
-        "volume_control" -> Icons.AutoMirrored.Filled.VolumeUp
-        "audio_equalizer" -> Icons.Default.Equalizer
-        "bass_booster" -> Icons.Default.Speaker
-        "subtitle_settings" -> Icons.Default.Subtitles
-        "audio_track_selection" -> Icons.Default.Audiotrack
-        "playback_speed" -> Icons.Default.Speed
-        "screen_orientation" -> Icons.Default.ScreenRotation
-        "aspect_ratio" -> Icons.Default.AspectRatio
-        "gesture_controls" -> Icons.Default.TouchApp
-        "zoom_control" -> Icons.Default.ZoomIn
-        "fullscreen_pip_mode" -> Icons.Default.PictureInPictureAlt
+        "brightness_control" -> ImageVector.vectorResource(R.drawable.ic_m_brightness_medium)
+        "volume_control" -> ImageVector.vectorResource(R.drawable.ic_m_volume_up)
+        "audio_equalizer" -> ImageVector.vectorResource(R.drawable.ic_m_equalizer)
+        "bass_booster" -> ImageVector.vectorResource(R.drawable.ic_m_speaker)
+        "subtitle_settings" -> ImageVector.vectorResource(R.drawable.ic_m_subtitles)
+        "audio_track_selection" -> ImageVector.vectorResource(R.drawable.ic_m_audiotrack)
+        "playback_speed" -> ImageVector.vectorResource(R.drawable.ic_m_speed)
+        "screen_orientation" -> ImageVector.vectorResource(R.drawable.ic_m_screen_rotation)
+        "aspect_ratio" -> ImageVector.vectorResource(R.drawable.ic_m_aspect_ratio)
+        "gesture_controls" -> ImageVector.vectorResource(R.drawable.ic_m_touch_app)
+        "zoom_control" -> ImageVector.vectorResource(R.drawable.ic_m_zoom_in)
+        "fullscreen_pip_mode" -> ImageVector.vectorResource(R.drawable.ic_m_picture_in_picture_alt)
         "timeline_transport" -> Icons.Default.PlayArrow
-        "up_next_queue" -> Icons.AutoMirrored.Filled.QueueMusic
-        "previous_next_transport" -> Icons.Default.SkipNext
-        "quality_buffer" -> Icons.Default.HighQuality
-        "playback_tools" -> Icons.Default.Tune
+        "up_next_queue" -> ImageVector.vectorResource(R.drawable.ic_m_queue_music)
+        "previous_next_transport" -> ImageVector.vectorResource(R.drawable.ic_m_skip_next)
+        "quality_buffer" -> ImageVector.vectorResource(R.drawable.ic_m_high_quality)
+        "playback_tools" -> ImageVector.vectorResource(R.drawable.ic_m_tune)
         "screen_lock" -> Icons.Default.Lock
         "more_options_tools" -> Icons.Default.MoreVert
-        "live_edge_catchup" -> Icons.Default.LiveTv
-        "video_enhancement" -> Icons.Default.AutoFixHigh
-        "playback_stats" -> Icons.Default.QueryStats
-        "tv_casting" -> Icons.Default.Cast
-        "iptv_zapper_epg" -> Icons.Default.Schedule
-        "player_customization" -> Icons.Default.DashboardCustomize
-        else -> Icons.AutoMirrored.Filled.HelpOutline
+        "live_edge_catchup" -> ImageVector.vectorResource(R.drawable.ic_m_live_tv)
+        "video_enhancement" -> ImageVector.vectorResource(R.drawable.ic_m_auto_fix_high)
+        "playback_stats" -> ImageVector.vectorResource(R.drawable.ic_m_query_stats)
+        "tv_casting" -> ImageVector.vectorResource(R.drawable.ic_m_cast)
+        "iptv_zapper_epg" -> ImageVector.vectorResource(R.drawable.ic_m_schedule)
+        "player_customization" -> ImageVector.vectorResource(R.drawable.ic_m_dashboard_customize)
+        else -> ImageVector.vectorResource(R.drawable.ic_m_help_outline)
     }
 }

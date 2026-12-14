@@ -1,5 +1,8 @@
 package com.example.player
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -32,8 +35,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -268,7 +269,7 @@ fun PlaybackStatsOverlay(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     StatsHeaderIconButton(
-                        icon = Icons.Filled.ContentCopy,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_content_copy),
                         contentDescription = "Copy playback statistics",
                         tint = accent,
                         testTag = "stats_copy_button",
@@ -280,7 +281,7 @@ fun PlaybackStatsOverlay(
                         }
                     )
                     StatsHeaderIconButton(
-                        icon = Icons.Filled.Tune,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_tune),
                         contentDescription = "Toggle statistics metrics",
                         tint = if (showCustomizeFields) accent else Color.White.copy(alpha = 0.85f),
                         testTag = "stats_customize_button",

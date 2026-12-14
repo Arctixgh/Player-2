@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,8 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -162,7 +163,7 @@ fun MainSubtitleSettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Subtitles,
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_subtitles),
                             contentDescription = null,
                             tint = colors.accent,
                             modifier = Modifier.size(16.dp)
@@ -514,7 +515,7 @@ fun PipSubtitleSettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.PictureInPictureAlt,
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_picture_in_picture_alt),
                             contentDescription = null,
                             tint = colors.accent,
                             modifier = Modifier.size(16.dp)

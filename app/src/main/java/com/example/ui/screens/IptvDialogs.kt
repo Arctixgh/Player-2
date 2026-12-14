@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,23 +28,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Http
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -173,7 +165,7 @@ fun AddIptvPlaylistDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.LiveTv,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                         contentDescription = null,
                         tint = colors.accent,
                         modifier = Modifier.size(22.dp)
@@ -206,7 +198,7 @@ fun AddIptvPlaylistDialog(
                 value = name,
                 onValueChange = { name = it },
                 placeholder = "Source label (e.g. Sports HD, Global Live)",
-                leadingIcon = Icons.Default.LiveTv,
+                leadingIcon = ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                 modifier = Modifier.testTag("iptv_playlist_name_input")
             )
 
@@ -215,7 +207,7 @@ fun AddIptvPlaylistDialog(
                     value = url,
                     onValueChange = { url = it },
                     placeholder = "https://example.com/playlist.m3u8",
-                    leadingIcon = Icons.Default.Link,
+                    leadingIcon = ImageVector.vectorResource(R.drawable.ic_m_link),
                     useMonospace = true,
                     modifier = Modifier.testTag("iptv_playlist_url_input")
                 )
@@ -254,7 +246,7 @@ fun AddIptvPlaylistDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.FolderOpen,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_folder_open),
                                 contentDescription = "Choose M3U file",
                                 tint = colors.accent,
                                 modifier = Modifier.size(20.dp)
@@ -283,7 +275,7 @@ fun AddIptvPlaylistDialog(
                 value = epgUrl,
                 onValueChange = { epgUrl = it },
                 placeholder = "XMLTV Guide URL (.xml / .xml.gz, optional)",
-                leadingIcon = Icons.Default.Schedule,
+                leadingIcon = ImageVector.vectorResource(R.drawable.ic_m_schedule),
                 useMonospace = true,
                 modifier = Modifier.testTag("iptv_epg_url_input")
             )
@@ -304,7 +296,7 @@ fun AddIptvPlaylistDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Tune,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_tune),
                         contentDescription = null,
                         tint = colors.accent,
                         modifier = Modifier.size(16.dp)
@@ -317,7 +309,7 @@ fun AddIptvPlaylistDialog(
                     )
                 }
                 Icon(
-                    imageVector = if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    imageVector = if (showAdvanced) ImageVector.vectorResource(R.drawable.ic_m_expand_less) else ImageVector.vectorResource(R.drawable.ic_m_expand_more),
                     contentDescription = null,
                     tint = colors.textSecondary
                 )
@@ -329,7 +321,7 @@ fun AddIptvPlaylistDialog(
                         value = userAgent,
                         onValueChange = { userAgent = it },
                         placeholder = "User-Agent",
-                        leadingIcon = Icons.Default.Http,
+                        leadingIcon = ImageVector.vectorResource(R.drawable.ic_m_http),
                         useMonospace = true
                     )
                     PrismTextField(
@@ -389,7 +381,7 @@ fun AddIptvPlaylistDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ErrorOutline,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_error_outline),
                         contentDescription = null,
                         tint = colors.danger,
                         modifier = Modifier.size(16.dp)
@@ -544,7 +536,7 @@ fun IptvPlaylistSwitcherSheet(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = if (isSelected) Icons.Default.Check else Icons.Default.LiveTv,
+                                imageVector = if (isSelected) Icons.Default.Check else ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                                 contentDescription = null,
                                 tint = if (isSelected) colors.onAccent else colors.textSecondary,
                                 modifier = Modifier.size(18.dp)
@@ -613,7 +605,7 @@ fun IptvPlaylistSwitcherSheet(
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Tune,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_tune),
                                 contentDescription = "Playlist settings for ${pl.name}",
                                 tint = colors.textSecondary,
                                 modifier = Modifier.size(18.dp)
@@ -664,7 +656,7 @@ fun IptvPlaylistSwitcherSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (isSelected) Icons.Default.Check else Icons.Default.LiveTv,
+                            imageVector = if (isSelected) Icons.Default.Check else ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                             contentDescription = null,
                             tint = if (isSelected) colors.onAccent else colors.textSecondary,
                             modifier = Modifier.size(18.dp)
@@ -723,7 +715,7 @@ fun IptvPlaylistSwitcherSheet(
                         modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Tune,
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_tune),
                             contentDescription = "Playlist settings for ${pl.name}",
                             tint = colors.textSecondary,
                             modifier = Modifier.size(18.dp)
@@ -793,7 +785,7 @@ private fun PlaylistSwitcherRow(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (isSelected) Icons.Default.Check else Icons.Default.CloudQueue,
+                imageVector = if (isSelected) Icons.Default.Check else ImageVector.vectorResource(R.drawable.ic_m_cloud_queue),
                 contentDescription = null,
                 tint = if (isSelected) colors.onAccent else colors.textSecondary,
                 modifier = Modifier.size(18.dp)
@@ -1176,7 +1168,7 @@ fun IptvEpgConfigDialog(
                 value = epgUrl,
                 onValueChange = { epgUrl = it },
                 placeholder = "https://example.com/epg.xml.gz",
-                leadingIcon = Icons.Default.Schedule,
+                leadingIcon = ImageVector.vectorResource(R.drawable.ic_m_schedule),
                 useMonospace = true,
                 modifier = Modifier.testTag("iptv_epg_dialog_input")
             )
@@ -1255,7 +1247,7 @@ fun UpdateIptvPlaylistLinkDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Link,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_link),
                         contentDescription = null,
                         tint = colors.accent,
                         modifier = Modifier.size(20.dp)
@@ -1288,7 +1280,7 @@ fun UpdateIptvPlaylistLinkDialog(
                 value = url,
                 onValueChange = { url = it },
                 placeholder = "https://example.com/updated-playlist.m3u8",
-                leadingIcon = Icons.Default.Link,
+                leadingIcon = ImageVector.vectorResource(R.drawable.ic_m_link),
                 useMonospace = true,
                 modifier = Modifier.testTag("iptv_update_link_input")
             )
@@ -1358,7 +1350,7 @@ fun UpdateIptvPlaylistLinkDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ErrorOutline,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_error_outline),
                         contentDescription = null,
                         tint = colors.danger,
                         modifier = Modifier.size(16.dp)
@@ -1500,7 +1492,7 @@ fun IptvPlaylistDetailSheet(
                 value = sourceUri,
                 onValueChange = { sourceUri = it },
                 placeholder = "https://example.com/playlist.m3u8",
-                leadingIcon = Icons.Default.Link,
+                leadingIcon = ImageVector.vectorResource(R.drawable.ic_m_link),
                 useMonospace = true,
                 modifier = Modifier.testTag("iptv_detail_source_url_input")
             )
@@ -1522,7 +1514,7 @@ fun IptvPlaylistDetailSheet(
                 value = epgUrl,
                 onValueChange = { epgUrl = it },
                 placeholder = "XMLTV EPG URL (optional)",
-                leadingIcon = Icons.Default.Schedule,
+                leadingIcon = ImageVector.vectorResource(R.drawable.ic_m_schedule),
                 useMonospace = true
             )
             PrismTextField(

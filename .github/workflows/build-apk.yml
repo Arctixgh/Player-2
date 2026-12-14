@@ -1,4 +1,4 @@
-name: Build and Publish Debug APK
+name: Build and Publish APK & AAB
 
 on:
   push:
@@ -10,8 +10,8 @@ permissions:
   contents: write
 
 jobs:
-  build-and-publish-debug-apk:
-    name: Build Debug APK & Publish Release
+  build-and-publish:
+    name: Build Debug/Release APKs, Release AAB & Publish Release
     runs-on: ubuntu-latest
 
     steps:
@@ -86,6 +86,33 @@ jobs:
           fi
           echo "Debug keystore verified."
 
+      - name: Check release signing configuration
+        id: release_signing
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "${UPLOAD_KEYSTORE_BASE64:-}" ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
+            KEYSTORE_OUT="${RUNNER_TEMP}/my-upload-key.jks"
+            printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_OUT" 2>/dev/null || printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_OUT"
+            if [ ! -s "$KEYSTORE_OUT" ]; then
+              echo "::error::Decoded release upload keystore is empty."
+              exit 1
+            fi
+            echo "KEYSTORE_PATH=${KEYSTORE_OUT}" >> "$GITHUB_ENV"
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Release signing keystore restored from UPLOAD_KEYSTORE_BASE64."
+          elif [ -f "./my-upload-key.jks" ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Using repository ./my-upload-key.jks with provided store/key password secrets."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Release signing secrets (UPLOAD_KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are not configured; building Debug APK and skipping signed Release APK/AAB."
+          fi
+
       - name: Build debug APK
         shell: bash
         run: |
@@ -98,98 +125,120 @@ jobs:
           set -euo pipefail
           EXPECTED_APK="app/build/outputs/apk/debug/app-debug.apk"
 
-          if [ ! -e "$EXPECTED_APK" ]; then
-            echo "::error::Expected debug APK not found at ${EXPECTED_APK}."
-            if [ -d "app/build/outputs/apk" ]; then
-              echo "APK files discovered inside app/build/outputs/apk:"
-              find "app/build/outputs/apk" -type f -name '*.apk' -print || true
-            else
-              echo "Directory app/build/outputs/apk does not exist."
-            fi
+          if [ ! -f "$EXPECTED_APK" ] || [ ! -s "$EXPECTED_APK" ]; then
+            echo "::error::Expected debug APK missing or empty at ${EXPECTED_APK}."
             exit 1
           fi
-
-          if [ ! -f "$EXPECTED_APK" ]; then
-            echo "::error::${EXPECTED_APK} is not a regular file."
-            exit 1
-          fi
-
-          if [ ! -s "$EXPECTED_APK" ]; then
-            echo "::error::${EXPECTED_APK} is empty."
-            exit 1
-          fi
-
-          case "$EXPECTED_APK" in
-            *.apk) ;;
-            *)
-              echo "::error::${EXPECTED_APK} does not have a .apk extension."
-              exit 1
-              ;;
-          esac
 
           echo "Verified debug APK: ${EXPECTED_APK} ($(wc -c < "$EXPECTED_APK") bytes)"
 
       - name: Upload debug APK artifact
-        id: upload_artifact
+        id: upload_debug_artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Prepare APK release asset
+      - name: Build release ABI-split & universal APKs
+        if: steps.release_signing.outputs.enabled == 'true'
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle :app:assembleRelease --stacktrace --no-daemon
+          ls -lh app/build/outputs/apk/release/*.apk
+
+      - name: Build release Android App Bundle (AAB)
+        if: steps.release_signing.outputs.enabled == 'true'
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle :app:bundleRelease --stacktrace --no-daemon
+          ls -lh app/build/outputs/bundle/release/app-release.aab
+
+      - name: Verify release APKs and AAB
+        if: steps.release_signing.outputs.enabled == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in \
+            "app/build/outputs/apk/release/app-arm64-v8a-release.apk" \
+            "app/build/outputs/apk/release/app-armeabi-v7a-release.apk" \
+            "app/build/outputs/apk/release/app-universal-release.apk" \
+            "app/build/outputs/bundle/release/app-release.aab"; do
+            if [ ! -f "$f" ] || [ ! -s "$f" ]; then
+              echo "::error::Expected release output missing or empty: ${f}"
+              exit 1
+            fi
+            echo "Verified ${f}: $(wc -c < "$f") bytes"
+          done
+
+      - name: Upload release APKs artifact
+        if: steps.release_signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apks
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Upload release AAB artifact
+        if: steps.release_signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-aab
+          path: app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
+      - name: Upload R8 mapping artifact
+        if: steps.release_signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-r8-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: warn
+
+      - name: Prepare release assets
         id: prepare_asset
         shell: bash
         run: |
           set -euo pipefail
-          SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
-
-          if [ ! -f "$SOURCE_APK" ] || [ ! -s "$SOURCE_APK" ]; then
-            echo "::error::Verified debug APK is missing or empty at ${SOURCE_APK}."
-            exit 1
-          fi
-
-          REPO_NAME="${GITHUB_REPOSITORY#*/}"
-          SAFE_REPO_NAME=$(printf '%s' "$REPO_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9-]/-/g; s/-\{2,\}/-/g; s/^-*//; s/-*$//')
-          if [ -z "$SAFE_REPO_NAME" ]; then
-            SAFE_REPO_NAME="android-app"
-          fi
-
           APP_VERSION_NAME=$(sed -n 's/.*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
           if [ -z "$APP_VERSION_NAME" ]; then
             APP_VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
           fi
-          ASSET_NAME="PrismPlay-v${APP_VERSION_NAME}-universal-build-${GITHUB_RUN_NUMBER}.apk"
+
           RELEASE_DIR="${RUNNER_TEMP}/release-asset-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           mkdir -p "$RELEASE_DIR"
 
-          ASSET_PATH="${RELEASE_DIR}/${ASSET_NAME}"
-          cp "$SOURCE_APK" "$ASSET_PATH"
-
-          if [ ! -f "$ASSET_PATH" ] || [ ! -s "$ASSET_PATH" ]; then
-            echo "::error::Prepared release asset is missing or empty at ${ASSET_PATH}."
-            exit 1
+          if [ "${{ steps.release_signing.outputs.enabled }}" = "true" ]; then
+            cp "app/build/outputs/apk/release/app-universal-release.apk" "${RELEASE_DIR}/PrismPlay-v${APP_VERSION_NAME}-universal-release-build-${GITHUB_RUN_NUMBER}.apk"
+            cp "app/build/outputs/apk/release/app-arm64-v8a-release.apk" "${RELEASE_DIR}/PrismPlay-v${APP_VERSION_NAME}-arm64-v8a-release-build-${GITHUB_RUN_NUMBER}.apk"
+            cp "app/build/outputs/apk/release/app-armeabi-v7a-release.apk" "${RELEASE_DIR}/PrismPlay-v${APP_VERSION_NAME}-armeabi-v7a-release-build-${GITHUB_RUN_NUMBER}.apk"
+            cp "app/build/outputs/bundle/release/app-release.aab" "${RELEASE_DIR}/PrismPlay-v${APP_VERSION_NAME}-release-build-${GITHUB_RUN_NUMBER}.aab"
+            PRIMARY_NAME="PrismPlay-v${APP_VERSION_NAME}-universal-release-build-${GITHUB_RUN_NUMBER}.apk"
+          else
+            SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
+            PRIMARY_NAME="PrismPlay-v${APP_VERSION_NAME}-universal-build-${GITHUB_RUN_NUMBER}.apk"
+            cp "$SOURCE_APK" "${RELEASE_DIR}/${PRIMARY_NAME}"
           fi
 
-          case "$ASSET_PATH" in
-            *.apk) ;;
-            *)
-              echo "::error::Prepared release asset must have a .apk extension."
-              exit 1
-              ;;
-          esac
+          echo "release_dir=${RELEASE_DIR}" >> "$GITHUB_OUTPUT"
+          echo "asset_name=${PRIMARY_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Prepared release assets in ${RELEASE_DIR}:"
+          ls -lh "$RELEASE_DIR"
 
-          echo "asset_path=${ASSET_PATH}" >> "$GITHUB_OUTPUT"
-          echo "asset_name=${ASSET_NAME}" >> "$GITHUB_OUTPUT"
-          echo "Prepared APK release asset: ${ASSET_NAME}"
-
-      - name: Publish APK to GitHub Releases
+      - name: Publish artifacts to GitHub Releases
         id: publish_release
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          ASSET_PATH: ${{ steps.prepare_asset.outputs.asset_path }}
-          ASSET_NAME: ${{ steps.prepare_asset.outputs.asset_name }}
+          RELEASE_DIR: ${{ steps.prepare_asset.outputs.release_dir }}
         shell: bash
         run: |
           set -euo pipefail
@@ -198,20 +247,6 @@ jobs:
             echo "::warning::GitHub CLI (gh) is not installed; skipping GitHub Release creation."
             exit 1
           fi
-          gh --version
-
-          if [ -z "${ASSET_PATH:-}" ] || [ ! -f "$ASSET_PATH" ] || [ ! -s "$ASSET_PATH" ]; then
-            echo "::warning::Prepared release APK asset is missing or empty; skipping release creation."
-            exit 1
-          fi
-
-          case "$ASSET_PATH" in
-            *.apk) ;;
-            *)
-              echo "::warning::Prepared release asset does not have a .apk extension; skipping release creation."
-              exit 1
-              ;;
-          esac
 
           APP_VERSION_NAME=$(sed -n 's/.*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
           APP_VERSION_CODE=$(sed -n 's/.*versionCode[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)
@@ -234,76 +269,55 @@ jobs:
           - Android versionCode: ${APP_VERSION_CODE}
           - Workflow Run Number: ${GITHUB_RUN_NUMBER}
           - Source Commit SHA: ${GITHUB_SHA}
-          - Asset Filename: ${ASSET_NAME}
+          - Release Signed Assets: ${{ steps.release_signing.outputs.enabled }}
           EOF
           )
 
-          if ! gh release create "$RELEASE_TAG" "$ASSET_PATH" \
+          if ! gh release create "$RELEASE_TAG" "${RELEASE_DIR}"/* \
             --target "$GITHUB_SHA" \
             --title "$RELEASE_TITLE" \
             --notes "$RELEASE_NOTES" \
             --latest; then
-            echo "::warning::Failed to create GitHub Release ${RELEASE_TAG}. The debug APK build and Actions artifact upload still succeeded."
+            echo "::warning::Failed to create GitHub Release ${RELEASE_TAG}. Build and Actions artifact uploads still succeeded."
             exit 1
           fi
 
-      - name: Report APK download result
+      - name: Report build & release summary
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-          UPLOAD_OUTCOME: ${{ steps.upload_artifact.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload_debug_artifact.outcome }}
           RELEASE_OUTCOME: ${{ steps.publish_release.outcome }}
           ASSET_NAME: ${{ steps.prepare_asset.outputs.asset_name }}
+          RELEASE_ENABLED: ${{ steps.release_signing.outputs.enabled }}
         shell: bash
         run: |
           set -euo pipefail
           APP_VERSION_NAME=$(sed -n 's/.*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
           APP_VERSION_CODE=$(sed -n 's/.*versionCode[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)
-          if [ -z "$APP_VERSION_NAME" ]; then
-            APP_VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
-          fi
-          if [ -z "$APP_VERSION_CODE" ]; then
-            APP_VERSION_CODE="${GITHUB_RUN_NUMBER}"
-          fi
           RELEASE_TAG="v${APP_VERSION_NAME}-build.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
           RELEASE_TITLE="PrismPlay v${APP_VERSION_NAME} (Build #${APP_VERSION_CODE})"
 
           if [ "$UPLOAD_OUTCOME" != "success" ]; then
-            echo "::error::Debug APK build or artifact upload did not complete successfully."
-            {
-              echo "## Debug APK Build Status"
-              echo ""
-              echo "- Status: Build or artifact upload failed before release publishing."
-            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Build or artifact upload did not complete successfully."
             exit 1
           fi
 
-          if [ "$RELEASE_OUTCOME" = "success" ]; then
-            gh release view "$RELEASE_TAG" --json tagName,name,url,assets
-            RELEASE_URL=$(gh release view "$RELEASE_TAG" --json url -q .url)
-            echo "Release Tag: ${RELEASE_TAG}"
-            echo "Release Title: ${RELEASE_TITLE}"
-            echo "Release Page URL: ${RELEASE_URL}"
-            echo "APK Asset Filename: ${ASSET_NAME}"
-            {
-              echo "## Debug APK Published"
-              echo ""
-              echo "- Release Tag: \`${RELEASE_TAG}\`"
-              echo "- Release Title: ${RELEASE_TITLE}"
-              echo "- Release Page URL: ${RELEASE_URL}"
-              echo "- APK Asset Filename: \`${ASSET_NAME}\`"
-              echo ""
-              echo "Download the APK directly from the **Assets** section on the GitHub Release page above."
-              echo "The normal GitHub Actions artifact \`app-debug-apk\` is also available on this workflow run as a backup."
-            } >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::warning::GitHub Release publishing failed, but the debug APK build succeeded and the Actions artifact 'app-debug-apk' remains available."
-            {
-              echo "## Debug APK Build Succeeded (Release Warning)"
-              echo ""
-              echo "Warning: GitHub Release publishing failed, so no GitHub Release link is available for this run."
-              echo ""
-              echo "- APK Build Status: Succeeded"
-              echo "- Backup Actions Artifact: \`app-debug-apk\` (available in the Artifacts section of this workflow run)"
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
+          {
+            echo "## PrismPlay Build Summary"
+            echo ""
+            echo "- Debug APK size: \`$(wc -c < app/build/outputs/apk/debug/app-debug.apk) bytes\`"
+            if [ "$RELEASE_ENABLED" = "true" ]; then
+              echo "- Universal Release APK: \`$(wc -c < app/build/outputs/apk/release/app-universal-release.apk) bytes\`"
+              echo "- arm64-v8a Release APK: \`$(wc -c < app/build/outputs/apk/release/app-arm64-v8a-release.apk) bytes\`"
+              echo "- armeabi-v7a Release APK: \`$(wc -c < app/build/outputs/apk/release/app-armeabi-v7a-release.apk) bytes\`"
+              echo "- Release AAB: \`$(wc -c < app/build/outputs/bundle/release/app-release.aab) bytes\`"
+            else
+              echo "- Signed Release APK/AAB: Skipped (configure \`UPLOAD_KEYSTORE_BASE64\`, \`STORE_PASSWORD\`, and \`KEY_PASSWORD\` repository secrets to enable signed Release builds)."
+            fi
+            if [ "$RELEASE_OUTCOME" = "success" ]; then
+              RELEASE_URL=$(gh release view "$RELEASE_TAG" --json url -q .url)
+              echo "- GitHub Release: ${RELEASE_TITLE} (${RELEASE_URL})"
+              echo "- Primary Asset: \`${ASSET_NAME}\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

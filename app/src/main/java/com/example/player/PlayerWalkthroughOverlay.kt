@@ -1,5 +1,8 @@
 package com.example.player
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -50,8 +53,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -1076,7 +1077,7 @@ fun InteractiveWalkthroughOverlay(
                                     .testTag("walkthrough_skip_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.SkipNext,
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_skip_next),
                                     contentDescription = null,
                                     tint = PlayerPalette.textSecondary,
                                     modifier = Modifier.size(15.dp)

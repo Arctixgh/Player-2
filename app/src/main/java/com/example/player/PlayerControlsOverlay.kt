@@ -1,5 +1,7 @@
 package com.example.player
 
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -36,40 +38,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.automirrored.filled.VolumeDown
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.Audiotrack
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.CastConnected
-import androidx.compose.material.icons.filled.Equalizer
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.Forward10
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.ScreenRotation
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -437,7 +411,7 @@ fun PlayerControlsOverlay(
                                             )
                                         }
                                         Icon(
-                                            imageVector = Icons.Default.LockOpen,
+                                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_lock_open),
                                             contentDescription = "Unlock screen",
                                             tint = PlayerPalette.accent,
                                             modifier = Modifier.size(16.dp)
@@ -494,7 +468,7 @@ fun PlayerControlsOverlay(
 
                             if (LockedAllowedControl.PLAY_PAUSE.id in lockAllowedControls) {
                                 PlayerCircleIconButton(
-                                    icon = if (effectiveIsPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    icon = if (effectiveIsPlaying) ImageVector.vectorResource(R.drawable.ic_m_pause) else Icons.Default.PlayArrow,
                                     contentDescription = if (effectiveIsPlaying) "Pause" else "Play",
                                     size = 48.dp,
                                     iconSize = 22.dp,
@@ -508,7 +482,7 @@ fun PlayerControlsOverlay(
 
                             if (LockedAllowedControl.VOLUME_CONTROLS.id in lockAllowedControls) {
                                 PlayerCircleIconButton(
-                                    icon = Icons.AutoMirrored.Filled.VolumeDown,
+                                    icon = ImageVector.vectorResource(R.drawable.ic_m_volume_down),
                                     contentDescription = "Volume down",
                                     size = 44.dp,
                                     iconSize = 20.dp,
@@ -519,7 +493,7 @@ fun PlayerControlsOverlay(
                                     modifier = Modifier.testTag("locked_vol_down_button")
                                 )
                                 PlayerCircleIconButton(
-                                    icon = Icons.AutoMirrored.Filled.VolumeUp,
+                                    icon = ImageVector.vectorResource(R.drawable.ic_m_volume_up),
                                     contentDescription = "Volume up",
                                     size = 44.dp,
                                     iconSize = 20.dp,
@@ -533,7 +507,7 @@ fun PlayerControlsOverlay(
 
                             if (LockedAllowedControl.ROTATION.id in lockAllowedControls) {
                                 PlayerCircleIconButton(
-                                    icon = Icons.Default.ScreenRotation,
+                                    icon = ImageVector.vectorResource(R.drawable.ic_m_screen_rotation),
                                     contentDescription = "Rotate screen",
                                     size = 44.dp,
                                     iconSize = 19.dp,
@@ -547,7 +521,7 @@ fun PlayerControlsOverlay(
 
                             if (LockedAllowedControl.STATS_BADGE.id in lockAllowedControls) {
                                 PlayerCircleIconButton(
-                                    icon = Icons.Default.Analytics,
+                                    icon = ImageVector.vectorResource(R.drawable.ic_m_analytics),
                                     contentDescription = "Toggle playback stats",
                                     size = 44.dp,
                                     iconSize = 19.dp,
@@ -712,7 +686,7 @@ fun PlayerControlsOverlay(
                                 onDispose { onClearTargetBounds(WalkthroughTargetId.CAST_BUTTON) }
                             }
                             PlayerCircleIconButton(
-                                icon = if (castState.isCastingActive) Icons.Default.CastConnected else Icons.Default.Cast,
+                                icon = if (castState.isCastingActive) ImageVector.vectorResource(R.drawable.ic_m_cast_connected) else ImageVector.vectorResource(R.drawable.ic_m_cast),
                                 contentDescription = if (castState.isCastingActive) "Casting to TV" else "Cast to TV",
                                 size = topIconSize,
                                 iconSize = topGlyphSize,
@@ -753,7 +727,7 @@ fun PlayerControlsOverlay(
                                 onDispose { onClearTargetBounds(WalkthroughTargetId.PIP_BUTTON) }
                             }
                             PlayerCircleIconButton(
-                                icon = Icons.Default.PictureInPictureAlt,
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_picture_in_picture_alt),
                                 contentDescription = "Picture in Picture",
                                 size = topIconSize,
                                 iconSize = topGlyphSize,
@@ -772,7 +746,7 @@ fun PlayerControlsOverlay(
                                 onDispose { onClearTargetBounds(WalkthroughTargetId.UP_NEXT_QUEUE_BUTTON) }
                             }
                             PlayerCircleIconButton(
-                                icon = Icons.AutoMirrored.Filled.QueueMusic,
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_queue_music),
                                 contentDescription = "Up Next Queue",
                                 size = topIconSize,
                                 iconSize = topGlyphSize,
@@ -791,7 +765,7 @@ fun PlayerControlsOverlay(
 
                         if (isWideBounds) {
                             PlayerCircleIconButton(
-                                icon = Icons.AutoMirrored.Filled.HelpOutline,
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_help_outline),
                                 contentDescription = "Player guide",
                                 size = topIconSize,
                                 iconSize = topGlyphSize,
@@ -953,7 +927,7 @@ fun PlayerControlsOverlay(
                         ) {
                             if (showPrevious) {
                                 PlayerCircleIconButton(
-                                    icon = Icons.Default.SkipPrevious,
+                                    icon = ImageVector.vectorResource(R.drawable.ic_m_skip_previous),
                                     contentDescription = "Previous video",
                                     size = sideControlSize,
                                     iconSize = transportGlyphSize,
@@ -967,7 +941,7 @@ fun PlayerControlsOverlay(
                             }
 
                             PlayerCircleIconButton(
-                                icon = Icons.Default.Replay10,
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_replay10),
                                 contentDescription = "Rewind ${seekStepSec}s",
                                 size = sideControlSize,
                                 iconSize = transportGlyphSize,
@@ -1010,7 +984,7 @@ fun PlayerControlsOverlay(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            imageVector = if (effectiveIsPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            imageVector = if (effectiveIsPlaying) ImageVector.vectorResource(R.drawable.ic_m_pause) else Icons.Default.PlayArrow,
                                             contentDescription = if (effectiveIsPlaying) "Pause" else "Play",
                                             tint = PlayerPalette.onAccent,
                                             modifier = Modifier.size(if (isWideBounds && !isCompactHeight) 32.dp else 27.dp)
@@ -1020,7 +994,7 @@ fun PlayerControlsOverlay(
                             }
 
                             PlayerCircleIconButton(
-                                icon = Icons.Default.Forward10,
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_forward10),
                                 contentDescription = "Forward ${seekStepSec}s",
                                 size = sideControlSize,
                                 iconSize = transportGlyphSize,
@@ -1034,7 +1008,7 @@ fun PlayerControlsOverlay(
 
                             if (showNext) {
                                 PlayerCircleIconButton(
-                                    icon = Icons.Default.SkipNext,
+                                    icon = ImageVector.vectorResource(R.drawable.ic_m_skip_next),
                                     contentDescription = "Next video",
                                     size = sideControlSize,
                                     iconSize = transportGlyphSize,
@@ -1110,7 +1084,7 @@ fun PlayerControlsOverlay(
                                         onDispose { onClearTargetBounds(WalkthroughTargetId.IPTV_CHANNEL_BROWSER_BUTTON) }
                                     }
                                     IptvZapperSegmentButton(
-                                        icon = Icons.Default.LiveTv,
+                                        icon = ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                                         label = channelsLabel,
                                         enabled = true,
                                         accent = true,
@@ -1136,7 +1110,7 @@ fun PlayerControlsOverlay(
                                         onDispose { onClearTargetBounds(WalkthroughTargetId.IPTV_LIVE_EPG_BUTTON) }
                                     }
                                     IptvZapperSegmentButton(
-                                        icon = Icons.Default.Schedule,
+                                        icon = ImageVector.vectorResource(R.drawable.ic_m_schedule),
                                         label = "TV Guide",
                                         enabled = true,
                                         compact = isCompactHeight,
@@ -1250,7 +1224,7 @@ fun PlayerControlsOverlay(
                                 onDispose { onClearTargetBounds(WalkthroughTargetId.ROTATE_BUTTON) }
                             }
                             PlayerCircleIconButton(
-                                icon = Icons.Default.ScreenRotation,
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_screen_rotation),
                                 contentDescription = "Rotate screen",
                                 size = if (isCompactHeight) 38.dp else 40.dp,
                                 iconSize = 18.dp,
@@ -1319,9 +1293,9 @@ fun PlayerControlsOverlay(
                                         }
                                         PlayerDockAction(
                                             icon = when {
-                                                state.isMuted -> Icons.AutoMirrored.Filled.VolumeOff
-                                                state.audioBoostPercent > 100 -> Icons.Default.GraphicEq
-                                                else -> Icons.Default.Audiotrack
+                                                state.isMuted -> ImageVector.vectorResource(R.drawable.ic_m_volume_off)
+                                                state.audioBoostPercent > 100 -> ImageVector.vectorResource(R.drawable.ic_m_graphic_eq)
+                                                else -> ImageVector.vectorResource(R.drawable.ic_m_audiotrack)
                                             },
                                             label = if (state.audioBoostPercent > 100) "${state.audioBoostPercent}%" else "Audio",
                                             active = state.isMuted || state.audioBoostPercent > 100,
@@ -1343,7 +1317,7 @@ fun PlayerControlsOverlay(
                                             onDispose { onClearTargetBounds(WalkthroughTargetId.SUBTITLES_DOCK_BUTTON) }
                                         }
                                         PlayerDockAction(
-                                            icon = Icons.Default.Subtitles,
+                                            icon = ImageVector.vectorResource(R.drawable.ic_m_subtitles),
                                             label = "Subs",
                                             active = hasSub,
                                             horizontal = useHorizontalDockItem,
@@ -1363,7 +1337,7 @@ fun PlayerControlsOverlay(
                                             onDispose { onClearTargetBounds(WalkthroughTargetId.SPEED_DOCK_BUTTON) }
                                         }
                                         PlayerDockAction(
-                                            icon = Icons.Default.Speed,
+                                            icon = ImageVector.vectorResource(R.drawable.ic_m_speed),
                                             label = if (state.playbackSpeed == 1.0f) "Speed" else "${state.playbackSpeed}x",
                                             active = state.playbackSpeed != 1.0f,
                                             horizontal = useHorizontalDockItem,
@@ -1383,7 +1357,7 @@ fun PlayerControlsOverlay(
                                             onDispose { onClearTargetBounds(WalkthroughTargetId.QUALITY_DOCK_BUTTON) }
                                         }
                                         PlayerDockAction(
-                                            icon = Icons.Default.HighQuality,
+                                            icon = ImageVector.vectorResource(R.drawable.ic_m_high_quality),
                                             label = if (state.isAutoQuality) "Quality" else state.videoTracks.firstOrNull { it.isSelected }?.let { "${it.height}p" } ?: "Quality",
                                             active = !state.isAutoQuality,
                                             horizontal = useHorizontalDockItem,
@@ -1403,7 +1377,7 @@ fun PlayerControlsOverlay(
                                             onDispose { onClearTargetBounds(WalkthroughTargetId.DISPLAY_DOCK_BUTTON) }
                                         }
                                         PlayerDockAction(
-                                            icon = Icons.Default.AspectRatio,
+                                            icon = ImageVector.vectorResource(R.drawable.ic_m_aspect_ratio),
                                             label = state.aspectRatio.shortLabel,
                                             active = state.aspectRatio != AspectRatioMode.BEST_FIT,
                                             horizontal = useHorizontalDockItem,
@@ -1423,7 +1397,7 @@ fun PlayerControlsOverlay(
                                             onDispose { onClearTargetBounds(WalkthroughTargetId.TOOLS_DOCK_BUTTON) }
                                         }
                                         PlayerDockAction(
-                                            icon = Icons.Default.Tune,
+                                            icon = ImageVector.vectorResource(R.drawable.ic_m_tune),
                                             label = "Tools",
                                             active = state.isNightMode || state.abRepeat.enabled || (state.sleepTimerRemainingSec ?: 0L) > 0L,
                                             horizontal = useHorizontalDockItem,
@@ -1443,7 +1417,7 @@ fun PlayerControlsOverlay(
                                             onDispose { onClearTargetBounds(WalkthroughTargetId.EQUALIZER_BUTTON) }
                                         }
                                         PlayerDockAction(
-                                            icon = Icons.Default.Equalizer,
+                                            icon = ImageVector.vectorResource(R.drawable.ic_m_equalizer),
                                             label = "EQ",
                                             active = state.equalizer.enabled,
                                             horizontal = useHorizontalDockItem,
@@ -1463,7 +1437,7 @@ fun PlayerControlsOverlay(
                                             onDispose { onClearTargetBounds(WalkthroughTargetId.VIDEO_ENHANCEMENT_DOCK_BUTTON) }
                                         }
                                         PlayerDockAction(
-                                            icon = Icons.Default.AutoFixHigh,
+                                            icon = ImageVector.vectorResource(R.drawable.ic_m_auto_fix_high),
                                             label = "Enhance",
                                             active = isVideoEnhancementActive,
                                             horizontal = useHorizontalDockItem,
@@ -1483,7 +1457,7 @@ fun PlayerControlsOverlay(
                                             onDispose { onClearTargetBounds(WalkthroughTargetId.STATS_DOCK_BUTTON) }
                                         }
                                         PlayerDockAction(
-                                            icon = Icons.Default.Analytics,
+                                            icon = ImageVector.vectorResource(R.drawable.ic_m_analytics),
                                             label = "Stats",
                                             active = isStatsOverlayVisible,
                                             horizontal = useHorizontalDockItem,
@@ -1505,7 +1479,7 @@ fun PlayerControlsOverlay(
                                             }
                                         }
                                         PlayerDockAction(
-                                            icon = Icons.Default.PictureInPictureAlt,
+                                            icon = ImageVector.vectorResource(R.drawable.ic_m_picture_in_picture_alt),
                                             label = "PiP",
                                             active = false,
                                             horizontal = useHorizontalDockItem,

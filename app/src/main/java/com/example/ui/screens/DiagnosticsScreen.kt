@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,10 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -156,7 +155,7 @@ fun DiagnosticsScreen(
             },
             actions = {
                 PrismIconButton(
-                    icon = Icons.Default.DeleteSweep,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_delete_sweep),
                     contentDescription = "Clear logs",
                     onClick = { showClearConfirm = true },
                     containerColor = colors.dangerSoft,
@@ -176,7 +175,7 @@ fun DiagnosticsScreen(
         ) {
             PrismButton(
                 text = "TXT",
-                icon = Icons.Default.Download,
+                icon = ImageVector.vectorResource(R.drawable.ic_m_download),
                 style = PrismButtonStyle.TONAL,
                 onClick = { exportTxtLauncher.launch("prismplay_diagnostics.txt") },
                 modifier = Modifier
@@ -185,7 +184,7 @@ fun DiagnosticsScreen(
             )
             PrismButton(
                 text = "JSON",
-                icon = Icons.Default.Download,
+                icon = ImageVector.vectorResource(R.drawable.ic_m_download),
                 style = PrismButtonStyle.TONAL,
                 onClick = { exportJsonLauncher.launch("prismplay_diagnostics.json") },
                 modifier = Modifier
@@ -252,7 +251,7 @@ fun DiagnosticsScreen(
                 if (filteredCrashes.isEmpty()) {
                     item {
                         PrismEmptyState(
-                            icon = Icons.Default.BugReport,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_bug_report),
                             title = "No Crash Reports",
                             description = "Uncaught exceptions and fatal playback errors are captured locally for safe inspection."
                         )
@@ -266,7 +265,7 @@ fun DiagnosticsScreen(
                 if (filteredLogs.isEmpty()) {
                     item {
                         PrismEmptyState(
-                            icon = Icons.Default.Description,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_description),
                             title = "No Matching Logs",
                             description = "Playback transitions, stream buffering events, ABR switches, and decoder messages appear here."
                         )
@@ -566,7 +565,7 @@ private fun CrashReportCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Default.BugReport, null, tint = colors.danger, modifier = Modifier.size(16.dp))
+                    Icon(ImageVector.vectorResource(R.drawable.ic_m_bug_report), null, tint = colors.danger, modifier = Modifier.size(16.dp))
                     Text(
                         text = report.exceptionType.substringAfterLast('.'),
                         color = colors.danger,

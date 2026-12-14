@@ -1,5 +1,8 @@
 package com.example.player
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -66,10 +69,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -1669,7 +1669,7 @@ fun ApexVideoPlayerView(
                         } else {
                             val isCopyToast = screenshotMessage?.contains("copied", ignoreCase = true) == true
                             Icon(
-                                imageVector = if (isCopyToast) Icons.Default.CheckCircle else Icons.Default.CameraAlt,
+                                imageVector = if (isCopyToast) Icons.Default.CheckCircle else ImageVector.vectorResource(R.drawable.ic_m_camera_alt),
                                 contentDescription = null,
                                 tint = PlayerPalette.accent,
                                 modifier = Modifier.size(18.dp)
@@ -2477,7 +2477,7 @@ private fun AudioOnlyPlayerBackdrop(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Default.Headphones,
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_headphones),
                             contentDescription = "Audio Only Mode",
                             tint = PlayerPalette.accent,
                             modifier = Modifier.size(44.dp)
@@ -2548,7 +2548,7 @@ private fun AudioOnlyPlayerBackdrop(
                 Spacer(modifier = Modifier.height(18.dp))
                 PrismButton(
                     text = "Return to Video",
-                    icon = Icons.Default.Videocam,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_videocam),
                     style = PrismButtonStyle.TONAL,
                     onClick = onSwitchToVideo
                 )

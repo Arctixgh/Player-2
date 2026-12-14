@@ -1,21 +1,67 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# PrismPlay Release R8 / ProGuard Configuration
+# Preserves debugging line numbers for crash diagnostics while keeping shrinking aggressive.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# ---------------------------------------------------------------------------
+# App entry points & Android Manifest components
+# ---------------------------------------------------------------------------
+-keep public class com.example.MainActivity {
+    public <init>();
+}
+-keep public class com.example.player.PrismPlaybackService {
+    public <init>();
+}
+-keep public class com.example.updater.AppUpdateBackgroundJobService {
+    public <init>();
+}
+-keep public class com.example.updater.AppUpdateBootReceiver {
+    public <init>();
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# ---------------------------------------------------------------------------
+# Google Cast SDK (referenced via AndroidManifest <meta-data>)
+# ---------------------------------------------------------------------------
+-keep public class com.example.cast.PrismCastOptionsProvider {
+    public <init>();
+    public com.google.android.gms.cast.framework.CastOptions getCastOptions(android.content.Context);
+    public java.util.List getAdditionalSessionProviders(android.content.Context);
+}
+
+# ---------------------------------------------------------------------------
+# Media3 / ExoPlayer & Jellyfin FFmpeg native decoder
+# ---------------------------------------------------------------------------
+-keepclassmembers class androidx.media3.exoplayer.hls.HlsMediaSource$Factory {
+    public <init>(androidx.media3.datasource.DataSource$Factory);
+}
+-keepclassmembers class androidx.media3.exoplayer.dash.DashMediaSource$Factory {
+    public <init>(androidx.media3.datasource.DataSource$Factory);
+}
+-keepclassmembers class androidx.media3.exoplayer.rtsp.RtspMediaSource$Factory {
+    public <init>();
+}
+-keepclassmembers class androidx.media3.exoplayer.smoothstreaming.SsMediaSource$Factory {
+    public <init>(androidx.media3.datasource.DataSource$Factory);
+}
+
+-keep class androidx.media3.decoder.ffmpeg.FfmpegLibrary {
+    public static boolean isAvailable();
+    public static java.lang.String getVersion();
+    public static boolean supportsFormat(java.lang.String);
+}
+-keep class androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer {
+    public <init>(...);
+}
+-keepclasseswithmembernames class * {
+    native <methods>;
+}
+
+# ---------------------------------------------------------------------------
+# OkHttp / Optional JVM annotations
+# ---------------------------------------------------------------------------
+-dontwarn javax.annotation.**
+-dontwarn org.codehaus.mojo.animal_sniffer.*
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**

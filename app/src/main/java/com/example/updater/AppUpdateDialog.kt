@@ -1,5 +1,8 @@
 package com.example.updater
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -24,15 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -114,7 +110,7 @@ fun AppUpdateNotificationDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.SystemUpdate,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_system_update),
                         contentDescription = "Update Available",
                         tint = colors.accent,
                         modifier = Modifier.size(22.dp)
@@ -367,7 +363,7 @@ fun AppUpdateNotificationDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Security,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_security),
                                 contentDescription = null,
                                 tint = colors.warning,
                                 modifier = Modifier.size(18.dp)
@@ -389,7 +385,7 @@ fun AppUpdateNotificationDialog(
                         )
                         PrismButton(
                             text = "Allow in Android Settings",
-                            icon = Icons.Default.Security,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_security),
                             style = PrismButtonStyle.PRIMARY,
                             onClick = onOpenInstallPermissionSettings,
                             modifier = Modifier
@@ -415,7 +411,7 @@ fun AppUpdateNotificationDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.ErrorOutline,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_error_outline),
                                 contentDescription = null,
                                 tint = colors.danger,
                                 modifier = Modifier.size(18.dp)
@@ -455,7 +451,7 @@ fun AppUpdateNotificationDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.ErrorOutline,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_error_outline),
                                 contentDescription = null,
                                 tint = colors.warning,
                                 modifier = Modifier.size(18.dp)
@@ -477,7 +473,7 @@ fun AppUpdateNotificationDialog(
                         )
                         PrismButton(
                             text = "Open GitHub Release Page",
-                            icon = Icons.AutoMirrored.Filled.OpenInNew,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_open_in_new),
                             style = PrismButtonStyle.PRIMARY,
                             onClick = onOpenGitHubRelease,
                             modifier = Modifier
@@ -534,7 +530,7 @@ fun AppUpdateNotificationDialog(
                         }
                         PrismButton(
                             text = "Open GitHub Release Page",
-                            icon = Icons.AutoMirrored.Filled.OpenInNew,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_open_in_new),
                             style = PrismButtonStyle.TONAL,
                             onClick = onOpenGitHubRelease,
                             modifier = Modifier
@@ -581,7 +577,7 @@ fun AppUpdateNotificationDialog(
                         )
                         PrismButton(
                             text = primaryButtonLabel,
-                            icon = Icons.Default.CloudDownload,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_cloud_download),
                             style = PrismButtonStyle.PRIMARY,
                             enabled = !isVerifying,
                             onClick = onUpdateNow,
@@ -701,7 +697,7 @@ fun SettingsUpdateSectionCard(
                                 imageVector = if (status is UpdateCheckStatus.UpToDate) {
                                     Icons.Default.CheckCircle
                                 } else {
-                                    Icons.Default.SystemUpdate
+                                    ImageVector.vectorResource(R.drawable.ic_m_system_update)
                                 },
                                 contentDescription = null,
                                 tint = badgeColor,
@@ -876,9 +872,9 @@ fun SettingsUpdateSectionCard(
                 ) {
                     Icon(
                         imageVector = if (updateState.updateNotificationsEnabled) {
-                            Icons.Default.NotificationsActive
+                            ImageVector.vectorResource(R.drawable.ic_m_notifications_active)
                         } else {
-                            Icons.Default.NotificationsOff
+                            ImageVector.vectorResource(R.drawable.ic_m_notifications_off)
                         },
                         contentDescription = null,
                         tint = if (updateState.updateNotificationsEnabled) colors.accent else colors.textMuted,
@@ -1006,7 +1002,7 @@ fun SettingsUpdateSectionCard(
                     if (status is UpdateCheckStatus.NoCompatibleApk) {
                         PrismButton(
                             text = "Open GitHub",
-                            icon = Icons.AutoMirrored.Filled.OpenInNew,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_open_in_new),
                             style = PrismButtonStyle.PRIMARY,
                             onClick = onOpenGitHubReleasePage,
                             modifier = Modifier
@@ -1021,7 +1017,7 @@ fun SettingsUpdateSectionCard(
                         }
                         PrismButton(
                             text = actionLabel,
-                            icon = Icons.Default.CloudDownload,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_cloud_download),
                             style = PrismButtonStyle.PRIMARY,
                             enabled = !isDownloading,
                             onClick = {
@@ -1040,7 +1036,7 @@ fun SettingsUpdateSectionCard(
             if (updateState.isUpdateAvailable) {
                 PrismButton(
                     text = "Notify About Latest Version",
-                    icon = Icons.Default.NotificationsActive,
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_notifications_active),
                     style = PrismButtonStyle.OUTLINED,
                     enabled = !isChecking,
                     onClick = {

@@ -1,5 +1,7 @@
 package com.example.player
 
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -56,17 +58,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Contrast
-import androidx.compose.material.icons.filled.Deblur
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.NightsStay
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Tonality
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -131,7 +124,7 @@ enum class VideoEnhancementParameter(
     val id: String,
     val label: String,
     val shortLabel: String,
-    val icon: ImageVector,
+    @androidx.annotation.DrawableRes val iconRes: Int,
     val range: ClosedFloatingPointRange<Float>,
     val neutralValue: Float,
     val isBipolar: Boolean
@@ -140,7 +133,7 @@ enum class VideoEnhancementParameter(
         id = "brightness",
         label = "Brightness",
         shortLabel = "Bright",
-        icon = Icons.Filled.Brightness6,
+        iconRes = R.drawable.ic_m_brightness6,
         range = -0.50f..0.50f,
         neutralValue = 0f,
         isBipolar = true
@@ -149,7 +142,7 @@ enum class VideoEnhancementParameter(
         id = "contrast",
         label = "Contrast",
         shortLabel = "Contrast",
-        icon = Icons.Filled.Contrast,
+        iconRes = R.drawable.ic_m_contrast,
         range = 0.50f..1.75f,
         neutralValue = 1.0f,
         isBipolar = true
@@ -158,7 +151,7 @@ enum class VideoEnhancementParameter(
         id = "saturation",
         label = "Saturation",
         shortLabel = "Color",
-        icon = Icons.Filled.Palette,
+        iconRes = R.drawable.ic_m_palette,
         range = 0f..2.0f,
         neutralValue = 1.0f,
         isBipolar = true
@@ -167,7 +160,7 @@ enum class VideoEnhancementParameter(
         id = "gamma",
         label = "Gamma",
         shortLabel = "Gamma",
-        icon = Icons.Filled.Tonality,
+        iconRes = R.drawable.ic_m_tonality,
         range = 0.50f..2.00f,
         neutralValue = 1.0f,
         isBipolar = true
@@ -176,7 +169,7 @@ enum class VideoEnhancementParameter(
         id = "temperature",
         label = "Color Temperature",
         shortLabel = "Temp",
-        icon = Icons.Filled.WbSunny,
+        iconRes = R.drawable.ic_m_wb_sunny,
         range = -1.0f..1.0f,
         neutralValue = 0f,
         isBipolar = true
@@ -185,7 +178,7 @@ enum class VideoEnhancementParameter(
         id = "sharpening",
         label = "Sharpening",
         shortLabel = "Sharp",
-        icon = Icons.Filled.Deblur,
+        iconRes = R.drawable.ic_m_deblur,
         range = 0f..1.0f,
         neutralValue = 0f,
         isBipolar = false
@@ -640,7 +633,7 @@ fun VideoEnhancementSheet(
                                         .padding(horizontal = 10.dp, vertical = 6.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.AutoFixHigh,
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_auto_fix_high),
                                         contentDescription = null,
                                         tint = if (capability.isPipelineSupported) PlayerPalette.accent else PlayerPalette.textMuted,
                                         modifier = Modifier.size(15.dp)
@@ -666,7 +659,7 @@ fun VideoEnhancementSheet(
                                         .testTag("video_enhancement_reset_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.RestartAlt,
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_restart_alt),
                                         contentDescription = "Reset video enhancements",
                                         tint = PlayerPalette.accent,
                                         modifier = Modifier.size(15.dp)
@@ -916,7 +909,7 @@ private fun ImmersiveEnhancementSliderRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(
-                    imageVector = parameter.icon,
+                    imageVector = ImageVector.vectorResource(parameter.iconRes),
                     contentDescription = null,
                     tint = if (enabled) PlayerPalette.textSecondary else PlayerPalette.textMuted,
                     modifier = Modifier.size(15.dp)
@@ -1102,7 +1095,7 @@ private fun NightModeEnhancementCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.NightsStay,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_nights_stay),
                         contentDescription = null,
                         tint = if (isActive) PlayerPalette.accent else PlayerPalette.textSecondary,
                         modifier = Modifier.size(18.dp)
@@ -1351,7 +1344,7 @@ private fun FloatingHorizontalEnhancementSlider(
         is ActiveImmersiveControl.ColorParam -> {
             val param = control.parameter
             label = param.label
-            icon = param.icon
+            icon = ImageVector.vectorResource(param.iconRes)
             range = param.range
             value = param.valueOf(config)
             valueText = param.formatValue(value)
@@ -1361,7 +1354,7 @@ private fun FloatingHorizontalEnhancementSlider(
         }
         ActiveImmersiveControl.NightModeIntensity -> {
             label = "Night Mode"
-            icon = Icons.Filled.NightsStay
+            icon = ImageVector.vectorResource(R.drawable.ic_m_nights_stay)
             range = 0f..1f
             value = config.nightModeIntensity.coerceIn(0f, 1f)
             valueText = "${(value * 100f).roundToInt()}%"

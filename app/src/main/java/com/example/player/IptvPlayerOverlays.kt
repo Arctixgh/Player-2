@@ -1,5 +1,8 @@
 package com.example.player
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -45,12 +48,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -751,7 +750,7 @@ fun IptvLiveEpgOverlay(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                        imageVector = if (isFavorite) Icons.Filled.Star else ImageVector.vectorResource(R.drawable.ic_m_star_border_outlined),
                                         contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
                                         tint = if (isFavorite) PlayerPalette.warning else PlayerPalette.textSecondary,
                                         modifier = Modifier.size(21.dp)
@@ -831,7 +830,7 @@ fun IptvLiveEpgOverlay(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Default.Tv,
+                                                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_tv),
                                                     contentDescription = null,
                                                     tint = PlayerPalette.accent,
                                                     modifier = Modifier.size(24.dp)
@@ -946,7 +945,7 @@ fun IptvLiveEpgOverlay(
                                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
                                                     Icon(
-                                                        imageVector = Icons.Default.Schedule,
+                                                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_schedule),
                                                         contentDescription = null,
                                                         tint = PlayerPalette.textSecondary,
                                                         modifier = Modifier.size(14.dp)
@@ -1144,7 +1143,7 @@ fun IptvLiveEpgOverlay(
                                     horizontalArrangement = Arrangement.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.LiveTv,
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                                         contentDescription = null,
                                         tint = PlayerPalette.accent,
                                         modifier = Modifier.size(18.dp)

@@ -1,5 +1,8 @@
 package com.example.deeplink
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -11,14 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -175,7 +173,7 @@ fun DeepLinkOverlayHost(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Link,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_link),
                                 contentDescription = "External Media",
                                 tint = colors.accent,
                                 modifier = Modifier.size(21.dp)
@@ -267,7 +265,7 @@ fun DeepLinkOverlayHost(
                         )
                         PrismButton(
                             text = "Add to Queue",
-                            icon = Icons.AutoMirrored.Filled.QueueMusic,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_queue_music),
                             style = PrismButtonStyle.TONAL,
                             onClick = { onAddToQueue(event.items) },
                             modifier = Modifier
@@ -300,7 +298,7 @@ fun DeepLinkOverlayHost(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.LiveTv,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                                 contentDescription = "Playlist Detected",
                                 tint = colors.accent,
                                 modifier = Modifier.size(21.dp)
@@ -351,7 +349,7 @@ fun DeepLinkOverlayHost(
 
                     PrismButton(
                         text = "Import into IPTV",
-                        icon = Icons.Default.LiveTv,
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                         style = PrismButtonStyle.PRIMARY,
                         onClick = { onImportPlaylist(event.uri, event.displayName, event.isRemote) },
                         modifier = Modifier
@@ -410,7 +408,7 @@ fun DeepLinkOverlayHost(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Subtitles,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_subtitles),
                                 contentDescription = "External Subtitle",
                                 tint = colors.accent,
                                 modifier = Modifier.size(21.dp)
@@ -457,7 +455,7 @@ fun DeepLinkOverlayHost(
                         )
                         PrismButton(
                             text = if (!event.activeVideoTitle.isNullOrBlank()) "Apply Now" else "Use Next",
-                            icon = Icons.Default.Subtitles,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_subtitles),
                             style = PrismButtonStyle.PRIMARY,
                             onClick = {
                                 onConfirmAttachSubtitle(event.uri, event.displayName, event.mimeType)
@@ -492,7 +490,7 @@ fun DeepLinkOverlayHost(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.ErrorOutline,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_error_outline),
                                 contentDescription = "Link Error",
                                 tint = colors.danger,
                                 modifier = Modifier.size(21.dp)

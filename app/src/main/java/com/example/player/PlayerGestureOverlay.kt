@@ -1,5 +1,8 @@
 package com.example.player
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import com.example.R
 import android.view.MotionEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -39,25 +42,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.NavigateBefore
-import androidx.compose.material.icons.automirrored.filled.NavigateNext
-import androidx.compose.material.icons.automirrored.filled.VolumeDown
-import androidx.compose.material.icons.automirrored.filled.VolumeMute
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.BrightnessHigh
-import androidx.compose.material.icons.filled.BrightnessLow
-import androidx.compose.material.icons.filled.BrightnessMedium
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -559,7 +547,7 @@ fun PlayerGestureOverlay(
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.BrightnessMedium,
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_brightness_medium),
                             contentDescription = null,
                             tint = PlayerPalette.warning,
                             modifier = Modifier.size(16.dp)
@@ -605,7 +593,7 @@ fun PlayerGestureOverlay(
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_volume_up),
                             contentDescription = null,
                             tint = PlayerPalette.accent,
                             modifier = Modifier.size(16.dp)
@@ -651,9 +639,9 @@ fun PlayerGestureOverlay(
                     ) {
                         Icon(
                             imageVector = if (activeWalkthroughFeatureId == "zoom_control") {
-                                Icons.Default.ZoomOutMap
+                                ImageVector.vectorResource(R.drawable.ic_m_zoom_out_map)
                             } else {
-                                Icons.Default.FastForward
+                                ImageVector.vectorResource(R.drawable.ic_m_fast_forward)
                             },
                             contentDescription = null,
                             tint = PlayerPalette.accent,
@@ -1582,10 +1570,10 @@ fun PlayerGestureOverlay(
                 .testTag("gesture_brightness_hud")
         ) {
             val brightnessIcon = when {
-                isNightMode -> Icons.Default.Bedtime
-                hudProgress < 0.34f -> Icons.Default.BrightnessLow
-                hudProgress < 0.72f -> Icons.Default.BrightnessMedium
-                else -> Icons.Default.BrightnessHigh
+                isNightMode -> ImageVector.vectorResource(R.drawable.ic_m_bedtime)
+                hudProgress < 0.34f -> ImageVector.vectorResource(R.drawable.ic_m_brightness_low)
+                hudProgress < 0.72f -> ImageVector.vectorResource(R.drawable.ic_m_brightness_medium)
+                else -> ImageVector.vectorResource(R.drawable.ic_m_brightness_high)
             }
             PrismVerticalMeter(
                 valueText = hudText,
@@ -1617,10 +1605,10 @@ fun PlayerGestureOverlay(
         ) {
             val isBoosted = hudProgress > 1.005f
             val volIcon = when {
-                hudProgress <= 0.005f -> Icons.AutoMirrored.Filled.VolumeOff
-                hudProgress < 0.35f -> Icons.AutoMirrored.Filled.VolumeMute
-                hudProgress < 0.75f -> Icons.AutoMirrored.Filled.VolumeDown
-                else -> Icons.AutoMirrored.Filled.VolumeUp
+                hudProgress <= 0.005f -> ImageVector.vectorResource(R.drawable.ic_m_volume_off)
+                hudProgress < 0.35f -> ImageVector.vectorResource(R.drawable.ic_m_volume_mute)
+                hudProgress < 0.75f -> ImageVector.vectorResource(R.drawable.ic_m_volume_down)
+                else -> ImageVector.vectorResource(R.drawable.ic_m_volume_up)
             }
             val volColor = if (isBoosted) PlayerPalette.warning else PlayerPalette.accent
             PrismVerticalMeter(
@@ -1664,10 +1652,10 @@ fun PlayerGestureOverlay(
             val maxBrightness = if (isNightMode) 0.95f else 1.0f
             val brightPct = (brightnessPercent * 100f).roundToInt().coerceIn(1, 100)
             val brightIcon = when {
-                isNightMode -> Icons.Default.Bedtime
-                brightnessPercent < 0.34f -> Icons.Default.BrightnessLow
-                brightnessPercent < 0.72f -> Icons.Default.BrightnessMedium
-                else -> Icons.Default.BrightnessHigh
+                isNightMode -> ImageVector.vectorResource(R.drawable.ic_m_bedtime)
+                brightnessPercent < 0.34f -> ImageVector.vectorResource(R.drawable.ic_m_brightness_low)
+                brightnessPercent < 0.72f -> ImageVector.vectorResource(R.drawable.ic_m_brightness_medium)
+                else -> ImageVector.vectorResource(R.drawable.ic_m_brightness_high)
             }
             EdgeVerticalSliderRail(
                 isLeftSide = true,
@@ -1715,10 +1703,10 @@ fun PlayerGestureOverlay(
             val isBoosted = volumePercent > 1.005f
             val volPct = (volumePercent * 100f).roundToInt().coerceIn(0, 200)
             val volIcon = when {
-                volumePercent <= 0.005f -> Icons.AutoMirrored.Filled.VolumeOff
-                volumePercent < 0.35f -> Icons.AutoMirrored.Filled.VolumeMute
-                volumePercent < 0.75f -> Icons.AutoMirrored.Filled.VolumeDown
-                else -> Icons.AutoMirrored.Filled.VolumeUp
+                volumePercent <= 0.005f -> ImageVector.vectorResource(R.drawable.ic_m_volume_off)
+                volumePercent < 0.35f -> ImageVector.vectorResource(R.drawable.ic_m_volume_mute)
+                volumePercent < 0.75f -> ImageVector.vectorResource(R.drawable.ic_m_volume_down)
+                else -> ImageVector.vectorResource(R.drawable.ic_m_volume_up)
             }
             EdgeVerticalSliderRail(
                 isLeftSide = false,
@@ -1828,7 +1816,7 @@ fun PlayerGestureOverlay(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (hudText == "Paused") Icons.Default.Pause else Icons.Default.PlayArrow,
+                            imageVector = if (hudText == "Paused") ImageVector.vectorResource(R.drawable.ic_m_pause) else Icons.Default.PlayArrow,
                             contentDescription = hudText,
                             tint = PlayerPalette.textPrimary,
                             modifier = Modifier.size(28.dp)
@@ -1938,7 +1926,7 @@ fun PlayerGestureOverlay(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ZoomIn,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_zoom_in),
                         contentDescription = "Zoom Level",
                         tint = PlayerPalette.accent,
                         modifier = Modifier.size(20.dp)
@@ -1996,7 +1984,7 @@ fun PlayerGestureOverlay(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.CenterFocusStrong,
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_center_focus_strong),
                         contentDescription = "Reset video zoom",
                         tint = PlayerPalette.accent,
                         modifier = Modifier.size(18.dp)
@@ -2531,7 +2519,7 @@ private fun DoubleTapSeekRipple(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy((-8).dp)
             ) {
-                val icon = if (isForward) Icons.AutoMirrored.Filled.NavigateNext else Icons.AutoMirrored.Filled.NavigateBefore
+                val icon = if (isForward) ImageVector.vectorResource(R.drawable.ic_m_navigate_next) else ImageVector.vectorResource(R.drawable.ic_m_navigate_before)
                 for (i in 0..2) {
                     val chevronIndex = if (isForward) i else (2 - i)
                     val diff = (waveStep - chevronIndex + 3f) % 3f
