@@ -1600,6 +1600,23 @@ fun ApexVideoPlayerView(
                 }
             )
 
+            // Interactive "Return to Video" layer positioned above gesture & HUD overlays
+            // so taps convert back from audio-only to video reliably whether controls are shown or hidden.
+            AudioOnlyReturnToVideoOverlay(
+                visible = showReturnToVideoAction,
+                rootTopLeftInWindow = rootTopLeftInWindow,
+                slotTopLeftInWindow = returnToVideoSlotInWindow,
+                onMeasuredSize = { size ->
+                    if (size != returnToVideoButtonSize) {
+                        returnToVideoButtonSize = size
+                    }
+                },
+                onSwitchToVideo = {
+                    playerManager.setAudioOnlyMode(false)
+                    resetAutoHideTimer()
+                }
+            )
+
             // Temporary TV-style Channel Information Overlay (shown during immersive viewing/zapping so it never overlaps open controls)
             IptvChannelInfoOverlay(
                 visible = !isInPiP &&
