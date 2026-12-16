@@ -34,13 +34,8 @@ import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -90,7 +85,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -101,6 +95,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalContext
@@ -108,8 +103,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -899,10 +894,22 @@ fun ApexVideoPlayerView(
             .displayCutoutPadding()
     }
 
+    var rootTopLeftInWindow by remember { mutableStateOf(Offset.Zero) }
+    var returnToVideoSlotInWindow by remember { mutableStateOf<Offset?>(null) }
+    var returnToVideoButtonSize by remember { mutableStateOf(IntSize.Zero) }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(PlayerPalette.background)
+            .onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                    val pos = coords.positionInWindow()
+                    if ((pos - rootTopLeftInWindow).getDistanceSquared() > 0.25f) {
+                        rootTopLeftInWindow = pos
+                    }
+                }
+            }
             .testTag("player_screen_root")
     ) {
         // VIDEO SURFACE CONTAINER (with Aspect Ratio, Pinch-to-Zoom clipping & Notch Display handling)
@@ -1059,15 +1066,38 @@ fun ApexVideoPlayerView(
         }
 
         // PLAY AS AUDIO (AUDIO-ONLY) VISUALIZER SURFACE
+        val showReturnToVideoAction = state.isAudioOnlyMode &&
+            state.hasVideoTrack &&
+            !isInPiP &&
+            !state.isLocked &&
+            state.errorMessage == null &&
+            !castState.hasCastError &&
+            !anySheetOpen &&
+            !isVideoEnhancementImmersive &&
+            !isWalkthroughActive
+
         if (state.isAudioOnlyMode) {
             AudioOnlyPlayerBackdrop(
                 title = state.title,
                 isPlaying = state.isPlaying,
                 audioFormat = state.stats.audioFormat,
                 hasVideoTrack = state.hasVideoTrack,
-                onSwitchToVideo = {
-                    playerManager.setAudioOnlyMode(false)
-                    resetAutoHideTimer()
+                controlsVisible = controlsVisible && !isVideoEnhancementImmersive,
+                isLocked = state.isLocked,
+                isIptvLiveSession = isIptvLiveActive,
+                reserveReturnToVideoSlot = state.hasVideoTrack && !isInPiP && !state.isLocked,
+                returnToVideoButtonSize = returnToVideoButtonSize,
+                onReturnToVideoSlotPositioned = { pos ->
+                    val current = returnToVideoSlotInWindow
+                    val changed = when {
+                        pos == null && current != null -> true
+                        pos != null && current == null -> true
+                        pos != null && current != null -> (pos - current).getDistanceSquared() > 0.25f
+                        else -> false
+                    }
+                    if (changed) {
+                        returnToVideoSlotInWindow = pos
+                    }
                 }
             )
         }
@@ -1549,6 +1579,23 @@ fun ApexVideoPlayerView(
                 },
                 onCastSeekBy = { deltaMs ->
                     onCastSeekBy(deltaMs)
+                    resetAutoHideTimer()
+                }
+            )
+
+            // Interactive "Return to Video" layer positioned above gesture & HUD overlays
+            // so taps convert back from audio-only to video reliably whether controls are shown or hidden.
+            AudioOnlyReturnToVideoOverlay(
+                visible = showReturnToVideoAction,
+                rootTopLeftInWindow = rootTopLeftInWindow,
+                slotTopLeftInWindow = returnToVideoSlotInWindow,
+                onMeasuredSize = { size ->
+                    if (size != returnToVideoButtonSize) {
+                        returnToVideoButtonSize = size
+                    }
+                },
+                onSwitchToVideo = {
+                    playerManager.setAudioOnlyMode(false)
                     resetAutoHideTimer()
                 }
             )
@@ -2417,145 +2464,6 @@ private fun PlayerOverlayFadeHost(
     }
 }
 
-@Composable
-private fun AudioOnlyPlayerBackdrop(
-    title: String,
-    isPlaying: Boolean,
-    audioFormat: String,
-    hasVideoTrack: Boolean,
-    onSwitchToVideo: () -> Unit
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "audioPulse")
-    val pulse by infiniteTransition.animateFloat(
-        initialValue = 0.98f,
-        targetValue = 1.04f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1600, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "audioRingScale"
-    )
-    val barPhase by infiniteTransition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(680, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "eqPhase"
-    )
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(PlayerPalette.background),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(152.dp)
-                    .scale(if (isPlaying) pulse else 1f),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    modifier = Modifier.size(152.dp),
-                    shape = CircleShape,
-                    color = PlayerPalette.accentSoft.copy(alpha = 0.35f),
-                    border = BorderStroke(1.dp, PlayerPalette.border)
-                ) {}
-
-                Surface(
-                    onClick = onSwitchToVideo,
-                    modifier = Modifier.size(112.dp),
-                    shape = CircleShape,
-                    color = PlayerPalette.surfaceElevated,
-                    border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.6f))
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_headphones),
-                            contentDescription = "Audio Only Mode",
-                            tint = PlayerPalette.accent,
-                            modifier = Modifier.size(44.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.Bottom,
-                modifier = Modifier.height(24.dp)
-            ) {
-                val weights = listOf(0.45f, 0.9f, 0.65f, 1.0f, 0.7f, 0.85f, 0.5f)
-                weights.forEachIndexed { idx, base ->
-                    val factor = if (!isPlaying) {
-                        0.28f
-                    } else if (idx % 2 == 0) {
-                        (base * barPhase).coerceIn(0.25f, 1f)
-                    } else {
-                        (base * (1.25f - barPhase)).coerceIn(0.25f, 1f)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(4.dp)
-                            .height((22.dp * factor).coerceAtLeast(5.dp))
-                            .clip(CircleShape)
-                            .background(
-                                if (isPlaying) PlayerPalette.accent else PlayerPalette.textMuted
-                            )
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = title.ifEmpty { "Media Stream" },
-                color = PlayerPalette.textPrimary,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = OutfitFontFamily,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = PlayerPalette.surfaceElevated,
-                border = BorderStroke(1.dp, PlayerPalette.border)
-            ) {
-                Text(
-                    text = if (audioFormat != "--") "AUDIO • $audioFormat" else "AUDIO ENGINE",
-                    color = PlayerPalette.success,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                )
-            }
-
-            if (hasVideoTrack) {
-                Spacer(modifier = Modifier.height(18.dp))
-                PrismButton(
-                    text = "Return to Video",
-                    icon = ImageVector.vectorResource(R.drawable.ic_m_videocam),
-                    style = PrismButtonStyle.TONAL,
-                    onClick = onSwitchToVideo
-                )
-            }
-        }
-    }
-}
 
 @OptIn(UnstableApi::class)
 private suspend fun captureVideoFrame(

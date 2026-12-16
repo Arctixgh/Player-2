@@ -911,8 +911,12 @@ fun PlayerControlsOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(horizontal = if (isWideBounds) 56.dp else 44.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(
+                            start = if (isWideBounds) 56.dp else 44.dp,
+                            end = if (isWideBounds) 56.dp else 44.dp,
+                            bottom = if (state.isAudioOnlyMode) (if (isCompactHeight) 6.dp else 12.dp) else 0.dp
+                        ),
+                    contentAlignment = if (state.isAudioOnlyMode) Alignment.BottomCenter else Alignment.Center
                 ) {
                     if (!hideCenterTransportForWalkthrough && !hasCastError) {
                         DisposableEffect(Unit) {

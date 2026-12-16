@@ -529,6 +529,36 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun `test setAudioOnlyMode false re-enables video track selection from audio-only`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = ApexPlayerManager(context)
+        try {
+            manager.playMedia(
+                uriString = "https://example.com/live/channel.m3u8",
+                title = "Nickelodeon Toons LatAm (720p)"
+            )
+            manager.setAudioOnlyMode(true)
+            assertTrue(manager.uiState.value.isAudioOnlyMode)
+            assertTrue(
+                manager.player.trackSelectionParameters.disabledTrackTypes.contains(
+                    androidx.media3.common.C.TRACK_TYPE_VIDEO
+                )
+            )
+
+            manager.setAudioOnlyMode(false)
+            assertFalse(manager.uiState.value.isAudioOnlyMode)
+            assertFalse(
+                manager.player.trackSelectionParameters.disabledTrackTypes.contains(
+                    androidx.media3.common.C.TRACK_TYPE_VIDEO
+                )
+            )
+            assertTrue(manager.uiState.value.hasVideoTrack)
+        } finally {
+            manager.release()
+        }
+    }
+
+    @Test
     fun `test stopPlaybackAndNotification halts player clears media and updates state`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val manager = ApexPlayerManager(context)
