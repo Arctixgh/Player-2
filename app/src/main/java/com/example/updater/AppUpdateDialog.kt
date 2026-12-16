@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -212,29 +213,42 @@ fun AppUpdateNotificationDialog(
 
             // Selected APK Asset summary
             updateState.selectedApkAsset?.let { asset ->
-                Row(
+                val archLabel = remember(asset.name) {
+                    ApkAssetSelector.describeAssetArchitecture(asset.name)
+                }
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PrismBadge(
+                            text = "Device ABI: $archLabel",
+                            color = colors.textSecondary,
+                            containerColor = colors.surfaceSubtle,
+                            modifier = Modifier.testTag("update_dialog_asset_abi")
+                        )
+                        if (asset.sizeBytes > 0L) {
+                            Text(
+                                text = formatFileSizeMb(asset.sizeBytes),
+                                color = colors.textSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = JetBrainsMonoFontFamily
+                            )
+                        }
+                    }
                     Text(
                         text = asset.name,
                         color = colors.textMuted,
                         fontSize = 11.sp,
                         fontFamily = JetBrainsMonoFontFamily,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        overflow = TextOverflow.Ellipsis
                     )
-                    if (asset.sizeBytes > 0L) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = formatFileSizeMb(asset.sizeBytes),
-                            color = colors.textSecondary,
-                            fontSize = 11.sp,
-                            fontFamily = JetBrainsMonoFontFamily
-                        )
-                    }
                 }
             }
 
@@ -571,8 +585,9 @@ fun AppUpdateNotificationDialog(
                             style = PrismButtonStyle.TONAL,
                             enabled = !isVerifying,
                             onClick = onLater,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(0.75f)
                                 .testTag("update_dialog_later_button")
                         )
                         PrismButton(
@@ -581,8 +596,9 @@ fun AppUpdateNotificationDialog(
                             style = PrismButtonStyle.PRIMARY,
                             enabled = !isVerifying,
                             onClick = onUpdateNow,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(1.25f)
                                 .testTag("update_dialog_update_now_button")
                         )
                     }
@@ -993,8 +1009,9 @@ fun SettingsUpdateSectionCard(
                     style = if (updateState.isUpdateAvailable) PrismButtonStyle.TONAL else PrismButtonStyle.PRIMARY,
                     enabled = !isChecking && !isDownloading,
                     onClick = onCheckForUpdates,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(1.05f)
                         .testTag("settings_check_updates_button")
                 )
 
@@ -1005,8 +1022,9 @@ fun SettingsUpdateSectionCard(
                             icon = ImageVector.vectorResource(R.drawable.ic_m_open_in_new),
                             style = PrismButtonStyle.PRIMARY,
                             onClick = onOpenGitHubReleasePage,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(0.95f)
                                 .testTag("settings_open_github_release_button")
                         )
                     } else {
@@ -1024,8 +1042,9 @@ fun SettingsUpdateSectionCard(
                                 onOpenReleaseDialog()
                                 onUpdateNow()
                             },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(0.95f)
                                 .testTag("settings_update_now_button")
                         )
                     }

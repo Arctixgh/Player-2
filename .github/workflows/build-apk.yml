@@ -106,25 +106,27 @@ jobs:
             echo "STORE_PASSWORD=${STORE_PASSWORD}" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=${KEY_PASSWORD}" >> "$GITHUB_ENV"
             echo "custom_secrets=true" >> "$GITHUB_OUTPUT"
+            echo "enabled=true (custom upload keystore)" >> "$GITHUB_OUTPUT"
             echo "Release signing keystore restored from repository UPLOAD_KEYSTORE_BASE64 secret."
           elif [ -f "./my-upload-key.jks" ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
             echo "KEYSTORE_PATH=$(pwd)/my-upload-key.jks" >> "$GITHUB_ENV"
             echo "STORE_PASSWORD=${STORE_PASSWORD}" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=${KEY_PASSWORD}" >> "$GITHUB_ENV"
             echo "custom_secrets=true" >> "$GITHUB_OUTPUT"
+            echo "enabled=true (repository upload keystore)" >> "$GITHUB_OUTPUT"
             echo "Using repository ./my-upload-key.jks with provided store/key password secrets."
           else
-            echo "Custom release secrets not configured; generating automatic CI release signing key..."
-            KEYSTORE_OUT="${RUNNER_TEMP}/my-upload-key.jks"
-            keytool -genkeypair -v -keystore "$KEYSTORE_OUT" \
-              -alias upload -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "prismplay123" -keypass "prismplay123" \
-              -dname "CN=PrismPlay Release, OU=Mobile, O=PrismPlay, L=San Francisco, S=CA, C=US"
-            echo "KEYSTORE_PATH=${KEYSTORE_OUT}" >> "$GITHUB_ENV"
-            echo "STORE_PASSWORD=prismplay123" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=prismplay123" >> "$GITHUB_ENV"
+            # Never generate a random ephemeral keystore per CI run: doing so gives every build
+            # a different signing certificate and breaks in-place Android APK updates.
+            # Instead, fall back deterministically to the project's restored ./debug.keystore
+            # (configured automatically by app/build.gradle.kts when KEYSTORE_PATH is unset).
+            if [ ! -f "./debug.keystore" ] || [ ! -s "./debug.keystore" ]; then
+              echo "::error::Deterministic fallback keystore ./debug.keystore is missing."
+              exit 1
+            fi
             echo "custom_secrets=false" >> "$GITHUB_OUTPUT"
-            echo "Generated CI release keystore at ${KEYSTORE_OUT}."
+            echo "enabled=true (deterministic project keystore)" >> "$GITHUB_OUTPUT"
+            echo "Custom release secrets not configured; signing release builds with deterministic project keystore (./debug.keystore)."
           fi
 
       - name: Build debug APK
@@ -172,6 +174,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          APKSIGNER_BIN=$(ls -1 "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          EXPECTED_DIGEST=""
+
           for f in \
             "app/build/outputs/apk/release/app-arm64-v8a-release.apk" \
             "app/build/outputs/apk/release/app-armeabi-v7a-release.apk" \
@@ -182,6 +187,20 @@ jobs:
               exit 1
             fi
             echo "Verified ${f}: $(wc -c < "$f") bytes"
+            if [[ "$f" == *.apk ]] && [ -n "$APKSIGNER_BIN" ]; then
+              CERT_SHA256=$("$APKSIGNER_BIN" verify --print-certs "$f" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)
+              echo "  Signer SHA-256: ${CERT_SHA256:-unknown}"
+              if [ -z "$CERT_SHA256" ]; then
+                echo "::error::Release APK has no valid signing certificate: ${f}"
+                exit 1
+              fi
+              if [ -z "$EXPECTED_DIGEST" ]; then
+                EXPECTED_DIGEST="$CERT_SHA256"
+              elif [ "$CERT_SHA256" != "$EXPECTED_DIGEST" ]; then
+                echo "::error::Signing certificate mismatch on ${f}: expected ${EXPECTED_DIGEST}, got ${CERT_SHA256}"
+                exit 1
+              fi
+            fi
           done
 
       - name: Upload release APKs artifact

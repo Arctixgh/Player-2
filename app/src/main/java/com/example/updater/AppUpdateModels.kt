@@ -360,6 +360,19 @@ object ApkAssetSelector {
         }
         return matched
     }
+
+    fun describeAssetArchitecture(assetName: String): String {
+        val lower = assetName.lowercase(Locale.US)
+        if (lower.contains("universal") || lower.contains("all")) return "Universal"
+        val detected = detectAssetAbis(lower)
+        return when {
+            "arm64-v8a" in detected -> "arm64-v8a (64-bit)"
+            "armeabi-v7a" in detected -> "armeabi-v7a (32-bit)"
+            "x86_64" in detected -> "x86_64"
+            "x86" in detected -> "x86"
+            else -> "Universal"
+        }
+    }
 }
 
 sealed class ApkVerificationResult {
@@ -438,7 +451,7 @@ class AndroidApkPackageVerifier(
                 val matchesCertificate = archiveCertDigests.any { it in installedCertDigests }
                 if (!matchesCertificate) {
                     return ApkVerificationResult.Invalid(
-                        "Incompatible signing certificate: The downloaded APK was signed with a different key than the installed app."
+                        "Incompatible signing certificate: The downloaded APK was signed with a different key than the installed app. Open the GitHub Release page to download and clean-install this release once (uninstall the old build first if Android blocks the update)."
                     )
                 }
             } else if (!hasApkSignatureSchemeBlockOrMetaInf(apkFile)) {

@@ -36,7 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class LiveDeckAndUpdateUiRobolectricTest {
 
     @get:Rule
@@ -344,5 +344,58 @@ class LiveDeckAndUpdateUiRobolectricTest {
     @Config(qualifiers = "w280dp-h640dp-xhdpi")
     fun `home settings button stacks cleanly and stays clickable on ultra-narrow 280dp split-screen`() {
         verifyHomeHeaderSettingsVisible(screenLabel = "Ultra-narrow 280dp", fontScaleOverride = 1.2f)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun `update notification dialog displays device ABI badge and full action buttons on 320dp phone`() {
+        val asset = GitHubReleaseAsset(
+            name = "PrismPlay-v3.41.2-armeabi-v7a-release-build-95.apk",
+            downloadUrl = "https://github.com/Arctixgh/Player-2/releases/download/v3.41.2/PrismPlay-v3.41.2-armeabi-v7a-release-build-95.apk",
+            contentType = "application/vnd.android.package-archive",
+            sizeBytes = 6_180_000L
+        )
+        val release = GitHubReleaseInfo(
+            tagName = "v3.41.2",
+            versionName = "3.41.2",
+            title = "PrismPlay v3.41.2 (Build #95)",
+            changelog = "- Fixed release signing key consistency\n- Improved updater dialog layout",
+            publishedAtIso = "2026-12-16T05:00:00Z",
+            formattedReleaseDate = "Dec 16, 2026",
+            htmlUrl = "https://github.com/Arctixgh/Player-2/releases/tag/v3.41.2",
+            isDraft = false,
+            isPrerelease = false,
+            assets = listOf(asset)
+        )
+
+        composeTestRule.setContent {
+            ApexPlayerTheme {
+                com.example.updater.AppUpdateNotificationDialog(
+                    updateState = AppUpdateUiState(
+                        installedVersionName = "3.41.1",
+                        installedVersionCode = 94,
+                        latestAvailableVersion = "3.41.2",
+                        latestRelease = release,
+                        selectedApkAsset = asset,
+                        status = UpdateCheckStatus.UpdateAvailable(release, asset),
+                        showUpdatePromptDialog = true
+                    ),
+                    onUpdateNow = {},
+                    onLater = {},
+                    onRetryDownload = {},
+                    onCancelDownload = {},
+                    onOpenInstallPermissionSettings = {},
+                    onOpenGitHubRelease = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val dialogBounds = composeTestRule.onNodeWithTag("app_update_notification_dialog", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+        assertNodeWithinContainer("update_dialog_asset_abi", dialogBounds.left, dialogBounds.right, "Device ABI badge")
+        assertNodeWithinContainer("update_dialog_later_button", dialogBounds.left, dialogBounds.right, "Later button")
+        assertNodeWithinContainer("update_dialog_update_now_button", dialogBounds.left, dialogBounds.right, "Update Now button")
     }
 }

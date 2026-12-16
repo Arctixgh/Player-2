@@ -418,12 +418,12 @@ fun PrismButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     style: PrismButtonStyle = PrismButtonStyle.PRIMARY,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
 ) {
     val colors = PrismTheme.colors
     val visualStyle = PrismTheme.visualStyle
     val shape = RoundedCornerShape(12.dp)
-    val contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
     val brutalShadowModifier = modifier.prismVisualShadow(
         visualStyle = visualStyle,
         shape = shape,

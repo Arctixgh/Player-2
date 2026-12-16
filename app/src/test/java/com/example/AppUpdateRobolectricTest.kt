@@ -38,7 +38,7 @@ import java.io.InputStream
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class AppUpdateRobolectricTest {
 
     private class FakeUpdateTransport(
@@ -813,6 +813,48 @@ class AppUpdateRobolectricTest {
         assertEquals(listOf("4.8.0"), raceNotifier.postedVersions)
         assertEquals("4.8.0", raceManager.uiState.value.lastNotifiedVersion)
         raceManager.shutdown()
+    }
+
+    @Test
+    fun `test ABI asset selection picks matching architecture for 64-bit, 32-bit, and x86 devices`() {
+        val multiAbiJson = sampleReleaseJson(
+            tagName = "v3.41.2-build.95.1",
+            assetsJson = """
+                [
+                  {
+                    "name": "PrismPlay-v3.41.2-universal-release-build-95.apk",
+                    "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v3.41.2/PrismPlay-v3.41.2-universal-release-build-95.apk",
+                    "content_type": "application/vnd.android.package-archive",
+                    "size": 8700000
+                  },
+                  {
+                    "name": "PrismPlay-v3.41.2-arm64-v8a-release-build-95.apk",
+                    "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v3.41.2/PrismPlay-v3.41.2-arm64-v8a-release-build-95.apk",
+                    "content_type": "application/vnd.android.package-archive",
+                    "size": 6000000
+                  },
+                  {
+                    "name": "PrismPlay-v3.41.2-armeabi-v7a-release-build-95.apk",
+                    "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v3.41.2/PrismPlay-v3.41.2-armeabi-v7a-release-build-95.apk",
+                    "content_type": "application/vnd.android.package-archive",
+                    "size": 5900000
+                  }
+                ]
+            """.trimIndent()
+        )
+        val assets = GitHubReleaseParser.parseReleaseJson(multiAbiJson)!!.assets
+
+        val arm64Pick = ApkAssetSelector.selectBestApkAsset(assets, listOf("arm64-v8a", "armeabi-v7a"))
+        assertEquals("PrismPlay-v3.41.2-arm64-v8a-release-build-95.apk", arm64Pick?.name)
+        assertEquals("arm64-v8a (64-bit)", ApkAssetSelector.describeAssetArchitecture(arm64Pick!!.name))
+
+        val arm32Pick = ApkAssetSelector.selectBestApkAsset(assets, listOf("armeabi-v7a", "armeabi"))
+        assertEquals("PrismPlay-v3.41.2-armeabi-v7a-release-build-95.apk", arm32Pick?.name)
+        assertEquals("armeabi-v7a (32-bit)", ApkAssetSelector.describeAssetArchitecture(arm32Pick!!.name))
+
+        val x86Pick = ApkAssetSelector.selectBestApkAsset(assets, listOf("x86_64", "x86"))
+        assertEquals("PrismPlay-v3.41.2-universal-release-build-95.apk", x86Pick?.name)
+        assertEquals("Universal", ApkAssetSelector.describeAssetArchitecture(x86Pick!!.name))
     }
 }
 
