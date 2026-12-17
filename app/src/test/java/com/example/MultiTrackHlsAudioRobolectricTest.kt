@@ -1,18 +1,27 @@
 package com.example
 
 import android.content.Context
+import android.net.Uri
+import android.os.Looper
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.common.util.TimestampAdjuster
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import androidx.media3.datasource.BaseDataSource
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.hls.DefaultHlsExtractorFactory
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
@@ -25,13 +34,15 @@ import com.example.player.MultiTrackTsHlsChunkExtractor
 import com.example.player.PrismMediaSourceFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.EOFException
+import java.io.FileNotFoundException
+import java.time.Duration
 
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
@@ -66,11 +77,11 @@ class MultiTrackHlsAudioRobolectricTest {
 
     @Test
     fun `multi-track hls extractor exposes both eng and hin muxed aac streams unlike default hls factory`() {
-        val tsBytes = buildDualAudioHevcTsStream()
-        val uri = android.net.Uri.parse("http://192.168.1.16:8000/hls/-1003513249533/segment_000162.ts")
+        val tsBytes = buildDualAudioHevcTsStream(includeHindiAudioFrames = true)
+        val uri = Uri.parse("http://192.168.1.16:8000/hls/-1003513249533/segment_000162.ts")
         val playlistFormat = Format.Builder()
-            .setSampleMimeType(MimeTypes.VIDEO_H265)
-            .setCodecs("hvc1.2.4.L120.90,mp4a.40.2")
+            .setSampleMimeType(MimeTypes.VIDEO_H264)
+            .setCodecs("avc1.42C01F,mp4a.40.2")
             .build()
 
         // Control check: stock Media3 DefaultHlsExtractorFactory (MODE_HLS) collapses both AAC PIDs
@@ -90,7 +101,9 @@ class MultiTrackHlsAudioRobolectricTest {
         while (stockExtractor.read(stockInput)) {
             // drain
         }
-        val stockAudioTracks = stockOutput.tracks.values.filter { it.type == C.TRACK_TYPE_AUDIO }
+        val stockAudioTracks = stockOutput.tracks.values.filter {
+            it.lastFormat?.sampleMimeType?.let(MimeTypes::isAudio) == true
+        }
         assertEquals(
             "Stock DefaultHlsExtractorFactory collapses same-streamType AAC tracks to 1",
             1,
@@ -120,14 +133,165 @@ class MultiTrackHlsAudioRobolectricTest {
         }
         assertTrue(multiOutput.ended)
 
-        val videoTracks = multiOutput.tracks.values.filter { it.type == C.TRACK_TYPE_VIDEO }
-        val audioTracks = multiOutput.tracks.values.filter { it.type == C.TRACK_TYPE_AUDIO }
+        val videoTracks = multiOutput.tracks.values.filter {
+            it.lastFormat?.sampleMimeType?.let(MimeTypes::isVideo) == true
+        }
+        val audioTracks = multiOutput.tracks.values.filter {
+            it.lastFormat?.sampleMimeType?.let(MimeTypes::isAudio) == true
+        }
         assertEquals(1, videoTracks.size)
         assertEquals(2, audioTracks.size)
 
         val languages = audioTracks.mapNotNull { it.lastFormat?.language }.toSet()
         assertTrue("Expected English audio track, got $languages", "en" in languages || "eng" in languages)
         assertTrue("Expected Hindi audio track, got $languages", "hi" in languages || "hin" in languages)
+    }
+
+    @Test
+    fun `end-to-end exoplayer hls media source surfaces both eng and hin audio tracks and switches tracks`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val playlistUrl = "http://192.168.1.16:8000/hls/-1003513249533/index.m3u8"
+        val seg1Url = "http://192.168.1.16:8000/hls/-1003513249533/segment_000162.ts"
+        val seg2Url = "http://192.168.1.16:8000/hls/-1003513249533/segment_000163.ts"
+        val playlistBody = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-TARGETDURATION:4
+            #EXT-X-MEDIA-SEQUENCE:162
+            #EXTINF:4.0,
+            segment_000162.ts
+            #EXTINF:4.0,
+            segment_000163.ts
+            #EXT-X-ENDLIST
+        """.trimIndent().toByteArray()
+        val tsBytes = buildDualAudioHevcTsStream(includeHindiAudioFrames = true)
+
+        val dataSourceFactory = InMemoryHttpDataSourceFactory(
+            mapOf(
+                playlistUrl to playlistBody,
+                seg1Url to tsBytes,
+                seg2Url to tsBytes
+            )
+        )
+
+        val trackSelector = DefaultTrackSelector(context)
+        val player = ExoPlayer.Builder(context, buildTestRenderersFactory())
+            .setTrackSelector(trackSelector)
+            .setMediaSourceFactory(PrismMediaSourceFactory(dataSourceFactory, DefaultExtractorsFactory()))
+            .build()
+        var playerError: Throwable? = null
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                playerError = error
+            }
+        })
+        try {
+            player.setMediaItem(MediaItem.fromUri(playlistUrl))
+            player.prepare()
+
+            val deadline = System.currentTimeMillis() + 5_000L
+            while (player.playbackState != Player.STATE_READY && playerError == null && System.currentTimeMillis() < deadline) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+                Thread.sleep(5)
+            }
+            playerError?.let { throw AssertionError("ExoPlayer failed preparing stream: ${it.message}", it) }
+            assertEquals("Expected ExoPlayer to prepare multi-track HLS TS stream", Player.STATE_READY, player.playbackState)
+
+            val audioGroups = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+            val audioFormats = audioGroups.flatMap { g -> (0 until g.length).map { g.getTrackFormat(it) } }
+            val audioLanguages = audioFormats.mapNotNull { it.language }.toSet()
+
+            assertEquals("Expected 2 separate muxed audio tracks in ExoPlayer, got $audioFormats", 2, audioFormats.size)
+            assertTrue("Expected English in $audioLanguages", "en" in audioLanguages || "eng" in audioLanguages)
+            assertTrue("Expected Hindi in $audioLanguages", "hi" in audioLanguages || "hin" in audioLanguages)
+
+            // Switch to Hindi and verify selection moves to the Hindi TrackGroup
+            val hinGroup = audioGroups.first { g ->
+                (0 until g.length).any { idx -> g.getTrackFormat(idx).language in setOf("hi", "hin") }
+            }
+            val hinIndex = (0 until hinGroup.length).first { idx ->
+                hinGroup.getTrackFormat(idx).language in setOf("hi", "hin")
+            }
+            trackSelector.parameters = trackSelector.parameters.buildUpon()
+                .setOverrideForType(TrackSelectionOverride(hinGroup.mediaTrackGroup, hinIndex))
+                .build()
+            val switchDeadline = System.currentTimeMillis() + 1_000L
+            while (System.currentTimeMillis() < switchDeadline) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+                val curSel = player.currentTracks.groups
+                    .filter { it.type == C.TRACK_TYPE_AUDIO }
+                    .flatMap { g -> (0 until g.length).filter { g.isTrackSelected(it) }.map { g.getTrackFormat(it) } }
+                if (curSel.any { it.language in setOf("hi", "hin") }) break
+                Thread.sleep(5)
+            }
+
+            val selectedAudio = player.currentTracks.groups
+                .filter { it.type == C.TRACK_TYPE_AUDIO }
+                .flatMap { g -> (0 until g.length).filter { g.isTrackSelected(it) }.map { g.getTrackFormat(it) } }
+            assertEquals(1, selectedAudio.size)
+            assertTrue("Expected Hindi track selected, got $selectedAudio", selectedAudio.first().language in setOf("hi", "hin"))
+        } finally {
+            player.release()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun `end-to-end exoplayer prepares without stalling when secondary PMT audio PID has zero frames in initial segment`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val playlistUrl = "http://192.168.1.16:8000/hls/sparse-audio/index.m3u8"
+        val seg1Url = "http://192.168.1.16:8000/hls/sparse-audio/segment_000001.ts"
+        val playlistBody = """
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-TARGETDURATION:4
+            #EXT-X-MEDIA-SEQUENCE:1
+            #EXTINF:4.0,
+            segment_000001.ts
+            #EXT-X-ENDLIST
+        """.trimIndent().toByteArray()
+        val silentHindiTs = buildDualAudioHevcTsStream(includeHindiAudioFrames = false)
+
+        val dataSourceFactory = InMemoryHttpDataSourceFactory(
+            mapOf(
+                playlistUrl to playlistBody,
+                seg1Url to silentHindiTs
+            )
+        )
+
+        val player = ExoPlayer.Builder(context, buildTestRenderersFactory())
+            .setMediaSourceFactory(PrismMediaSourceFactory(dataSourceFactory, DefaultExtractorsFactory()))
+            .build()
+        var playerError: Throwable? = null
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                playerError = error
+            }
+        })
+        try {
+            player.setMediaItem(MediaItem.fromUri(playlistUrl))
+            player.prepare()
+
+            val deadline = System.currentTimeMillis() + 5_000L
+            while (player.playbackState != Player.STATE_READY && playerError == null && System.currentTimeMillis() < deadline) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+                Thread.sleep(5)
+            }
+            playerError?.let { throw AssertionError("ExoPlayer failed preparing sparse stream: ${it.message}", it) }
+            assertEquals("Expected ExoPlayer to finish preparing even with sparse secondary audio", Player.STATE_READY, player.playbackState)
+
+            val audioFormats = player.currentTracks.groups
+                .filter { it.type == C.TRACK_TYPE_AUDIO }
+                .flatMap { g -> (0 until g.length).map { g.getTrackFormat(it) } }
+            val audioLanguages = audioFormats.mapNotNull { it.language }.toSet()
+
+            assertEquals("Expected both PMT audio tracks to be listed", 2, audioFormats.size)
+            assertTrue("Expected English in $audioLanguages", "en" in audioLanguages || "eng" in audioLanguages)
+            assertTrue("Expected Hindi in $audioLanguages", "hi" in audioLanguages || "hin" in audioLanguages)
+        } finally {
+            player.release()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
     }
 
     @Test
@@ -158,14 +322,64 @@ class MultiTrackHlsAudioRobolectricTest {
             assertEquals("AAC Audio 3", manager.formatAudioTrackDisplayName(unknownFormat, 3))
         } finally {
             manager.release()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    private fun buildTestRenderersFactory(): androidx.media3.exoplayer.RenderersFactory {
+        return androidx.media3.exoplayer.RenderersFactory { _, _, _, _, _ ->
+            arrayOf(
+                TestTrackAcceptingRenderer(C.TRACK_TYPE_VIDEO),
+                TestTrackAcceptingRenderer(C.TRACK_TYPE_AUDIO)
+            )
+        }
+    }
+
+    private class TestTrackAcceptingRenderer(trackType: Int) :
+        androidx.media3.exoplayer.BaseRenderer(trackType) {
+        private var ended = false
+        private val buffer = androidx.media3.decoder.DecoderInputBuffer(
+            androidx.media3.decoder.DecoderInputBuffer.BUFFER_REPLACEMENT_MODE_NORMAL
+        )
+
+        override fun getName(): String = "TestRenderer-$trackType"
+
+        override fun supportsFormat(format: Format): Int {
+            val isMatch = MimeTypes.getTrackType(format.sampleMimeType) == trackType
+            return if (isMatch) {
+                androidx.media3.exoplayer.RendererCapabilities.create(C.FORMAT_HANDLED)
+            } else {
+                androidx.media3.exoplayer.RendererCapabilities.create(C.FORMAT_UNSUPPORTED_TYPE)
+            }
+        }
+
+        override fun isReady(): Boolean = true
+
+        override fun isEnded(): Boolean = ended
+
+        override fun onPositionReset(positionUs: Long, joining: Boolean) {
+            ended = false
+        }
+
+        override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+            if (ended) return
+            while (!ended) {
+                val holder = formatHolder
+                holder.clear()
+                when (readSource(holder, buffer, 0)) {
+                    C.RESULT_BUFFER_READ -> if (buffer.isEndOfStream) ended = true
+                    C.RESULT_FORMAT_READ -> Unit
+                    else -> break
+                }
+            }
         }
     }
 
     // -----------------------------------------------------------------------------------------
-    // Synthetic 188-byte MPEG-TS stream builder (PAT + PMT + HEVC video + eng AAC + hin AAC)
+    // Synthetic 188-byte MPEG-TS stream builder (PAT + PMT + AVC video + eng AAC + hin AAC)
     // -----------------------------------------------------------------------------------------
 
-    private fun buildDualAudioHevcTsStream(): ByteArray {
+    private fun buildDualAudioHevcTsStream(includeHindiAudioFrames: Boolean): ByteArray {
         val packets = mutableListOf<ByteArray>()
 
         // 1. PAT (PID 0): program 1 -> PMT PID 0x1000
@@ -180,15 +394,15 @@ class MultiTrackHlsAudioRobolectricTest {
         )
         packets.add(wrapPsiTsPacket(pid = 0x0000, sectionWithoutCrc = patBody, cc = 0))
 
-        // 2. PMT (PID 0x1000): PCR PID 0x0100; HEVC 0x24 @ 0x0100; AAC 0x0F (eng) @ 0x0101; AAC 0x0F (hin) @ 0x0102
+        // 2. PMT (PID 0x1000): PCR PID 0x0100; AVC 0x1B @ 0x0100; AAC 0x0F (eng) @ 0x0101; AAC 0x0F (hin) @ 0x0102
         val pmtBodyAfterLength = byteArrayOf(
             0x00, 0x01,             // program_number = 1
             0xC1.toByte(),          // version 0, current_next=1
             0x00, 0x00,             // section_number=0, last_section_number=0
             0xE1.toByte(), 0x00,    // PCR_PID = 0x0100
             0xF0.toByte(), 0x00,    // program_info_length = 0
-            // Stream 0: HEVC (0x24) on PID 0x0100
-            0x24, 0xE1.toByte(), 0x00, 0xF0.toByte(), 0x00,
+            // Stream 0: H.264/AVC (0x1B) on PID 0x0100
+            0x1B, 0xE1.toByte(), 0x00, 0xF0.toByte(), 0x00,
             // Stream 1: AAC ADTS (0x0F) on PID 0x0101 with ISO_639_language_descriptor("eng")
             0x0F, 0xE1.toByte(), 0x01, 0xF0.toByte(), 0x06,
             0x0A, 0x04, 'e'.code.toByte(), 'n'.code.toByte(), 'g'.code.toByte(), 0x00,
@@ -204,28 +418,37 @@ class MultiTrackHlsAudioRobolectricTest {
         ) + pmtBodyAfterLength
         packets.add(wrapPsiTsPacket(pid = 0x1000, sectionWithoutCrc = pmtPayload, cc = 0))
 
-        // 3. Minimal PES packets so AdtsReader & H265Reader observe samples and emit TrackOutput formats
+        // 3. Valid H.264 SPS + PPS + IDR + AUD so H264Reader emits a real video Format
+        val h264AnnexB = byteArrayOf(
+            0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0xC0.toByte(), 0x1F,
+            0xDA.toByte(), 0x01, 0x40, 0x16, 0xEC.toByte(), 0x04, 0x40, 0x00,
+            0x00, 0x03, 0x00, 0x40, 0x00, 0x00, 0x0C, 0x03, 0xC6.toByte(), 0x0C, 0x92.toByte(),
+            0x00, 0x00, 0x00, 0x01, 0x68, 0xCE.toByte(), 0x38, 0x80.toByte(),
+            0x00, 0x00, 0x00, 0x01, 0x65, 0x88.toByte(), 0x84.toByte(), 0x21, 0xA0.toByte()
+        )
+        packets.add(wrapPesTsPacket(pid = 0x0100, streamId = 0xE0, pts90k = 90_000L, payload = h264AnnexB, cc = 0))
+        val h264Aud = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x09, 0xF0.toByte())
+        packets.add(wrapPesTsPacket(pid = 0x0100, streamId = 0xE0, pts90k = 93_003L, payload = h264Aud, cc = 1))
+
+        // 4. Minimal PES packets for eng AAC (always) and hin AAC (conditional)
         val adtsFrame = buildMinimalAdtsFrame()
         packets.add(wrapPesTsPacket(pid = 0x0101, streamId = 0xC0, pts90k = 90_000L, payload = adtsFrame + adtsFrame, cc = 0))
-        packets.add(wrapPesTsPacket(pid = 0x0102, streamId = 0xC1, pts90k = 90_000L, payload = adtsFrame + adtsFrame, cc = 0))
         packets.add(wrapPesTsPacket(pid = 0x0101, streamId = 0xC0, pts90k = 91_920L, payload = adtsFrame, cc = 1))
-        packets.add(wrapPesTsPacket(pid = 0x0102, streamId = 0xC1, pts90k = 91_920L, payload = adtsFrame, cc = 1))
-
-        // Emit 6 TS packets total so TsExtractor.sniff() (which requires 5 sync bytes) also succeeds
-        val dummyVideoPes = byteArrayOf(0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0x0C, 0x01)
-        packets.add(wrapPesTsPacket(pid = 0x0100, streamId = 0xE0, pts90k = 90_000L, payload = dummyVideoPes, cc = 0))
+        if (includeHindiAudioFrames) {
+            packets.add(wrapPesTsPacket(pid = 0x0102, streamId = 0xC1, pts90k = 90_000L, payload = adtsFrame + adtsFrame, cc = 0))
+            packets.add(wrapPesTsPacket(pid = 0x0102, streamId = 0xC1, pts90k = 91_920L, payload = adtsFrame, cc = 1))
+        }
 
         return packets.fold(ByteArray(0)) { acc, p -> acc + p }
     }
 
     private fun buildMinimalAdtsFrame(): ByteArray {
-        // 7-byte ADTS header for AAC-LC, 48kHz (idx=3), stereo (ch=2), frame length=16 bytes + 9 padding bytes
         val frameLen = 16
         return byteArrayOf(
             0xFF.toByte(),
             0xF1.toByte(),
             0x4C.toByte(), // profile AAC-LC (1), freq_idx 3 (48kHz), ch top bit 0
-            0x80.toByte(), // ch bottom bits 2 (stereo) -> 10_00_0000
+            0x80.toByte(), // ch bottom bits 2 (stereo)
             ((frameLen shr 3) and 0xFF).toByte(),
             (((frameLen and 0x07) shl 5) or 0x1F).toByte(),
             0xFC.toByte(),
@@ -283,7 +506,6 @@ class MultiTrackHlsAudioRobolectricTest {
             pkt[3] = (0x10 or (cc and 0x0F)).toByte()
             fullPes.copyInto(pkt, destinationOffset = 4, startIndex = 0, endIndex = minOf(fullPes.size, 184))
         } else {
-            // Adaptation field stuffing before PES payload
             pkt[3] = (0x30 or (cc and 0x0F)).toByte()
             val adaptationLength = stuffingNeeded - 1
             pkt[4] = adaptationLength.toByte()
@@ -296,6 +518,47 @@ class MultiTrackHlsAudioRobolectricTest {
             fullPes.copyInto(pkt, destinationOffset = 4 + stuffingNeeded)
         }
         return pkt
+    }
+
+    private class InMemoryHttpDataSourceFactory(
+        private val resources: Map<String, ByteArray>
+    ) : DataSource.Factory {
+        override fun createDataSource(): DataSource = object : BaseDataSource(true) {
+            private var uri: Uri? = null
+            private var data: ByteArray? = null
+            private var pos = 0
+
+            override fun open(dataSpec: DataSpec): Long {
+                transferInitializing(dataSpec)
+                val key = dataSpec.uri.toString()
+                val bytes = resources[key] ?: throw FileNotFoundException("No resource for $key")
+                uri = dataSpec.uri
+                data = bytes
+                pos = dataSpec.position.toInt().coerceIn(0, bytes.size)
+                transferStarted(dataSpec)
+                return (bytes.size - pos).toLong()
+            }
+
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (length == 0) return 0
+                val bytes = data ?: return C.RESULT_END_OF_INPUT
+                if (pos >= bytes.size) return C.RESULT_END_OF_INPUT
+                val count = minOf(length, bytes.size - pos)
+                System.arraycopy(bytes, pos, buffer, offset, count)
+                pos += count
+                bytesTransferred(count)
+                return count
+            }
+
+            override fun getUri(): Uri? = uri
+
+            override fun close() {
+                uri = null
+                data = null
+                pos = 0
+                transferEnded()
+            }
+        }
     }
 
     private class RecordingTrackOutput(val id: Int, val type: Int) : TrackOutput {
