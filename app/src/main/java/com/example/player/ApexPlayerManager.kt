@@ -16,6 +16,7 @@ import android.os.Build
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
@@ -27,6 +28,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -36,7 +38,6 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
@@ -399,7 +400,7 @@ class ApexPlayerManager(private val context: Context) {
             .setConstantBitrateSeekingAlwaysEnabled(true)
 
         val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
-        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
+        val mediaSourceFactory = PrismMediaSourceFactory(dataSourceFactory, extractorsFactory)
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(4))
 
         val drmProvider = buildDrmSessionManagerProvider(
@@ -1657,6 +1658,8 @@ class ApexPlayerManager(private val context: Context) {
             positionMs = safeStartPos
         )
 
+        val isNewMediaUri = effectiveUri != _uiState.value.uri
+
         _uiState.update {
             it.copy(
                 uri = effectiveUri,
@@ -1706,6 +1709,9 @@ class ApexPlayerManager(private val context: Context) {
                 .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !defaultSubtitlesEnabled && externalSubtitleUri == null)
                 .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+            if (isNewMediaUri) {
+                paramsBuilder.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            }
             if (preferredAudioLanguageCode.isNotBlank()) {
                 paramsBuilder.setPreferredAudioLanguage(preferredAudioLanguageCode)
             } else {
@@ -2494,32 +2500,60 @@ class ApexPlayerManager(private val context: Context) {
         if (isReleased) return
         try {
             val tracks = player.currentTracks
-            for ((groupIndex, group) in tracks.groups.withIndex()) {
-                if (group.type == C.TRACK_TYPE_AUDIO && groupIndex >= 0) {
+            var matchedGroup: Tracks.Group? = null
+            var matchedTrackIndex = -1
+
+            // First pass: exact synthetic slot ID ("audio_<group>_<track>") or unique format ID
+            loop@ for ((groupIndex, group) in tracks.groups.withIndex()) {
+                if (group.type == C.TRACK_TYPE_AUDIO) {
                     for (i in 0 until group.length) {
                         val format = group.getTrackFormat(i)
                         val fallbackId = "audio_${groupIndex}_$i"
-                        if (format.id == trackItem.id ||
-                            fallbackId == trackItem.id ||
-                            (format.label == trackItem.name && format.language == trackItem.language)
+                        if (fallbackId == trackItem.id ||
+                            (!format.id.isNullOrBlank() && format.id == trackItem.id)
                         ) {
-                            trackSelector.parameters = trackSelector.parameters.buildUpon()
-                                .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i))
-                                .build()
-                            format.language?.takeIf { it.isNotBlank() }?.let { lang ->
-                                onAudioLanguageSelected?.invoke(lang)
-                            }
-                            AppLogger.info(
-                                category = LogCategory.TRACK,
-                                component = "AudioTrack",
-                                message = "Switched audio track -> ${trackItem.name} (${trackItem.language ?: "auto"})"
-                            )
-                            refreshTrackInformation(player.currentTracks)
-                            syncDiagnosticSnapshot()
-                            return
+                            matchedGroup = group
+                            matchedTrackIndex = i
+                            break@loop
                         }
                     }
                 }
+            }
+
+            // Second pass: explicit metadata label + language fallback
+            if (matchedGroup == null && !trackItem.language.isNullOrBlank()) {
+                loop@ for (group in tracks.groups) {
+                    if (group.type == C.TRACK_TYPE_AUDIO) {
+                        for (i in 0 until group.length) {
+                            val format = group.getTrackFormat(i)
+                            if (format.label != null &&
+                                format.label == trackItem.name &&
+                                format.language == trackItem.language
+                            ) {
+                                matchedGroup = group
+                                matchedTrackIndex = i
+                                break@loop
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (matchedGroup != null && matchedTrackIndex >= 0) {
+                val format = matchedGroup.getTrackFormat(matchedTrackIndex)
+                trackSelector.parameters = trackSelector.parameters.buildUpon()
+                    .setOverrideForType(TrackSelectionOverride(matchedGroup.mediaTrackGroup, matchedTrackIndex))
+                    .build()
+                format.language?.takeIf { it.isNotBlank() }?.let { lang ->
+                    onAudioLanguageSelected?.invoke(lang)
+                }
+                AppLogger.info(
+                    category = LogCategory.TRACK,
+                    component = "AudioTrack",
+                    message = "Switched audio track -> ${trackItem.name} (${trackItem.language ?: "auto"})"
+                )
+                refreshTrackInformation(player.currentTracks)
+                syncDiagnosticSnapshot()
             }
         } catch (t: Throwable) {
             AppLogger.error(LogCategory.TRACK, "AudioTrack", "Failed switching audio track", throwable = t)
@@ -2899,14 +2933,16 @@ class ApexPlayerManager(private val context: Context) {
                 C.TRACK_TYPE_AUDIO -> {
                     for (i in 0 until group.length) {
                         val format = group.getTrackFormat(i)
-                        val codecTag = formatAudioCodecLabel(format.sampleMimeType)
-                        val trackName = format.label
-                            ?: format.language
-                            ?: codecTag.takeIf { it != "--" }?.let { "$it Audio ${audioList.size + 1}" }
-                            ?: "Audio Track ${audioList.size + 1}"
+                        val trackName = formatAudioTrackDisplayName(format, audioList.size + 1)
+                        val rawId = format.id?.takeIf { it.isNotBlank() }
+                        val uniqueId = if (rawId != null && audioList.none { it.id == rawId }) {
+                            rawId
+                        } else {
+                            "audio_${groupIndex}_$i"
+                        }
                         audioList.add(
                             AudioTrackItem(
-                                id = format.id ?: "audio_${groupIndex}_$i",
+                                id = uniqueId,
                                 name = trackName,
                                 language = format.language,
                                 format = format,
@@ -3228,6 +3264,30 @@ class ApexPlayerManager(private val context: Context) {
                 lastError = state.errorMessage
             )
         )
+    }
+
+    internal fun formatAudioTrackDisplayName(format: Format, trackNumber: Int): String {
+        val explicitLabel = format.label?.trim()?.takeIf { it.isNotEmpty() }
+        if (explicitLabel != null) return explicitLabel
+
+        val rawLang = format.language?.trim()?.takeIf {
+            it.isNotEmpty() && !it.equals("und", ignoreCase = true)
+        }
+        if (rawLang != null) {
+            val normalized = Util.normalizeLanguageCode(rawLang)
+            val locale = Locale.forLanguageTag(normalized)
+            val displayLang = locale.getDisplayLanguage(Locale.ENGLISH).trim()
+            if (displayLang.isNotEmpty() && !displayLang.equals(normalized, ignoreCase = true)) {
+                return displayLang.replaceFirstChar { ch ->
+                    if (ch.isLowerCase()) ch.titlecase(Locale.ENGLISH) else ch.toString()
+                }
+            }
+            return normalized
+        }
+
+        val codecTag = formatAudioCodecLabel(format.sampleMimeType)
+        return codecTag.takeIf { it != "--" }?.let { "$it Audio $trackNumber" }
+            ?: "Audio Track $trackNumber"
     }
 
     fun release() {
