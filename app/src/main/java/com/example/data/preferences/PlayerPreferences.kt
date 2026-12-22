@@ -157,6 +157,7 @@ data class PlayerSettings(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val colorTheme: PrismColorTheme = PrismColorTheme.default,
     val visualStyle: PrismVisualStyle = PrismVisualStyle.default,
+    val userStoreTheme: PrismColorTheme? = null,
     val streamBufferMode: StreamBufferMode = StreamBufferMode.BALANCED,
     val streamingQualityLimit: StreamingQualityLimit = StreamingQualityLimit.CAP_480P,
     val defaultSpeed: Float = 1.0f,
@@ -649,8 +650,11 @@ class PlayerPreferences(private val context: Context) {
             .putString(SNAP_THEME_MODE, settings.themeMode.name)
             .putString(SNAP_COLOR_THEME, settings.colorTheme.id)
             .putString(SNAP_VISUAL_STYLE, settings.visualStyle.id)
-        if (settings.colorTheme != PrismColorTheme.MinimalWhite && settings.colorTheme != PrismColorTheme.ClassicDark) {
-            editor.putString(SNAP_USER_STORE_THEME, settings.colorTheme.id)
+        val persistedStoreTheme = settings.userStoreTheme
+            ?.takeIf { it != PrismColorTheme.MinimalWhite && it != PrismColorTheme.ClassicDark }
+            ?: settings.colorTheme.takeIf { it != PrismColorTheme.MinimalWhite && it != PrismColorTheme.ClassicDark }
+        if (persistedStoreTheme != null) {
+            editor.putString(SNAP_USER_STORE_THEME, persistedStoreTheme.id)
         }
         editor
             .putString(SNAP_STREAM_BUFFER_MODE, settings.streamBufferMode.name)
@@ -742,16 +746,13 @@ class PlayerPreferences(private val context: Context) {
     }
 
     fun readStartupColorThemeSync(): PrismColorTheme {
-        return PrismColorTheme.fromId(startupSnapshotPrefs.getString(SNAP_COLOR_THEME, null))
+        return PrismColorTheme.fromIdOrNull(startupSnapshotPrefs.getString(SNAP_COLOR_THEME, null))
+            ?: PrismColorTheme.default
     }
 
     fun readStartupUserStoreThemeSync(fallbackFromCurrent: PrismColorTheme = readStartupColorThemeSync()): PrismColorTheme {
         val raw = startupSnapshotPrefs.getString(SNAP_USER_STORE_THEME, null)
-        val candidate = if (!raw.isNullOrBlank()) {
-            PrismColorTheme.fromId(raw)
-        } else {
-            fallbackFromCurrent
-        }
+        val candidate = PrismColorTheme.fromIdOrNull(raw) ?: fallbackFromCurrent
         return if (candidate == PrismColorTheme.MinimalWhite || candidate == PrismColorTheme.ClassicDark) {
             PrismColorTheme.default
         } else {
@@ -760,7 +761,8 @@ class PlayerPreferences(private val context: Context) {
     }
 
     fun readStartupVisualStyleSync(): PrismVisualStyle {
-        return PrismVisualStyle.fromId(startupSnapshotPrefs.getString(SNAP_VISUAL_STYLE, null))
+        return PrismVisualStyle.fromIdOrNull(startupSnapshotPrefs.getString(SNAP_VISUAL_STYLE, null))
+            ?: PrismVisualStyle.default
     }
 
     fun readStartupUiHintsSync(): StartupUiHints {
@@ -822,6 +824,8 @@ class PlayerPreferences(private val context: Context) {
         val themeMode = AppThemeMode.entries.firstOrNull { it.name == themeName } ?: AppThemeMode.SYSTEM
         val colorTheme = PrismColorTheme.fromId(startupSnapshotPrefs.getString(SNAP_COLOR_THEME, null))
         val visualStyle = PrismVisualStyle.fromId(startupSnapshotPrefs.getString(SNAP_VISUAL_STYLE, null))
+        val userStoreTheme = PrismColorTheme.fromIdOrNull(startupSnapshotPrefs.getString(SNAP_USER_STORE_THEME, null))
+            ?.takeIf { it != PrismColorTheme.MinimalWhite && it != PrismColorTheme.ClassicDark }
         val bufferName = startupSnapshotPrefs.getString(SNAP_STREAM_BUFFER_MODE, null)
         val streamBufferMode = StreamBufferMode.entries.firstOrNull { it.name == bufferName } ?: StreamBufferMode.BALANCED
         val qualityLimitName = startupSnapshotPrefs.getString(SNAP_STREAMING_QUALITY_LIMIT, null)
@@ -836,6 +840,7 @@ class PlayerPreferences(private val context: Context) {
             themeMode = themeMode,
             colorTheme = colorTheme,
             visualStyle = visualStyle,
+            userStoreTheme = userStoreTheme,
             streamBufferMode = streamBufferMode,
             streamingQualityLimit = streamingQualityLimit,
             defaultSpeed = startupSnapshotPrefs.getFloat(SNAP_DEFAULT_SPEED, 1.0f),
@@ -978,6 +983,8 @@ class PlayerPreferences(private val context: Context) {
 
         val colorTheme = PrismColorTheme.fromId(prefs[KEY_COLOR_THEME])
         val visualStyle = PrismVisualStyle.fromId(prefs[KEY_VISUAL_STYLE])
+        val userStoreTheme = PrismColorTheme.fromIdOrNull(prefs[KEY_USER_STORE_THEME])
+            ?.takeIf { it != PrismColorTheme.MinimalWhite && it != PrismColorTheme.ClassicDark }
 
         val bufferName = prefs[KEY_STREAM_BUFFER_MODE]
         val streamBufferMode = StreamBufferMode.entries.firstOrNull { it.name == bufferName } ?: StreamBufferMode.BALANCED
@@ -994,6 +1001,7 @@ class PlayerPreferences(private val context: Context) {
             themeMode = themeMode,
             colorTheme = colorTheme,
             visualStyle = visualStyle,
+            userStoreTheme = userStoreTheme,
             streamBufferMode = streamBufferMode,
             streamingQualityLimit = streamingQualityLimit,
             defaultSpeed = prefs[KEY_DEFAULT_SPEED] ?: 1.0f,
@@ -1127,29 +1135,33 @@ class PlayerPreferences(private val context: Context) {
 
     val selectedColorTheme: Flow<PrismColorTheme> = appContext.dataStore.data.map { prefs ->
         val resolved = PrismColorTheme.fromId(prefs[KEY_COLOR_THEME])
-        if (!startupSnapshotPrefs.getBoolean(SNAP_HAS_SNAPSHOT, false)) {
+        val existingSnap = PrismColorTheme.fromIdOrNull(startupSnapshotPrefs.getString(SNAP_COLOR_THEME, null))
+        if (!startupSnapshotPrefs.getBoolean(SNAP_HAS_SNAPSHOT, false) || existingSnap == null) {
             startupSnapshotPrefs.edit().putString(SNAP_COLOR_THEME, resolved.id).apply()
         }
         resolved
     }
 
     val userStoreTheme: Flow<PrismColorTheme> = appContext.dataStore.data.map { prefs ->
-        val storedRaw = prefs[KEY_USER_STORE_THEME]
-        val candidate = if (!storedRaw.isNullOrBlank()) {
-            PrismColorTheme.fromId(storedRaw)
-        } else {
-            PrismColorTheme.fromId(prefs[KEY_COLOR_THEME])
-        }
-        if (candidate == PrismColorTheme.MinimalWhite || candidate == PrismColorTheme.ClassicDark) {
+        val candidate = PrismColorTheme.fromIdOrNull(prefs[KEY_USER_STORE_THEME])
+            ?: PrismColorTheme.fromId(prefs[KEY_COLOR_THEME])
+        val resolved = if (candidate == PrismColorTheme.MinimalWhite || candidate == PrismColorTheme.ClassicDark) {
             PrismColorTheme.default
         } else {
             candidate
         }
+        val existingSnap = PrismColorTheme.fromIdOrNull(startupSnapshotPrefs.getString(SNAP_USER_STORE_THEME, null))
+            ?.takeIf { it != PrismColorTheme.MinimalWhite && it != PrismColorTheme.ClassicDark }
+        if (!startupSnapshotPrefs.getBoolean(SNAP_HAS_SNAPSHOT, false) || existingSnap == null) {
+            startupSnapshotPrefs.edit().putString(SNAP_USER_STORE_THEME, resolved.id).apply()
+        }
+        resolved
     }
 
     val selectedVisualStyle: Flow<PrismVisualStyle> = appContext.dataStore.data.map { prefs ->
         val resolved = PrismVisualStyle.fromId(prefs[KEY_VISUAL_STYLE])
-        if (!startupSnapshotPrefs.getBoolean(SNAP_HAS_SNAPSHOT, false)) {
+        val existingSnap = PrismVisualStyle.fromIdOrNull(startupSnapshotPrefs.getString(SNAP_VISUAL_STYLE, null))
+        if (!startupSnapshotPrefs.getBoolean(SNAP_HAS_SNAPSHOT, false) || existingSnap == null) {
             startupSnapshotPrefs.edit().putString(SNAP_VISUAL_STYLE, resolved.id).apply()
         }
         resolved
@@ -1160,7 +1172,7 @@ class PlayerPreferences(private val context: Context) {
         appContext.dataStore.edit { it[KEY_THEME_MODE] = mode.name }
     }
 
-    suspend fun updateColorTheme(theme: PrismColorTheme, persistAsStoreTheme: Boolean = false) {
+    fun writeColorThemeSnapshotSync(theme: PrismColorTheme, persistAsStoreTheme: Boolean = false) {
         val shouldPersistStore = persistAsStoreTheme &&
             theme != PrismColorTheme.MinimalWhite &&
             theme != PrismColorTheme.ClassicDark
@@ -1171,6 +1183,43 @@ class PlayerPreferences(private val context: Context) {
             snapEditor.putString(SNAP_USER_STORE_THEME, theme.id)
         }
         snapEditor.apply()
+    }
+
+    fun writeVisualStyleSnapshotSync(style: PrismVisualStyle) {
+        startupSnapshotPrefs.edit()
+            .putBoolean(SNAP_HAS_SNAPSHOT, true)
+            .putString(SNAP_VISUAL_STYLE, style.id)
+            .apply()
+    }
+
+    suspend fun updateThemeState(
+        colorTheme: PrismColorTheme,
+        userStoreTheme: PrismColorTheme
+    ) {
+        val safeStoreTheme = if (
+            userStoreTheme == PrismColorTheme.MinimalWhite ||
+            userStoreTheme == PrismColorTheme.ClassicDark
+        ) {
+            PrismColorTheme.default
+        } else {
+            userStoreTheme
+        }
+        startupSnapshotPrefs.edit()
+            .putBoolean(SNAP_HAS_SNAPSHOT, true)
+            .putString(SNAP_COLOR_THEME, colorTheme.id)
+            .putString(SNAP_USER_STORE_THEME, safeStoreTheme.id)
+            .apply()
+        appContext.dataStore.edit { prefs ->
+            prefs[KEY_COLOR_THEME] = colorTheme.id
+            prefs[KEY_USER_STORE_THEME] = safeStoreTheme.id
+        }
+    }
+
+    suspend fun updateColorTheme(theme: PrismColorTheme, persistAsStoreTheme: Boolean = false) {
+        val shouldPersistStore = persistAsStoreTheme &&
+            theme != PrismColorTheme.MinimalWhite &&
+            theme != PrismColorTheme.ClassicDark
+        writeColorThemeSnapshotSync(theme, persistAsStoreTheme = shouldPersistStore)
         appContext.dataStore.edit { prefs ->
             prefs[KEY_COLOR_THEME] = theme.id
             if (shouldPersistStore) {
@@ -1186,7 +1235,7 @@ class PlayerPreferences(private val context: Context) {
     }
 
     suspend fun updateVisualStyle(style: PrismVisualStyle) {
-        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_VISUAL_STYLE, style.id).apply()
+        writeVisualStyleSnapshotSync(style)
         appContext.dataStore.edit { it[KEY_VISUAL_STYLE] = style.id }
     }
 
@@ -1510,8 +1559,11 @@ class PlayerPreferences(private val context: Context) {
         appContext.dataStore.edit { prefs ->
             prefs[KEY_THEME_MODE] = imported.themeMode.name
             prefs[KEY_COLOR_THEME] = imported.colorTheme.id
-            if (imported.colorTheme != PrismColorTheme.MinimalWhite && imported.colorTheme != PrismColorTheme.ClassicDark) {
-                prefs[KEY_USER_STORE_THEME] = imported.colorTheme.id
+            val importedStoreTheme = imported.userStoreTheme
+                ?.takeIf { it != PrismColorTheme.MinimalWhite && it != PrismColorTheme.ClassicDark }
+                ?: imported.colorTheme.takeIf { it != PrismColorTheme.MinimalWhite && it != PrismColorTheme.ClassicDark }
+            if (importedStoreTheme != null) {
+                prefs[KEY_USER_STORE_THEME] = importedStoreTheme.id
             }
             prefs[KEY_VISUAL_STYLE] = imported.visualStyle.id
             prefs[KEY_STREAM_BUFFER_MODE] = imported.streamBufferMode.name

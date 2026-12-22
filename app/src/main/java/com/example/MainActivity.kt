@@ -918,6 +918,7 @@ fun MainContent(
     val selectedColorTheme by viewModel.selectedColorTheme.collectAsState()
     val userStoreTheme by viewModel.userStoreTheme.collectAsState()
     val selectedVisualStyle by viewModel.selectedVisualStyle.collectAsState()
+    val themeError by viewModel.themeError.collectAsState()
     val diagnosticLogs by viewModel.diagnosticLogs.collectAsState()
     val crashReports by viewModel.crashReports.collectAsState()
     val diagnosticsFilter by viewModel.diagnosticsFilter.collectAsState()
@@ -1571,6 +1572,14 @@ fun MainContent(
                         ColorThemeScreen(
                             selectedTheme = selectedColorTheme,
                             selectedVisualStyle = selectedVisualStyle,
+                            userStoreTheme = userStoreTheme,
+                            themeError = themeError,
+                            onDismissError = {
+                                viewModel.clearThemeError()
+                            },
+                            onResetDefaults = {
+                                viewModel.resetThemeDefaults()
+                            },
                             onSelectTheme = {
                                 viewModel.updateColorTheme(it)
                             },

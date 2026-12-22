@@ -1,13 +1,12 @@
 package com.example.ui.screens
 
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
-import com.example.R
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,9 +41,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.ui.components.PrismBadge
 import com.example.ui.components.PrismCard
 import com.example.ui.components.PrismChip
@@ -52,7 +56,9 @@ import com.example.ui.components.PrismTopBar
 import com.example.ui.theme.PrismColorTheme
 import com.example.ui.theme.PrismTheme
 import com.example.ui.theme.PrismVisualStyle
+import com.example.ui.theme.QuickThemeSlot
 import com.example.ui.theme.ThemeCategory
+import com.example.ui.theme.ThemeProvider
 
 @Composable
 fun ColorThemeScreen(
@@ -60,10 +66,26 @@ fun ColorThemeScreen(
     selectedVisualStyle: PrismVisualStyle,
     onSelectTheme: (PrismColorTheme) -> Unit,
     onSelectVisualStyle: (PrismVisualStyle) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    userStoreTheme: PrismColorTheme = ThemeProvider.resolveStoreTheme(selectedTheme),
+    themeError: String? = null,
+    onDismissError: () -> Unit = {},
+    onResetDefaults: (() -> Unit)? = null
 ) {
+    BackHandler { onBack() }
+
     val colors = PrismTheme.colors
     var activeCategoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val effectiveStoreTheme = remember(userStoreTheme) {
+        ThemeProvider.resolveStoreTheme(userStoreTheme)
+    }
+    val activeQuickSlot = remember(selectedTheme) {
+        ThemeProvider.quickSlotForTheme(selectedTheme)
+    }
+    val isNonDefault = selectedTheme != PrismColorTheme.default ||
+        effectiveStoreTheme != PrismColorTheme.default ||
+        selectedVisualStyle != PrismVisualStyle.default
 
     val visibleCategories = remember(activeCategoryFilter) {
         if (activeCategoryFilter == null) {
@@ -73,58 +95,107 @@ fun ColorThemeScreen(
         }
     }
 
-    val categorizedRows = remember(visibleCategories) {
-        visibleCategories.map { category ->
-            category to PrismColorTheme.byCategory(category).chunked(2)
-        }
-    }
-
-    LazyColumn(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .testTag("color_theme_screen"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item {
-            PrismTopBar(
-                title = "Color Theme",
-                subtitle = "${selectedTheme.label} · ${selectedVisualStyle.label}",
-                applyStatusBarPadding = false,
-                horizontalPadding = 0.dp,
-                leading = {
-                    PrismIconButton(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back to Settings",
-                        onClick = onBack,
-                        modifier = Modifier.testTag("color_theme_back_button")
-                    )
-                }
-            )
+        val columnCount = when {
+            maxWidth >= 820.dp -> 4
+            maxWidth >= 560.dp -> 3
+            else -> 2
+        }
+        val categorizedRows = remember(visibleCategories, columnCount) {
+            visibleCategories.map { category ->
+                category to PrismColorTheme.byCategory(category).chunked(columnCount)
+            }
         }
 
-        // Independent Visual Style Selector (Default, Glassy, Neo Brutalism)
-        item {
-            PrismCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("visual_style_section"),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("color_theme_screen"),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                PrismTopBar(
+                    title = "Color Theme",
+                    subtitle = "${selectedTheme.label} · ${selectedVisualStyle.label}",
+                    applyStatusBarPadding = false,
+                    horizontalPadding = 0.dp,
+                    leading = {
+                        PrismIconButton(
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back to Settings",
+                            onClick = onBack,
+                            modifier = Modifier.testTag("color_theme_back_button")
+                        )
+                    },
+                    actions = {
+                        if (onResetDefaults != null && isNonDefault) {
+                            PrismIconButton(
+                                icon = Icons.Default.Refresh,
+                                contentDescription = "Reset theme and visual style to default",
+                                onClick = onResetDefaults,
+                                modifier = Modifier.testTag("theme_reset_default_button")
+                            )
+                        }
+                    }
+                )
+            }
+
+            if (!themeError.isNullOrBlank()) {
+                item(key = "theme_error_banner") {
+                    PrismCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("theme_error_banner"),
+                        shape = RoundedCornerShape(14.dp),
+                        containerColor = colors.dangerSoft,
+                        borderColor = colors.danger.copy(alpha = 0.45f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = themeError,
+                                color = colors.danger,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            PrismIconButton(
+                                icon = Icons.Default.Close,
+                                contentDescription = "Dismiss theme error",
+                                contentColor = colors.danger,
+                                onClick = onDismissError,
+                                modifier = Modifier.testTag("theme_error_dismiss_button")
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Independent Visual Style Selector (Default, Glassy, Neo Brutalism)
+            item {
+                PrismCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .testTag("visual_style_section"),
+                    shape = RoundedCornerShape(16.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 text = "Visual Style",
                                 color = colors.textPrimary,
@@ -138,98 +209,140 @@ fun ColorThemeScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+
+                        PrismSegmentedControl(
+                            items = PrismVisualStyle.entries,
+                            selectedItem = selectedVisualStyle,
+                            labelProvider = { it.label },
+                            onSelect = onSelectVisualStyle,
+                            testTagPrefix = "visual_style"
+                        )
                     }
-
-                    PrismSegmentedControl(
-                        items = PrismVisualStyle.entries,
-                        selectedItem = selectedVisualStyle,
-                        labelProvider = { it.label },
-                        onSelect = onSelectVisualStyle,
-                        testTagPrefix = "visual_style"
-                    )
                 }
             }
-        }
 
-        // Category Quick Filter Strip
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .testTag("theme_category_filters"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PrismChip(
-                    label = "All (${PrismColorTheme.all.size})",
-                    selected = activeCategoryFilter == null,
-                    onClick = { activeCategoryFilter = null },
-                    modifier = Modifier.testTag("theme_filter_all")
-                )
-                ThemeCategory.entries.forEach { category ->
-                    PrismChip(
-                        label = category.label,
-                        selected = activeCategoryFilter == category.name,
-                        onClick = {
-                            activeCategoryFilter = if (activeCategoryFilter == category.name) {
-                                null
-                            } else {
-                                category.name
-                            }
-                        },
-                        modifier = Modifier.testTag("theme_filter_${category.name.lowercase()}")
-                    )
+            // Quick Theme Toggle Cycle Indicator (shows which theme is saved in the Store slot)
+            item(key = "quick_cycle_summary") {
+                PrismCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("theme_quick_cycle_card"),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Quick toggle",
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        QuickSlotPill(
+                            label = "Light",
+                            active = activeQuickSlot == QuickThemeSlot.LIGHT,
+                            testTag = "quick_slot_light"
+                        )
+                        QuickSlotPill(
+                            label = "Classic Dark",
+                            active = activeQuickSlot == QuickThemeSlot.DARK,
+                            testTag = "quick_slot_dark"
+                        )
+                        QuickSlotPill(
+                            label = "Store: ${effectiveStoreTheme.label}",
+                            active = activeQuickSlot == QuickThemeSlot.CUSTOM,
+                            testTag = "quick_slot_store"
+                        )
+                    }
                 }
             }
-        }
 
-        // Categorized Theme Grids
-        categorizedRows.forEach { (category, rows) ->
-            item(key = "header_${category.name}") {
+            // Category Quick Filter Strip
+            item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 2.dp)
-                        .testTag("theme_category_${category.name.lowercase()}"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .horizontalScroll(rememberScrollState())
+                        .testTag("theme_category_filters"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = category.label,
-                            color = colors.textPrimary,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = category.subtitle,
-                            color = colors.textSecondary,
-                            style = MaterialTheme.typography.bodySmall
+                    PrismChip(
+                        label = "All (${PrismColorTheme.all.size})",
+                        selected = activeCategoryFilter == null,
+                        onClick = { activeCategoryFilter = null },
+                        modifier = Modifier.testTag("theme_filter_all")
+                    )
+                    ThemeCategory.entries.forEach { category ->
+                        PrismChip(
+                            label = category.label,
+                            selected = activeCategoryFilter == category.name,
+                            onClick = {
+                                activeCategoryFilter = if (activeCategoryFilter == category.name) {
+                                    null
+                                } else {
+                                    category.name
+                                }
+                            },
+                            modifier = Modifier.testTag("theme_filter_${category.name.lowercase()}")
                         )
                     }
-                    PrismBadge(text = "${PrismColorTheme.byCategory(category).size}")
                 }
             }
 
-            item(key = "grid_${category.name}") {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    rows.forEach { rowThemes ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            rowThemes.forEach { theme ->
-                                ColorThemeOptionCard(
-                                    theme = theme,
-                                    selected = selectedTheme == theme,
-                                    onClick = { onSelectTheme(theme) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (rowThemes.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
+            // Categorized Adaptive Theme Grids (2 cols portrait, 3-4 cols landscape)
+            categorizedRows.forEach { (category, rows) ->
+                item(key = "header_${category.name}") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp)
+                            .testTag("theme_category_${category.name.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = category.label,
+                                color = colors.textPrimary,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = category.subtitle,
+                                color = colors.textSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        PrismBadge(text = "${PrismColorTheme.byCategory(category).size}")
+                    }
+                }
+
+                item(key = "grid_${category.name}") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rows.forEach { rowThemes ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                rowThemes.forEach { theme ->
+                                    ColorThemeOptionCard(
+                                        theme = theme,
+                                        selected = selectedTheme == theme,
+                                        isSavedStoreSlot = activeQuickSlot != QuickThemeSlot.CUSTOM &&
+                                            theme == effectiveStoreTheme,
+                                        onClick = { onSelectTheme(theme) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat(columnCount - rowThemes.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -240,9 +353,39 @@ fun ColorThemeScreen(
 }
 
 @Composable
+private fun QuickSlotPill(
+    label: String,
+    active: Boolean,
+    testTag: String
+) {
+    val colors = PrismTheme.colors
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (active) colors.accentSoft else colors.surfaceContainer)
+            .border(
+                width = 1.dp,
+                color = if (active) colors.accent.copy(alpha = 0.55f) else colors.borderSubtle,
+                shape = RoundedCornerShape(10.dp)
+            )
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .testTag(testTag)
+    ) {
+        Text(
+            text = label,
+            color = if (active) colors.accent else colors.textSecondary,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
 private fun ColorThemeOptionCard(
     theme: PrismColorTheme,
     selected: Boolean,
+    isSavedStoreSlot: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -255,7 +398,11 @@ private fun ColorThemeOptionCard(
             .testTag("color_theme_${theme.id.lowercase()}"),
         shape = RoundedCornerShape(14.dp),
         containerColor = if (selected) colors.accentSoft else colors.surface,
-        borderColor = if (selected) colors.accent else colors.borderSubtle,
+        borderColor = when {
+            selected -> colors.accent
+            isSavedStoreSlot -> colors.accent.copy(alpha = 0.45f)
+            else -> colors.borderSubtle
+        },
         onClick = onClick
     ) {
         Column(
@@ -304,13 +451,22 @@ private fun ColorThemeOptionCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = theme.label,
-                        color = if (selected) colors.accent else colors.textPrimary,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = theme.label,
+                            color = if (selected) colors.accent else colors.textPrimary,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (isSavedStoreSlot) {
+                            PrismBadge(text = "STORE")
+                        }
+                    }
                     Text(
                         text = theme.subtitle,
                         color = colors.textSecondary,

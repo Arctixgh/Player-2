@@ -78,6 +78,9 @@ object PrismBackupSerializer {
             put("themeMode", settings.themeMode.name)
             put("colorTheme", settings.colorTheme.id)
             put("visualStyle", settings.visualStyle.id)
+            settings.userStoreTheme
+                ?.takeIf { it != PrismColorTheme.MinimalWhite && it != PrismColorTheme.ClassicDark }
+                ?.let { put("userStoreTheme", it.id) }
             put("streamBufferMode", settings.streamBufferMode.name)
             put("streamingQualityLimit", settings.streamingQualityLimit.name)
             put("defaultSpeed", settings.defaultSpeed.toDouble())
@@ -217,12 +220,17 @@ object PrismBackupSerializer {
             } ?: fallback.themeMode
 
             val colorTheme = s.optString("colorTheme", "").takeIf { it.isNotBlank() }?.let { id ->
-                PrismColorTheme.fromId(id)
+                PrismColorTheme.fromIdOrNull(id)
             } ?: fallback.colorTheme
 
             val visualStyle = s.optString("visualStyle", "").takeIf { it.isNotBlank() }?.let { id ->
-                PrismVisualStyle.fromId(id)
+                PrismVisualStyle.fromIdOrNull(id)
             } ?: fallback.visualStyle
+
+            val userStoreTheme = s.optString("userStoreTheme", "").takeIf { it.isNotBlank() }?.let { id ->
+                PrismColorTheme.fromIdOrNull(id)
+                    ?.takeIf { it != PrismColorTheme.MinimalWhite && it != PrismColorTheme.ClassicDark }
+            } ?: fallback.userStoreTheme
 
             val streamBufferMode = s.optString("streamBufferMode", "").takeIf { it.isNotBlank() }?.let { name ->
                 StreamBufferMode.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
@@ -285,6 +293,7 @@ object PrismBackupSerializer {
                 themeMode = themeMode,
                 colorTheme = colorTheme,
                 visualStyle = visualStyle,
+                userStoreTheme = userStoreTheme,
                 streamBufferMode = streamBufferMode,
                 streamingQualityLimit = streamingQualityLimit,
                 defaultSpeed = defaultSpeed,

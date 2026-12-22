@@ -26,12 +26,16 @@ enum class PrismVisualStyle(val id: String, val label: String, val description: 
     companion object {
         val default: PrismVisualStyle = DEFAULT
 
-        fun fromId(id: String?): PrismVisualStyle {
-            if (id.isNullOrBlank()) return default
+        fun fromIdOrNull(id: String?): PrismVisualStyle? {
+            val normalized = id?.trim()
+            if (normalized.isNullOrEmpty()) return null
             return entries.firstOrNull {
-                it.id.equals(id, ignoreCase = true) || it.name.equals(id, ignoreCase = true)
-            } ?: default
+                it.id.equals(normalized, ignoreCase = true) ||
+                    it.name.equals(normalized, ignoreCase = true)
+            }
         }
+
+        fun fromId(id: String?): PrismVisualStyle = fromIdOrNull(id) ?: default
     }
 }
 
@@ -602,11 +606,12 @@ sealed class PrismColorTheme(
         fun byCategory(category: ThemeCategory): List<PrismColorTheme> =
             all.filter { it.category == category }
 
-        fun fromId(id: String?): PrismColorTheme {
-            if (id.isNullOrBlank()) return default
-            all.firstOrNull { it.id.equals(id, ignoreCase = true) }?.let { return it }
+        fun fromIdOrNull(id: String?): PrismColorTheme? {
+            val normalized = id?.trim()
+            if (normalized.isNullOrEmpty()) return null
+            all.firstOrNull { it.id.equals(normalized, ignoreCase = true) }?.let { return it }
             // Graceful migration for legacy theme IDs and dictionary keys
-            return when (id.uppercase()) {
+            return when (normalized.uppercase()) {
                 "GRAPHITE" -> GraphiteAmber
                 "MIDNIGHT", "MIDNIGHT_BLUE", "AMOLED_BLACK", "OLED" -> AmoledMidnight
                 "EMERALD" -> ObsidianEmerald
@@ -628,9 +633,11 @@ sealed class PrismColorTheme(
                 "AMBER" -> AmberTerminal
                 "SAND" -> SandDune
                 "SKY" -> SkyBreeze
-                else -> default
+                else -> null
             }
         }
+
+        fun fromId(id: String?): PrismColorTheme = fromIdOrNull(id) ?: default
     }
 }
 

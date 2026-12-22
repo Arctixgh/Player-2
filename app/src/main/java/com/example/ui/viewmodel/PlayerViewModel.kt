@@ -129,6 +129,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val selectedColorTheme: StateFlow<PrismColorTheme> = themeProvider.selectedTheme
     val userStoreTheme: StateFlow<PrismColorTheme> = themeProvider.userStoreTheme
     val selectedVisualStyle: StateFlow<PrismVisualStyle> = themeProvider.selectedVisualStyle
+    val themeError: StateFlow<String?> = themeProvider.lastThemeError
     val playerManager = ApexPlayerManager(application)
     val updateManager = AppUpdateManager(
         context = application,
@@ -2010,6 +2011,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         themeProvider.selectVisualStyle(style)
     }
 
+    fun resetThemeDefaults() {
+        themeProvider.resetToDefaults()
+    }
+
+    fun clearThemeError() {
+        themeProvider.clearThemeError()
+    }
+
     fun updateStreamBufferMode(mode: StreamBufferMode) = viewModelScope.launch {
         repository.setStreamBufferMode(mode)
         playerManager.setStreamBufferMode(mode)
@@ -2067,7 +2076,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         onResult: (Boolean, String) -> Unit
     ) {
         viewModelScope.launch {
-            val currentSettings = repository.settings.first()
+            val currentSettings = repository.settings.first().copy(
+                userStoreTheme = themeProvider.userStoreTheme.value
+            )
             val json = PrismBackupSerializer.encodeSettingsToJson(currentSettings)
             val writeResult = withContext(Dispatchers.IO) {
                 PrismBackupSerializer.writeTextToUri(context, uri, json)
