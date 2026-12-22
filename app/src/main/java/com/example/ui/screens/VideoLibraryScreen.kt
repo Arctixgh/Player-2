@@ -154,6 +154,7 @@ fun VideoLibraryScreen(
     val isSelectionMode = selectedUris.isNotEmpty()
     var confirmDeleteItems by remember { mutableStateOf<List<MediaItemModel>?>(null) }
     var pendingDeleteItems by remember { mutableStateOf<List<MediaItemModel>>(emptyList()) }
+    var pendingDeleteIsTrash by remember { mutableStateOf(false) }
     var activeRecoverableItem by remember { mutableStateOf<MediaItemModel?>(null) }
     var recoverableDeleteQueue by remember { mutableStateOf<List<Pair<MediaItemModel, RecoverableSecurityException>>>(emptyList()) }
 
@@ -178,14 +179,47 @@ fun VideoLibraryScreen(
             }
         } else {
             val batch = pendingDeleteItems
+            val wasTrash = pendingDeleteIsTrash
             pendingDeleteItems = emptyList()
+            pendingDeleteIsTrash = false
             if (result.resultCode == Activity.RESULT_OK && batch.isNotEmpty()) {
                 val deletedSet = batch.map { it.uri }.toSet()
                 selectedUris = selectedUris - deletedSet
                 onMediaDeleted(deletedSet)
-                val label = if (batch.size == 1) "Deleted 1 file" else "Deleted ${batch.size} files"
+                val label = if (wasTrash) {
+                    if (batch.size == 1) "Moved to Trash (30 days)" else "Moved ${batch.size} files to Trash"
+                } else {
+                    if (batch.size == 1) "Deleted 1 file" else "Deleted ${batch.size} files"
+                }
                 Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    fun launchMediaStoreSystemRequest(items: List<MediaItemModel>, moveToTrash: Boolean) {
+        if (items.isEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val uris = items.mapNotNull { runCatching { Uri.parse(it.uri) }.getOrNull() }
+        if (uris.isEmpty()) return
+        try {
+            pendingDeleteItems = items
+            pendingDeleteIsTrash = moveToTrash
+            val pendingIntent = if (moveToTrash) {
+                MediaStore.createTrashRequest(context.contentResolver, uris, true)
+            } else {
+                MediaStore.createDeleteRequest(context.contentResolver, uris)
+            }
+            deleteIntentLauncher.launch(
+                IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+            )
+        } catch (_: Exception) {
+            pendingDeleteItems = emptyList()
+            pendingDeleteIsTrash = false
+            val errorMsg = if (moveToTrash) {
+                "Unable to move selected media to Trash"
+            } else {
+                "Unable to delete selected media"
+            }
+            Toast.makeText(context, errorMsg, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -386,30 +420,9 @@ fun VideoLibraryScreen(
             selectedUris = selectedUris + uri
         }
 
-        fun launchMediaStoreDeleteRequest(items: List<MediaItemModel>) {
-            if (items.isEmpty()) return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val uris = items.mapNotNull { runCatching { Uri.parse(it.uri) }.getOrNull() }
-                if (uris.isNotEmpty()) {
-                    pendingDeleteItems = items
-                    val deleteRequest = MediaStore.createDeleteRequest(context.contentResolver, uris)
-                    deleteIntentLauncher.launch(
-                        IntentSenderRequest.Builder(deleteRequest.intentSender).build()
-                    )
-                }
-            }
-        }
-
         fun requestDeleteItems(items: List<MediaItemModel>) {
             if (items.isEmpty()) return
-            val allMediaStore = items.all {
-                runCatching { isMediaStoreMediaUri(Uri.parse(it.uri)) }.getOrDefault(false)
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && allMediaStore) {
-                launchMediaStoreDeleteRequest(items)
-            } else {
-                confirmDeleteItems = items
-            }
+            confirmDeleteItems = items
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
@@ -1034,51 +1047,44 @@ fun VideoLibraryScreen(
     }
 
     confirmDeleteItems?.let { itemsToDelete ->
+        val canMoveToTrash = remember(itemsToDelete) { supportsMediaStoreTrash(itemsToDelete) }
         DeleteMediaConfirmationDialog(
             items = itemsToDelete,
+            supportsTrash = canMoveToTrash,
+            onMoveToTrash = if (canMoveToTrash) {
+                {
+                    confirmDeleteItems = null
+                    launchMediaStoreSystemRequest(itemsToDelete, moveToTrash = true)
+                }
+            } else null,
             onConfirm = {
                 confirmDeleteItems = null
                 coroutineScope.launch {
-                    val mediaStoreItems = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        itemsToDelete.filter { runCatching { isMediaStoreMediaUri(Uri.parse(it.uri)) }.getOrDefault(false) }
-                    } else emptyList()
-                    val directItems = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        itemsToDelete.filterNot { it in mediaStoreItems }
-                    } else itemsToDelete
-
-                    if (directItems.isNotEmpty()) {
-                        val result = deleteLocalMediaItemsDirect(context, directItems)
-                        withContext(Dispatchers.Main) {
-                            if (result.deletedItems.isNotEmpty()) {
-                                val deletedSet = result.deletedItems.map { it.uri }.toSet()
-                                selectedUris = selectedUris - deletedSet
-                                onMediaDeleted(deletedSet)
-                                val msg = if (result.deletedItems.size == 1) "Deleted 1 file"
-                                else "Deleted ${result.deletedItems.size} files"
-                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                            }
-                            if (result.failedItems.isNotEmpty()) {
-                                Toast.makeText(
-                                    context,
-                                    "Could not delete ${result.failedItems.size} file(s)",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                            if (result.recoverableExceptions.isNotEmpty()) {
-                                recoverableDeleteQueue = result.recoverableExceptions
-                            }
+                    val result = deleteLocalMediaItemsDirect(context, itemsToDelete)
+                    withContext(Dispatchers.Main) {
+                        if (result.deletedItems.isNotEmpty()) {
+                            val deletedSet = result.deletedItems.map { it.uri }.toSet()
+                            selectedUris = selectedUris - deletedSet
+                            onMediaDeleted(deletedSet)
+                            val msg = if (result.deletedItems.size == 1) "Deleted 1 file"
+                            else "Deleted ${result.deletedItems.size} files"
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                         }
-                    }
-                    if (mediaStoreItems.isNotEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        val uris = mediaStoreItems.mapNotNull { runCatching { Uri.parse(it.uri) }.getOrNull() }
-                        if (uris.isNotEmpty()) {
-                            withContext(Dispatchers.Main) {
-                                pendingDeleteItems = mediaStoreItems
-                                val deleteRequest = MediaStore.createDeleteRequest(context.contentResolver, uris)
-                                deleteIntentLauncher.launch(
-                                    IntentSenderRequest.Builder(deleteRequest.intentSender).build()
-                                )
-                            }
+                        if (result.failedItems.isNotEmpty()) {
+                            Toast.makeText(
+                                context,
+                                "Could not delete ${result.failedItems.size} file(s)",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        if (result.recoverableExceptions.isNotEmpty()) {
+                            recoverableDeleteQueue = result.recoverableExceptions
+                        }
+                        if (result.requiresSystemApprovalItems.isNotEmpty()) {
+                            launchMediaStoreSystemRequest(
+                                result.requiresSystemApprovalItems,
+                                moveToTrash = false
+                            )
                         }
                     }
                 }

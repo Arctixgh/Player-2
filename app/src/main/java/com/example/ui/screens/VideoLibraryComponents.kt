@@ -1393,20 +1393,24 @@ internal fun LibrarySelectionActionBar(
 @Composable
 internal fun DeleteMediaConfirmationDialog(
     items: List<MediaItemModel>,
+    supportsTrash: Boolean = false,
+    onMoveToTrash: (() -> Unit)? = null,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = PrismTheme.colors
     val sizeSummary = remember(items) { formatSelectionSizeSummary(items) }
-    val titleText = if (items.size == 1) {
-        "Delete File?"
-    } else {
-        "Delete ${items.size} Files?"
-    }
-    val detailText = if (items.size == 1) {
-        "\"${items.first().title}\"${if (sizeSummary.isNotBlank()) " ($sizeSummary)" else ""} will be permanently removed from your device storage."
-    } else {
-        "The selected ${items.size} media files${if (sizeSummary.isNotBlank()) " ($sizeSummary total)" else ""} will be permanently removed from your device storage."
+    val titleText = remember(items) { buildDeleteDialogTitle(items) }
+    val showTrashOption = supportsTrash && onMoveToTrash != null
+    val detailText = when {
+        showTrashOption && items.size == 1 ->
+            "Move this file to Trash for 30 days or delete it permanently. Android asks once to confirm changes to files saved by other apps."
+        showTrashOption ->
+            "Move these ${items.size} files to Trash for 30 days or delete them permanently. Android asks once to confirm changes to files saved by other apps."
+        items.size == 1 ->
+            "This file will be permanently removed from your device storage and cleared from your library, history, and playlists."
+        else ->
+            "These ${items.size} files will be permanently removed from your device storage and cleared from your library, history, and playlists."
     }
 
     PrismDialog(onDismissRequest = onDismiss) {
@@ -1414,7 +1418,7 @@ internal fun DeleteMediaConfirmationDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("library_delete_confirm_dialog"),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1434,20 +1438,131 @@ internal fun DeleteMediaConfirmationDialog(
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                Text(
-                    text = titleText,
-                    color = colors.textPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = OutfitFontFamily
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = titleText,
+                        color = colors.textPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = OutfitFontFamily
+                    )
+                    if (sizeSummary.isNotBlank()) {
+                        Text(
+                            text = if (items.size == 1) sizeSummary else "$sizeSummary total",
+                            color = colors.textSecondary,
+                            fontSize = 11.5.sp,
+                            fontFamily = JetBrainsMonoFontFamily
+                        )
+                    }
+                }
+            }
+
+            // Item preview card
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = colors.surfaceContainer
+            ) {
+                if (items.size == 1) {
+                    val single = items.first()
+                    val metaLine = remember(single) { buildDeleteItemMeta(single) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(68.dp)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        ) {
+                            VideoThumbnailPreview(
+                                uriString = single.uri,
+                                isStream = single.isStream,
+                                isAudio = single.isAudio,
+                                title = single.title,
+                                contentDescription = single.title,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = single.title,
+                                color = colors.textPrimary,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = OutfitFontFamily,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (metaLine.isNotBlank()) {
+                                Text(
+                                    text = metaLine,
+                                    color = colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    val previewItems = remember(items) { items.take(3) }
+                    val remainingCount = (items.size - previewItems.size).coerceAtLeast(0)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        previewItems.forEach { preview ->
+                            Text(
+                                text = "• ${preview.title}",
+                                color = colors.textPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = PlusJakartaFontFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (remainingCount > 0) {
+                            Text(
+                                text = "+ $remainingCount more selected",
+                                color = colors.textSecondary,
+                                fontSize = 11.5.sp,
+                                fontFamily = JetBrainsMonoFontFamily
+                            )
+                        }
+                    }
+                }
             }
 
             Text(
                 text = detailText,
                 color = colors.textSecondary,
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodySmall,
+                lineHeight = 18.sp
             )
+
+            if (showTrashOption) {
+                PrismButton(
+                    text = "Move to Trash (30 days)",
+                    icon = Icons.Default.Delete,
+                    style = PrismButtonStyle.PRIMARY,
+                    onClick = onMoveToTrash,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("library_delete_trash_button")
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1460,7 +1575,7 @@ internal fun DeleteMediaConfirmationDialog(
                     modifier = Modifier.weight(1f)
                 )
                 PrismButton(
-                    text = "Delete",
+                    text = if (showTrashOption) "Delete Forever" else "Delete",
                     icon = Icons.Default.Delete,
                     style = PrismButtonStyle.DESTRUCTIVE,
                     onClick = onConfirm,
@@ -1472,4 +1587,3 @@ internal fun DeleteMediaConfirmationDialog(
         }
     }
 }
-

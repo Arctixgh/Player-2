@@ -17,11 +17,14 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.model.MediaItemModel
+import com.example.ui.screens.DeleteMediaConfirmationDialog
 import com.example.ui.screens.VideoLibraryScreen
+import com.example.ui.screens.buildDeleteDialogTitle
 import com.example.ui.screens.buildShareMediaIntent
 import com.example.ui.screens.deleteLocalMediaItemsDirect
 import com.example.ui.screens.isMediaStoreMediaUri
 import com.example.ui.screens.resolveShareMimeType
+import com.example.ui.screens.supportsMediaStoreTrash
 import com.example.ui.theme.ApexPlayerTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -211,5 +214,48 @@ class LocalMediaDeleteShareRobolectricTest {
         }
         assertEquals(setOf(fileItem.uri), deletedUris)
         assertFalse(tempFile.exists())
+    }
+
+    @Test
+    fun `buildDeleteDialogTitle produces clear labels for video audio and mixed selections`() {
+        assertEquals("Delete Video?", buildDeleteDialogTitle(listOf(videoOne)))
+        assertEquals("Delete Audio?", buildDeleteDialogTitle(listOf(audioOne)))
+        assertEquals("Delete 2 Videos?", buildDeleteDialogTitle(listOf(videoOne, videoOne.copy(uri = "content://media/external/video/media/102"))))
+        assertEquals("Delete 2 Audio Files?", buildDeleteDialogTitle(listOf(audioOne, audioOne.copy(uri = "content://media/external/audio/media/203"))))
+        assertEquals("Delete 2 Items?", buildDeleteDialogTitle(listOf(videoOne, audioOne)))
+    }
+
+    @Test
+    fun `supportsMediaStoreTrash requires API 30+ and all MediaStore uris`() {
+        val fileItem = videoOne.copy(uri = "file:///sdcard/Movies/clip.mp4")
+        assertTrue(supportsMediaStoreTrash(listOf(videoOne, audioOne), sdkInt = 30))
+        assertFalse(supportsMediaStoreTrash(listOf(videoOne), sdkInt = 29))
+        assertFalse(supportsMediaStoreTrash(listOf(videoOne, fileItem), sdkInt = 34))
+        assertFalse(supportsMediaStoreTrash(emptyList(), sdkInt = 34))
+    }
+
+    @Test
+    fun `DeleteMediaConfirmationDialog offers Move to Trash and Delete Forever for MediaStore items`() {
+        var trashClicked = false
+        var deleteClicked = false
+        composeRule.setContent {
+            ApexPlayerTheme {
+                DeleteMediaConfirmationDialog(
+                    items = listOf(videoOne),
+                    supportsTrash = true,
+                    onMoveToTrash = { trashClicked = true },
+                    onConfirm = { deleteClicked = true },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Delete Video?", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("library_delete_trash_button", useUnmergedTree = true).performClick()
+        assertTrue(trashClicked)
+        assertFalse(deleteClicked)
+
+        composeRule.onNodeWithTag("library_delete_confirm_button", useUnmergedTree = true).performClick()
+        assertTrue(deleteClicked)
     }
 }

@@ -5,20 +5,35 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      build_debug:
+        description: 'Also build and upload Debug APK artifact'
+        type: boolean
+        required: false
+        default: false
+      build_aab:
+        description: 'Also build Release AAB for Google Play'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
 
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-publish:
-    name: Build Debug/Release APKs, Release AAB & Publish Release
+    name: Build Release APKs & Publish Update
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Set up Temurin Java 17
         uses: actions/setup-java@v4
@@ -129,48 +144,44 @@ jobs:
             echo "Custom release secrets not configured; signing release builds with deterministic project keystore (./debug.keystore)."
           fi
 
-      - name: Build debug APK
+      - name: Build release ABI-split & universal APKs
         shell: bash
         run: |
           set -euo pipefail
-          gradle :app:assembleDebug --stacktrace --no-daemon
+          gradle :app:assembleRelease --stacktrace --build-cache
+          ls -lh app/build/outputs/apk/release/*.apk
 
-      - name: Verify debug APK
+      - name: Build debug APK (optional)
+        if: inputs.build_debug == true
         shell: bash
         run: |
           set -euo pipefail
+          gradle :app:assembleDebug --stacktrace --build-cache
           EXPECTED_APK="app/build/outputs/apk/debug/app-debug.apk"
-
           if [ ! -f "$EXPECTED_APK" ] || [ ! -s "$EXPECTED_APK" ]; then
             echo "::error::Expected debug APK missing or empty at ${EXPECTED_APK}."
             exit 1
           fi
-
           echo "Verified debug APK: ${EXPECTED_APK} ($(wc -c < "$EXPECTED_APK") bytes)"
 
-      - name: Upload debug APK artifact
-        id: upload_debug_artifact
+      - name: Upload debug APK artifact (optional)
+        if: inputs.build_debug == true
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Build release ABI-split & universal APKs
+      - name: Build release Android App Bundle (AAB) (optional)
+        if: inputs.build_aab == true
         shell: bash
         run: |
           set -euo pipefail
-          gradle :app:assembleRelease --stacktrace --no-daemon
-          ls -lh app/build/outputs/apk/release/*.apk
-
-      - name: Build release Android App Bundle (AAB)
-        shell: bash
-        run: |
-          set -euo pipefail
-          gradle :app:bundleRelease --stacktrace --no-daemon
+          gradle :app:bundleRelease --stacktrace --build-cache
           ls -lh app/build/outputs/bundle/release/app-release.aab
 
-      - name: Verify release APKs and AAB
+      - name: Verify release APKs (and optional AAB)
+        id: verify_release
         shell: bash
         run: |
           set -euo pipefail
@@ -178,11 +189,16 @@ jobs:
           APKSIGNER_BIN=$(ls -1 "${SDK_ROOT}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)
           EXPECTED_DIGEST=""
 
-          for f in \
-            "app/build/outputs/apk/release/app-arm64-v8a-release.apk" \
-            "app/build/outputs/apk/release/app-armeabi-v7a-release.apk" \
-            "app/build/outputs/apk/release/app-universal-release.apk" \
-            "app/build/outputs/bundle/release/app-release.aab"; do
+          FILES=(
+            "app/build/outputs/apk/release/app-arm64-v8a-release.apk"
+            "app/build/outputs/apk/release/app-armeabi-v7a-release.apk"
+            "app/build/outputs/apk/release/app-universal-release.apk"
+          )
+          if [ "${{ inputs.build_aab == true }}" = "true" ]; then
+            FILES+=("app/build/outputs/bundle/release/app-release.aab")
+          fi
+
+          for f in "${FILES[@]}"; do
             if [ ! -f "$f" ] || [ ! -s "$f" ]; then
               echo "::error::Expected release output missing or empty: ${f}"
               exit 1
@@ -207,14 +223,8 @@ jobs:
             fi
           done
 
-      - name: Upload release APKs artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-release-apks
-          path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-
-      - name: Upload release AAB artifact
+      - name: Upload release AAB artifact (optional)
+        if: inputs.build_aab == true
         uses: actions/upload-artifact@v4
         with:
           name: app-release-aab
@@ -244,7 +254,9 @@ jobs:
           cp "app/build/outputs/apk/release/app-universal-release.apk" "${RELEASE_DIR}/PrismPlay-v${APP_VERSION_NAME}-universal-release-build-${GITHUB_RUN_NUMBER}.apk"
           cp "app/build/outputs/apk/release/app-arm64-v8a-release.apk" "${RELEASE_DIR}/PrismPlay-v${APP_VERSION_NAME}-arm64-v8a-release-build-${GITHUB_RUN_NUMBER}.apk"
           cp "app/build/outputs/apk/release/app-armeabi-v7a-release.apk" "${RELEASE_DIR}/PrismPlay-v${APP_VERSION_NAME}-armeabi-v7a-release-build-${GITHUB_RUN_NUMBER}.apk"
-          cp "app/build/outputs/bundle/release/app-release.aab" "${RELEASE_DIR}/PrismPlay-v${APP_VERSION_NAME}-release-build-${GITHUB_RUN_NUMBER}.aab"
+          if [ -f "app/build/outputs/bundle/release/app-release.aab" ]; then
+            cp "app/build/outputs/bundle/release/app-release.aab" "${RELEASE_DIR}/PrismPlay-v${APP_VERSION_NAME}-release-build-${GITHUB_RUN_NUMBER}.aab"
+          fi
           PRIMARY_NAME="PrismPlay-v${APP_VERSION_NAME}-universal-release-build-${GITHUB_RUN_NUMBER}.apk"
 
           echo "release_dir=${RELEASE_DIR}" >> "$GITHUB_OUTPUT"
@@ -305,7 +317,7 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-          UPLOAD_OUTCOME: ${{ steps.upload_debug_artifact.outcome }}
+          VERIFY_OUTCOME: ${{ steps.verify_release.outcome }}
           RELEASE_OUTCOME: ${{ steps.publish_release.outcome }}
           ASSET_NAME: ${{ steps.prepare_asset.outputs.asset_name }}
           CUSTOM_SECRETS: ${{ steps.release_signing.outputs.custom_secrets }}
@@ -317,19 +329,23 @@ jobs:
           RELEASE_TAG="v${APP_VERSION_NAME}-build.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
           RELEASE_TITLE="PrismPlay v${APP_VERSION_NAME} (Build #${APP_VERSION_CODE})"
 
-          if [ "$UPLOAD_OUTCOME" != "success" ]; then
-            echo "::error::Build or artifact upload did not complete successfully."
+          if [ "$VERIFY_OUTCOME" != "success" ]; then
+            echo "::error::Release APK build or verification did not complete successfully."
             exit 1
           fi
 
           {
             echo "## PrismPlay Build Summary"
             echo ""
-            echo "- Debug APK size: \`$(wc -c < app/build/outputs/apk/debug/app-debug.apk) bytes\`"
             echo "- Universal Release APK: \`$(wc -c < app/build/outputs/apk/release/app-universal-release.apk) bytes\`"
             echo "- arm64-v8a Release APK: \`$(wc -c < app/build/outputs/apk/release/app-arm64-v8a-release.apk) bytes\`"
             echo "- armeabi-v7a Release APK: \`$(wc -c < app/build/outputs/apk/release/app-armeabi-v7a-release.apk) bytes\`"
-            echo "- Release AAB: \`$(wc -c < app/build/outputs/bundle/release/app-release.aab) bytes\`"
+            if [ -f "app/build/outputs/apk/debug/app-debug.apk" ]; then
+              echo "- Debug APK size: \`$(wc -c < app/build/outputs/apk/debug/app-debug.apk) bytes\`"
+            fi
+            if [ -f "app/build/outputs/bundle/release/app-release.aab" ]; then
+              echo "- Release AAB: \`$(wc -c < app/build/outputs/bundle/release/app-release.aab) bytes\`"
+            fi
             echo "- Custom Production Secrets: \`${CUSTOM_SECRETS}\`"
             if [ "$RELEASE_OUTCOME" = "success" ]; then
               RELEASE_URL=$(gh release view "$RELEASE_TAG" --json url -q .url)

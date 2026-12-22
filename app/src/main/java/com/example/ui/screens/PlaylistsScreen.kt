@@ -428,9 +428,14 @@ fun PlaylistsScreen(
                             val progress = if (item.durationMs > 0L) {
                                 (item.lastPositionMs.toFloat() / item.durationMs.toFloat()).coerceIn(0f, 1f)
                             } else 0f
+                            val historySubtitle = when {
+                                item.isStream && item.durationMs <= 0L && item.lastPositionMs <= 0L -> "Stream • Recently played"
+                                item.isCompleted -> "Watched • ${if (item.isStream) "Stream" else "Local"}"
+                                else -> "Paused at ${formatDuration(item.lastPositionMs)} • ${if (item.isStream) "Stream" else "Local"}"
+                            }
                             PrismMediaListRow(
                                 title = item.title,
-                                subtitle = "Paused at ${formatDuration(item.lastPositionMs)} • ${if (item.isStream) "Stream" else "Local"}",
+                                subtitle = historySubtitle,
                                 uriString = item.uri,
                                 durationMs = item.durationMs,
                                 isStream = item.isStream,

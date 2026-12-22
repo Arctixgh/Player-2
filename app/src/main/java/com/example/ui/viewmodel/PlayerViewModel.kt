@@ -1057,6 +1057,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 queueSourceType = effectivePlayerSourceType
             )
 
+            if (isStandaloneStream && uri.isNotBlank()) {
+                val historyUri = alternateLookupUri?.takeIf { it.isNotBlank() } ?: uri
+                val historyTitle = title.trim().ifBlank {
+                    resolvedPlan?.suggestedTitle?.takeIf { it.isNotBlank() } ?: "Network Stream"
+                }
+                progressPersistenceScope.launch {
+                    repository.recordStreamOpened(
+                        uri = historyUri,
+                        title = historyTitle
+                    )
+                }
+            }
+
             playerManager.setPlaybackSpeed(currentSettings.defaultSpeed)
             playerManager.setTemporarySpeedValue(currentSettings.temporarySpeed)
             playerManager.setSubtitleFontSize(currentSettings.subtitleFontSize)

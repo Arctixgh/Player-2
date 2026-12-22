@@ -18,7 +18,8 @@ import java.io.File
 internal data class LocalMediaDeleteResult(
     val deletedItems: List<MediaItemModel>,
     val failedItems: List<MediaItemModel>,
-    val recoverableExceptions: List<Pair<MediaItemModel, RecoverableSecurityException>> = emptyList()
+    val recoverableExceptions: List<Pair<MediaItemModel, RecoverableSecurityException>> = emptyList(),
+    val requiresSystemApprovalItems: List<MediaItemModel> = emptyList()
 )
 
 internal fun isMediaStoreMediaUri(uri: Uri): Boolean {
@@ -26,6 +27,37 @@ internal fun isMediaStoreMediaUri(uri: Uri): Boolean {
     val authority = uri.authority ?: return false
     return authority.equals(MediaStore.AUTHORITY, ignoreCase = true) ||
         authority.endsWith(".media", ignoreCase = true)
+}
+
+internal fun supportsMediaStoreTrash(
+    items: List<MediaItemModel>,
+    sdkInt: Int = Build.VERSION.SDK_INT
+): Boolean {
+    if (sdkInt < Build.VERSION_CODES.R || items.isEmpty()) return false
+    return items.all { runCatching { isMediaStoreMediaUri(Uri.parse(it.uri)) }.getOrDefault(false) }
+}
+
+internal fun buildDeleteDialogTitle(items: List<MediaItemModel>): String {
+    if (items.isEmpty()) return "Delete Media?"
+    val hasAudio = items.any { it.isAudio }
+    val hasVideo = items.any { !it.isAudio }
+    return if (items.size == 1) {
+        if (hasAudio) "Delete Audio?" else "Delete Video?"
+    } else {
+        when {
+            hasVideo && !hasAudio -> "Delete ${items.size} Videos?"
+            hasAudio && !hasVideo -> "Delete ${items.size} Audio Files?"
+            else -> "Delete ${items.size} Items?"
+        }
+    }
+}
+
+internal fun buildDeleteItemMeta(item: MediaItemModel): String {
+    return listOfNotNull(
+        item.folderName?.takeIf { it.isNotBlank() },
+        item.format.takeIf { it.isNotBlank() && it != "AUTO" },
+        formatLibraryFileSize(item.sizeBytes).takeIf { it.isNotBlank() }
+    ).joinToString(" • ")
 }
 
 internal fun resolveShareMimeType(items: List<MediaItemModel>): String {
@@ -107,6 +139,7 @@ internal suspend fun deleteLocalMediaItemsDirect(
     val deleted = mutableListOf<MediaItemModel>()
     val failed = mutableListOf<MediaItemModel>()
     val recoverable = mutableListOf<Pair<MediaItemModel, RecoverableSecurityException>>()
+    val needsSystemApproval = mutableListOf<MediaItemModel>()
     val resolver = context.contentResolver
 
     items.forEach { item ->
@@ -115,6 +148,7 @@ internal suspend fun deleteLocalMediaItemsDirect(
             failed += item
             return@forEach
         }
+        val isMediaStore = isMediaStoreMediaUri(uri)
         try {
             val removed = when {
                 uri.scheme.equals("file", ignoreCase = true) -> {
@@ -128,12 +162,26 @@ internal suspend fun deleteLocalMediaItemsDirect(
                     resolver.delete(uri, null, null) > 0
                 }
             }
-            if (removed) deleted += item else failed += item
+            when {
+                removed -> deleted += item
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isMediaStore -> {
+                    if (mediaStoreEntryExists(resolver, uri)) {
+                        needsSystemApproval += item
+                    } else {
+                        failed += item
+                    }
+                }
+                else -> failed += item
+            }
         } catch (securityEx: SecurityException) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && securityEx is RecoverableSecurityException) {
-                recoverable += item to securityEx
-            } else {
-                failed += item
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isMediaStore -> {
+                    needsSystemApproval += item
+                }
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && securityEx is RecoverableSecurityException -> {
+                    recoverable += item to securityEx
+                }
+                else -> failed += item
             }
         } catch (_: Exception) {
             failed += item
@@ -143,6 +191,18 @@ internal suspend fun deleteLocalMediaItemsDirect(
     LocalMediaDeleteResult(
         deletedItems = deleted,
         failedItems = failed,
-        recoverableExceptions = recoverable
+        recoverableExceptions = recoverable,
+        requiresSystemApprovalItems = needsSystemApproval
     )
+}
+
+private fun mediaStoreEntryExists(
+    resolver: android.content.ContentResolver,
+    uri: Uri
+): Boolean {
+    return runCatching {
+        resolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { cursor ->
+            cursor.moveToFirst()
+        } ?: false
+    }.getOrDefault(false)
 }

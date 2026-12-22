@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.apexplayer.vqxlyt"
     minSdk = 24
     targetSdk = 36
-    versionCode = 100
-    versionName = "3.44.0"
+    versionCode = 101
+    versionName = "3.45.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -60,7 +60,7 @@ android {
     abi {
       isEnable = splitReleaseApks
       reset()
-      include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+      include("arm64-v8a", "armeabi-v7a")
       isUniversalApk = true
     }
   }

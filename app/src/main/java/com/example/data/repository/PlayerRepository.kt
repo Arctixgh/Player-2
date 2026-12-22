@@ -63,6 +63,28 @@ class PlayerRepository(
         database.watchHistoryDao().upsert(entity)
     }
 
+    suspend fun recordStreamOpened(
+        uri: String,
+        title: String
+    ) {
+        val cleanUri = uri.trim()
+        if (cleanUri.isEmpty()) return
+        val existing = database.watchHistoryDao().getByUri(cleanUri)
+        val resolvedTitle = title.trim().ifBlank {
+            existing?.title?.takeIf { it.isNotBlank() } ?: "Network Stream"
+        }
+        val entity = WatchHistoryEntity(
+            uri = cleanUri,
+            title = resolvedTitle,
+            durationMs = existing?.durationMs ?: 0L,
+            lastPositionMs = existing?.lastPositionMs ?: 0L,
+            updatedAt = System.currentTimeMillis(),
+            isCompleted = existing?.isCompleted ?: false,
+            isStream = true
+        )
+        database.watchHistoryDao().upsert(entity)
+    }
+
     suspend fun getResumePosition(uri: String): Long {
         return database.watchHistoryDao().getByUri(uri)?.lastPositionMs ?: 0L
     }
