@@ -2,6 +2,9 @@ package com.example
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -224,5 +227,48 @@ class MiniAudioPlayerRobolectricTest {
 
         composeRule.onNodeWithTag("audio_quick_minimize").performClick()
         assertTrue(minimizeClicked)
+    }
+
+    @Test
+    fun `MiniAudioPlayerBar animates smoothly in and out on visibility toggle`() {
+        var visible by mutableStateOf(false)
+        val state = PlayerUiState(
+            uri = "content://media/external/audio/media/9",
+            title = "Spring Slide Track",
+            isAudioOnlyMode = true,
+            isPlaying = true,
+            currentPositionMs = 12_000L,
+            durationMs = 120_000L,
+            stats = PlaybackStats(audioFormat = "MP3")
+        )
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    MiniAudioPlayerBar(
+                        visible = visible,
+                        playerState = state,
+                        hasNext = true,
+                        isLandscapeCompact = false,
+                        bottomClearance = 80.dp,
+                        onExpand = {},
+                        onPlayPause = {},
+                        onSkipNext = {},
+                        onClose = { visible = false },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("mini_audio_player_bar").assertDoesNotExist()
+
+        composeRule.runOnIdle { visible = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mini_audio_player_bar").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("mini_audio_close").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("mini_audio_player_bar").assertDoesNotExist()
     }
 }

@@ -1,18 +1,22 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,13 +42,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -59,6 +64,60 @@ import com.example.ui.theme.PrismTheme
  * so scrollable screens keep their final row accessible above the bar.
  */
 internal val MINI_AUDIO_BAR_CLEARANCE_DP: Dp = 74.dp
+
+/**
+ * Spring entrance transition: slides up from below its resting edge with a gentle settle,
+ * subtle bottom-anchored scale, and soft spring fade.
+ */
+internal fun miniAudioEnterTransition(): EnterTransition {
+    val slideSpec = spring<IntOffset>(
+        dampingRatio = Spring.DampingRatioLowBouncy,
+        stiffness = Spring.StiffnessMediumLow
+    )
+    val scaleSpec = spring<Float>(
+        dampingRatio = Spring.DampingRatioLowBouncy,
+        stiffness = Spring.StiffnessMediumLow
+    )
+    val fadeSpec = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow
+    )
+    return slideInVertically(
+        animationSpec = slideSpec,
+        initialOffsetY = { fullHeight -> fullHeight + (fullHeight / 4) }
+    ) + scaleIn(
+        animationSpec = scaleSpec,
+        initialScale = 0.94f,
+        transformOrigin = TransformOrigin(0.5f, 1f)
+    ) + fadeIn(animationSpec = fadeSpec)
+}
+
+/**
+ * Spring exit transition: glides cleanly downward with a critically damped spring
+ * so dismissal feels crisp without bouncing on exit.
+ */
+internal fun miniAudioExitTransition(): ExitTransition {
+    val slideSpec = spring<IntOffset>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMedium
+    )
+    val scaleSpec = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMedium
+    )
+    val fadeSpec = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMedium
+    )
+    return slideOutVertically(
+        animationSpec = slideSpec,
+        targetOffsetY = { fullHeight -> fullHeight + (fullHeight / 4) }
+    ) + scaleOut(
+        animationSpec = scaleSpec,
+        targetScale = 0.95f,
+        transformOrigin = TransformOrigin(0.5f, 1f)
+    ) + fadeOut(animationSpec = fadeSpec)
+}
 
 /**
  * Docked mini audio player bar displayed above the bottom navigation bar in portrait,
@@ -88,6 +147,15 @@ internal fun MiniAudioPlayerBar(
         animationSpec = tween(durationMillis = 220),
         label = "miniAudioProgress"
     )
+    val targetBottomPadding = bottomClearance + if (isLandscapeCompact) 6.dp else 8.dp
+    val animatedBottomPadding by animateDpAsState(
+        targetValue = targetBottomPadding,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "miniAudioBottomPadding"
+    )
 
     val timeLine = remember(playerState.currentPositionMs, playerState.durationMs, playerState.stats.audioFormat) {
         val pos = formatDuration(playerState.currentPositionMs)
@@ -98,35 +166,28 @@ internal fun MiniAudioPlayerBar(
         }
     }
 
+    val enterTransition = remember { miniAudioEnterTransition() }
+    val exitTransition = remember { miniAudioExitTransition() }
+
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(180)) + slideInVertically(
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            )
-        ) { it / 2 },
-        exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { it / 2 },
+        enter = enterTransition,
+        exit = exitTransition,
         modifier = modifier
             .padding(
                 start = 12.dp,
                 end = 12.dp,
-                bottom = bottomClearance + if (isLandscapeCompact) 6.dp else 8.dp
+                bottom = animatedBottomPadding
             )
     ) {
         val barShape = RoundedCornerShape(if (isLandscapeCompact) 18.dp else 16.dp)
-        val interactionSource = remember { MutableInteractionSource() }
 
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = if (isLandscapeCompact) 520.dp else 600.dp)
                 .clip(barShape)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClick = onExpand
-                )
+                .clickable(onClick = onExpand)
                 .testTag("mini_audio_player_bar"),
             shape = barShape,
             color = colors.surfaceElevated.copy(alpha = 0.96f),
