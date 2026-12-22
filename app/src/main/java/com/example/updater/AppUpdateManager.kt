@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
+import android.os.StatFs
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.example.BuildConfig
@@ -52,19 +53,39 @@ sealed class UpdateHttpResponse {
     data class NetworkError(val message: String) : UpdateHttpResponse()
 }
 
+enum class UpdateErrorKind(val shortLabel: String) {
+    NETWORK("Connection Dropped"),
+    LOW_STORAGE("Low Storage"),
+    CHECKSUM_MISMATCH("Checksum Failed"),
+    CORRUPTED_PACKAGE("Corrupted APK"),
+    SIGNATURE_MISMATCH("Signature Mismatch"),
+    DOWNGRADE_BLOCKED("Downgrade Blocked"),
+    INSTALLER_FAILED("Installer Error"),
+    UNKNOWN("Update Error")
+}
+
 sealed class ApkStreamResponse {
     data class Success(
         val inputStream: InputStream,
         val contentLength: Long,
-        val closeable: AutoCloseable
+        val closeable: AutoCloseable,
+        val isPartialResumed: Boolean = false,
+        val totalExpectedBytes: Long = contentLength
     ) : ApkStreamResponse()
 
-    data class Failure(val message: String) : ApkStreamResponse()
+    data object RangeNotSatisfiable : ApkStreamResponse()
+
+    data class Failure(
+        val message: String,
+        val isRetryable: Boolean = true
+    ) : ApkStreamResponse()
 }
 
 interface GitHubUpdateTransport {
     suspend fun fetchLatestReleaseJson(apiUrl: String, etag: String?): UpdateHttpResponse
     suspend fun openApkDownloadStream(downloadUrl: String): ApkStreamResponse
+    suspend fun openApkDownloadStream(downloadUrl: String, resumeFromByte: Long): ApkStreamResponse =
+        openApkDownloadStream(downloadUrl)
 }
 
 class OkHttpGitHubUpdateTransport(
@@ -135,39 +156,73 @@ class OkHttpGitHubUpdateTransport(
         }
 
     override suspend fun openApkDownloadStream(downloadUrl: String): ApkStreamResponse =
+        openApkDownloadStream(downloadUrl, resumeFromByte = 0L)
+
+    override suspend fun openApkDownloadStream(downloadUrl: String, resumeFromByte: Long): ApkStreamResponse =
         withContext(Dispatchers.IO) {
             try {
-                val request = Request.Builder()
+                val requestBuilder = Request.Builder()
                     .url(downloadUrl)
                     .header("Accept", "application/octet-stream")
                     .header("User-Agent", "PrismPlay/${BuildConfig.VERSION_NAME} (Android)")
-                    .build()
 
-                val response = client.newCall(request).execute()
-                if (!response.isSuccessful) {
-                    val code = response.code
+                if (resumeFromByte > 0L) {
+                    requestBuilder.header("Range", "bytes=$resumeFromByte-")
+                }
+
+                val response = client.newCall(requestBuilder.build()).execute()
+                val code = response.code
+                if (code == 416 && resumeFromByte > 0L) {
                     response.close()
+                    return@withContext ApkStreamResponse.RangeNotSatisfiable
+                }
+                if (!response.isSuccessful) {
+                    response.close()
+                    val isRetryable = code == 408 || code == 429 || code in 500..599
                     return@withContext ApkStreamResponse.Failure(
-                        "Failed to download APK asset (HTTP $code)."
+                        message = "Failed to download APK asset (HTTP $code).",
+                        isRetryable = isRetryable
                     )
                 }
                 val body = response.body
                 if (body == null) {
                     response.close()
-                    return@withContext ApkStreamResponse.Failure("Server returned an empty APK stream.")
+                    return@withContext ApkStreamResponse.Failure(
+                        message = "Server returned an empty APK stream.",
+                        isRetryable = true
+                    )
+                }
+                val isPartialResumed = resumeFromByte > 0L && code == 206
+                val contentLength = body.contentLength()
+                val totalExpectedBytes = if (isPartialResumed) {
+                    parseContentRangeTotal(response.header("Content-Range"))
+                        ?: if (contentLength > 0L) resumeFromByte + contentLength else -1L
+                } else {
+                    contentLength
                 }
                 ApkStreamResponse.Success(
                     inputStream = body.byteStream(),
-                    contentLength = body.contentLength(),
-                    closeable = response
+                    contentLength = contentLength,
+                    closeable = response,
+                    isPartialResumed = isPartialResumed,
+                    totalExpectedBytes = totalExpectedBytes
                 )
             } catch (e: Exception) {
                 ApkStreamResponse.Failure(
-                    e.message?.takeIf { it.isNotBlank() }
-                        ?: "Download interrupted due to a network error."
+                    message = e.message?.takeIf { it.isNotBlank() }
+                        ?: "Download interrupted due to a network error.",
+                    isRetryable = true
                 )
             }
         }
+
+    private fun parseContentRangeTotal(header: String?): Long? {
+        if (header.isNullOrBlank()) return null
+        val slashIndex = header.lastIndexOf('/')
+        if (slashIndex < 0 || slashIndex == header.lastIndex) return null
+        val totalToken = header.substring(slashIndex + 1).trim()
+        return totalToken.toLongOrNull()?.takeIf { it > 0L }
+    }
 }
 
 interface PackageInstallPermissionChecker {
@@ -190,7 +245,8 @@ sealed class UpdateCheckStatus {
     data class UpToDate(val message: String = "You are using the latest version.") : UpdateCheckStatus()
     data class UpdateAvailable(
         val release: GitHubReleaseInfo,
-        val apkAsset: GitHubReleaseAsset
+        val apkAsset: GitHubReleaseAsset,
+        val resumableBytes: Long = 0L
     ) : UpdateCheckStatus()
 
     data class NoCompatibleApk(
@@ -203,7 +259,11 @@ sealed class UpdateCheckStatus {
         val apkAsset: GitHubReleaseAsset,
         val bytesDownloaded: Long,
         val totalBytes: Long,
-        val progressPercent: Int
+        val progressPercent: Int,
+        val retryAttempt: Int = 0,
+        val maxRetries: Int = 0,
+        val isResuming: Boolean = false,
+        val statusMessage: String? = null
     ) : UpdateCheckStatus()
 
     data class Verifying(
@@ -227,7 +287,11 @@ sealed class UpdateCheckStatus {
     data class DownloadOrVerifyFailed(
         val release: GitHubReleaseInfo,
         val apkAsset: GitHubReleaseAsset?,
-        val errorMessage: String
+        val errorMessage: String,
+        val errorKind: UpdateErrorKind = UpdateErrorKind.UNKNOWN,
+        val resumableBytes: Long = 0L,
+        val retryAttemptsExhausted: Int = 0,
+        val canResume: Boolean = false
     ) : UpdateCheckStatus()
 
     data class CheckFailed(
@@ -282,10 +346,20 @@ data class AppUpdateUiState(
             is UpdateCheckStatus.Idle -> "Tap Check for Updates to query GitHub Releases."
             is UpdateCheckStatus.Checking -> "Checking GitHub Releases..."
             is UpdateCheckStatus.UpToDate -> s.message
-            is UpdateCheckStatus.UpdateAvailable -> "New update v${s.release.versionName} is ready to download."
+            is UpdateCheckStatus.UpdateAvailable ->
+                if (s.resumableBytes > 0L) {
+                    "New update v${s.release.versionName} ready to resume (${formatFileSizeMb(s.resumableBytes)} saved)."
+                } else {
+                    "New update v${s.release.versionName} is ready to download."
+                }
             is UpdateCheckStatus.NoCompatibleApk -> s.reason
-            is UpdateCheckStatus.Downloading -> "Downloading update (${s.progressPercent}%)..."
-            is UpdateCheckStatus.Verifying -> "Verifying APK signature and package compatibility..."
+            is UpdateCheckStatus.Downloading ->
+                s.statusMessage ?: if (s.isResuming) {
+                    "Resuming download (${s.progressPercent}%)..."
+                } else {
+                    "Downloading update (${s.progressPercent}%)..."
+                }
+            is UpdateCheckStatus.Verifying -> "Verifying APK checksum, signature, and package compatibility..."
             is UpdateCheckStatus.PermissionRequired ->
                 "Please allow 'Install unknown apps' permission in Android Settings to install v${s.release.versionName}."
             is UpdateCheckStatus.ReadyToInstall ->
@@ -312,11 +386,30 @@ class AppUpdateManager(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val installerLauncher: ((Intent) -> Boolean)? = null,
-    private val notifier: AppUpdateNotifier = AndroidAppUpdateNotifier(context)
+    private val notifier: AppUpdateNotifier = AndroidAppUpdateNotifier(context),
+    private val availableBytesProvider: (File) -> Long = { dir ->
+        try {
+            val target = if (dir.exists()) dir else context.cacheDir
+            val statBytes = StatFs(target.absolutePath).availableBytes
+            if (statBytes > 0L) statBytes else target.usableSpace
+        } catch (_: Exception) {
+            try {
+                dir.usableSpace.takeIf { it > 0L } ?: Long.MAX_VALUE
+            } catch (_: Exception) {
+                Long.MAX_VALUE
+            }
+        }
+    },
+    private val maxAutoRetries: Int = DEFAULT_MAX_AUTO_RETRIES,
+    private val retryDelayMs: (Int) -> Long = { attempt -> 800L * attempt.coerceAtLeast(1) }
 ) {
 
     companion object {
         const val PREFS_NAME = "prismplay_github_updater_prefs"
+        internal const val DEFAULT_MAX_AUTO_RETRIES = 2
+        internal const val MIN_FALLBACK_FREE_BYTES = 16L * 1024L * 1024L
+        internal const val MIN_STORAGE_HEADROOM_BYTES = 8L * 1024L * 1024L
+        private const val STALE_CACHE_MAX_AGE_MS = 7L * 24L * 60L * 60L * 1000L
         internal const val KEY_LAST_CHECKED_MS = "last_checked_epoch_ms"
         internal const val KEY_CACHED_RELEASE_JSON = "cached_release_json"
         internal const val KEY_CACHED_ETAG = "cached_release_etag"
@@ -342,7 +435,40 @@ class AppUpdateManager(
     private var hasPerformedLaunchCheck = false
 
     init {
+        cleanupStaleUpdatesCache()
         restoreCachedReleaseStateOnInit()
+    }
+
+    private fun updatesCacheDir(): File = File(context.cacheDir, "updates").apply { mkdirs() }
+
+    private fun safeAssetFileName(release: GitHubReleaseInfo, apkAsset: GitHubReleaseAsset): String {
+        return apkAsset.name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            .ifBlank { "prismplay-update-${release.versionName}.apk" }
+    }
+
+    private fun getResumableBytes(release: GitHubReleaseInfo, apkAsset: GitHubReleaseAsset): Long {
+        val partFile = File(File(context.cacheDir, "updates"), "${safeAssetFileName(release, apkAsset)}.part")
+        if (!partFile.exists() || !partFile.isFile) return 0L
+        val len = partFile.length()
+        if (len <= 0L) return 0L
+        if (apkAsset.sizeBytes > 0L && len > apkAsset.sizeBytes) {
+            partFile.delete()
+            return 0L
+        }
+        return len
+    }
+
+    internal fun cleanupStaleUpdatesCache(keepPrefix: String? = null) {
+        val dir = File(context.cacheDir, "updates")
+        if (!dir.exists() || !dir.isDirectory) return
+        val now = clockMs()
+        dir.listFiles()?.forEach { file ->
+            if (!file.isFile) return@forEach
+            val isKeepMatch = keepPrefix != null && (file.name == keepPrefix || file.name == "$keepPrefix.part")
+            if (!isKeepMatch && (now - file.lastModified()) > STALE_CACHE_MAX_AGE_MS) {
+                file.delete()
+            }
+        }
     }
 
     private fun restoreCachedReleaseStateOnInit() {
@@ -352,7 +478,11 @@ class AppUpdateManager(
         if (SemanticVersion.isNewerVersion(installedVersionName, release.versionName)) {
             val asset = ApkAssetSelector.selectBestApkAsset(release.assets, supportedAbis)
             val status = if (asset != null) {
-                UpdateCheckStatus.UpdateAvailable(release, asset)
+                UpdateCheckStatus.UpdateAvailable(
+                    release = release,
+                    apkAsset = asset,
+                    resumableBytes = getResumableBytes(release, asset)
+                )
             } else {
                 UpdateCheckStatus.NoCompatibleApk(
                     release = release,
@@ -587,6 +717,7 @@ class AppUpdateManager(
 
         if (!isNewer) {
             notifier.cancelUpdateNotification()
+            cleanupStaleUpdatesCache()
             _uiState.update {
                 it.copy(
                     latestAvailableVersion = release.versionName,
@@ -634,7 +765,8 @@ class AppUpdateManager(
                 lastCheckedEpochMs = checkedAtMs,
                 status = UpdateCheckStatus.UpdateAvailable(
                     release = release,
-                    apkAsset = bestApk
+                    apkAsset = bestApk,
+                    resumableBytes = getResumableBytes(release, bestApk)
                 ),
                 showUpdatePromptDialog = shouldShowPrompt
             )
@@ -804,37 +936,57 @@ class AppUpdateManager(
     }
 
     /**
-     * Starts downloading the selected APK asset for the latest release, verifies its package and signature,
-     * checks installation permission, and launches Android's official package installer.
+     * Restarts the update download cleanly from byte 0 after deleting any saved partial file.
      */
-    fun startUpdateDownloadAndInstall() {
+    fun restartUpdateDownloadFromScratch() {
+        val state = _uiState.value
+        val release = state.latestRelease
+        val asset = state.selectedApkAsset
+            ?: release?.let { ApkAssetSelector.selectBestApkAsset(it.assets, supportedAbis) }
+        if (release != null && asset != null) {
+            val partFile = File(File(context.cacheDir, "updates"), "${safeAssetFileName(release, asset)}.part")
+            if (partFile.exists()) partFile.delete()
+        }
+        startUpdateDownloadAndInstall(forceFreshDownload = true)
+    }
+
+    /**
+     * Starts or resumes downloading the selected APK asset for the latest release, verifies storage
+     * headroom, automatically retries transient drops via HTTP Range resume, verifies SHA-256
+     * digest / package / signature, checks installation permission, and launches Android's installer.
+     */
+    fun startUpdateDownloadAndInstall(forceFreshDownload: Boolean = false) {
         val state = _uiState.value
         val release = state.latestRelease ?: return
 
         // If the APK was already downloaded and verified, proceed straight to permission check & install
-        when (val currentStatus = state.status) {
-            is UpdateCheckStatus.ReadyToInstall -> {
-                if (currentStatus.downloadedApkFile.exists()) {
-                    proceedToInstallVerifiedApk(
-                        release = currentStatus.release,
-                        apkAsset = currentStatus.apkAsset,
-                        apkFile = currentStatus.downloadedApkFile
-                    )
-                    return
+        if (!forceFreshDownload) {
+            when (val currentStatus = state.status) {
+                is UpdateCheckStatus.ReadyToInstall -> {
+                    if (currentStatus.downloadedApkFile.exists()) {
+                        proceedToInstallVerifiedApk(
+                            release = currentStatus.release,
+                            apkAsset = currentStatus.apkAsset,
+                            apkFile = currentStatus.downloadedApkFile
+                        )
+                        return
+                    }
                 }
-            }
-            is UpdateCheckStatus.PermissionRequired -> {
-                if (currentStatus.downloadedApkFile.exists()) {
-                    proceedToInstallVerifiedApk(
-                        release = currentStatus.release,
-                        apkAsset = currentStatus.apkAsset,
-                        apkFile = currentStatus.downloadedApkFile
-                    )
-                    return
+                is UpdateCheckStatus.PermissionRequired -> {
+                    if (currentStatus.downloadedApkFile.exists()) {
+                        proceedToInstallVerifiedApk(
+                            release = currentStatus.release,
+                            apkAsset = currentStatus.apkAsset,
+                            apkFile = currentStatus.downloadedApkFile
+                        )
+                        return
+                    }
                 }
+                is UpdateCheckStatus.Downloading, is UpdateCheckStatus.Verifying -> return
+                else -> Unit
             }
-            is UpdateCheckStatus.Downloading, is UpdateCheckStatus.Verifying -> return
-            else -> Unit
+        } else if (state.status is UpdateCheckStatus.Downloading || state.status is UpdateCheckStatus.Verifying) {
+            return
         }
 
         val apkAsset = state.selectedApkAsset
@@ -855,46 +1007,287 @@ class AppUpdateManager(
 
         activeDownloadJob?.cancel()
         activeDownloadJob = scope.launch {
+            val updatesDir = updatesCacheDir()
+            val safeFileName = safeAssetFileName(release, apkAsset)
+            val tempFile = File(updatesDir, "$safeFileName.part")
+            val finalApkFile = File(updatesDir, safeFileName)
+
+            cleanupStaleUpdatesCache(keepPrefix = safeFileName)
+
+            if (forceFreshDownload && tempFile.exists()) {
+                tempFile.delete()
+            }
+            // Discard corrupt oversized partial files before resuming
+            if (tempFile.exists() && apkAsset.sizeBytes > 0L && tempFile.length() > apkAsset.sizeBytes) {
+                tempFile.delete()
+            }
+
+            val existingPartBytes = if (tempFile.exists()) tempFile.length() else 0L
+            val initialTotalBytes = apkAsset.sizeBytes.coerceAtLeast(existingPartBytes)
+            val initialPercent = if (initialTotalBytes > 0L) {
+                ((existingPartBytes * 100L) / initialTotalBytes).toInt().coerceIn(0, 100)
+            } else {
+                0
+            }
+
+            // Storage pre-flight check before touching the network
+            val availableBytes = withContext(ioDispatcher) { availableBytesProvider(updatesDir) }
+            val remainingBytes = if (apkAsset.sizeBytes > 0L) {
+                (apkAsset.sizeBytes - existingPartBytes).coerceAtLeast(0L)
+            } else {
+                MIN_FALLBACK_FREE_BYTES
+            }
+            val headroomBytes = if (apkAsset.sizeBytes > 0L) {
+                maxOf(MIN_STORAGE_HEADROOM_BYTES, remainingBytes / 10L)
+            } else {
+                0L
+            }
+            val requiredBytes = remainingBytes + headroomBytes
+            if (availableBytes < requiredBytes) {
+                _uiState.update {
+                    it.copy(
+                        selectedApkAsset = apkAsset,
+                        status = UpdateCheckStatus.DownloadOrVerifyFailed(
+                            release = release,
+                            apkAsset = apkAsset,
+                            errorMessage = "Need at least ${formatFileSizeMb(requiredBytes)} free storage to download this update (${formatFileSizeMb(availableBytes.coerceAtLeast(0L))} available). Free up space and tap Retry.",
+                            errorKind = UpdateErrorKind.LOW_STORAGE,
+                            resumableBytes = existingPartBytes,
+                            canResume = existingPartBytes > 0L
+                        ),
+                        showUpdatePromptDialog = true
+                    )
+                }
+                AppLogger.warn(
+                    category = LogCategory.SYSTEM,
+                    component = "AppUpdateManager",
+                    message = "Skipped APK download due to low storage (available=$availableBytes, required=$requiredBytes)"
+                )
+                return@launch
+            }
+
             _uiState.update {
                 it.copy(
                     selectedApkAsset = apkAsset,
                     status = UpdateCheckStatus.Downloading(
                         release = release,
                         apkAsset = apkAsset,
-                        bytesDownloaded = 0L,
-                        totalBytes = apkAsset.sizeBytes,
-                        progressPercent = 0
+                        bytesDownloaded = existingPartBytes,
+                        totalBytes = initialTotalBytes,
+                        progressPercent = initialPercent,
+                        retryAttempt = 0,
+                        maxRetries = maxAutoRetries,
+                        isResuming = existingPartBytes > 0L,
+                        statusMessage = if (existingPartBytes > 0L) {
+                            "Resuming from ${formatFileSizeMb(existingPartBytes)}..."
+                        } else {
+                            null
+                        }
                     ),
                     showUpdatePromptDialog = true
                 )
             }
 
-            val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-            val safeFileName = apkAsset.name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                .ifBlank { "prismplay-update-${release.versionName}.apk" }
-            val tempFile = File(updatesDir, "$safeFileName.part")
-            val finalApkFile = File(updatesDir, safeFileName)
+            val outcome = withContext(ioDispatcher) {
+                downloadApkWithResumeAndRetry(
+                    release = release,
+                    apkAsset = apkAsset,
+                    tempFile = tempFile,
+                    finalApkFile = finalApkFile
+                )
+            }
 
-            val downloadResult = withContext(ioDispatcher) {
-                try {
-                    if (tempFile.exists()) tempFile.delete()
-                    when (val streamResp = transport.openApkDownloadStream(apkAsset.downloadUrl)) {
-                        is ApkStreamResponse.Failure -> Result.failure(IllegalStateException(streamResp.message))
-                        is ApkStreamResponse.Success -> {
+            when (outcome) {
+                is DownloadAttemptOutcome.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            status = UpdateCheckStatus.Verifying(
+                                release = release,
+                                apkAsset = apkAsset
+                            )
+                        )
+                    }
+
+                    val verification = withContext(ioDispatcher) {
+                        apkVerifier.verifyDownloadedApk(outcome.apkFile, apkAsset.sha256Digest)
+                    }
+
+                    when (verification) {
+                        is ApkVerificationResult.Invalid -> {
+                            outcome.apkFile.delete()
+                            tempFile.delete()
+                            _uiState.update {
+                                it.copy(
+                                    status = UpdateCheckStatus.DownloadOrVerifyFailed(
+                                        release = release,
+                                        apkAsset = apkAsset,
+                                        errorMessage = verification.reason,
+                                        errorKind = verification.errorKind,
+                                        resumableBytes = 0L,
+                                        canResume = false
+                                    )
+                                )
+                            }
+                            AppLogger.error(
+                                category = LogCategory.SYSTEM,
+                                component = "AppUpdateManager",
+                                message = "APK verification failed (${verification.errorKind}): ${verification.reason}"
+                            )
+                        }
+
+                        is ApkVerificationResult.Valid -> {
+                            // Clean up any older APK or partial files in cacheDir/updates
+                            withContext(ioDispatcher) {
+                                updatesDir.listFiles()?.forEach { f ->
+                                    if (f.absolutePath != outcome.apkFile.absolutePath) {
+                                        f.delete()
+                                    }
+                                }
+                            }
+                            proceedToInstallVerifiedApk(
+                                release = release,
+                                apkAsset = apkAsset,
+                                apkFile = outcome.apkFile
+                            )
+                        }
+                    }
+                }
+
+                is DownloadAttemptOutcome.Failure -> {
+                    val savedBytes = if (outcome.keepPartial && tempFile.exists()) tempFile.length() else 0L
+                    _uiState.update {
+                        it.copy(
+                            status = UpdateCheckStatus.DownloadOrVerifyFailed(
+                                release = release,
+                                apkAsset = apkAsset,
+                                errorMessage = outcome.message,
+                                errorKind = outcome.errorKind,
+                                resumableBytes = savedBytes,
+                                retryAttemptsExhausted = outcome.retriesUsed,
+                                canResume = savedBytes > 0L
+                            )
+                        )
+                    }
+                    AppLogger.warn(
+                        category = LogCategory.NETWORK,
+                        component = "AppUpdateManager",
+                        message = "APK download failed (${outcome.errorKind}, saved=$savedBytes, retries=${outcome.retriesUsed}): ${outcome.message}"
+                    )
+                }
+            }
+        }
+    }
+
+    private sealed class DownloadAttemptOutcome {
+        data class Success(val apkFile: File) : DownloadAttemptOutcome()
+        data class Failure(
+            val message: String,
+            val errorKind: UpdateErrorKind,
+            val keepPartial: Boolean,
+            val retriesUsed: Int
+        ) : DownloadAttemptOutcome()
+    }
+
+    private suspend fun downloadApkWithResumeAndRetry(
+        release: GitHubReleaseInfo,
+        apkAsset: GitHubReleaseAsset,
+        tempFile: File,
+        finalApkFile: File
+    ): DownloadAttemptOutcome {
+        var attempt = 0
+        var rangeResetRetried = false
+        var lastErrorMessage = "Download failed. Please check your connection and retry."
+        var lastErrorKind = UpdateErrorKind.NETWORK
+        var keepPartial = true
+
+        while (attempt <= maxAutoRetries) {
+            val resumeOffset = if (tempFile.exists() && tempFile.length() > 0L) tempFile.length() else 0L
+
+            if (attempt > 0) {
+                val delayMs = retryDelayMs(attempt).coerceAtLeast(0L)
+                _uiState.update { current ->
+                    val totalBytes = apkAsset.sizeBytes.coerceAtLeast(resumeOffset)
+                    val percent = if (totalBytes > 0L) {
+                        ((resumeOffset * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                    } else {
+                        0
+                    }
+                    current.copy(
+                        status = UpdateCheckStatus.Downloading(
+                            release = release,
+                            apkAsset = apkAsset,
+                            bytesDownloaded = resumeOffset,
+                            totalBytes = totalBytes,
+                            progressPercent = percent,
+                            retryAttempt = attempt,
+                            maxRetries = maxAutoRetries,
+                            isResuming = resumeOffset > 0L,
+                            statusMessage = if (resumeOffset > 0L) {
+                                "Reconnecting ($attempt/$maxAutoRetries) • resuming from ${formatFileSizeMb(resumeOffset)}..."
+                            } else {
+                                "Reconnecting ($attempt/$maxAutoRetries)..."
+                            }
+                        )
+                    )
+                }
+                if (delayMs > 0L) {
+                    delay(delayMs)
+                }
+            }
+
+            try {
+                when (val streamResp = transport.openApkDownloadStream(apkAsset.downloadUrl, resumeOffset)) {
+                    is ApkStreamResponse.RangeNotSatisfiable -> {
+                        if (tempFile.exists()) tempFile.delete()
+                        if (!rangeResetRetried) {
+                            rangeResetRetried = true
+                            continue
+                        }
+                        return DownloadAttemptOutcome.Failure(
+                            message = "Server rejected the saved partial download. Please retry to start fresh.",
+                            errorKind = UpdateErrorKind.NETWORK,
+                            keepPartial = false,
+                            retriesUsed = attempt
+                        )
+                    }
+
+                    is ApkStreamResponse.Failure -> {
+                        lastErrorMessage = streamResp.message
+                        lastErrorKind = UpdateErrorKind.NETWORK
+                        if (!streamResp.isRetryable || attempt >= maxAutoRetries) {
+                            return DownloadAttemptOutcome.Failure(
+                                message = streamResp.message,
+                                errorKind = lastErrorKind,
+                                keepPartial = tempFile.exists() && tempFile.length() > 0L,
+                                retriesUsed = attempt
+                            )
+                        }
+                        attempt++
+                    }
+
+                    is ApkStreamResponse.Success -> {
+                        val isResumed = resumeOffset > 0L && streamResp.isPartialResumed
+                        var bytesReadTotal = if (isResumed) resumeOffset else 0L
+                        val expectedBytes = when {
+                            streamResp.totalExpectedBytes > 0L -> streamResp.totalExpectedBytes
+                            apkAsset.sizeBytes > 0L -> apkAsset.sizeBytes
+                            !isResumed && streamResp.contentLength > 0L -> streamResp.contentLength
+                            isResumed && streamResp.contentLength > 0L -> resumeOffset + streamResp.contentLength
+                            else -> 0L
+                        }
+
+                        var streamError: Exception? = null
+                        try {
                             streamResp.closeable.use {
                                 streamResp.inputStream.use { input ->
-                                    FileOutputStream(tempFile).use { output ->
+                                    FileOutputStream(tempFile, isResumed).use { output ->
                                         val buffer = ByteArray(16 * 1024)
-                                        var bytesReadTotal = 0L
-                                        val expectedBytes = if (streamResp.contentLength > 0L) {
-                                            streamResp.contentLength
-                                        } else {
-                                            apkAsset.sizeBytes
-                                        }
                                         var lastEmittedPercent = -1
 
                                         while (true) {
-                                            if (!isActive) throw CancellationException("Download canceled")
+                                            if (!kotlinx.coroutines.currentCoroutineContext().isActive) {
+                                                throw CancellationException("Download canceled")
+                                            }
                                             val read = input.read(buffer)
                                             if (read == -1) break
                                             output.write(buffer, 0, read)
@@ -914,7 +1307,10 @@ class AppUpdateManager(
                                                             apkAsset = apkAsset,
                                                             bytesDownloaded = bytesReadTotal,
                                                             totalBytes = expectedBytes,
-                                                            progressPercent = percent
+                                                            progressPercent = percent,
+                                                            retryAttempt = attempt,
+                                                            maxRetries = maxAutoRetries,
+                                                            isResuming = isResumed
                                                         )
                                                     )
                                                 }
@@ -924,102 +1320,109 @@ class AppUpdateManager(
                                     }
                                 }
                             }
-                            if (finalApkFile.exists()) finalApkFile.delete()
-                            if (!tempFile.renameTo(finalApkFile)) {
-                                tempFile.copyTo(finalApkFile, overwrite = true)
-                                tempFile.delete()
-                            }
-                            Result.success(finalApkFile)
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (e: Exception) {
+                            streamError = e
                         }
-                    }
-                } catch (ce: CancellationException) {
-                    tempFile.delete()
-                    throw ce
-                } catch (e: Exception) {
-                    tempFile.delete()
-                    Result.failure(e)
-                }
-            }
 
-            downloadResult.fold(
-                onSuccess = { downloadedFile ->
-                    _uiState.update {
-                        it.copy(
-                            status = UpdateCheckStatus.Verifying(
-                                release = release,
-                                apkAsset = apkAsset
-                            )
-                        )
-                    }
-
-                    val verification = withContext(ioDispatcher) {
-                        apkVerifier.verifyDownloadedApk(downloadedFile)
-                    }
-
-                    when (verification) {
-                        is ApkVerificationResult.Invalid -> {
-                            downloadedFile.delete()
-                            _uiState.update {
-                                it.copy(
-                                    status = UpdateCheckStatus.DownloadOrVerifyFailed(
-                                        release = release,
-                                        apkAsset = apkAsset,
-                                        errorMessage = verification.reason
-                                    )
+                        if (streamError != null) {
+                            val isSpaceError = isOutOfSpaceError(streamError)
+                            lastErrorKind = if (isSpaceError) UpdateErrorKind.LOW_STORAGE else UpdateErrorKind.NETWORK
+                            lastErrorMessage = if (isSpaceError) {
+                                "Storage ran out while saving the update APK. Free up space and tap Resume."
+                            } else {
+                                streamError.message?.takeIf { it.isNotBlank() }
+                                    ?: "Connection dropped during download."
+                            }
+                            if (isSpaceError || attempt >= maxAutoRetries) {
+                                return DownloadAttemptOutcome.Failure(
+                                    message = lastErrorMessage,
+                                    errorKind = lastErrorKind,
+                                    keepPartial = tempFile.exists() && tempFile.length() > 0L,
+                                    retriesUsed = attempt
                                 )
                             }
-                            AppLogger.error(
-                                category = LogCategory.SYSTEM,
-                                component = "AppUpdateManager",
-                                message = "APK verification failed: ${verification.reason}"
-                            )
+                            attempt++
+                            continue
                         }
 
-                        is ApkVerificationResult.Valid -> {
-                            // Clean up any older APK files in cacheDir/updates
-                            withContext(ioDispatcher) {
-                                updatesDir.listFiles()?.forEach { f ->
-                                    if (f.absolutePath != downloadedFile.absolutePath) {
-                                        f.delete()
-                                    }
-                                }
+                        // Detect truncated streams that ended cleanly (EOF) before expected byte count
+                        if (expectedBytes > 0L && bytesReadTotal < expectedBytes) {
+                            lastErrorKind = UpdateErrorKind.NETWORK
+                            lastErrorMessage = "Download ended early (${formatFileSizeMb(bytesReadTotal)} of ${formatFileSizeMb(expectedBytes)}). Tap Resume to finish."
+                            if (attempt >= maxAutoRetries) {
+                                return DownloadAttemptOutcome.Failure(
+                                    message = lastErrorMessage,
+                                    errorKind = lastErrorKind,
+                                    keepPartial = true,
+                                    retriesUsed = attempt
+                                )
                             }
-                            proceedToInstallVerifiedApk(
-                                release = release,
-                                apkAsset = apkAsset,
-                                apkFile = downloadedFile
-                            )
+                            attempt++
+                            continue
                         }
-                    }
-                },
-                onFailure = { error ->
-                    _uiState.update {
-                        it.copy(
-                            status = UpdateCheckStatus.DownloadOrVerifyFailed(
-                                release = release,
-                                apkAsset = apkAsset,
-                                errorMessage = error.message?.takeIf { m -> m.isNotBlank() }
-                                    ?: "Download failed. Please check your connection and retry."
-                            )
-                        )
+
+                        // If already fully downloaded from a resume check, avoid deleting valid content
+                        if (finalApkFile.exists()) finalApkFile.delete()
+                        if (!tempFile.renameTo(finalApkFile)) {
+                            tempFile.copyTo(finalApkFile, overwrite = true)
+                            tempFile.delete()
+                        }
+                        return DownloadAttemptOutcome.Success(finalApkFile)
                     }
                 }
-            )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                val isSpaceError = isOutOfSpaceError(e)
+                lastErrorKind = if (isSpaceError) UpdateErrorKind.LOW_STORAGE else UpdateErrorKind.NETWORK
+                lastErrorMessage = e.message?.takeIf { it.isNotBlank() }
+                    ?: "Download interrupted. Please check your connection and retry."
+                keepPartial = tempFile.exists() && tempFile.length() > 0L
+                if (isSpaceError || attempt >= maxAutoRetries) {
+                    return DownloadAttemptOutcome.Failure(
+                        message = lastErrorMessage,
+                        errorKind = lastErrorKind,
+                        keepPartial = keepPartial,
+                        retriesUsed = attempt
+                    )
+                }
+                attempt++
+            }
         }
+
+        return DownloadAttemptOutcome.Failure(
+            message = lastErrorMessage,
+            errorKind = lastErrorKind,
+            keepPartial = keepPartial && tempFile.exists() && tempFile.length() > 0L,
+            retriesUsed = maxAutoRetries
+        )
     }
 
-    fun cancelActiveDownload() {
+    private fun isOutOfSpaceError(error: Throwable): Boolean {
+        val msg = error.message.orEmpty().lowercase(Locale.US)
+        return msg.contains("enospc") || msg.contains("no space left") || msg.contains("disk full")
+    }
+
+    fun cancelActiveDownload(discardPartial: Boolean = false) {
         val current = _uiState.value
         val release = current.latestRelease
         val asset = current.selectedApkAsset
         activeDownloadJob?.cancel()
         activeDownloadJob = null
         if (release != null && asset != null) {
+            if (discardPartial) {
+                val partFile = File(File(context.cacheDir, "updates"), "${safeAssetFileName(release, asset)}.part")
+                if (partFile.exists()) partFile.delete()
+            }
+            val savedBytes = if (discardPartial) 0L else getResumableBytes(release, asset)
             _uiState.update {
                 it.copy(
                     status = UpdateCheckStatus.UpdateAvailable(
                         release = release,
-                        apkAsset = asset
+                        apkAsset = asset,
+                        resumableBytes = savedBytes
                     )
                 )
             }
@@ -1063,7 +1466,10 @@ class AppUpdateManager(
                     status = UpdateCheckStatus.DownloadOrVerifyFailed(
                         release = release,
                         apkAsset = apkAsset,
-                        errorMessage = "Unable to launch Android's package installer on this device."
+                        errorMessage = "Unable to launch Android's package installer on this device.",
+                        errorKind = UpdateErrorKind.INSTALLER_FAILED,
+                        resumableBytes = 0L,
+                        canResume = false
                     )
                 )
             }

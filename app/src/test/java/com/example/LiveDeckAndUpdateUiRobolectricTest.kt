@@ -398,4 +398,67 @@ class LiveDeckAndUpdateUiRobolectricTest {
         assertNodeWithinContainer("update_dialog_later_button", dialogBounds.left, dialogBounds.right, "Later button")
         assertNodeWithinContainer("update_dialog_update_now_button", dialogBounds.left, dialogBounds.right, "Update Now button")
     }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-xhdpi")
+    fun `update notification dialog keeps compact status card and Resume button visible on landscape phone`() {
+        val asset = GitHubReleaseAsset(
+            name = "PrismPlay-v3.49.0-arm64-v8a-release.apk",
+            downloadUrl = "https://github.com/Arctixgh/Player-2/releases/download/v3.49.0/PrismPlay-v3.49.0-arm64-v8a-release.apk",
+            contentType = "application/vnd.android.package-archive",
+            sizeBytes = 12_000_000L,
+            sha256Digest = "a".repeat(64)
+        )
+        val release = GitHubReleaseInfo(
+            tagName = "v3.49.0",
+            versionName = "3.49.0",
+            title = "PrismPlay v3.49.0",
+            changelog = "- Resumable downloads\n- Automatic retry\n- Storage checks\n- SHA-256 verification",
+            publishedAtIso = "2026-12-22T10:00:00Z",
+            formattedReleaseDate = "Dec 22, 2026",
+            htmlUrl = "https://github.com/Arctixgh/Player-2/releases/tag/v3.49.0",
+            isDraft = false,
+            isPrerelease = false,
+            assets = listOf(asset)
+        )
+
+        composeTestRule.setContent {
+            ApexPlayerTheme {
+                com.example.updater.AppUpdateNotificationDialog(
+                    updateState = AppUpdateUiState(
+                        installedVersionName = "3.40.0",
+                        installedVersionCode = 90,
+                        latestAvailableVersion = "3.49.0",
+                        latestRelease = release,
+                        selectedApkAsset = asset,
+                        status = UpdateCheckStatus.DownloadOrVerifyFailed(
+                            release = release,
+                            apkAsset = asset,
+                            errorMessage = "Connection dropped during download. Tap Resume to finish.",
+                            errorKind = com.example.updater.UpdateErrorKind.NETWORK,
+                            resumableBytes = 4_500_000L,
+                            retryAttemptsExhausted = 2,
+                            canResume = true
+                        ),
+                        showUpdatePromptDialog = true
+                    ),
+                    onUpdateNow = {},
+                    onLater = {},
+                    onRetryDownload = {},
+                    onCancelDownload = {},
+                    onOpenInstallPermissionSettings = {},
+                    onOpenGitHubRelease = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val dialogBounds = composeTestRule.onNodeWithTag("app_update_notification_dialog", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+        assertNodeWithinContainer("update_dialog_later_button", dialogBounds.left, dialogBounds.right, "Later button")
+        assertNodeWithinContainer("update_dialog_retry_button", dialogBounds.left, dialogBounds.right, "Resume button")
+        composeTestRule.onNodeWithTag("update_dialog_error_banner", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("update_dialog_error_message", useUnmergedTree = true).assertIsDisplayed()
+    }
 }

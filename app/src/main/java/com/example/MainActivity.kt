@@ -1516,6 +1516,12 @@ fun MainContent(
                             onNotifyLatestVersion = {
                                 viewModel.updateManager.notifyAboutLatestVersion()
                             },
+                            onCancelUpdateDownload = {
+                                viewModel.updateManager.cancelActiveDownload()
+                            },
+                            onRestartFreshUpdateDownload = {
+                                viewModel.updateManager.restartUpdateDownloadFromScratch()
+                            },
                             remoteM3uPlaylistCount = remoteM3uPlaylistCount,
                             onExportSettings = { uri, callback ->
                                 viewModel.exportSettingsToUri(context, uri, callback)
@@ -1736,6 +1742,9 @@ fun MainContent(
                 },
                 onOpenGitHubRelease = {
                     viewModel.updateManager.openGitHubReleaseInBrowser()
+                },
+                onRestartFreshDownload = {
+                    viewModel.updateManager.restartUpdateDownloadFromScratch()
                 }
             )
         }

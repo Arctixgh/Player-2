@@ -570,7 +570,9 @@ internal fun LazyListScope.settingsUpdatesSubPage(
     onOpenUpdateDialog: () -> Unit,
     onOpenGitHubReleasePage: () -> Unit,
     onToggleUpdateNotifications: (Boolean) -> Unit,
-    onNotifyLatestVersion: () -> Unit
+    onNotifyLatestVersion: () -> Unit,
+    onCancelUpdateDownload: () -> Unit = {},
+    onRestartFreshUpdateDownload: () -> Unit = onStartUpdateDownload
 ) {
     item(key = "subpage_updates") {
         val colors = PrismTheme.colors
@@ -591,7 +593,9 @@ internal fun LazyListScope.settingsUpdatesSubPage(
                 onOpenReleaseDialog = onOpenUpdateDialog,
                 onOpenGitHubReleasePage = onOpenGitHubReleasePage,
                 onToggleUpdateNotifications = onToggleUpdateNotifications,
-                onNotifyLatestVersion = onNotifyLatestVersion
+                onNotifyLatestVersion = onNotifyLatestVersion,
+                onCancelDownload = onCancelUpdateDownload,
+                onRestartFreshDownload = onRestartFreshUpdateDownload
             )
         }
     }

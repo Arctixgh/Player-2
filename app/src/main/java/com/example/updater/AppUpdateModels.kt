@@ -152,7 +152,8 @@ data class GitHubReleaseAsset(
     val name: String,
     val downloadUrl: String,
     val contentType: String,
-    val sizeBytes: Long
+    val sizeBytes: Long,
+    val sha256Digest: String? = null
 ) {
     val isApk: Boolean
         get() = name.endsWith(".apk", ignoreCase = true) ||
@@ -220,13 +221,15 @@ object GitHubReleaseParser {
                 val downloadUrl = assetObj.optString("browser_download_url", "").trim()
                 val contentType = assetObj.optString("content_type", "").trim()
                 val sizeBytes = assetObj.optLong("size", 0L)
+                val sha256Digest = parseSha256Digest(assetObj.optString("digest", ""))
                 if (assetName.isNotEmpty() && downloadUrl.startsWith("https://", ignoreCase = true)) {
                     assets.add(
                         GitHubReleaseAsset(
                             name = assetName,
                             downloadUrl = downloadUrl,
                             contentType = contentType,
-                            sizeBytes = sizeBytes
+                            sizeBytes = sizeBytes,
+                            sha256Digest = sha256Digest
                         )
                     )
                 }
@@ -284,6 +287,16 @@ object GitHubReleaseParser {
             }
         }
         return isoDate.substringBefore('T').ifBlank { isoDate }
+    }
+
+    internal fun parseSha256Digest(rawDigest: String?): String? {
+        if (rawDigest.isNullOrBlank()) return null
+        val cleaned = rawDigest.trim()
+            .removePrefix("sha256:")
+            .removePrefix("SHA256:")
+            .trim()
+            .lowercase(Locale.US)
+        return cleaned.takeIf { it.length == 64 && it.all { ch -> ch in '0'..'9' || ch in 'a'..'f' } }
     }
 }
 
@@ -379,19 +392,26 @@ sealed class ApkVerificationResult {
     data class Valid(
         val packageName: String,
         val versionName: String,
-        val versionCode: Long
+        val versionCode: Long,
+        val verifiedSha256Hex: String? = null
     ) : ApkVerificationResult()
 
-    data class Invalid(val reason: String) : ApkVerificationResult()
+    data class Invalid(
+        val reason: String,
+        val errorKind: UpdateErrorKind = UpdateErrorKind.CORRUPTED_PACKAGE
+    ) : ApkVerificationResult()
 }
 
 interface ApkVerifier {
     fun verifyDownloadedApk(apkFile: File): ApkVerificationResult
+
+    fun verifyDownloadedApk(apkFile: File, expectedSha256Hex: String?): ApkVerificationResult =
+        verifyDownloadedApk(apkFile)
 }
 
 /**
- * Verifies a downloaded APK's ZIP header integrity, package name, version progression,
- * and signing certificate compatibility with the currently installed application.
+ * Verifies a downloaded APK's optional SHA-256 digest, ZIP header integrity, package name,
+ * version progression, and signing certificate compatibility with the currently installed app.
  */
 class AndroidApkPackageVerifier(
     private val context: Context,
@@ -400,29 +420,47 @@ class AndroidApkPackageVerifier(
     private val installedVersionCode: Long = com.example.BuildConfig.VERSION_CODE.toLong()
 ) : ApkVerifier {
 
-    override fun verifyDownloadedApk(apkFile: File): ApkVerificationResult {
+    override fun verifyDownloadedApk(apkFile: File): ApkVerificationResult =
+        verifyDownloadedApk(apkFile, expectedSha256Hex = null)
+
+    override fun verifyDownloadedApk(apkFile: File, expectedSha256Hex: String?): ApkVerificationResult {
         if (!apkFile.exists() || !apkFile.isFile || apkFile.length() < 64L) {
             return ApkVerificationResult.Invalid(
-                "Downloaded APK file is missing or incomplete. Please retry the download."
+                reason = "Downloaded APK file is missing or incomplete. Please retry the download.",
+                errorKind = UpdateErrorKind.CORRUPTED_PACKAGE
             )
+        }
+
+        val normalizedExpected = GitHubReleaseParser.parseSha256Digest(expectedSha256Hex)
+        val actualSha256 = computeFileSha256Hex(apkFile)
+        if (normalizedExpected != null) {
+            if (actualSha256 == null || !actualSha256.equals(normalizedExpected, ignoreCase = true)) {
+                return ApkVerificationResult.Invalid(
+                    reason = "Integrity check failed: the downloaded APK checksum does not match the GitHub Release digest. Please retry the download.",
+                    errorKind = UpdateErrorKind.CHECKSUM_MISMATCH
+                )
+            }
         }
 
         if (!hasValidZipMagicHeader(apkFile)) {
             return ApkVerificationResult.Invalid(
-                "The downloaded file is not a valid Android APK package (corrupted archive header)."
+                reason = "The downloaded file is not a valid Android APK package (corrupted archive header).",
+                errorKind = UpdateErrorKind.CORRUPTED_PACKAGE
             )
         }
 
         val pm = context.packageManager
         val archiveInfo: PackageInfo = getArchivePackageInfo(pm, apkFile.absolutePath)
             ?: return ApkVerificationResult.Invalid(
-                "Android Package Manager could not parse the downloaded APK file. It may be corrupted or incomplete."
+                reason = "Android Package Manager could not parse the downloaded APK file. It may be corrupted or incomplete.",
+                errorKind = UpdateErrorKind.CORRUPTED_PACKAGE
             )
 
         val apkPackageName = archiveInfo.packageName.orEmpty()
         if (apkPackageName != installedPackageName) {
             return ApkVerificationResult.Invalid(
-                "Package ID mismatch: Update APK has package '$apkPackageName', expected '$installedPackageName'."
+                reason = "Package ID mismatch: Update APK has package '$apkPackageName', expected '$installedPackageName'.",
+                errorKind = UpdateErrorKind.CORRUPTED_PACKAGE
             )
         }
 
@@ -437,7 +475,8 @@ class AndroidApkPackageVerifier(
         val semVerNewer = SemanticVersion.isNewerVersion(installedVersionName, apkVersionName)
         if (apkVersionCode < installedVersionCode && !semVerNewer) {
             return ApkVerificationResult.Invalid(
-                "Downgrade blocked: Downloaded APK version ($apkVersionName / build $apkVersionCode) is older than installed version ($installedVersionName / build $installedVersionCode)."
+                reason = "Downgrade blocked: Downloaded APK version ($apkVersionName / build $apkVersionCode) is older than installed version ($installedVersionName / build $installedVersionCode).",
+                errorKind = UpdateErrorKind.DOWNGRADE_BLOCKED
             )
         }
 
@@ -451,12 +490,14 @@ class AndroidApkPackageVerifier(
                 val matchesCertificate = archiveCertDigests.any { it in installedCertDigests }
                 if (!matchesCertificate) {
                     return ApkVerificationResult.Invalid(
-                        "Incompatible signing certificate: The downloaded APK was signed with a different key than the installed app. Open the GitHub Release page to download and clean-install this release once (uninstall the old build first if Android blocks the update)."
+                        reason = "Incompatible signing certificate: The downloaded APK was signed with a different key than the installed app. Open the GitHub Release page to download and clean-install this release once (uninstall the old build first if Android blocks the update).",
+                        errorKind = UpdateErrorKind.SIGNATURE_MISMATCH
                     )
                 }
             } else if (!hasApkSignatureSchemeBlockOrMetaInf(apkFile)) {
                 return ApkVerificationResult.Invalid(
-                    "The downloaded APK is unsigned and cannot be installed over the existing application."
+                    reason = "The downloaded APK is unsigned and cannot be installed over the existing application.",
+                    errorKind = UpdateErrorKind.SIGNATURE_MISMATCH
                 )
             }
         }
@@ -464,7 +505,8 @@ class AndroidApkPackageVerifier(
         return ApkVerificationResult.Valid(
             packageName = apkPackageName,
             versionName = apkVersionName.ifBlank { installedVersionName },
-            versionCode = apkVersionCode
+            versionCode = apkVersionCode,
+            verifiedSha256Hex = actualSha256
         )
     }
 
@@ -611,6 +653,24 @@ class AndroidApkPackageVerifier(
         internal fun sha256Hex(bytes: ByteArray): String {
             val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
             return digest.joinToString("") { "%02x".format(it) }
+        }
+
+        fun computeFileSha256Hex(file: File): String? {
+            if (!file.exists() || !file.isFile) return null
+            return try {
+                val digest = MessageDigest.getInstance("SHA-256")
+                val buffer = ByteArray(16 * 1024)
+                file.inputStream().use { input ->
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        digest.update(buffer, 0, read)
+                    }
+                }
+                digest.digest().joinToString("") { "%02x".format(it) }
+            } catch (_: Exception) {
+                null
+            }
         }
     }
 }

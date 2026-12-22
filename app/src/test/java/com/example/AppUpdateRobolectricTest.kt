@@ -336,7 +336,8 @@ class AppUpdateRobolectricTest {
             installedVersionCode = 24,
             supportedAbis = listOf("arm64-v8a"),
             ioDispatcher = dispatcher,
-            installerLauncher = { true }
+            installerLauncher = { true },
+            retryDelayMs = { 0L }
         )
 
         manager.checkForUpdates(isManual = true)
@@ -856,7 +857,302 @@ class AppUpdateRobolectricTest {
         assertEquals("PrismPlay-v3.41.2-universal-release-build-95.apk", x86Pick?.name)
         assertEquals("Universal", ApkAssetSelector.describeAssetArchitecture(x86Pick!!.name))
     }
+
+    @Test
+    fun `release parser extracts sha256 digest and verifier rejects checksum mismatch`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val payload = validZipPayload(256)
+        val expectedDigest = AndroidApkPackageVerifier.sha256Hex(payload)
+        val wrongDigest = "0".repeat(64)
+
+        val jsonWithDigest = sampleReleaseJson(
+            assetsJson = """
+                [
+                  {
+                    "name": "PrismPlay-v4.2.0-universal-release.apk",
+                    "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v4.2.0/PrismPlay-v4.2.0-universal-release.apk",
+                    "content_type": "application/vnd.android.package-archive",
+                    "size": ${payload.size},
+                    "digest": "sha256:$expectedDigest"
+                  }
+                ]
+            """.trimIndent()
+        )
+        val parsed = GitHubReleaseParser.parseReleaseJson(jsonWithDigest)
+        assertNotNull(parsed)
+        assertEquals(expectedDigest, parsed!!.assets.single().sha256Digest)
+
+        val apkFile = File(context.cacheDir, "checksum_test.apk").apply { writeBytes(payload) }
+        try {
+            val verifier = AndroidApkPackageVerifier(context)
+            val mismatch = verifier.verifyDownloadedApk(apkFile, wrongDigest)
+            assertTrue(mismatch is ApkVerificationResult.Invalid)
+            assertEquals(
+                com.example.updater.UpdateErrorKind.CHECKSUM_MISMATCH,
+                (mismatch as ApkVerificationResult.Invalid).errorKind
+            )
+        } finally {
+            apkFile.delete()
+        }
+    }
+
+    @Test
+    fun `download resumes with Range offset after mid-stream drop and completes verification`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fullPayload = validZipPayload(512)
+        val splitPoint = 200
+        val resumeOffsets = mutableListOf<Long>()
+        var callIndex = 0
+
+        val transport = object : GitHubUpdateTransport {
+            override suspend fun fetchLatestReleaseJson(apiUrl: String, etag: String?): UpdateHttpResponse {
+                return UpdateHttpResponse.Success(
+                    body = sampleReleaseJson(
+                        assetsJson = """
+                            [
+                              {
+                                "name": "PrismPlay-v4.2.0-resume-test.apk",
+                                "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v4.2.0/PrismPlay-v4.2.0-resume-test.apk",
+                                "content_type": "application/vnd.android.package-archive",
+                                "size": ${fullPayload.size}
+                              }
+                            ]
+                        """.trimIndent()
+                    )
+                )
+            }
+
+            override suspend fun openApkDownloadStream(downloadUrl: String): ApkStreamResponse =
+                openApkDownloadStream(downloadUrl, 0L)
+
+            override suspend fun openApkDownloadStream(downloadUrl: String, resumeFromByte: Long): ApkStreamResponse {
+                resumeOffsets.add(resumeFromByte)
+                callIndex++
+                return if (callIndex == 1) {
+                    // Emit first 200 bytes then simulate dropped TCP stream
+                    val failingStream = object : InputStream() {
+                        private var idx = 0
+                        override fun read(): Int {
+                            if (idx >= splitPoint) throw java.io.IOException("Connection reset by peer")
+                            return fullPayload[idx++].toInt() and 0xFF
+                        }
+                        override fun read(b: ByteArray, off: Int, len: Int): Int {
+                            if (idx >= splitPoint) throw java.io.IOException("Connection reset by peer")
+                            val count = minOf(len, splitPoint - idx)
+                            System.arraycopy(fullPayload, idx, b, off, count)
+                            idx += count
+                            return count
+                        }
+                    }
+                    ApkStreamResponse.Success(
+                        inputStream = failingStream,
+                        contentLength = fullPayload.size.toLong(),
+                        closeable = AutoCloseable {},
+                        isPartialResumed = false,
+                        totalExpectedBytes = fullPayload.size.toLong()
+                    )
+                } else {
+                    val start = resumeFromByte.toInt().coerceIn(0, fullPayload.size)
+                    val remaining = fullPayload.copyOfRange(start, fullPayload.size)
+                    ApkStreamResponse.Success(
+                        inputStream = ByteArrayInputStream(remaining),
+                        contentLength = remaining.size.toLong(),
+                        closeable = AutoCloseable {},
+                        isPartialResumed = start > 0,
+                        totalExpectedBytes = fullPayload.size.toLong()
+                    )
+                }
+            }
+        }
+
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val prefs = context.getSharedPreferences("updater_resume_test_${System.nanoTime()}", Context.MODE_PRIVATE)
+        val manager = AppUpdateManager(
+            context = context,
+            scope = kotlinx.coroutines.CoroutineScope(dispatcher),
+            transport = transport,
+            apkVerifier = FakeApkVerifier(),
+            permissionChecker = FakePermissionChecker(granted = true),
+            prefs = prefs,
+            installedVersionName = "3.49.0",
+            installedVersionCode = 105,
+            ioDispatcher = dispatcher,
+            installerLauncher = { true },
+            availableBytesProvider = { 500L * 1024L * 1024L },
+            retryDelayMs = { 0L }
+        )
+
+        try {
+            manager.checkForUpdates(isManual = true)
+            manager.startUpdateDownloadAndInstall()
+            assertEquals(listOf(0L, splitPoint.toLong()), resumeOffsets)
+            val status = manager.uiState.value.status
+            assertTrue("Expected ReadyToInstall but got $status", status is UpdateCheckStatus.ReadyToInstall)
+            val ready = status as UpdateCheckStatus.ReadyToInstall
+            assertTrue(ready.downloadedApkFile.exists())
+            assertTrue(fullPayload.contentEquals(ready.downloadedApkFile.readBytes()))
+            ready.downloadedApkFile.delete()
+        } finally {
+            manager.shutdown()
+        }
+    }
+
+    @Test
+    fun `download resets partial file on HTTP 416 and blocks download when storage is low`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fullPayload = validZipPayload(256)
+        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val assetName = "PrismPlay-v4.2.0-416-test.apk"
+        val partFile = File(updatesDir, "$assetName.part").apply { writeBytes(ByteArray(128)) }
+
+        var requestIndex = 0
+        val resumeOffsets = mutableListOf<Long>()
+        val transport = object : GitHubUpdateTransport {
+            override suspend fun fetchLatestReleaseJson(apiUrl: String, etag: String?): UpdateHttpResponse {
+                return UpdateHttpResponse.Success(
+                    body = sampleReleaseJson(
+                        assetsJson = """
+                            [
+                              {
+                                "name": "$assetName",
+                                "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v4.2.0/$assetName",
+                                "content_type": "application/vnd.android.package-archive",
+                                "size": ${fullPayload.size}
+                              }
+                            ]
+                        """.trimIndent()
+                    )
+                )
+            }
+
+            override suspend fun openApkDownloadStream(downloadUrl: String): ApkStreamResponse =
+                openApkDownloadStream(downloadUrl, 0L)
+
+            override suspend fun openApkDownloadStream(downloadUrl: String, resumeFromByte: Long): ApkStreamResponse {
+                resumeOffsets.add(resumeFromByte)
+                requestIndex++
+                return if (requestIndex == 1) {
+                    ApkStreamResponse.RangeNotSatisfiable
+                } else {
+                    ApkStreamResponse.Success(
+                        inputStream = ByteArrayInputStream(fullPayload),
+                        contentLength = fullPayload.size.toLong(),
+                        closeable = AutoCloseable {},
+                        isPartialResumed = false,
+                        totalExpectedBytes = fullPayload.size.toLong()
+                    )
+                }
+            }
+        }
+
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val prefs = context.getSharedPreferences("updater_low_storage_test_${System.nanoTime()}", Context.MODE_PRIVATE)
+        var simulatedFreeBytes = 1024L // way below headroom requirement
+        val manager = AppUpdateManager(
+            context = context,
+            scope = kotlinx.coroutines.CoroutineScope(dispatcher),
+            transport = transport,
+            apkVerifier = FakeApkVerifier(),
+            permissionChecker = FakePermissionChecker(granted = true),
+            prefs = prefs,
+            installedVersionName = "3.49.0",
+            installedVersionCode = 105,
+            ioDispatcher = dispatcher,
+            installerLauncher = { true },
+            availableBytesProvider = { simulatedFreeBytes },
+            retryDelayMs = { 0L }
+        )
+
+        try {
+            manager.checkForUpdates(isManual = true)
+            manager.startUpdateDownloadAndInstall()
+            val lowStorageStatus = manager.uiState.value.status
+            assertTrue(lowStorageStatus is UpdateCheckStatus.DownloadOrVerifyFailed)
+            lowStorageStatus as UpdateCheckStatus.DownloadOrVerifyFailed
+            assertEquals(com.example.updater.UpdateErrorKind.LOW_STORAGE, lowStorageStatus.errorKind)
+            assertTrue(lowStorageStatus.canResume)
+            assertEquals(128L, lowStorageStatus.resumableBytes)
+            assertEquals(0, requestIndex)
+
+            // Free up space; updater retries resumeOffset=128, receives 416, deletes stale part, downloads from 0
+            simulatedFreeBytes = 500L * 1024L * 1024L
+            manager.startUpdateDownloadAndInstall()
+            assertEquals(listOf(128L, 0L), resumeOffsets)
+            val ready = manager.uiState.value.status as UpdateCheckStatus.ReadyToInstall
+            assertTrue(fullPayload.contentEquals(ready.downloadedApkFile.readBytes()))
+            ready.downloadedApkFile.delete()
+        } finally {
+            partFile.delete()
+            manager.shutdown()
+        }
+    }
+
+    @Test
+    fun `corrupt verification error deletes partial artifact and disables resume`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val fullPayload = validZipPayload(256)
+        val assetName = "PrismPlay-v4.2.0-corrupt-test.apk"
+
+        val transport = object : GitHubUpdateTransport {
+            override suspend fun fetchLatestReleaseJson(apiUrl: String, etag: String?): UpdateHttpResponse {
+                return UpdateHttpResponse.Success(
+                    body = sampleReleaseJson(
+                        assetsJson = """
+                            [
+                              {
+                                "name": "$assetName",
+                                "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v4.2.0/$assetName",
+                                "content_type": "application/vnd.android.package-archive",
+                                "size": ${fullPayload.size}
+                              }
+                            ]
+                        """.trimIndent()
+                    )
+                )
+            }
+
+            override suspend fun openApkDownloadStream(downloadUrl: String): ApkStreamResponse =
+                ApkStreamResponse.Success(
+                    inputStream = ByteArrayInputStream(fullPayload),
+                    contentLength = fullPayload.size.toLong(),
+                    closeable = AutoCloseable {},
+                    isPartialResumed = false,
+                    totalExpectedBytes = fullPayload.size.toLong()
+                )
+        }
+
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val prefs = context.getSharedPreferences("updater_corrupt_test_${System.nanoTime()}", Context.MODE_PRIVATE)
+        val manager = AppUpdateManager(
+            context = context,
+            scope = kotlinx.coroutines.CoroutineScope(dispatcher),
+            transport = transport,
+            apkVerifier = FakeApkVerifier(
+                result = ApkVerificationResult.Invalid(
+                    reason = "Digest mismatch",
+                    errorKind = com.example.updater.UpdateErrorKind.CHECKSUM_MISMATCH
+                )
+            ),
+            permissionChecker = FakePermissionChecker(granted = true),
+            prefs = prefs,
+            installedVersionName = "3.49.0",
+            installedVersionCode = 105,
+            ioDispatcher = dispatcher,
+            availableBytesProvider = { 500L * 1024L * 1024L },
+            retryDelayMs = { 0L }
+        )
+
+        try {
+            manager.checkForUpdates(isManual = true)
+            manager.startUpdateDownloadAndInstall()
+            val status = manager.uiState.value.status as UpdateCheckStatus.DownloadOrVerifyFailed
+            assertEquals(com.example.updater.UpdateErrorKind.CHECKSUM_MISMATCH, status.errorKind)
+            assertFalse(status.canResume)
+            assertEquals(0L, status.resumableBytes)
+            assertFalse(File(File(context.cacheDir, "updates"), assetName).exists())
+            assertFalse(File(File(context.cacheDir, "updates"), "$assetName.part").exists())
+        } finally {
+            manager.shutdown()
+        }
+    }
 }
-
-
-
