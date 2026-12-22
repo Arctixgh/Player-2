@@ -30,4 +30,7 @@ interface PlaylistDao {
 
     @Query("DELETE FROM playlist_items WHERE playlistId = :playlistId")
     suspend fun clearPlaylistItems(playlistId: Long)
+
+    @Query("DELETE FROM playlist_items WHERE uri IN (:uris)")
+    suspend fun deleteItemsByUris(uris: List<String>)
 }

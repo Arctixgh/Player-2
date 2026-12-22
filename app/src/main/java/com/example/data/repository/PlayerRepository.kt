@@ -158,6 +158,18 @@ class PlayerRepository(
         database.playlistDao().deleteItem(itemId)
     }
 
+    suspend fun cleanupDeletedMediaRecords(uris: Collection<String>) {
+        if (uris.isEmpty()) return
+        val distinctUris = uris.distinct()
+        distinctUris.forEach { uri ->
+            database.watchHistoryDao().deleteByUri(uri)
+            database.favoriteVideoDao().deleteByUri(uri)
+        }
+        distinctUris.chunked(500).forEach { chunk ->
+            database.playlistDao().deleteItemsByUris(chunk)
+        }
+    }
+
     // Setting delegates
     suspend fun setSpeed(speed: Float) = preferences.updateDefaultSpeed(speed)
     suspend fun setTempSpeed(speed: Float) = preferences.updateTemporarySpeed(speed)

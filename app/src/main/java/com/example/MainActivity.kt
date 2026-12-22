@@ -1230,6 +1230,25 @@ fun MainContent(
                                     queueSourceType = sourceType,
                                     queueSourceLabel = sourceLabel
                                 )
+                            },
+                            watchHistory = history,
+                            onResumeQueue = { queue, idx, sourceType, sourceLabel, startPosMs ->
+                                val target = queue.getOrNull(idx) ?: return@VideoLibraryScreen
+                                viewModel.playMedia(
+                                    uri = target.uri,
+                                    title = target.title,
+                                    startPosMs = startPosMs,
+                                    isStream = false,
+                                    queue = queue,
+                                    queueIndex = idx,
+                                    knownDurationMs = target.durationMs,
+                                    queueSourceType = sourceType,
+                                    queueSourceLabel = sourceLabel,
+                                    allowSavedResume = startPosMs > 0L
+                                )
+                            },
+                            onMediaDeleted = { deletedUris ->
+                                viewModel.onLocalMediaDeleted(deletedUris)
                             }
                         )
                     }

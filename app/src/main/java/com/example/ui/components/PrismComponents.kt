@@ -19,10 +19,12 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -69,6 +71,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
@@ -1786,6 +1789,7 @@ fun PrismMediaCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PrismMediaListRow(
     title: String,
@@ -1800,13 +1804,30 @@ fun PrismMediaListRow(
     onMoreClick: (() -> Unit)? = null,
     trailing: (@Composable BoxScope.() -> Unit)? = null,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isSelectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onLongClick: (() -> Unit)? = null
 ) {
     val colors = PrismTheme.colors
+    val rowShape = RoundedCornerShape(14.dp)
     PrismCard(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        onClick = onClick
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (onLongClick != null) {
+                    Modifier
+                        .clip(rowShape)
+                        .combinedClickable(
+                            onClick = onClick,
+                            onLongClick = onLongClick
+                        )
+                } else Modifier
+            ),
+        shape = rowShape,
+        containerColor = if (isSelected) colors.accentSoft.copy(alpha = 0.28f) else colors.surface,
+        borderColor = if (isSelected) colors.accent else colors.borderSubtle,
+        onClick = if (onLongClick == null) onClick else null
     ) {
         Row(
             modifier = Modifier
@@ -1815,6 +1836,29 @@ fun PrismMediaListRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (isSelectionMode) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) colors.accent else colors.surfaceContainer)
+                        .border(
+                            width = if (isSelected) 0.dp else 1.5.dp,
+                            color = if (isSelected) colors.accent else colors.border,
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Selected",
+                            tint = colors.onAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
             Box(
                 modifier = Modifier
                     .width(104.dp)
@@ -1884,41 +1928,43 @@ fun PrismMediaListRow(
                 )
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (isFavorite != null && onFavoriteClick != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onFavoriteClick),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
-                            tint = if (isFavorite) colors.danger else colors.textMuted,
-                            modifier = Modifier.size(19.dp)
-                        )
+            if (!isSelectionMode) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isFavorite != null && onFavoriteClick != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onFavoriteClick),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
+                                tint = if (isFavorite) colors.danger else colors.textMuted,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
-                }
-                if (onMoreClick != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onMoreClick),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = "More options",
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(19.dp)
-                        )
+                    if (onMoreClick != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onMoreClick),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = "More options",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
-                }
-                if (trailing != null) {
-                    Box(content = trailing)
+                    if (trailing != null) {
+                        Box(content = trailing)
+                    }
                 }
             }
         }

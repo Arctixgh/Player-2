@@ -614,6 +614,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun onLocalMediaDeleted(deletedUris: Set<String>) {
+        if (deletedUris.isEmpty()) return
+        val remainingVideos = _localVideos.value.filterNot { it.uri in deletedUris }
+        val remainingAudio = _localAudio.value.filterNot { it.uri in deletedUris }
+        _localVideos.value = remainingVideos
+        _localAudio.value = remainingAudio
+        deletedUris.forEach { recentSavedPositions.remove(it) }
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            LocalMediaSnapshotCache.write(app, remainingVideos, remainingAudio)
+            repository.preferences.updateStartupUiHints(
+                localVideoCount = remainingVideos.size,
+                localAudioCount = remainingAudio.size
+            )
+            repository.cleanupDeletedMediaRecords(deletedUris)
+            loadLocalVideos(force = true)
+        }
+    }
+
     fun navigateTo(destination: AppDestination) {
         if (destination == AppDestination.PLAYER) {
             val currentUri = playerState.value.uri
