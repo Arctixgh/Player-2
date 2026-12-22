@@ -611,76 +611,35 @@ fun IptvScreen(
                             )
                         }
                     } else {
-                        // Quick Zapper Carousel (Recently Watched channels)
+                        // Adaptive Quick-Access Strip (Resume Last, Recently Tuned, Favorites)
                         if (
-                            recentChannels.isNotEmpty() &&
-                            searchQuery.isBlank() &&
-                            selectedCategory == null &&
-                            !favoritesOnly
+                            (recentChannels.isNotEmpty() || favorites.isNotEmpty()) &&
+                            searchQuery.isBlank()
                         ) {
-                            item(key = "iptv_recent_strip") {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .width(4.dp)
-                                                    .height(16.dp)
-                                                    .clip(RoundedCornerShape(2.dp))
-                                                    .background(colors.accent)
-                                            )
-                                            Text(
-                                                text = "Quick Zapper • Recently Tuned",
-                                                color = colors.textPrimary,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                        Text(
-                                            text = "Clear History",
-                                            color = colors.textMuted,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable { controller.clearRecentChannels() }
-                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                            item(key = "iptv_quick_access_strip") {
+                                IptvQuickAccessStrip(
+                                    recentChannels = recentChannels,
+                                    favorites = favorites,
+                                    favoriteUrls = favoriteUrls,
+                                    epgByTvgId = epgByTvgId,
+                                    nowMs = nowMs,
+                                    onPlayItem = { item ->
+                                        controller.playSavedChannel(
+                                            streamUrl = item.streamUrl,
+                                            name = item.name,
+                                            playlistId = item.playlistId,
+                                            channelKey = item.channelKey,
+                                            logoUrl = item.logoUrl,
+                                            groupTitle = item.groupTitle,
+                                            tvgId = item.tvgId,
+                                            country = item.country,
+                                            language = item.language,
+                                            drmLicenseType = item.drmLicenseType,
+                                            drmLicenseKey = item.drmLicenseKey
                                         )
-                                    }
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("iptv_recent_row")
-                                    ) {
-                                        items(recentChannels.take(10), key = { "rec_${it.id}" }) { rec ->
-                                            IptvRecentChannelTile(
-                                                recent = rec,
-                                                onPlay = {
-                                                    controller.playSavedChannel(
-                                                        streamUrl = rec.streamUrl,
-                                                        name = rec.name,
-                                                        playlistId = rec.playlistId,
-                                                        channelKey = rec.channelKey,
-                                                        logoUrl = rec.logoUrl,
-                                                        groupTitle = rec.groupTitle,
-                                                        tvgId = rec.tvgId,
-                                                        country = rec.country,
-                                                        language = rec.language,
-                                                        drmLicenseType = rec.drmLicenseType,
-                                                        drmLicenseKey = rec.drmLicenseKey
-                                                    )
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
+                                    },
+                                    onClearRecent = { controller.clearRecentChannels() }
+                                )
                             }
                         }
 
