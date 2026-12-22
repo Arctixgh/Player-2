@@ -48,6 +48,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -1232,6 +1233,7 @@ fun PlayerControlsOverlay(
                                 contentDescription = "Rotate screen",
                                 size = if (isCompactHeight) 38.dp else 40.dp,
                                 iconSize = 18.dp,
+                                enforceMinTouchTarget = true,
                                 onClick = {
                                     onToggleOrientation()
                                     onUserInteraction()
@@ -1601,12 +1603,14 @@ private fun PlayerCircleIconButton(
     size: Dp = 44.dp,
     iconSize: Dp = 20.dp,
     active: Boolean = false,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    enforceMinTouchTarget: Boolean = false
 ) {
     Surface(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier
+            .then(if (enforceMinTouchTarget) Modifier.minimumInteractiveComponentSize() else Modifier)
             .size(size)
             .alpha(if (enabled) 1f else 0.36f),
         shape = CircleShape,

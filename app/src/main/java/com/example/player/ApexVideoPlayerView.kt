@@ -608,9 +608,12 @@ fun ApexVideoPlayerView(
         }
     }
 
-    // Reset zoom cleanly when entering PiP, switching to audio-only, or changing aspect ratio
+    // Reset zoom cleanly when entering PiP, switching to audio-only, or actively changing aspect ratio
+    var lastObservedAspectRatio by remember { mutableStateOf(state.aspectRatio) }
     LaunchedEffect(isInPiP, state.isAudioOnlyMode, state.aspectRatio) {
-        if (isInPiP || state.isAudioOnlyMode || currentVisualZoomState().isZoomed) {
+        val aspectRatioChanged = state.aspectRatio != lastObservedAspectRatio
+        lastObservedAspectRatio = state.aspectRatio
+        if (isInPiP || state.isAudioOnlyMode || aspectRatioChanged) {
             resetZoomImmediate()
         }
     }
@@ -674,10 +677,13 @@ fun ApexVideoPlayerView(
         }
     }
 
-    LaunchedEffect(isInPiP, state.isLocked, anySheetOpen) {
+    LaunchedEffect(isInPiP, state.isLocked, anySheetOpen, configuration.orientation) {
         if (isInPiP || state.isLocked || anySheetOpen) {
             isGestureInteracting = false
             isSeekBarScrubbing = false
+        } else {
+            // Rotating mid-drag cancels transient pointer state; clear flag so auto-hide resumes cleanly
+            isGestureInteracting = false
         }
     }
 
@@ -744,13 +750,22 @@ fun ApexVideoPlayerView(
         onDispose { }
     }
 
-    // Apply Screen Rotation Lock
+    // Apply Screen Rotation Lock without racing DefaultOrientationMode on mount
+    // or clobbering an explicit manual rotateScreen() call that also unlocks rotation.
+    var previousRotationLocked by remember { mutableStateOf<Boolean?>(null) }
+    var skipNextUnlockReset by remember { mutableStateOf(false) }
     LaunchedEffect(state.isRotationLocked) {
+        val prev = previousRotationLocked
+        previousRotationLocked = state.isRotationLocked
         activity?.let { act ->
-            if (state.isRotationLocked) {
-                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
-            } else {
-                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            val nextRequested = resolveRotationLockOrientation(
+                previousLocked = prev,
+                isLocked = state.isRotationLocked,
+                skipUnlockReset = skipNextUnlockReset
+            )
+            skipNextUnlockReset = false
+            if (nextRequested != null) {
+                act.requestedOrientation = nextRequested
             }
         }
     }
@@ -830,10 +845,11 @@ fun ApexVideoPlayerView(
         } else {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
-        activity?.requestedOrientation = nextOrientation
         if (wasLocked) {
+            skipNextUnlockReset = true
             playerManager.setRotationLocked(false)
         }
+        activity?.requestedOrientation = nextOrientation
         resetAutoHideTimer()
     }
 

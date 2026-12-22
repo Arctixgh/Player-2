@@ -122,8 +122,21 @@ object VideoZoomMath {
         aspectRatioMode: AspectRatioMode
     ): VideoZoomState {
         if (!scaleFactor.isFinite() || scaleFactor <= 0f) return current
+        if (!containerWidth.isFinite() || !containerHeight.isFinite() || containerWidth <= 1f || containerHeight <= 1f) {
+            return current
+        }
+        val safeFocusX = if (focusX.isFinite()) focusX else containerWidth * 0.5f
+        val safeFocusY = if (focusY.isFinite()) focusY else containerHeight * 0.5f
+        val safePanDx = if (panDx.isFinite()) panDx else 0f
+        val safePanDy = if (panDy.isFinite()) panDy else 0f
 
-        val oldScale = current.scale.coerceIn(VideoZoomState.MIN_ZOOM_SCALE, VideoZoomState.MAX_ZOOM_SCALE)
+        val oldScale = if (current.scale.isFinite()) {
+            current.scale.coerceIn(VideoZoomState.MIN_ZOOM_SCALE, VideoZoomState.MAX_ZOOM_SCALE)
+        } else {
+            VideoZoomState.MIN_ZOOM_SCALE
+        }
+        val safeOffsetX = if (current.offsetX.isFinite()) current.offsetX else 0f
+        val safeOffsetY = if (current.offsetY.isFinite()) current.offsetY else 0f
         val newScale = (oldScale * scaleFactor).coerceIn(
             VideoZoomState.MIN_ZOOM_SCALE,
             VideoZoomState.MAX_ZOOM_SCALE
@@ -135,11 +148,11 @@ object VideoZoomMath {
         val effectiveFactor = newScale / oldScale
         val centerX = containerWidth * 0.5f
         val centerY = containerHeight * 0.5f
-        val focusOffsetX = focusX - centerX
-        val focusOffsetY = focusY - centerY
+        val focusOffsetX = safeFocusX - centerX
+        val focusOffsetY = safeFocusY - centerY
 
-        val rawOffsetX = (current.offsetX - focusOffsetX) * effectiveFactor + focusOffsetX + panDx
-        val rawOffsetY = (current.offsetY - focusOffsetY) * effectiveFactor + focusOffsetY + panDy
+        val rawOffsetX = (safeOffsetX - focusOffsetX) * effectiveFactor + focusOffsetX + safePanDx
+        val rawOffsetY = (safeOffsetY - focusOffsetY) * effectiveFactor + focusOffsetY + safePanDy
 
         val (maxPanX, maxPanY) = computeMaxPanBounds(
             scale = newScale,
@@ -172,6 +185,13 @@ object VideoZoomMath {
         aspectRatioMode: AspectRatioMode
     ): VideoZoomState {
         if (!current.isZoomed) return VideoZoomState.DEFAULT
+        if (!containerWidth.isFinite() || !containerHeight.isFinite() || containerWidth <= 1f || containerHeight <= 1f) {
+            return current
+        }
+        val safePanDx = if (panDx.isFinite()) panDx else 0f
+        val safePanDy = if (panDy.isFinite()) panDy else 0f
+        val safeOffsetX = if (current.offsetX.isFinite()) current.offsetX else 0f
+        val safeOffsetY = if (current.offsetY.isFinite()) current.offsetY else 0f
 
         val (maxPanX, maxPanY) = computeMaxPanBounds(
             scale = current.scale,
@@ -183,8 +203,8 @@ object VideoZoomMath {
         )
 
         return current.copy(
-            offsetX = (current.offsetX + panDx).coerceIn(-maxPanX, maxPanX),
-            offsetY = (current.offsetY + panDy).coerceIn(-maxPanY, maxPanY)
+            offsetX = (safeOffsetX + safePanDx).coerceIn(-maxPanX, maxPanX),
+            offsetY = (safeOffsetY + safePanDy).coerceIn(-maxPanY, maxPanY)
         )
     }
 
@@ -224,6 +244,7 @@ object VideoZoomMath {
     /**
      * Re-clamps zoom offsets after an orientation change (portrait <-> landscape) or video
      * resolution update so the zoomed frame never drifts out of bounds.
+     * Preserves the existing state during transient 0x0 container layout passes.
      */
     fun reclampForContainer(
         current: VideoZoomState,
@@ -233,18 +254,26 @@ object VideoZoomMath {
         videoHeightPx: Int,
         aspectRatioMode: AspectRatioMode
     ): VideoZoomState {
+        if (!current.scale.isFinite()) return VideoZoomState.DEFAULT
         if (!current.isZoomed) return VideoZoomState.DEFAULT
+        if (!containerWidth.isFinite() || !containerHeight.isFinite() || containerWidth <= 1f || containerHeight <= 1f) {
+            return current
+        }
+        val safeScale = current.scale.coerceIn(VideoZoomState.MIN_ZOOM_SCALE, VideoZoomState.MAX_ZOOM_SCALE)
+        val safeOffsetX = if (current.offsetX.isFinite()) current.offsetX else 0f
+        val safeOffsetY = if (current.offsetY.isFinite()) current.offsetY else 0f
         val (maxPanX, maxPanY) = computeMaxPanBounds(
-            scale = current.scale,
+            scale = safeScale,
             containerWidth = containerWidth,
             containerHeight = containerHeight,
             videoWidthPx = videoWidthPx,
             videoHeightPx = videoHeightPx,
             aspectRatioMode = aspectRatioMode
         )
-        return current.copy(
-            offsetX = current.offsetX.coerceIn(-maxPanX, maxPanX),
-            offsetY = current.offsetY.coerceIn(-maxPanY, maxPanY)
+        return VideoZoomState(
+            scale = safeScale,
+            offsetX = safeOffsetX.coerceIn(-maxPanX, maxPanX),
+            offsetY = safeOffsetY.coerceIn(-maxPanY, maxPanY)
         )
     }
 
@@ -252,6 +281,7 @@ object VideoZoomMath {
      * Snaps near-1.0x pinch releases back to exact fit-to-screen (1.0x, 0, 0).
      */
     fun finalizeAfterPinch(current: VideoZoomState): VideoZoomState {
+        if (!current.scale.isFinite()) return VideoZoomState.DEFAULT
         return if (current.scale <= VideoZoomState.ZOOM_SNAP_RESET_THRESHOLD) {
             VideoZoomState.DEFAULT
         } else {

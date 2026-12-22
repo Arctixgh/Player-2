@@ -65,3 +65,24 @@ object PlayerAutoHidePolicy {
         return wasActive && !isActive && controlsVisible
     }
 }
+
+/**
+ * Resolves the Activity `requestedOrientation` update when [isLocked] changes.
+ * Returns `null` when no orientation update should be issued (e.g., initial unlocked mount
+ * so [DefaultOrientationMode] is preserved, or immediately after a manual `rotateScreen()`
+ * action that intentionally unlocked rotation while requesting a specific orientation).
+ */
+internal fun resolveRotationLockOrientation(
+    previousLocked: Boolean?,
+    isLocked: Boolean,
+    skipUnlockReset: Boolean
+): Int? {
+    if (isLocked) {
+        return android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED
+    }
+    if (previousLocked == null || skipUnlockReset) {
+        return null
+    }
+    return android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+}
+

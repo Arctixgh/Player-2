@@ -313,6 +313,7 @@ fun PlayerGestureOverlay(
 
     var lastTapTime by remember { mutableLongStateOf(0L) }
     var lastTapX by remember { mutableFloatStateOf(0f) }
+    var lastTapY by remember { mutableFloatStateOf(0f) }
     var pendingSingleTap by remember { mutableStateOf(false) }
     var longPressJob by remember { mutableStateOf<Job?>(null) }
     var longPressTriggered by remember { mutableStateOf(false) }
@@ -441,7 +442,14 @@ fun PlayerGestureOverlay(
     var lastPanX by remember { mutableFloatStateOf(0f) }
     var lastPanY by remember { mutableFloatStateOf(0f) }
     var activePanPointerId by remember { mutableIntStateOf(MotionEvent.INVALID_POINTER_ID) }
+    var livePinchScale by remember { mutableFloatStateOf(zoomScale) }
     var zoomHudPulseToken by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(zoomScale, isPinching) {
+        if (!isPinching) {
+            livePinchScale = zoomScale
+        }
+    }
 
     // Keep zoom HUD visible briefly whenever zoomScale updates during pinch/double-tap
     LaunchedEffect(zoomHudPulseToken) {
@@ -481,17 +489,54 @@ fun PlayerGestureOverlay(
         }
     }
 
-    val upwardReleaseSlopPx = 22f
-    val downwardEngageSlopPx = 20f
-    val downwardLockSlopPx = 18f
+    val tapSlopPx = 12f * density
+    val doubleTapMaxDistPx = 56f * density
+    val pinchMinSpanPx = 8f * density
+    val panSlopPx = 8f * density
+    val upwardReleaseSlopPx = 12f * density
+    val downwardEngageSlopPx = 10f * density
+    val downwardLockSlopPx = 10f * density
     var hasBriefStationaryHold by remember { mutableStateOf(false) }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .onSizeChanged { size ->
-                layoutWidth = size.width.toFloat().coerceAtLeast(1f)
-                layoutHeight = size.height.toFloat().coerceAtLeast(1f)
+                val newW = size.width.toFloat().coerceAtLeast(1f)
+                val newH = size.height.toFloat().coerceAtLeast(1f)
+                val wasWide = layoutWidth > layoutHeight
+                val isNowWide = newW > newH
+                val orientationFlipped = (layoutWidth > 1f && layoutHeight > 1f && wasWide != isNowWide)
+                layoutWidth = newW
+                layoutHeight = newH
+                if (orientationFlipped) {
+                    longPressJob?.cancel()
+                    pendingSingleTap = false
+                    lastTapTime = 0L
+                    lastDoubleTapSide = 0
+                    isDragging = false
+                    dragDirection = 0
+                    seekDeltaMs = 0L
+                    isPinching = false
+                    pinchOccurredInGesture = false
+                    isPanningZoomed = false
+                    isBrightnessRailDragging = false
+                    isVolumeRailDragging = false
+                    activePanPointerId = MotionEvent.INVALID_POINTER_ID
+                    if (activeHud == GestureHudType.SEEK ||
+                        activeHud == GestureHudType.CHANNEL_SWITCH ||
+                        activeHud == GestureHudType.BRIGHTNESS ||
+                        activeHud == GestureHudType.VOLUME
+                    ) {
+                        activeHud = GestureHudType.NONE
+                    }
+                    if (speedHoldSessionActive && !speedLockedInThisGesture) {
+                        latestOnLockTemporarySpeed(false)
+                        latestOnTemporarySpeed(false)
+                    }
+                    speedHoldSessionActive = false
+                    longPressTriggered = false
+                }
             }
     ) {
         val isWideViewport = maxWidth > maxHeight || maxWidth >= 600.dp
@@ -679,7 +724,7 @@ fun PlayerGestureOverlay(
                                 MotionEvent.ACTION_UP -> {
                                     val dx = abs(motionEvent.x - startX)
                                     val dy = abs(motionEvent.y - startY)
-                                    if (dx < 28f && dy < 28f) {
+                                    if (dx < tapSlopPx && dy < tapSlopPx) {
                                         latestOnToggleControls()
                                     }
                                 }
@@ -806,7 +851,7 @@ fun PlayerGestureOverlay(
                             }
                         }
 
-                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        MotionEvent.ACTION_UP -> {
                             longPressJob?.cancel()
                             if (speedHoldSessionActive || longPressTriggered) {
                                 if (speedLockedInThisGesture && !speedReleasedByUpwardGesture) {
@@ -820,16 +865,30 @@ fun PlayerGestureOverlay(
                                 speedHoldSessionActive = false
                                 speedLockedInThisGesture = false
                                 speedReleasedByUpwardGesture = false
-                            } else if (motionEvent.actionMasked == MotionEvent.ACTION_UP) {
+                            } else {
                                 val dx = abs(motionEvent.x - startX)
                                 val dy = abs(motionEvent.y - startY)
-                                if (dx < 28f && dy < 28f) {
+                                if (dx < tapSlopPx && dy < tapSlopPx) {
                                     if (latestIsTemporarySpeedActive) {
                                         speedActivityToken++
                                     }
                                     latestOnToggleControls()
                                 }
                             }
+                        }
+
+                        MotionEvent.ACTION_CANCEL -> {
+                            longPressJob?.cancel()
+                            if (speedHoldSessionActive || longPressTriggered) {
+                                if (!speedLockedInThisGesture) {
+                                    latestOnLockTemporarySpeed(false)
+                                    latestOnTemporarySpeed(false)
+                                }
+                            }
+                            longPressTriggered = false
+                            speedHoldSessionActive = false
+                            speedLockedInThisGesture = false
+                            speedReleasedByUpwardGesture = false
                         }
                     }
                     return@pointerInteropFilter true
@@ -913,6 +972,8 @@ fun PlayerGestureOverlay(
                             // Immediately cancel any single-finger gesture when a second finger lands
                             longPressJob?.cancel()
                             pendingSingleTap = false
+                            hasBriefStationaryHold = false
+                            seekDeltaMs = 0L
                             if (speedHoldSessionActive || longPressTriggered) {
                                 if (!speedLockedInThisGesture) {
                                     latestOnLockTemporarySpeed(false)
@@ -924,8 +985,16 @@ fun PlayerGestureOverlay(
                             isDragging = false
                             dragDirection = 0
                             isPanningZoomed = false
+                            if (activeHud == GestureHudType.SEEK ||
+                                activeHud == GestureHudType.BRIGHTNESS ||
+                                activeHud == GestureHudType.VOLUME ||
+                                activeHud == GestureHudType.CHANNEL_SWITCH
+                            ) {
+                                activeHud = GestureHudType.NONE
+                            }
                             isPinching = true
                             pinchOccurredInGesture = true
+                            livePinchScale = latestZoomScale
 
                             val x0 = motionEvent.getX(0)
                             val y0 = motionEvent.getY(0)
@@ -998,15 +1067,16 @@ fun PlayerGestureOverlay(
                             val focusX = (x0 + x1) * 0.5f
                             val focusY = (y0 + y1) * 0.5f
 
-                            if (lastPinchSpan > 12f && currentSpan > 12f) {
+                            if (lastPinchSpan > pinchMinSpanPx && currentSpan > pinchMinSpanPx) {
                                 val scaleFactor = (currentSpan / lastPinchSpan).coerceIn(0.6f, 1.8f)
                                 val panDx = focusX - lastPinchFocusX
                                 val panDy = focusY - lastPinchFocusY
                                 latestOnPinchZoom(scaleFactor, focusX, focusY, panDx, panDy)
-                                val projectedScale = (latestZoomScale * scaleFactor).coerceIn(
+                                val projectedScale = (livePinchScale * scaleFactor).coerceIn(
                                     VideoZoomState.MIN_ZOOM_SCALE,
                                     VideoZoomState.MAX_ZOOM_SCALE
                                 )
+                                livePinchScale = projectedScale
                                 activeHud = GestureHudType.ZOOM
                                 hudText = VideoZoomMath.formatZoomLabel(projectedScale)
                                 hudSubText = if (projectedScale <= VideoZoomState.ZOOM_SNAP_RESET_THRESHOLD) {
@@ -1022,28 +1092,29 @@ fun PlayerGestureOverlay(
                             return@pointerInteropFilter true
                         }
 
+                        val singlePointerIdx = motionEvent.findPointerIndex(activePanPointerId)
+                            .takeIf { it >= 0 } ?: 0
+                        val activeCurX = motionEvent.getX(singlePointerIdx)
+                        val activeCurY = motionEvent.getY(singlePointerIdx)
+
                         // Priority 2: Single-finger pan while video is zoomed in (prevents conflict with seek/brightness/volume)
                         val isCurrentlyZoomed = latestEnableZoom &&
                             latestZoomScale > VideoZoomState.ZOOM_ACTIVE_THRESHOLD
                         if (isCurrentlyZoomed && !speedHoldSessionActive && !isDragging) {
-                            val pointerIdx = motionEvent.findPointerIndex(activePanPointerId)
-                                .takeIf { it >= 0 } ?: 0
-                            val curX = motionEvent.getX(pointerIdx)
-                            val curY = motionEvent.getY(pointerIdx)
-                            val totalDx = curX - startX
-                            val totalDy = curY - startY
+                            val totalDx = activeCurX - startX
+                            val totalDy = activeCurY - startY
 
-                            if (!isPanningZoomed && (abs(totalDx) > 14f || abs(totalDy) > 14f)) {
+                            if (!isPanningZoomed && (abs(totalDx) > panSlopPx || abs(totalDy) > panSlopPx)) {
                                 isPanningZoomed = true
                                 pendingSingleTap = false
                                 longPressJob?.cancel()
                             }
                             if (isPanningZoomed) {
-                                val stepDx = curX - lastPanX
-                                val stepDy = curY - lastPanY
+                                val stepDx = activeCurX - lastPanX
+                                val stepDy = activeCurY - lastPanY
                                 latestOnPanZoom(stepDx, stepDy)
-                                lastPanX = curX
-                                lastPanY = curY
+                                lastPanX = activeCurX
+                                lastPanY = activeCurY
                                 return@pointerInteropFilter true
                             }
                         } else if (pinchOccurredInGesture) {
@@ -1051,15 +1122,15 @@ fun PlayerGestureOverlay(
                             return@pointerInteropFilter true
                         }
 
-                        currentTouchY = motionEvent.y
-                        val dx = motionEvent.x - startX
-                        val dy = motionEvent.y - startY
+                        currentTouchY = activeCurY
+                        val dx = activeCurX - startX
+                        val dy = activeCurY - startY
                         val heldDurationMs = System.currentTimeMillis() - touchDownTimeMs
                         val inCenterZone = startX in (width * 0.32f)..(width * 0.68f)
                         val isLeftBrightnessZone = startX <= width * 0.40f
                         val isRightVolumeZone = startX >= width * 0.60f
 
-                        if (!isDragging && !speedHoldSessionActive && abs(dx) < 24f && abs(dy) < 24f && heldDurationMs >= 45L) {
+                        if (!isDragging && !speedHoldSessionActive && abs(dx) < tapSlopPx * 2f && abs(dy) < tapSlopPx * 2f && heldDurationMs >= 45L) {
                             hasBriefStationaryHold = true
                         }
 
@@ -1230,8 +1301,8 @@ fun PlayerGestureOverlay(
                                 }
 
                                 2 -> {
-                                    val deltaY = (motionEvent.y - lastVerticalDragY) * latestGestureSensitivity
-                                    lastVerticalDragY = motionEvent.y
+                                    val deltaY = (activeCurY - lastVerticalDragY) * latestGestureSensitivity
+                                    lastVerticalDragY = activeCurY
                                     val prevBrightness = liveDragBrightness
                                     val newBrightness = applyIncrementalBrightnessDelta(
                                         current = prevBrightness,
@@ -1258,8 +1329,8 @@ fun PlayerGestureOverlay(
                                 }
 
                                 3 -> {
-                                    val deltaY = (motionEvent.y - lastVerticalDragY) * latestGestureSensitivity
-                                    lastVerticalDragY = motionEvent.y
+                                    val deltaY = (activeCurY - lastVerticalDragY) * latestGestureSensitivity
+                                    lastVerticalDragY = activeCurY
                                     val prevVol = liveDragVolume
                                     val newVol = applyIncrementalVolumeDelta(
                                         current = prevVol,
@@ -1312,7 +1383,46 @@ fun PlayerGestureOverlay(
                         true
                     }
 
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    MotionEvent.ACTION_CANCEL -> {
+                        // System interruption (notification shade, edge-back, or mid-drag rotation):
+                        // abort in-flight gestures cleanly without committing seeks, switching channels,
+                        // or stranding 2x speed/HUD overlays.
+                        longPressJob?.cancel()
+                        activePanPointerId = MotionEvent.INVALID_POINTER_ID
+                        val wasPinch = isPinching || pinchOccurredInGesture
+                        isPinching = false
+                        pinchOccurredInGesture = false
+                        isPanningZoomed = false
+                        pendingSingleTap = false
+                        isDragging = false
+                        dragDirection = 0
+                        seekDeltaMs = 0L
+                        hasBriefStationaryHold = false
+                        if (speedHoldSessionActive || longPressTriggered) {
+                            if (!speedLockedInThisGesture) {
+                                latestOnLockTemporarySpeed(false)
+                                latestOnTemporarySpeed(false)
+                            }
+                        }
+                        longPressTriggered = false
+                        speedHoldSessionActive = false
+                        speedLockedInThisGesture = false
+                        speedReleasedByUpwardGesture = false
+                        if (activeHud == GestureHudType.SEEK ||
+                            activeHud == GestureHudType.CHANNEL_SWITCH
+                        ) {
+                            activeHud = GestureHudType.NONE
+                        } else if (activeHud == GestureHudType.BRIGHTNESS || activeHud == GestureHudType.VOLUME) {
+                            hudDismissToken++
+                        }
+                        if (wasPinch) {
+                            latestOnPinchEnd()
+                            zoomHudPulseToken++
+                        }
+                        true
+                    }
+
+                    MotionEvent.ACTION_UP -> {
                         longPressJob?.cancel()
                         activePanPointerId = MotionEvent.INVALID_POINTER_ID
 
@@ -1404,7 +1514,7 @@ fun PlayerGestureOverlay(
                             val tapX = motionEvent.x
                             val tapY = motionEvent.y
                             val timeSinceLast = now - lastTapTime
-                            val distSinceLast = abs(tapX - lastTapX)
+                            val distSinceLast = hypot(tapX - lastTapX, tapY - lastTapY)
                             val timeSinceDoubleTap = now - lastDoubleTapTime
                             val stepSec = latestSeekStepSec
 
@@ -1431,7 +1541,7 @@ fun PlayerGestureOverlay(
                                 }
                             }
 
-                            if (timeSinceLast < 280L && distSinceLast < 140f) {
+                            if (timeSinceLast < 280L && distSinceLast < doubleTapMaxDistPx) {
                                 pendingSingleTap = false
                                 val seekMs = stepSec * 1000L
                                 val action = when {
@@ -1493,6 +1603,7 @@ fun PlayerGestureOverlay(
                             } else {
                                 lastTapTime = now
                                 lastTapX = tapX
+                                lastTapY = tapY
                                 pendingSingleTap = true
                             }
                         }
@@ -1960,7 +2071,7 @@ fun PlayerGestureOverlay(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .safeDrawingPadding()
-                .padding(bottom = if (controlsVisible) 118.dp else 24.dp)
+                .padding(bottom = if (controlsVisible) (if (isCompactEdgeSlider) 84.dp else 118.dp) else 24.dp)
         ) {
             Surface(
                 onClick = {
