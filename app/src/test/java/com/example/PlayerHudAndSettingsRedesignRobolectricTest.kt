@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,6 +28,7 @@ import com.example.player.HudPreset
 import com.example.player.PlayerMenuTab
 import com.example.player.PlayerUiState
 import com.example.player.UnifiedPlayerMenuSheet
+import com.example.player.VideoMenuSection
 import com.example.player.VideoZoomState
 import com.example.ui.components.LocalUseInWindowSheetOverlay
 import com.example.ui.screens.PlayerCustomizationCallbacks
@@ -284,5 +286,124 @@ class PlayerHudAndSettingsRedesignRobolectricTest {
         composeRule.onNodeWithTag("settings_export_settings_row").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_screen").performScrollToNode(hasTestTag("view_logs_button"))
         composeRule.onNodeWithTag("view_logs_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun `standard dock video sub-sections jump directly to speed quality and display`() {
+        var activeVideoSection by mutableStateOf(VideoMenuSection.QUALITY)
+        var navToken by mutableStateOf(1L)
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                CompositionLocalProvider(LocalUseInWindowSheetOverlay provides true) {
+                    UnifiedPlayerMenuSheet(
+                        activeTab = PlayerMenuTab.VIDEO,
+                        onSelectTab = {},
+                        activeVideoSection = activeVideoSection,
+                        navigationToken = navToken,
+                        onSelectVideoSection = {
+                            activeVideoSection = it
+                            navToken++
+                        },
+                        state = PlayerUiState(
+                            title = "Live HD Test",
+                            playbackSpeed = 1.0f,
+                            equalizer = EqualizerState()
+                        ),
+                        hudPreset = HudPreset.STANDARD,
+                        quickMenuHiddenControls = emptySet(),
+                        videoUnderNotch = false,
+                        streamBufferMode = com.example.data.preferences.StreamBufferMode.BALANCED,
+                        subtitleFontSize = 18,
+                        subtitleTextColor = "#FFFFFF",
+                        subtitleBackgroundColor = "#80000000",
+                        subtitlePosition = "BOTTOM",
+                        subtitleEdgeType = "OUTLINE",
+                        subtitleFont = "sans",
+                        currentZoomScale = VideoZoomState.MIN_ZOOM_SCALE,
+                        onSelectHudPreset = {},
+                        onSelectAudioTrack = {},
+                        onToggleMute = {},
+                        onAdjustAudioDelay = {},
+                        onChangeAudioBoost = {},
+                        onOpenEqualizerSheet = {},
+                        onSelectSubtitleTrack = {},
+                        onLoadExternalSubtitle = {},
+                        onLoadUrlSubtitle = {},
+                        onAdjustSubtitleDelay = {},
+                        onChangeSubtitleFontSize = {},
+                        onChangeSubtitleTextColor = {},
+                        onChangeSubtitleBackgroundColor = {},
+                        onChangeSubtitlePosition = {},
+                        onChangeSubtitleEdgeType = {},
+                        onChangeSubtitleFont = {},
+                        onSelectSpeed = {},
+                        onSelectTempSpeed = {},
+                        onSelectQuality = {},
+                        onSelectBufferMode = {},
+                        onSelectAspectRatio = {},
+                        onToggleVideoUnderNotch = {},
+                        onRotateScreen = {},
+                        onToggleRotationLock = {},
+                        onResetZoom = {},
+                        onToggleStatsOverlay = {},
+                        onOpenVideoEnhancementSheet = {},
+                        onOpenCustomizationCenter = {},
+                        onOpenQueueDrawer = {},
+                        onToggleNightMode = {},
+                        onToggleAudioOnly = {},
+                        onTakeScreenshot = {},
+                        onToggleRepeat = {},
+                        onToggleLockScreen = {},
+                        onCopyUrl = {},
+                        onOpenGuide = {},
+                        onStepFrame = {},
+                        onSetPointA = {},
+                        onSetPointB = {},
+                        onClearABRepeat = {},
+                        onSetSleepTimer = {},
+                        onStartCustomSleepTimer = { _, _ -> },
+                        onTogglePauseSleepTimer = {},
+                        onResetSleepTimer = {},
+                        onCancelSleepTimer = {},
+                        onJumpToTimestamp = {},
+                        onDismiss = {}
+                    )
+                }
+            }
+        }
+
+        // Opening Video with QUALITY puts Video Resolution directly at the top with matching title
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Video Quality", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("video_section_switcher", useUnmergedTree = true).assertIsDisplayed()
+        val qualityTop = composeRule.onNodeWithTag("video_section_quality", useUnmergedTree = true).getUnclippedBoundsInRoot().top
+        val speedTopWhenQuality = composeRule.onNodeWithTag("video_section_speed", useUnmergedTree = true).getUnclippedBoundsInRoot().top
+        assertTrue(
+            "Quality section ($qualityTop) must appear above Speed section ($speedTopWhenQuality) when Quality is targeted",
+            qualityTop < speedTopWhenQuality
+        )
+
+        // Switching to Display puts Aspect Ratio & Display directly at the top
+        composeRule.onNodeWithTag("video_section_tab_display", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Aspect Ratio & Display", useUnmergedTree = true).assertIsDisplayed()
+        val displayTop = composeRule.onNodeWithTag("video_section_display", useUnmergedTree = true).getUnclippedBoundsInRoot().top
+        val speedTopWhenDisplay = composeRule.onNodeWithTag("video_section_speed", useUnmergedTree = true).getUnclippedBoundsInRoot().top
+        assertTrue(
+            "Display section ($displayTop) must appear above Speed section ($speedTopWhenDisplay) when Display is targeted",
+            displayTop < speedTopWhenDisplay
+        )
+
+        // Switching to Speed puts Playback Speed directly at the top
+        composeRule.onNodeWithTag("video_section_tab_speed", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Playback Speed", useUnmergedTree = true).assertIsDisplayed()
+        val speedTop = composeRule.onNodeWithTag("video_section_speed", useUnmergedTree = true).getUnclippedBoundsInRoot().top
+        val displayTopWhenSpeed = composeRule.onNodeWithTag("video_section_display", useUnmergedTree = true).getUnclippedBoundsInRoot().top
+        assertTrue(
+            "Speed section ($speedTop) must appear above Display section ($displayTopWhenSpeed) when Speed is targeted",
+            speedTop < displayTopWhenSpeed
+        )
     }
 }

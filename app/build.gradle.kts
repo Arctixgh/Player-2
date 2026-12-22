@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.apexplayer.vqxlyt"
     minSdk = 24
     targetSdk = 36
-    versionCode = 107
-    versionName = "3.50.1"
+    versionCode = 108
+    versionName = "3.50.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

@@ -63,6 +63,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1014,6 +1015,7 @@ fun PrismBottomSheet(
     onDismiss: () -> Unit,
     darkSurface: Boolean = false,
     scrollable: Boolean = false,
+    scrollState: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit
 ) {
     if (LocalUseInWindowSheetOverlay.current) {
@@ -1029,6 +1031,7 @@ fun PrismBottomSheet(
                 onDismiss = onDismiss,
                 darkSurface = darkSurface,
                 scrollable = scrollable,
+                scrollState = scrollState,
                 content = content
             )
         }
@@ -1047,6 +1050,7 @@ fun PrismBottomSheet(
                 onDismiss = onDismiss,
                 darkSurface = darkSurface,
                 scrollable = scrollable,
+                scrollState = scrollState,
                 content = content
             )
         }
@@ -1060,6 +1064,7 @@ private fun PrismBottomSheetContent(
     onDismiss: () -> Unit,
     darkSurface: Boolean = false,
     scrollable: Boolean = false,
+    scrollState: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit
 ) {
     val bg = if (darkSurface) PlayerPalette.surface else PrismTheme.colors.surfaceElevated
@@ -1086,7 +1091,6 @@ private fun PrismBottomSheetContent(
     var sheetHeightPx by remember { mutableFloatStateOf(with(density) { 420.dp.toPx() }) }
     var lastDragVelocityPx by remember { mutableFloatStateOf(0f) }
     val baseDismissThresholdPx = with(density) { 88.dp.toPx() }
-    val scrollState = rememberScrollState()
 
     fun settleOrDismissSheet(velocityY: Float = 0f) {
         val thresholdPx = minOf(

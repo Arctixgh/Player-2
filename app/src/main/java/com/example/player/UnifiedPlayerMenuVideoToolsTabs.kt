@@ -56,6 +56,8 @@ private data class UnifiedToolAction(
 @Composable
 internal fun UnifiedVideoTabContent(
     state: PlayerUiState,
+    activeSection: VideoMenuSection = VideoMenuSection.SPEED,
+    onSelectSection: (VideoMenuSection) -> Unit = {},
     videoUnderNotch: Boolean,
     streamBufferMode: StreamBufferMode,
     currentZoomScale: Float,
@@ -77,43 +79,70 @@ internal fun UnifiedVideoTabContent(
     val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f)
     val isZoomed = currentZoomScale > VideoZoomState.ZOOM_ACTIVE_THRESHOLD
 
-    PlayerAdaptiveTwoPane(
-        isWide = isWide,
-        primaryWeight = 1f,
-        secondaryWeight = 1f,
-        primary = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlayerSheetSectionLabel("Playback Speed")
-                PlayerWeightedGrid(
-                    items = speeds,
-                    columns = 3,
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp
-                ) { speed, cellModifier ->
+    // Compact quick-jump sub-section pills for Speed, Quality, and Display
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("video_section_switcher"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        VideoMenuSection.entries.forEach { section ->
+            val selected = section == activeSection
+            PlayerOptionChip(
+                label = section.label,
+                selected = selected,
+                onClick = { onSelectSection(section) },
+                modifier = Modifier
+                    .weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .testTag("video_section_tab_${section.id}")
+            )
+        }
+    }
+
+    val speedSection: @Composable () -> Unit = {
+        FocusedVideoSectionWrapper(
+            highlighted = activeSection == VideoMenuSection.SPEED,
+            testTag = "video_section_speed"
+        ) {
+            PlayerSheetSectionLabel("Playback Speed")
+            PlayerWeightedGrid(
+                items = speeds,
+                columns = 3,
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp
+            ) { speed, cellModifier ->
+                PlayerOptionChip(
+                    label = "${speed}x",
+                    selected = state.playbackSpeed == speed,
+                    onClick = { onSelectSpeed(speed) },
+                    useMonospace = true,
+                    modifier = cellModifier.testTag("video_tab_speed_$speed")
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(1.5f, 2.0f, 3.0f).forEach { speed ->
                     PlayerOptionChip(
-                        label = "${speed}x",
-                        selected = state.playbackSpeed == speed,
-                        onClick = { onSelectSpeed(speed) },
+                        label = "${speed}x Hold",
+                        selected = state.temporarySpeedValue == speed,
+                        onClick = { onSelectTempSpeed(speed) },
                         useMonospace = true,
-                        modifier = cellModifier.testTag("video_tab_speed_$speed")
+                        modifier = Modifier.weight(1f)
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(1.5f, 2.0f, 3.0f).forEach { speed ->
-                        PlayerOptionChip(
-                            label = "${speed}x Hold",
-                            selected = state.temporarySpeedValue == speed,
-                            onClick = { onSelectTempSpeed(speed) },
-                            useMonospace = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
             }
+        }
+    }
 
+    val displaySection: @Composable () -> Unit = {
+        FocusedVideoSectionWrapper(
+            highlighted = activeSection == VideoMenuSection.DISPLAY,
+            testTag = "video_section_display"
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PlayerSheetSectionLabel("Aspect Ratio & Framing")
                 if (isZoomed) {
@@ -197,8 +226,39 @@ internal fun UnifiedVideoTabContent(
                     )
                 }
             }
-        },
-        secondary = {
+        }
+    }
+
+    val qualitySection: @Composable () -> Unit = {
+        FocusedVideoSectionWrapper(
+            highlighted = activeSection == VideoMenuSection.QUALITY,
+            testTag = "video_section_quality"
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PlayerSheetSectionLabel("Video Resolution")
+                PlayerTrackRow(
+                    title = "Auto (Adaptive Bitrate)",
+                    subtitle = "Matches available bandwidth automatically",
+                    selected = state.isAutoQuality,
+                    onClick = {
+                        onSelectQuality(null)
+                        onDismiss()
+                    }
+                )
+                state.videoTracks.forEach { item ->
+                    val selected = !state.isAutoQuality && item.isSelected
+                    PlayerTrackRow(
+                        title = "${item.height}p (${item.width}x${item.height})",
+                        subtitle = if (item.bitrate > 0) "${item.bitrate / 1000} kbps" else "Adaptive video track",
+                        selected = selected,
+                        onClick = {
+                            onSelectQuality(item)
+                            onDismiss()
+                        }
+                    )
+                }
+            }
+
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PlayerSheetSectionLabel("Anti-Buffer Mode")
                 PlayerSheetCard {
@@ -227,33 +287,78 @@ internal fun UnifiedVideoTabContent(
                     )
                 }
             }
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlayerSheetSectionLabel("Video Resolution")
-                PlayerTrackRow(
-                    title = "Auto (Adaptive Bitrate)",
-                    subtitle = "Matches available bandwidth automatically",
-                    selected = state.isAutoQuality,
-                    onClick = {
-                        onSelectQuality(null)
-                        onDismiss()
-                    }
-                )
-                state.videoTracks.forEach { item ->
-                    val selected = !state.isAutoQuality && item.isSelected
-                    PlayerTrackRow(
-                        title = "${item.height}p (${item.width}x${item.height})",
-                        subtitle = if (item.bitrate > 0) "${item.bitrate / 1000} kbps" else "Adaptive video track",
-                        selected = selected,
-                        onClick = {
-                            onSelectQuality(item)
-                            onDismiss()
-                        }
-                    )
-                }
-            }
         }
-    )
+    }
+
+    when (activeSection) {
+        VideoMenuSection.SPEED -> {
+            PlayerAdaptiveTwoPane(
+                isWide = isWide,
+                primaryWeight = 1f,
+                secondaryWeight = 1f,
+                primary = {
+                    speedSection()
+                    displaySection()
+                },
+                secondary = {
+                    qualitySection()
+                }
+            )
+        }
+        VideoMenuSection.DISPLAY -> {
+            PlayerAdaptiveTwoPane(
+                isWide = isWide,
+                primaryWeight = 1f,
+                secondaryWeight = 1f,
+                primary = {
+                    displaySection()
+                    speedSection()
+                },
+                secondary = {
+                    qualitySection()
+                }
+            )
+        }
+        VideoMenuSection.QUALITY -> {
+            PlayerAdaptiveTwoPane(
+                isWide = isWide,
+                primaryWeight = 1f,
+                secondaryWeight = 1f,
+                primary = {
+                    qualitySection()
+                },
+                secondary = {
+                    speedSection()
+                    displaySection()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun FocusedVideoSectionWrapper(
+    highlighted: Boolean,
+    testTag: String,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(testTag),
+        shape = RoundedCornerShape(16.dp),
+        color = if (highlighted) PlayerPalette.accentSoft.copy(alpha = 0.22f) else Color.Transparent,
+        border = if (highlighted) BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.45f)) else null
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(if (highlighted) 10.dp else 0.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            content()
+        }
+    }
 }
 
 @Composable

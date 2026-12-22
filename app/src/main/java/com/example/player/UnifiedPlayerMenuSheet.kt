@@ -26,6 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,6 +91,37 @@ enum class PlayerMenuTab(
     )
 }
 
+/**
+ * Targeted sub-sections inside the Video tab so Standard dock buttons
+ * (Speed, Quality, Aspect Ratio / Display) jump directly to the exact control
+ * the user tapped instead of always landing on Playback Speed.
+ */
+enum class VideoMenuSection(
+    val id: String,
+    val label: String,
+    val sheetTitle: String,
+    val sheetSubtitle: String
+) {
+    SPEED(
+        id = "speed",
+        label = "Speed",
+        sheetTitle = "Playback Speed",
+        sheetSubtitle = "Playback rate & temporary hold speed"
+    ),
+    QUALITY(
+        id = "quality",
+        label = "Quality",
+        sheetTitle = "Video Quality",
+        sheetSubtitle = "Adaptive resolution & anti-buffer mode"
+    ),
+    DISPLAY(
+        id = "display",
+        label = "Display",
+        sheetTitle = "Aspect Ratio & Display",
+        sheetSubtitle = "Framing, notch handling, rotation & color"
+    )
+}
+
 @Composable
 fun UnifiedPlayerMenuSheet(
     activeTab: PlayerMenuTab,
@@ -97,6 +129,9 @@ fun UnifiedPlayerMenuSheet(
     state: PlayerUiState,
     hudPreset: HudPreset,
     quickMenuHiddenControls: Set<String> = emptySet(),
+    activeVideoSection: VideoMenuSection = VideoMenuSection.SPEED,
+    navigationToken: Long = 0L,
+    onSelectVideoSection: (VideoMenuSection) -> Unit = {},
     videoUnderNotch: Boolean,
     streamBufferMode: StreamBufferMode,
     subtitleFontSize: Int,
@@ -157,12 +192,29 @@ fun UnifiedPlayerMenuSheet(
     onJumpToTimestamp: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val sheetScrollState = rememberScrollState()
+    LaunchedEffect(activeTab, activeVideoSection, navigationToken) {
+        sheetScrollState.scrollTo(0)
+    }
+
+    val resolvedTitle = if (activeTab == PlayerMenuTab.VIDEO) {
+        activeVideoSection.sheetTitle
+    } else {
+        activeTab.sheetTitle
+    }
+    val resolvedSubtitle = if (activeTab == PlayerMenuTab.VIDEO) {
+        activeVideoSection.sheetSubtitle
+    } else {
+        activeTab.sheetSubtitle
+    }
+
     PrismBottomSheet(
-        title = activeTab.sheetTitle,
-        subtitle = activeTab.sheetSubtitle,
+        title = resolvedTitle,
+        subtitle = resolvedSubtitle,
         onDismiss = onDismiss,
         darkSurface = true,
-        scrollable = true
+        scrollable = true,
+        scrollState = sheetScrollState
     ) {
         Column(
             modifier = Modifier
@@ -219,6 +271,8 @@ fun UnifiedPlayerMenuSheet(
                 PlayerMenuTab.VIDEO -> {
                     UnifiedVideoTabContent(
                         state = state,
+                        activeSection = activeVideoSection,
+                        onSelectSection = onSelectVideoSection,
                         videoUnderNotch = videoUnderNotch,
                         streamBufferMode = streamBufferMode,
                         currentZoomScale = currentZoomScale,

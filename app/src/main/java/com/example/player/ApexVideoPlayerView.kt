@@ -230,9 +230,15 @@ fun ApexVideoPlayerView(
 
     var activeMenuTab by remember { mutableStateOf<PlayerMenuTab?>(null) }
     var lastMenuTab by remember { mutableStateOf(PlayerMenuTab.AUDIO) }
-    fun openMenuTab(tab: PlayerMenuTab) {
+    var activeVideoSection by remember { mutableStateOf(VideoMenuSection.SPEED) }
+    var menuNavigationToken by remember { mutableLongStateOf(0L) }
+    fun openMenuTab(tab: PlayerMenuTab, videoSection: VideoMenuSection? = null) {
         lastMenuTab = tab
+        if (videoSection != null) {
+            activeVideoSection = videoSection
+        }
         activeMenuTab = tab
+        menuNavigationToken++
         resetAutoHideTimer()
     }
     var showEqualizerSheet by remember { mutableStateOf(false) }
@@ -1500,9 +1506,9 @@ fun ApexVideoPlayerView(
                 onOpenAudioSheet = { openMenuTab(PlayerMenuTab.AUDIO) },
                 onOpenEqualizerSheet = { showEqualizerSheet = true },
                 onOpenSubtitleSheet = { openMenuTab(PlayerMenuTab.SUBTITLES) },
-                onOpenQualitySheet = { openMenuTab(PlayerMenuTab.VIDEO) },
-                onOpenSpeedSheet = { openMenuTab(PlayerMenuTab.VIDEO) },
-                onOpenDisplaySheet = { openMenuTab(PlayerMenuTab.VIDEO) },
+                onOpenQualitySheet = { openMenuTab(PlayerMenuTab.VIDEO, VideoMenuSection.QUALITY) },
+                onOpenSpeedSheet = { openMenuTab(PlayerMenuTab.VIDEO, VideoMenuSection.SPEED) },
+                onOpenDisplaySheet = { openMenuTab(PlayerMenuTab.VIDEO, VideoMenuSection.DISPLAY) },
                 onOpenToolsSheet = { openMenuTab(PlayerMenuTab.TOOLS) },
                 onOpenOptionsSheet = { openMenuTab(PlayerMenuTab.TOOLS) },
                 onOpenGuideSheet = { showGuideSheet = true },
@@ -1974,6 +1980,13 @@ fun ApexVideoPlayerView(
                     UnifiedPlayerMenuSheet(
                         activeTab = displayedTab,
                         onSelectTab = { tab -> openMenuTab(tab) },
+                        activeVideoSection = activeVideoSection,
+                        navigationToken = menuNavigationToken,
+                        onSelectVideoSection = { section ->
+                            activeVideoSection = section
+                            menuNavigationToken++
+                            resetAutoHideTimer()
+                        },
                         state = state,
                         hudPreset = settings.resolvedHudPreset(),
                         quickMenuHiddenControls = settings.quickMenuHiddenControls,
@@ -2361,13 +2374,13 @@ fun ApexVideoPlayerView(
                                 openMenuTab(PlayerMenuTab.SUBTITLES)
                             }
                             FeatureDemoType.OPEN_SPEED_SHEET -> {
-                                openMenuTab(PlayerMenuTab.VIDEO)
+                                openMenuTab(PlayerMenuTab.VIDEO, VideoMenuSection.SPEED)
                             }
                             FeatureDemoType.TOGGLE_ROTATION -> {
                                 rotateScreen()
                             }
                             FeatureDemoType.OPEN_DISPLAY_SHEET -> {
-                                openMenuTab(PlayerMenuTab.VIDEO)
+                                openMenuTab(PlayerMenuTab.VIDEO, VideoMenuSection.DISPLAY)
                             }
                             FeatureDemoType.ZOOM_PINCH_DEMO -> {
                                 val nextScale = if (currentVisualZoomState().scale > 1.2f) {
@@ -2378,7 +2391,7 @@ fun ApexVideoPlayerView(
                                 animateZoomTo(nextScale)
                             }
                             FeatureDemoType.OPEN_QUALITY_SHEET -> {
-                                openMenuTab(PlayerMenuTab.VIDEO)
+                                openMenuTab(PlayerMenuTab.VIDEO, VideoMenuSection.QUALITY)
                             }
                             FeatureDemoType.OPEN_TOOLS_SHEET -> {
                                 openMenuTab(PlayerMenuTab.TOOLS)
