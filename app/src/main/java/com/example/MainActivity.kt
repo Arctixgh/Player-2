@@ -45,6 +45,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -97,6 +98,8 @@ import com.example.player.ApexPlayerManager
 import com.example.player.ApexVideoPlayerView
 import com.example.player.PlayerUiState
 import com.example.ui.components.InAppFloatingPipWindow
+import com.example.ui.components.MINI_AUDIO_BAR_CLEARANCE_DP
+import com.example.ui.components.MiniAudioPlayerBar
 import com.example.ui.components.PrismNavigationBar
 import com.example.ui.components.VideoThumbnailLoader
 import com.example.ui.components.prismNavClearance
@@ -920,6 +923,8 @@ fun MainContent(
     val diagnosticsFilter by viewModel.diagnosticsFilter.collectAsState()
     val playerCustomizationCategory by viewModel.playerCustomizationCategory.collectAsState()
     val isInAppPip by viewModel.isInAppPip.collectAsState()
+    val isMiniAudioPlayerActive by viewModel.isMiniAudioPlayerActive.collectAsState()
+    val queueState by viewModel.playbackQueueState.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
     val deepLinkEvent by viewModel.deepLinkEvent.collectAsState()
     val deepLinkFeedbackBanner by viewModel.deepLinkFeedbackBanner.collectAsState()
@@ -994,6 +999,16 @@ fun MainContent(
             systemBottomInset
         }
 
+    val showMiniAudioBar =
+        isMiniAudioPlayerActive &&
+            !isInAppPip &&
+            currentDestination != AppDestination.PLAYER &&
+            !isInPiP &&
+            settingsPlayerState.uri.isNotBlank()
+
+    val contentBottomClearance =
+        bottomNavClearance + if (showMiniAudioBar) MINI_AUDIO_BAR_CLEARANCE_DP else 0.dp
+
     val themeColors = PrismTheme.colors
     val rootBackground = if (currentDestination == AppDestination.PLAYER) {
         PlayerPalette.background
@@ -1003,7 +1018,7 @@ fun MainContent(
     val showGlassBackdrop = selectedVisualStyle == PrismVisualStyle.GLASSY &&
         currentDestination != AppDestination.PLAYER
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(rootBackground)
@@ -1036,6 +1051,7 @@ fun MainContent(
                 }
             )
     ) {
+        val isLandscapeCompact = maxHeight < 480.dp && maxWidth > maxHeight
 
         AnimatedContent(
             targetState = currentDestination,
@@ -1076,7 +1092,7 @@ fun MainContent(
                             curatedStreams = viewModel.repository.getCuratedStreams(),
                             isDarkTheme = isDarkTheme,
                             topNavClearance = topNavClearance,
-                            bottomNavClearance = bottomNavClearance,
+                            bottomNavClearance = contentBottomClearance,
                             hasMediaPermission = hasMediaPermission,
                             onRequestMediaPermission = onRequestMediaPermission,
                             onToggleTheme = {
@@ -1171,7 +1187,7 @@ fun MainContent(
                             favorites = favorites,
                             playlists = playlists,
                             topNavClearance = topNavClearance,
-                            bottomNavClearance = bottomNavClearance,
+                            bottomNavClearance = contentBottomClearance,
                             hasMediaPermission = hasMediaPermission,
                             onRequestMediaPermission = onRequestMediaPermission,
                             onPlayVideo = { uri, title, queue, idx ->
@@ -1258,7 +1274,7 @@ fun MainContent(
                             bookmarks = bookmarks,
                             history = history,
                             topNavClearance = topNavClearance,
-                            bottomNavClearance = bottomNavClearance,
+                            bottomNavClearance = contentBottomClearance,
                             onPlayStream = { url, title, headers ->
                                 viewModel.resolveAndPlayStream(
                                     url = url,
@@ -1304,7 +1320,7 @@ fun MainContent(
                         IptvScreen(
                             controller = viewModel.iptv,
                             topNavClearance = topNavClearance,
-                            bottomNavClearance = bottomNavClearance
+                            bottomNavClearance = contentBottomClearance
                         )
                     }
 
@@ -1316,7 +1332,7 @@ fun MainContent(
                             localVideos = localVideos + localAudio,
                             curatedStreams = viewModel.repository.getCuratedStreams(),
                             topNavClearance = topNavClearance,
-                            bottomNavClearance = bottomNavClearance,
+                            bottomNavClearance = contentBottomClearance,
                             getPlaylistItems = { id ->
                                 viewModel.getPlaylistItems(id)
                             },
@@ -1396,7 +1412,7 @@ fun MainContent(
                             selectedColorTheme = selectedColorTheme,
                             selectedVisualStyle = selectedVisualStyle,
                             topNavClearance = topNavClearance,
-                            bottomNavClearance = bottomNavClearance,
+                            bottomNavClearance = contentBottomClearance,
                             onOpenColorThemes = {
                                 viewModel.navigateTo(AppDestination.COLOR_THEME)
                             },
@@ -1547,7 +1563,7 @@ fun MainContent(
                             onBack = {
                                 viewModel.navigateBack()
                             },
-                            bottomNavClearance = bottomNavClearance
+                            bottomNavClearance = contentBottomClearance
                         )
                     }
 
@@ -1621,7 +1637,7 @@ fun MainContent(
                         PlayerCustomizationScreen(
                             settings = settings,
                             callbacks = buildPlayerCustomizationCallbacks(viewModel, context),
-                            bottomNavClearance = bottomNavClearance,
+                            bottomNavClearance = contentBottomClearance,
                             initialCategory = playerCustomizationCategory,
                             onBack = { viewModel.navigateBack() }
                         )
@@ -1677,6 +1693,19 @@ fun MainContent(
                 onVideoBoundsChanged = onVideoBoundsChanged
             )
         }
+
+        MiniAudioPlayerBar(
+            visible = showMiniAudioBar,
+            playerState = settingsPlayerState,
+            hasNext = queueState.hasNext,
+            isLandscapeCompact = isLandscapeCompact,
+            bottomClearance = bottomNavClearance,
+            onExpand = { viewModel.expandFromMiniAudioPlayer() },
+            onPlayPause = { viewModel.playerManager.togglePlayPause() },
+            onSkipNext = { viewModel.playNextInQueue() },
+            onClose = { viewModel.closeMiniAudioPlayer() },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
 
         if (updateState.showUpdatePromptDialog && updateState.latestRelease != null && !isInPiP) {
             AppUpdateNotificationDialog(
@@ -1959,6 +1988,7 @@ private fun PlayerScreenDestination(
         onUpdateStreamBufferMode = { viewModel.updateStreamBufferMode(it) },
         onBack = { viewModel.navigateBack() },
         onEnterPiP = onEnterPiP,
+        onMinimizeToMiniAudio = { viewModel.enterMiniAudioPlayer() },
         onVideoBoundsChanged = onVideoBoundsChanged,
         externalWalkthroughToken = walkthroughLaunchRequest?.token,
         externalWalkthroughFeatureId = walkthroughLaunchRequest?.startFeatureId,

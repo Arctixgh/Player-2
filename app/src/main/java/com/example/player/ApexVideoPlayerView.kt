@@ -211,6 +211,7 @@ fun ApexVideoPlayerView(
     onCastVolumeChange: (Float) -> Unit = {},
     onClearCastError: () -> Unit = {},
     onResumeLocalFromCastError: () -> Unit = onDisconnectCast,
+    onMinimizeToMiniAudio: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -885,6 +886,8 @@ fun ApexVideoPlayerView(
     var rootTopLeftInWindow by remember { mutableStateOf(Offset.Zero) }
     var returnToVideoSlotInWindow by remember { mutableStateOf<Offset?>(null) }
     var returnToVideoButtonSize by remember { mutableStateOf(IntSize.Zero) }
+    var quickControlsSlotInWindow by remember { mutableStateOf<Offset?>(null) }
+    var quickControlsSize by remember { mutableStateOf(IntSize.Zero) }
 
     Box(
         modifier = modifier
@@ -1064,6 +1067,16 @@ fun ApexVideoPlayerView(
             !isVideoEnhancementImmersive &&
             !isWalkthroughActive
 
+        val showAudioQuickControls = state.isAudioOnlyMode &&
+            !isInPiP &&
+            !state.isLocked &&
+            state.errorMessage == null &&
+            !castState.hasCastError &&
+            !anySheetOpen &&
+            !isVideoEnhancementImmersive &&
+            !isWalkthroughActive &&
+            !isIptvLiveActive
+
         if (state.isAudioOnlyMode) {
             AudioOnlyPlayerBackdrop(
                 title = state.title,
@@ -1085,6 +1098,20 @@ fun ApexVideoPlayerView(
                     }
                     if (changed) {
                         returnToVideoSlotInWindow = pos
+                    }
+                },
+                reserveQuickControlsSlot = showAudioQuickControls,
+                quickControlsSize = quickControlsSize,
+                onQuickControlsSlotPositioned = { pos ->
+                    val current = quickControlsSlotInWindow
+                    val changed = when {
+                        pos == null && current != null -> true
+                        pos != null && current == null -> true
+                        pos != null && current != null -> (pos - current).getDistanceSquared() > 0.25f
+                        else -> false
+                    }
+                    if (changed) {
+                        quickControlsSlotInWindow = pos
                     }
                 }
             )
@@ -1588,20 +1615,32 @@ fun ApexVideoPlayerView(
                 }
             )
 
-            // Interactive "Return to Video" layer positioned above gesture & HUD overlays
-            // so taps convert back from audio-only to video reliably whether controls are shown or hidden.
-            AudioOnlyReturnToVideoOverlay(
-                visible = showReturnToVideoAction,
+            AudioOnlyQuickControlsOverlay(
+                visible = showAudioQuickControls,
                 rootTopLeftInWindow = rootTopLeftInWindow,
-                slotTopLeftInWindow = returnToVideoSlotInWindow,
+                slotTopLeftInWindow = quickControlsSlotInWindow,
+                playbackSpeed = state.playbackSpeed,
+                sleepTimerRemainingSec = state.sleepTimerRemainingSec,
+                repeatOption = state.repeatOption,
                 onMeasuredSize = { size ->
-                    if (size != returnToVideoButtonSize) {
-                        returnToVideoButtonSize = size
+                    if (size != quickControlsSize) {
+                        quickControlsSize = size
                     }
                 },
-                onSwitchToVideo = {
-                    playerManager.setAudioOnlyMode(false)
+                onCycleSpeed = {
+                    playerManager.setPlaybackSpeed(nextQuickAudioSpeed(state.playbackSpeed))
                     resetAutoHideTimer()
+                },
+                onCycleSleepTimer = {
+                    playerManager.setSleepTimer(nextQuickSleepMinutes(state.sleepTimerRemainingSec))
+                    resetAutoHideTimer()
+                },
+                onCycleRepeat = {
+                    playerManager.setRepeatOption(nextQuickRepeatOption(state.repeatOption))
+                    resetAutoHideTimer()
+                },
+                onMinimizeToMiniBar = {
+                    onMinimizeToMiniAudio()
                 }
             )
 

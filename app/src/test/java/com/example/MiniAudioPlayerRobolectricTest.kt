@@ -1,0 +1,228 @@
+package com.example
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.example.player.AudioOnlyQuickControlsOverlay
+import com.example.player.PlaybackStats
+import com.example.player.PlayerUiState
+import com.example.player.QueueSourceType
+import com.example.player.RepeatOption
+import com.example.player.formatQuickSleepLabel
+import com.example.player.formatQuickSpeedLabel
+import com.example.player.nextQuickAudioSpeed
+import com.example.player.nextQuickRepeatOption
+import com.example.player.nextQuickSleepMinutes
+import com.example.ui.components.MiniAudioPlayerBar
+import com.example.ui.theme.ApexPlayerTheme
+import com.example.ui.viewmodel.shouldMinimizeToMiniAudio
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w412dp-h915dp")
+class MiniAudioPlayerRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun `shouldMinimizeToMiniAudio allows only playing non-live audio-only sessions without errors`() {
+        val baseAudioPlaying = PlayerUiState(
+            uri = "content://media/external/audio/media/42",
+            title = "Midnight Jazz",
+            isAudioOnlyMode = true,
+            isPlaying = true,
+            queueSourceType = QueueSourceType.SINGLE,
+            errorMessage = null
+        )
+
+        assertTrue(shouldMinimizeToMiniAudio(baseAudioPlaying, isCasting = false))
+        assertFalse(shouldMinimizeToMiniAudio(baseAudioPlaying.copy(isPlaying = false), isCasting = false))
+        assertFalse(shouldMinimizeToMiniAudio(baseAudioPlaying.copy(isAudioOnlyMode = false), isCasting = false))
+        assertFalse(shouldMinimizeToMiniAudio(baseAudioPlaying, isCasting = true))
+        assertFalse(shouldMinimizeToMiniAudio(baseAudioPlaying.copy(queueSourceType = QueueSourceType.IPTV), isCasting = false))
+        assertFalse(shouldMinimizeToMiniAudio(baseAudioPlaying.copy(errorMessage = "Decoder error"), isCasting = false))
+        assertFalse(shouldMinimizeToMiniAudio(baseAudioPlaying.copy(uri = ""), isCasting = false))
+    }
+
+    @Test
+    fun `quick audio control helpers cycle speed sleep repeat and format labels`() {
+        assertEquals(1.25f, nextQuickAudioSpeed(1.0f), 0.001f)
+        assertEquals(1.5f, nextQuickAudioSpeed(1.25f), 0.001f)
+        assertEquals(2.0f, nextQuickAudioSpeed(1.5f), 0.001f)
+        assertEquals(0.75f, nextQuickAudioSpeed(2.0f), 0.001f)
+        assertEquals(1.0f, nextQuickAudioSpeed(0.75f), 0.001f)
+        assertEquals(1.25f, nextQuickAudioSpeed(1.1f), 0.001f)
+
+        assertEquals(15, nextQuickSleepMinutes(null))
+        assertEquals(15, nextQuickSleepMinutes(0L))
+        assertEquals(30, nextQuickSleepMinutes(15L * 60L))
+        assertEquals(60, nextQuickSleepMinutes(25L * 60L))
+        assertEquals(0, nextQuickSleepMinutes(45L * 60L))
+
+        assertEquals(RepeatOption.ONE, nextQuickRepeatOption(RepeatOption.OFF))
+        assertEquals(RepeatOption.ALL, nextQuickRepeatOption(RepeatOption.ONE))
+        assertEquals(RepeatOption.OFF, nextQuickRepeatOption(RepeatOption.ALL))
+
+        assertEquals("1x", formatQuickSpeedLabel(1.0f))
+        assertEquals("1.25x", formatQuickSpeedLabel(1.25f))
+        assertEquals("2x", formatQuickSpeedLabel(2.0f))
+
+        assertEquals("Sleep", formatQuickSleepLabel(null))
+        assertEquals("Sleep", formatQuickSleepLabel(0L))
+        assertEquals("15m", formatQuickSleepLabel(15L * 60L))
+        assertEquals("1m", formatQuickSleepLabel(10L))
+    }
+
+    @Test
+    fun `MiniAudioPlayerBar portrait renders track info and handles all quick actions`() {
+        var expanded = false
+        var toggled = false
+        var skipped = false
+        var closed = false
+
+        val state = PlayerUiState(
+            uri = "https://example.com/audio/track.mp3",
+            title = "Echoes of Rain",
+            isStream = true,
+            isAudioOnlyMode = true,
+            isPlaying = true,
+            currentPositionMs = 65_000L,
+            durationMs = 190_000L,
+            stats = PlaybackStats(audioFormat = "FLAC")
+        )
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    MiniAudioPlayerBar(
+                        visible = true,
+                        playerState = state,
+                        hasNext = true,
+                        isLandscapeCompact = false,
+                        bottomClearance = 80.dp,
+                        onExpand = { expanded = true },
+                        onPlayPause = { toggled = true },
+                        onSkipNext = { skipped = true },
+                        onClose = { closed = true },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("mini_audio_player_bar").assertIsDisplayed()
+        composeRule.onNodeWithText("Echoes of Rain").assertIsDisplayed()
+        composeRule.onNodeWithText("01:05 / 03:10").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("mini_audio_play_pause").performClick()
+        assertTrue(toggled)
+
+        composeRule.onNodeWithTag("mini_audio_next").performClick()
+        assertTrue(skipped)
+
+        composeRule.onNodeWithTag("mini_audio_close").performClick()
+        assertTrue(closed)
+
+        composeRule.onNodeWithTag("mini_audio_player_bar").performClick()
+        assertTrue(expanded)
+    }
+
+    @Test
+    @Config(qualifiers = "w915dp-h412dp-land")
+    fun `MiniAudioPlayerBar landscape compact disables next when queue ends`() {
+        val state = PlayerUiState(
+            uri = "content://media/external/audio/media/7",
+            title = "Night Drive Podcast",
+            isAudioOnlyMode = true,
+            isPlaying = false,
+            currentPositionMs = 0L,
+            durationMs = 0L,
+            stats = PlaybackStats(audioFormat = "AAC")
+        )
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    MiniAudioPlayerBar(
+                        visible = true,
+                        playerState = state,
+                        hasNext = false,
+                        isLandscapeCompact = true,
+                        bottomClearance = 64.dp,
+                        onExpand = {},
+                        onPlayPause = {},
+                        onSkipNext = {},
+                        onClose = {},
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("mini_audio_player_bar").assertIsDisplayed()
+        composeRule.onNodeWithText("Night Drive Podcast").assertIsDisplayed()
+        composeRule.onNodeWithText("Audio • AAC").assertIsDisplayed()
+        composeRule.onNodeWithTag("mini_audio_next").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `AudioOnlyQuickControlsOverlay displays all four chips and invokes callbacks`() {
+        var speedClicked = false
+        var sleepClicked = false
+        var repeatClicked = false
+        var minimizeClicked = false
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                AudioOnlyQuickControlsOverlay(
+                    visible = true,
+                    rootTopLeftInWindow = Offset.Zero,
+                    slotTopLeftInWindow = Offset(24f, 120f),
+                    playbackSpeed = 1.25f,
+                    sleepTimerRemainingSec = 15L * 60L,
+                    repeatOption = RepeatOption.ONE,
+                    onMeasuredSize = {},
+                    onCycleSpeed = { speedClicked = true },
+                    onCycleSleepTimer = { sleepClicked = true },
+                    onCycleRepeat = { repeatClicked = true },
+                    onMinimizeToMiniBar = { minimizeClicked = true }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("audio_only_quick_controls").assertIsDisplayed()
+        composeRule.onNodeWithText("1.25x").assertIsDisplayed()
+        composeRule.onNodeWithText("15m").assertIsDisplayed()
+        composeRule.onNodeWithText("1X").assertIsDisplayed()
+        composeRule.onNodeWithText("Mini").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("audio_quick_speed").performClick()
+        assertTrue(speedClicked)
+
+        composeRule.onNodeWithTag("audio_quick_sleep").performClick()
+        assertTrue(sleepClicked)
+
+        composeRule.onNodeWithTag("audio_quick_repeat").performClick()
+        assertTrue(repeatClicked)
+
+        composeRule.onNodeWithTag("audio_quick_minimize").performClick()
+        assertTrue(minimizeClicked)
+    }
+}

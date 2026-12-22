@@ -272,6 +272,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _isInAppPip = MutableStateFlow(false)
     val isInAppPip: StateFlow<Boolean> = _isInAppPip.asStateFlow()
 
+    private val _isMiniAudioPlayerActive = MutableStateFlow(false)
+    val isMiniAudioPlayerActive: StateFlow<Boolean> = _isMiniAudioPlayerActive.asStateFlow()
+
     internal var universalStreamResolver: UniversalStreamResolver = UniversalStreamResolver()
     internal var externalLinkResolver: ExternalLinkResolver = ExternalLinkResolver(
         context = application,
@@ -635,6 +638,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun navigateTo(destination: AppDestination) {
         if (destination == AppDestination.PLAYER) {
+            _isMiniAudioPlayerActive.value = false
             val currentUri = playerState.value.uri
             if (currentUri.isNotBlank() && !com.example.data.model.isAudioMediaRef(currentUri, playerState.value.title)) {
                 playerManager.setAudioOnlyMode(false)
@@ -676,6 +680,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun enterInAppPip() {
         if (_currentDestination.value == AppDestination.PLAYER || playerManager.uiState.value.uri.isNotBlank()) {
+            _isMiniAudioPlayerActive.value = false
             _isInAppPip.value = true
             val target = if (previousDestination != AppDestination.PLAYER) {
                 previousDestination
@@ -688,12 +693,39 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun expandFromInAppPip() {
         _isInAppPip.value = false
+        _isMiniAudioPlayerActive.value = false
         _currentDestination.value = AppDestination.PLAYER
     }
 
     fun closeInAppPip() {
         cancelAutoPlayCountdown("pip_closed")
         _isInAppPip.value = false
+        _isMiniAudioPlayerActive.value = false
+        recordCurrentProgress()
+        playerManager.stopPlaybackAndNotification()
+    }
+
+    fun enterMiniAudioPlayer() {
+        if (_currentDestination.value == AppDestination.PLAYER || playerManager.uiState.value.uri.isNotBlank()) {
+            _isInAppPip.value = false
+            _isMiniAudioPlayerActive.value = true
+            val target = if (previousDestination != AppDestination.PLAYER) {
+                previousDestination
+            } else {
+                AppDestination.HOME
+            }
+            _currentDestination.value = target
+        }
+    }
+
+    fun expandFromMiniAudioPlayer() {
+        _isMiniAudioPlayerActive.value = false
+        _currentDestination.value = AppDestination.PLAYER
+    }
+
+    fun closeMiniAudioPlayer() {
+        cancelAutoPlayCountdown("mini_audio_closed")
+        _isMiniAudioPlayerActive.value = false
         recordCurrentProgress()
         playerManager.stopPlaybackAndNotification()
     }
@@ -732,6 +764,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     _currentDestination.value = returnDest
                     return true
                 }
+                if (shouldMinimizeToMiniAudio(playerManager.uiState.value, castManager.isCastingActive())) {
+                    enterMiniAudioPlayer()
+                    return true
+                }
                 cancelAutoPlayCountdown("navigate_back")
                 if (castManager.isCastingActive()) {
                     castManager.disconnect()
@@ -739,6 +775,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 recordCurrentProgress()
                 playerManager.stopPlaybackAndNotification()
                 _isInAppPip.value = false
+                _isMiniAudioPlayerActive.value = false
                 _currentDestination.value = previousDestination
                 true
             }
@@ -789,7 +826,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         queueSourceType: QueueSourceType = QueueSourceType.ONLINE_STREAM,
         queueSourceLabel: String = "Online Streams",
         preserveActiveQueue: Boolean = false,
-        startPosMs: Long = 0L
+        startPosMs: Long = 0L,
+        openPlayerScreen: Boolean = true
     ) {
         val trimmedUrl = url.trim()
         cancelAutoPlayCountdown("resolve_stream")
@@ -849,7 +887,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         preserveActiveQueue = preserveActiveQueue,
                         forceAutoPlay = true,
                         allowSavedResume = true,
-                        alternateLookupUri = trimmedUrl
+                        alternateLookupUri = trimmedUrl,
+                        openPlayerScreen = openPlayerScreen
                     )
                 }
 
@@ -910,7 +949,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         preserveActiveQueue: Boolean = false,
         forceAutoPlay: Boolean = false,
         allowSavedResume: Boolean = true,
-        alternateLookupUri: String? = null
+        alternateLookupUri: String? = null,
+        openPlayerScreen: Boolean = true
     ) {
         cancelAutoPlayCountdown("play_media")
         val previousActiveUri = playerManager.uiState.value.uri
@@ -996,10 +1036,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         _isInAppPip.value = false
-        if (_currentDestination.value != AppDestination.PLAYER) {
-            previousDestination = _currentDestination.value
+        if (openPlayerScreen) {
+            _isMiniAudioPlayerActive.value = false
+            if (_currentDestination.value != AppDestination.PLAYER) {
+                previousDestination = _currentDestination.value
+            }
+            _currentDestination.value = AppDestination.PLAYER
         }
-        _currentDestination.value = AppDestination.PLAYER
 
         viewModelScope.launch {
             try {
@@ -1534,6 +1577,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val shouldResolveStream = target.isStream &&
             currentSourceType != QueueSourceType.IPTV &&
             target.drmLicenseType.isNullOrBlank()
+        val keepMiniBar = _isMiniAudioPlayerActive.value && _currentDestination.value != AppDestination.PLAYER
         if (shouldResolveStream) {
             resolveAndPlayStream(
                 url = target.uri,
@@ -1541,7 +1585,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 headers = target.headers,
                 drmLicenseType = target.drmLicenseType,
                 drmLicenseKey = target.drmLicenseKey,
-                preserveActiveQueue = true
+                preserveActiveQueue = true,
+                openPlayerScreen = !keepMiniBar
             )
         } else {
             playMedia(
@@ -1556,7 +1601,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 queueSourceType = currentSourceType,
                 preserveActiveQueue = true,
                 forceAutoPlay = true,
-                allowSavedResume = false
+                allowSavedResume = false,
+                openPlayerScreen = !keepMiniBar
             )
         }
     }
@@ -2428,3 +2474,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         super.onCleared()
     }
 }
+
+internal fun shouldMinimizeToMiniAudio(
+    state: com.example.player.PlayerUiState,
+    isCasting: Boolean
+): Boolean {
+    return !isCasting &&
+        state.uri.isNotBlank() &&
+        state.isAudioOnlyMode &&
+        state.isPlaying &&
+        !state.isIptvLiveSession &&
+        state.errorMessage == null
+}
+

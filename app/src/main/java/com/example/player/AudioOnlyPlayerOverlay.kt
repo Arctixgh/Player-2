@@ -55,10 +55,48 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlayerPalette
 import kotlin.math.roundToInt
+
+internal val QUICK_AUDIO_SPEED_PRESETS = listOf(1.0f, 1.25f, 1.5f, 2.0f, 0.75f)
+internal val QUICK_SLEEP_PRESETS_MIN = listOf(0, 15, 30, 60)
+
+internal fun nextQuickAudioSpeed(current: Float): Float {
+    val idx = QUICK_AUDIO_SPEED_PRESETS.indexOfFirst { kotlin.math.abs(it - current) < 0.05f }
+    return if (idx < 0) 1.25f else QUICK_AUDIO_SPEED_PRESETS[(idx + 1) % QUICK_AUDIO_SPEED_PRESETS.size]
+}
+
+internal fun nextQuickSleepMinutes(remainingSec: Long?): Int {
+    if (remainingSec == null || remainingSec <= 0L) return 15
+    val minsLeft = (remainingSec + 59L) / 60L
+    return when {
+        minsLeft <= 15L -> 30
+        minsLeft <= 30L -> 60
+        else -> 0
+    }
+}
+
+internal fun nextQuickRepeatOption(current: RepeatOption): RepeatOption {
+    return when (current) {
+        RepeatOption.OFF -> RepeatOption.ONE
+        RepeatOption.ONE -> RepeatOption.ALL
+        RepeatOption.ALL -> RepeatOption.OFF
+    }
+}
+
+internal fun formatQuickSpeedLabel(speed: Float): String {
+    return if (speed % 1f == 0f) "${speed.toInt()}x" else "${speed}x"
+}
+
+internal fun formatQuickSleepLabel(remainingSec: Long?): String {
+    if (remainingSec == null || remainingSec <= 0L) return "Sleep"
+    val mins = (remainingSec + 59L) / 60L
+    return "${mins}m"
+}
 
 /**
  * Full-screen visual backdrop for Audio-Only playback, positioned beneath [PlayerGestureOverlay]
@@ -80,6 +118,9 @@ internal fun AudioOnlyPlayerBackdrop(
     reserveReturnToVideoSlot: Boolean = hasVideoTrack && !isLocked,
     returnToVideoButtonSize: IntSize = IntSize.Zero,
     onReturnToVideoSlotPositioned: (Offset?) -> Unit = {},
+    reserveQuickControlsSlot: Boolean = false,
+    quickControlsSize: IntSize = IntSize.Zero,
+    onQuickControlsSlotPositioned: (Offset?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "audioPulse")
@@ -102,12 +143,16 @@ internal fun AudioOnlyPlayerBackdrop(
         label = "eqPhase"
     )
 
-    DisposableEffect(reserveReturnToVideoSlot) {
+    DisposableEffect(reserveReturnToVideoSlot, reserveQuickControlsSlot) {
         if (!reserveReturnToVideoSlot) {
             onReturnToVideoSlotPositioned(null)
         }
+        if (!reserveQuickControlsSlot) {
+            onQuickControlsSlotPositioned(null)
+        }
         onDispose {
             onReturnToVideoSlotPositioned(null)
+            onQuickControlsSlotPositioned(null)
         }
     }
 
@@ -119,6 +164,16 @@ internal fun AudioOnlyPlayerBackdrop(
     }
     val slotHeightDp: Dp = if (returnToVideoButtonSize.height > 0) {
         with(density) { returnToVideoButtonSize.height.toDp() }
+    } else {
+        48.dp
+    }
+    val quickWidthDp: Dp = if (quickControlsSize.width > 0) {
+        with(density) { quickControlsSize.width.toDp() }
+    } else {
+        296.dp
+    }
+    val quickHeightDp: Dp = if (quickControlsSize.height > 0) {
+        with(density) { quickControlsSize.height.toDp() }
     } else {
         48.dp
     }
@@ -176,63 +231,76 @@ internal fun AudioOnlyPlayerBackdrop(
             contentAlignment = Alignment.Center
         ) {
             if (useCompactHorizontalLayout) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = PlayerPalette.surfaceElevated.copy(alpha = 0.78f),
-                    border = BorderStroke(1.dp, PlayerPalette.border),
-                    modifier = Modifier.widthIn(max = 560.dp)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = PlayerPalette.surfaceElevated.copy(alpha = 0.78f),
+                        border = BorderStroke(1.dp, PlayerPalette.border),
+                        modifier = Modifier.widthIn(max = 560.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .scale(if (isPlaying) pulse else 1f),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Surface(
-                                modifier = Modifier.size(48.dp),
-                                shape = CircleShape,
-                                color = PlayerPalette.accentSoft.copy(alpha = 0.35f),
-                                border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.55f))
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .scale(if (isPlaying) pulse else 1f),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_headphones),
-                                        contentDescription = "Audio Only Mode",
-                                        tint = PlayerPalette.accent,
-                                        modifier = Modifier.size(22.dp)
-                                    )
+                                Surface(
+                                    modifier = Modifier.size(48.dp),
+                                    shape = CircleShape,
+                                    color = PlayerPalette.accentSoft.copy(alpha = 0.35f),
+                                    border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.55f))
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_headphones),
+                                            contentDescription = "Audio Only Mode",
+                                            tint = PlayerPalette.accent,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
                                 }
                             }
-                        }
 
-                        Column(
-                            modifier = Modifier.weight(1f, fill = false),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = title.ifEmpty { "Media Stream" },
-                                color = PlayerPalette.textPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = OutfitFontFamily,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            AudioFormatBadge(audioFormat = audioFormat)
-                        }
+                            Column(
+                                modifier = Modifier.weight(1f, fill = false),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = title.ifEmpty { "Media Stream" },
+                                    color = PlayerPalette.textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = OutfitFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                AudioFormatBadge(audioFormat = audioFormat)
+                            }
 
-                        if (reserveReturnToVideoSlot) {
-                            ReturnToVideoSlotAnchor(
-                                width = slotWidthDp,
-                                height = slotHeightDp,
-                                onPositioned = onReturnToVideoSlotPositioned
-                            )
+                            if (reserveReturnToVideoSlot) {
+                                ReturnToVideoSlotAnchor(
+                                    width = slotWidthDp,
+                                    height = slotHeightDp,
+                                    onPositioned = onReturnToVideoSlotPositioned
+                                )
+                            }
                         }
+                    }
+
+                    if (reserveQuickControlsSlot) {
+                        QuickControlsSlotAnchor(
+                            width = quickWidthDp,
+                            height = quickHeightDp,
+                            onPositioned = onQuickControlsSlotPositioned
+                        )
                     }
                 }
             } else {
@@ -345,6 +413,15 @@ internal fun AudioOnlyPlayerBackdrop(
                             onPositioned = onReturnToVideoSlotPositioned
                         )
                     }
+
+                    if (reserveQuickControlsSlot) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        QuickControlsSlotAnchor(
+                            width = quickWidthDp,
+                            height = quickHeightDp,
+                            onPositioned = onQuickControlsSlotPositioned
+                        )
+                    }
                 }
             }
         }
@@ -403,6 +480,146 @@ private fun ReturnToVideoSlotAnchor(
                 }
             }
             .testTag("audio_only_return_to_video_slot")
+    )
+}
+
+/**
+ * Interactive one-tap quick controls row (Speed, Sleep Timer, Repeat, Minimize to Mini Bar)
+ * rendered above [PlayerGestureOverlay] so taps respond reliably while audio gestures remain
+ * active across the rest of the screen.
+ */
+@Composable
+internal fun AudioOnlyQuickControlsOverlay(
+    visible: Boolean,
+    rootTopLeftInWindow: Offset,
+    slotTopLeftInWindow: Offset?,
+    playbackSpeed: Float,
+    sleepTimerRemainingSec: Long?,
+    repeatOption: RepeatOption,
+    onMeasuredSize: (IntSize) -> Unit,
+    onCycleSpeed: () -> Unit,
+    onCycleSleepTimer: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onMinimizeToMiniBar: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (!visible) return
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (slotTopLeftInWindow != null) {
+            val offsetX = (slotTopLeftInWindow.x - rootTopLeftInWindow.x).roundToInt()
+            val offsetY = (slotTopLeftInWindow.y - rootTopLeftInWindow.y).roundToInt()
+            val speedActive = kotlin.math.abs(playbackSpeed - 1.0f) >= 0.05f
+            val sleepActive = sleepTimerRemainingSec != null && sleepTimerRemainingSec > 0L
+            val repeatActive = repeatOption != RepeatOption.OFF
+
+            Row(
+                modifier = Modifier
+                    .offset { IntOffset(offsetX, offsetY) }
+                    .onSizeChanged { size -> onMeasuredSize(size) }
+                    .testTag("audio_only_quick_controls"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                QuickAudioActionChip(
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_speed),
+                    label = formatQuickSpeedLabel(playbackSpeed),
+                    contentDescription = "Playback speed ${formatQuickSpeedLabel(playbackSpeed)}",
+                    active = speedActive,
+                    onClick = onCycleSpeed,
+                    testTag = "audio_quick_speed"
+                )
+                QuickAudioActionChip(
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_bedtime),
+                    label = formatQuickSleepLabel(sleepTimerRemainingSec),
+                    contentDescription = if (sleepActive) "Sleep timer ${formatQuickSleepLabel(sleepTimerRemainingSec)}" else "Set sleep timer",
+                    active = sleepActive,
+                    onClick = onCycleSleepTimer,
+                    testTag = "audio_quick_sleep"
+                )
+                QuickAudioActionChip(
+                    icon = ImageVector.vectorResource(
+                        if (repeatOption == RepeatOption.ONE) R.drawable.ic_m_repeat_one else R.drawable.ic_m_repeat
+                    ),
+                    label = repeatOption.shortLabel,
+                    contentDescription = repeatOption.label,
+                    active = repeatActive,
+                    onClick = onCycleRepeat,
+                    testTag = "audio_quick_repeat"
+                )
+                QuickAudioActionChip(
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_expand_more),
+                    label = "Mini",
+                    contentDescription = "Minimize to mini audio player",
+                    active = false,
+                    onClick = onMinimizeToMiniBar,
+                    testTag = "audio_quick_minimize"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickAudioActionChip(
+    icon: ImageVector,
+    label: String,
+    contentDescription: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Surface(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        shape = RoundedCornerShape(14.dp),
+        color = if (active) PlayerPalette.accentSoft else PlayerPalette.surfaceElevated.copy(alpha = 0.9f),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (active) PlayerPalette.accent.copy(alpha = 0.65f) else PlayerPalette.border
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (active) PlayerPalette.accent else PlayerPalette.textPrimary,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                color = if (active) PlayerPalette.accent else PlayerPalette.textPrimary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = JetBrainsMonoFontFamily,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickControlsSlotAnchor(
+    width: Dp,
+    height: Dp,
+    onPositioned: (Offset?) -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(width = width, height = height)
+            .onGloballyPositioned { coords ->
+                if (coords.isAttached && coords.size.width > 0 && coords.size.height > 0) {
+                    onPositioned(coords.positionInWindow())
+                }
+            }
+            .testTag("audio_only_quick_controls_slot")
     )
 }
 
