@@ -36,6 +36,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.LoadEventInfo
@@ -185,6 +187,7 @@ class ApexPlayerManager(private val context: Context) {
     private var currentBufferMode: StreamBufferMode = StreamBufferMode.BALANCED
     private var currentQualityLimit: StreamingQualityLimit = StreamingQualityLimit.CAP_480P
     private var currentDecoderPreference: DecoderPreference = DecoderPreference.AUTO
+    private val audioDiscontinuityThrottle = DiscontinuityThrottle()
     private var defaultSubtitlesEnabled: Boolean = true
     private var preferredAudioLanguageCode: String = ""
     private var preferredSubtitleLanguageCode: String = ""
@@ -413,11 +416,7 @@ class ApexPlayerManager(private val context: Context) {
             mediaSourceFactory.setDrmSessionManagerProvider(drmProvider)
         }
 
-        val extensionMode = when (currentDecoderPreference) {
-            DecoderPreference.HARDWARE_PREFERRED -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
-            DecoderPreference.SOFTWARE_PREFERRED -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
-            DecoderPreference.AUTO -> DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
-        }
+        val extensionMode = resolveExtensionRendererMode(currentDecoderPreference)
         val codecSelector = when (currentDecoderPreference) {
             DecoderPreference.HARDWARE_PREFERRED -> MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
                 val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
@@ -431,7 +430,26 @@ class ApexPlayerManager(private val context: Context) {
             }
             DecoderPreference.AUTO -> MediaCodecSelector.DEFAULT
         }
-        val renderersFactory = DefaultRenderersFactory(context)
+        val renderersFactory = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink {
+                val baseSink = super.buildAudioSink(
+                    context,
+                    enableFloatOutput,
+                    enableAudioTrackPlaybackParams
+                ) ?: DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .build()
+                return DiscontinuityTolerantAudioSink(
+                    delegate = baseSink,
+                    onDiscontinuity = ::logAudioDiscontinuity
+                )
+            }
+        }
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(extensionMode)
             .setMediaCodecSelector(codecSelector)
@@ -789,6 +807,10 @@ class ApexPlayerManager(private val context: Context) {
                 eventTime: AnalyticsListener.EventTime,
                 audioSinkError: Exception
             ) {
+                if (audioSinkError is AudioSink.UnexpectedDiscontinuityException) {
+                    logAudioDiscontinuity(audioSinkError)
+                    return
+                }
                 AppLogger.error(
                     category = LogCategory.DECODER,
                     component = "AudioSink",
@@ -813,6 +835,16 @@ class ApexPlayerManager(private val context: Context) {
                 }
             }
         })
+    }
+
+    private fun logAudioDiscontinuity(error: AudioSink.UnexpectedDiscontinuityException) {
+        if (!audioDiscontinuityThrottle.shouldLog()) return
+        AppLogger.warn(
+            category = LogCategory.DECODER,
+            component = "AudioSink",
+            message = formatDiscontinuityMessage(error),
+            details = error.message.orEmpty()
+        )
     }
 
     private fun handlePlaybackError(exoPlayer: ExoPlayer, error: PlaybackException) {

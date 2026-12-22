@@ -1,0 +1,288 @@
+package com.example
+
+import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.backup.PrismBackupSerializer
+import com.example.data.preferences.NavigationStyle
+import com.example.data.preferences.PlayerPreferences
+import com.example.data.preferences.PlayerSettings
+import com.example.player.AspectRatioMode
+import com.example.player.CustomizationCategory
+import com.example.player.EqualizerState
+import com.example.player.HudControlId
+import com.example.player.HudPreset
+import com.example.player.PlayerMenuTab
+import com.example.player.PlayerUiState
+import com.example.player.UnifiedPlayerMenuSheet
+import com.example.player.VideoZoomState
+import com.example.ui.components.LocalUseInWindowSheetOverlay
+import com.example.ui.screens.PlayerCustomizationCallbacks
+import com.example.ui.screens.PlayerCustomizationScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.theme.ApexPlayerTheme
+import com.example.ui.theme.PrismColorTheme
+import com.example.ui.theme.PrismVisualStyle
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w412dp-h915dp")
+class PlayerHudAndSettingsRedesignRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun `hud preset switching updates hidden controls, optional dock controls, persistence and backup`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = PlayerPreferences(context)
+        prefs.resetAllCustomizationDefaults(PlayerSettings())
+
+        val initial = prefs.settings.first()
+        assertEquals(HudPreset.EASY, initial.resolvedHudPreset())
+        assertEquals(
+            listOf(HudControlId.AUDIO, HudControlId.SUBTITLES, HudControlId.TOOLS),
+            initial.resolvedHudDockControls()
+        )
+
+        prefs.updateHudPreset(HudPreset.PRO)
+        val pro = prefs.settings.first()
+        assertEquals(HudPreset.PRO, pro.resolvedHudPreset())
+        assertTrue(pro.hudHiddenControls.isEmpty())
+        assertTrue(pro.isHudControlVisible(HudControlId.EQUALIZER))
+        assertTrue(pro.isHudControlVisible(HudControlId.DOCK_PIP))
+
+        val json = PrismBackupSerializer.encodeSettingsToJson(pro)
+        val decoded = PrismBackupSerializer.decodeSettingsFromJson(json, fallback = PlayerSettings()).getOrThrow()
+        assertEquals(HudPreset.PRO, decoded.resolvedHudPreset())
+
+        // Manually toggling a control transitions preset to CUSTOM
+        prefs.updateHudHiddenControls(setOf(HudControlId.QUALITY.id))
+        val custom = prefs.settings.first()
+        assertEquals(HudPreset.CUSTOM, custom.resolvedHudPreset())
+    }
+
+    @Test
+    fun `player customization screen exposes one-tap Easy Standard Pro presets`() {
+        var selectedPreset: HudPreset? = null
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                PlayerCustomizationScreen(
+                    settings = PlayerSettings(),
+                    callbacks = PlayerCustomizationCallbacks(
+                        onSelectHudPreset = { selectedPreset = it }
+                    ),
+                    bottomNavClearance = 0.dp,
+                    onBack = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("hud_preset_easy").assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_preset_standard").assertIsDisplayed().performClick()
+        assertEquals(HudPreset.STANDARD, selectedPreset)
+
+        composeRule.onNodeWithTag("hud_preset_pro").assertIsDisplayed().performClick()
+        assertEquals(HudPreset.PRO, selectedPreset)
+    }
+
+    @Test
+    fun `unified player menu sheet switches cleanly across Audio Subs Video and Tools tabs`() {
+        var activeTab by mutableStateOf(PlayerMenuTab.AUDIO)
+        var pickedPreset by mutableStateOf(HudPreset.EASY)
+        var pickedSpeed by mutableStateOf(1.0f)
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                CompositionLocalProvider(LocalUseInWindowSheetOverlay provides true) {
+                    UnifiedPlayerMenuSheet(
+                        activeTab = activeTab,
+                        onSelectTab = { activeTab = it },
+                        state = PlayerUiState(
+                            title = "Phone Stream",
+                            playbackSpeed = pickedSpeed,
+                            equalizer = EqualizerState()
+                        ),
+                        hudPreset = pickedPreset,
+                        quickMenuHiddenControls = emptySet(),
+                        videoUnderNotch = false,
+                        streamBufferMode = com.example.data.preferences.StreamBufferMode.BALANCED,
+                        subtitleFontSize = 18,
+                        subtitleTextColor = "#FFFFFF",
+                        subtitleBackgroundColor = "#80000000",
+                        subtitlePosition = "BOTTOM",
+                        subtitleEdgeType = "OUTLINE",
+                        subtitleFont = "sans",
+                        currentZoomScale = VideoZoomState.MIN_ZOOM_SCALE,
+                        onSelectHudPreset = { pickedPreset = it },
+                        onSelectAudioTrack = {},
+                        onToggleMute = {},
+                        onAdjustAudioDelay = {},
+                        onChangeAudioBoost = {},
+                        onOpenEqualizerSheet = {},
+                        onSelectSubtitleTrack = {},
+                        onLoadExternalSubtitle = {},
+                        onLoadUrlSubtitle = {},
+                        onAdjustSubtitleDelay = {},
+                        onChangeSubtitleFontSize = {},
+                        onChangeSubtitleTextColor = {},
+                        onChangeSubtitleBackgroundColor = {},
+                        onChangeSubtitlePosition = {},
+                        onChangeSubtitleEdgeType = {},
+                        onChangeSubtitleFont = {},
+                        onSelectSpeed = { pickedSpeed = it },
+                        onSelectTempSpeed = {},
+                        onSelectQuality = {},
+                        onSelectBufferMode = {},
+                        onSelectAspectRatio = {},
+                        onToggleVideoUnderNotch = {},
+                        onRotateScreen = {},
+                        onToggleRotationLock = {},
+                        onResetZoom = {},
+                        onToggleStatsOverlay = {},
+                        onOpenVideoEnhancementSheet = {},
+                        onOpenCustomizationCenter = {},
+                        onOpenQueueDrawer = {},
+                        onToggleNightMode = {},
+                        onToggleAudioOnly = {},
+                        onTakeScreenshot = {},
+                        onToggleRepeat = {},
+                        onToggleLockScreen = {},
+                        onCopyUrl = {},
+                        onOpenGuide = {},
+                        onStepFrame = {},
+                        onSetPointA = {},
+                        onSetPointB = {},
+                        onClearABRepeat = {},
+                        onSetSleepTimer = {},
+                        onStartCustomSleepTimer = { _, _ -> },
+                        onTogglePauseSleepTimer = {},
+                        onResetSleepTimer = {},
+                        onCancelSleepTimer = {},
+                        onJumpToTimestamp = {},
+                        onDismiss = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("prism_bottom_sheet_surface").assertIsDisplayed()
+        composeRule.onNodeWithTag("unified_player_menu_sheet", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("audio_booster_slider", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("player_menu_tab_subtitles").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Subtitles Off", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("player_menu_tab_video").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("video_tab_speed_1.5", useUnmergedTree = true).performScrollTo().performClick()
+        assertEquals(1.5f, pickedSpeed, 0.001f)
+
+        composeRule.onNodeWithTag("player_menu_tab_tools").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("menu_hud_preset_standard", useUnmergedTree = true).performScrollTo().performClick()
+        assertEquals(HudPreset.STANDARD, pickedPreset)
+    }
+
+    @Test
+    fun `settings hub eliminates duplicate player sliders and navigates category subpages cleanly`() {
+        var openedCategory: CustomizationCategory? = null
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                SettingsScreen(
+                    settings = PlayerSettings(
+                        defaultAspectRatio = AspectRatioMode.BEST_FIT.name
+                    ),
+                    selectedColorTheme = PrismColorTheme.default,
+                    selectedVisualStyle = PrismVisualStyle.default,
+                    topNavClearance = 0.dp,
+                    bottomNavClearance = 0.dp,
+                    onOpenColorThemes = {},
+                    onOpenNavBarStyles = {},
+                    onOpenPlayerCustomization = {},
+                    onUpdateNavStyle = { _: NavigationStyle -> },
+                    onUpdateNavCompactMode = {},
+                    onUpdateNavShowLabels = {},
+                    onMoveNavItem = { _, _ -> },
+                    onToggleNavItemVisibility = {},
+                    onUpdateStreamBufferMode = {},
+                    onUpdateSpeed = {},
+                    onUpdateTempSpeed = {},
+                    onUpdateSeekDuration = {},
+                    onUpdateBrightnessGesture = {},
+                    onUpdateVolumeGesture = {},
+                    onUpdateSeekGesture = {},
+                    onUpdateKeepAwake = {},
+                    onUpdateResumePlayback = {},
+                    onUpdateControlsTimeout = {},
+                    onUpdateAspectRatio = {},
+                    onUpdateVideoUnderNotch = {},
+                    onUpdateStreamingQualityLimit = {},
+                    logCount = 4,
+                    crashReportCount = 0,
+                    onOpenDiagnostics = {},
+                    onOpenCrashReports = {},
+                    onClearDiagnosticLogs = {},
+                    onNavigateToAbout = {},
+                    onOpenPlayerCustomizationCategory = { openedCategory = it }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_hub_overview_card").assertIsDisplayed()
+        // Duplicated playback/gesture inline sections are gone from the Hub
+        composeRule.onNodeWithText("Double-Tap Seek Step").assertDoesNotExist()
+        composeRule.onNodeWithText("Brightness Swipe (Left)").assertDoesNotExist()
+
+        // Routing directly to the matching PlayerCustomizationScreen tab works
+        composeRule.onNodeWithTag("settings_screen").performScrollToNode(hasTestTag("settings_playback_category_row"))
+        composeRule.onNodeWithTag("settings_playback_category_row").performClick()
+        assertEquals(CustomizationCategory.PLAYBACK, openedCategory)
+
+        composeRule.onNodeWithTag("settings_screen").performScrollToNode(hasTestTag("settings_gestures_category_row"))
+        composeRule.onNodeWithTag("settings_gestures_category_row").performClick()
+        assertEquals(CustomizationCategory.GESTURES, openedCategory)
+
+        // Sub-page navigation & back to Hub works
+        composeRule.onNodeWithTag("settings_screen").performScrollToNode(hasTestTag("settings_casting_category_row"))
+        composeRule.onNodeWithTag("settings_casting_category_row").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_cast_discovery_switch").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("settings_back_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_hub_overview_card").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("settings_screen").performScrollToNode(hasTestTag("settings_backup_diag_category_row"))
+        composeRule.onNodeWithTag("settings_backup_diag_category_row").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_export_settings_row").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_screen").performScrollToNode(hasTestTag("view_logs_button"))
+        composeRule.onNodeWithTag("view_logs_button").assertIsDisplayed()
+    }
+}

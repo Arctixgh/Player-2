@@ -57,6 +57,7 @@ import com.example.player.EqualizerState
 import com.example.player.GestureAction
 import com.example.player.GestureSlot
 import com.example.player.HudControlId
+import com.example.player.HudPreset
 import com.example.player.LockUnlockMode
 import com.example.player.PlaybackQueueLogic
 import com.example.player.PlaybackQueuePersistence
@@ -264,6 +265,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _diagnosticsFilter = MutableStateFlow(LogViewerFilter.ALL)
     val diagnosticsFilter: StateFlow<LogViewerFilter> = _diagnosticsFilter.asStateFlow()
+
+    private val _playerCustomizationCategory = MutableStateFlow(CustomizationCategory.HUD)
+    val playerCustomizationCategory: StateFlow<CustomizationCategory> = _playerCustomizationCategory.asStateFlow()
 
     private val _isInAppPip = MutableStateFlow(false)
     val isInAppPip: StateFlow<Boolean> = _isInAppPip.asStateFlow()
@@ -631,6 +635,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun openDiagnostics(initialFilter: LogViewerFilter = LogViewerFilter.ALL) {
         _diagnosticsFilter.value = initialFilter
         navigateTo(AppDestination.DIAGNOSTICS)
+    }
+
+    fun openPlayerCustomization(category: CustomizationCategory = CustomizationCategory.HUD) {
+        _playerCustomizationCategory.value = category
+        navigateTo(AppDestination.PLAYER_CUSTOMIZATION)
     }
 
     fun updateDiagnosticsFilter(filter: LogViewerFilter) {
@@ -2175,6 +2184,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             current.add(target, item)
             repository.setHudDockOrder(current)
         }
+    }
+
+    fun updateHudPreset(preset: HudPreset) = viewModelScope.launch {
+        repository.setHudPreset(preset)
     }
 
     fun toggleHudControlVisibility(controlId: String) = viewModelScope.launch {

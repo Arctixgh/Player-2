@@ -49,10 +49,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.data.preferences.PlayerSettings
 import com.example.player.CustomizationCategory
 import com.example.player.GestureSlot
 import com.example.player.HudControlId
+import com.example.player.HudPreset
 import com.example.player.LockUnlockMode
 import com.example.player.LockedAllowedControl
 import com.example.player.QuickMenuControlId
@@ -250,7 +252,61 @@ private fun HudCustomizationTab(
     }
     val nonDockControls = HudControlId.entries.filter { !it.isDockControl && it.isConfigurableHudItem }
 
+    val activePreset = HudPreset.detect(
+        hiddenControls = settings.hudHiddenControls,
+        visibleOptionalDockControls = settings.hudVisibleOptionalDockControls
+    )
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CustomizationCard(title = "HUD Density Preset", palette = palette) {
+            Text(
+                text = if (activePreset == HudPreset.CUSTOM) {
+                    "Custom control layout active. Pick a preset anytime to simplify or expand your dock."
+                } else {
+                    "${activePreset.label}: ${activePreset.shortDescription}"
+                },
+                color = palette.textSecondary,
+                fontSize = 11.sp,
+                fontFamily = PlusJakartaFontFamily
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("hud_preset_row"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                HudPreset.SELECTABLE_PRESETS.forEach { preset ->
+                    val selected = activePreset == preset
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) palette.accent else palette.surfaceElevated)
+                            .border(
+                                1.dp,
+                                if (selected) palette.accent else palette.border,
+                                RoundedCornerShape(12.dp)
+                            )
+                            .clickable { callbacks.onSelectHudPreset(preset) }
+                            .padding(horizontal = 8.dp, vertical = 10.dp)
+                            .testTag("hud_preset_${preset.id}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = preset.label,
+                            color = if (selected) palette.onAccent else palette.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            fontFamily = OutfitFontFamily,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
         CustomizationCard(title = "Bottom Dock Order & Visibility", palette = palette) {
             Text(
                 text = "Reorder or hide controls shown on the player dock. Changes apply immediately.",

@@ -1844,7 +1844,7 @@ fun PlayerOptionsSheet(
  * sheets and as a clean single-column [Column] on compact/portrait sheets.
  */
 @Composable
-private fun PlayerAdaptiveTwoPane(
+internal fun PlayerAdaptiveTwoPane(
     isWide: Boolean,
     primaryWeight: Float = 1f,
     secondaryWeight: Float = 1f,
@@ -1885,7 +1885,7 @@ private fun PlayerAdaptiveTwoPane(
  * weighted spacers so incomplete rows remain aligned cleanly in both orientations.
  */
 @Composable
-private fun <T> PlayerWeightedGrid(
+internal fun <T> PlayerWeightedGrid(
     items: List<T>,
     columns: Int,
     horizontalSpacing: Dp = 8.dp,
@@ -1916,7 +1916,7 @@ private fun <T> PlayerWeightedGrid(
 }
 
 @Composable
-private fun PlayerSheetSectionLabel(text: String) {
+internal fun PlayerSheetSectionLabel(text: String) {
     Text(
         text = text.uppercase(),
         color = PlayerPalette.textMuted,
@@ -1928,7 +1928,7 @@ private fun PlayerSheetSectionLabel(text: String) {
 }
 
 @Composable
-private fun PlayerSheetCard(
+internal fun PlayerSheetCard(
     accentBorder: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -1949,7 +1949,7 @@ private fun PlayerSheetCard(
 }
 
 @Composable
-private fun PlayerTrackRow(
+internal fun PlayerTrackRow(
     title: String,
     subtitle: String,
     selected: Boolean,
@@ -2005,7 +2005,7 @@ private fun PlayerTrackRow(
 }
 
 @Composable
-private fun PlayerOptionChip(
+internal fun PlayerOptionChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -2038,7 +2038,7 @@ private fun PlayerOptionChip(
 }
 
 @Composable
-private fun <T> PlayerLabeledChipRow(
+internal fun <T> PlayerLabeledChipRow(
     label: String,
     options: List<Pair<T, String>>,
     isSelected: (Pair<T, String>) -> Boolean,
@@ -2065,7 +2065,7 @@ private fun <T> PlayerLabeledChipRow(
 }
 
 @Composable
-private fun PlayerStepButton(label: String, onClick: () -> Unit) {
+internal fun PlayerStepButton(label: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         modifier = Modifier.heightIn(min = 36.dp),
@@ -2090,7 +2090,7 @@ private fun PlayerStepButton(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PlayerToolTile(
+internal fun PlayerToolTile(
     label: String,
     icon: ImageVector,
     active: Boolean,
@@ -2133,7 +2133,7 @@ private fun PlayerToolTile(
 }
 
 @Composable
-private fun TelemetryRow(label: String, value: String) {
+internal fun TelemetryRow(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -1,13 +1,10 @@
 package com.example.ui.screens
 
-import androidx.compose.ui.res.vectorResource
-import com.example.R
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,27 +18,32 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,12 +52,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
+import com.example.R
 import com.example.cast.CastDisconnectBehavior
 import com.example.cast.CastPlaybackUiState
 import com.example.cast.CastProtocolPreference
@@ -65,6 +69,9 @@ import com.example.data.preferences.StreamBufferMode
 import com.example.data.preferences.StreamingQualityLimit
 import com.example.diagnostics.DiagnosticsShareHelper
 import com.example.player.AspectRatioMode
+import com.example.player.CustomizationCategory
+import com.example.player.EqualizerPreset
+import com.example.player.GestureSlot
 import com.example.player.PlayerGuideSheet
 import com.example.player.PlayerUiState
 import com.example.ui.components.ALL_PRISM_NAV_ITEMS
@@ -76,17 +83,15 @@ import com.example.ui.components.PrismChip
 import com.example.ui.components.PrismDialog
 import com.example.ui.components.PrismDivider
 import com.example.ui.components.PrismIconButton
-import com.example.ui.components.PrismSegmentedControl
 import com.example.ui.components.PrismTopBar
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PrismColorTheme
 import com.example.ui.theme.PrismTheme
 import com.example.ui.theme.PrismVisualStyle
 import com.example.ui.theme.SubtitleFontOption
 import com.example.updater.AppUpdateUiState
-import com.example.updater.SettingsUpdateSectionCard
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun SettingsScreen(
     settings: PlayerSettings,
@@ -145,14 +150,34 @@ fun SettingsScreen(
     onUpdateCastPreferredProtocol: (CastProtocolPreference) -> Unit = {},
     onUpdateCastDisconnectBehavior: (CastDisconnectBehavior) -> Unit = {},
     onOpenCastDiagnostics: () -> Unit = {},
+    onOpenPlayerCustomizationCategory: (CustomizationCategory) -> Unit = { onOpenPlayerCustomization() },
     onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val colors = PrismTheme.colors
-    var showNavOrderEditor by remember { mutableStateOf(false) }
+    var activePageName by rememberSaveable { mutableStateOf(SettingsPage.HUB.name) }
+    val activePage = remember(activePageName) {
+        SettingsPage.entries.firstOrNull { it.name == activePageName } ?: SettingsPage.HUB
+    }
+    var showNavOrderEditor by rememberSaveable { mutableStateOf(false) }
     var showClearLogsConfirm by remember { mutableStateOf(false) }
     var showGuideSheet by remember { mutableStateOf(false) }
     var backupBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+    val listState = rememberLazyListState()
+    LaunchedEffect(activePage) {
+        listState.scrollToItem(0)
+    }
+
+    val navigateBackAction: () -> Unit = {
+        if (activePage != SettingsPage.HUB) {
+            activePageName = SettingsPage.HUB.name
+        } else {
+            onBack()
+        }
+    }
+
+    BackHandler(onBack = navigateBackAction)
 
     val exportLogsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain")
@@ -206,787 +231,405 @@ fun SettingsScreen(
         }
     }
 
-    BackHandler(onBack = onBack)
-
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .testTag("settings_screen"),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = topNavClearance + 4.dp,
-            bottom = bottomNavClearance + 28.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        item {
-            PrismTopBar(
-                title = "Settings",
-                subtitle = "Appearance, playback engine, subtitles & diagnostics",
-                applyStatusBarPadding = false,
-                horizontalPadding = 0.dp,
-                leading = {
-                    PrismIconButton(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        onClick = onBack,
-                        modifier = Modifier.testTag("settings_back_button")
-                    )
-                }
-            )
-        }
-
-        // 1. APPEARANCE
-        item {
-            SettingsGroup(title = "Appearance") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenColorThemes)
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                        .testTag("settings_color_theme_row"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(selectedColorTheme.palette.background)
-                                .border(
-                                    1.dp,
-                                    selectedColorTheme.palette.border,
-                                    RoundedCornerShape(10.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clip(CircleShape)
-                                    .background(selectedColorTheme.palette.accent)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = "Color Theme",
-                                color = colors.textPrimary,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = "${selectedColorTheme.label} · ${selectedVisualStyle.label}",
-                                color = colors.textSecondary,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "Choose Color Theme",
-                        tint = colors.textSecondary
-                    )
-                }
-            }
-        }
-
-        // 1B. PLAYER CUSTOMIZATION CENTER
-        item {
-            SettingsGroup(title = "Player Customization Center") {
-                SettingsActionRow(
-                    title = "Customize Player",
-                    subtitle = "HUD layout, gestures, screen lock, video enhance, audio EQ & playback",
-                    icon = ImageVector.vectorResource(R.drawable.ic_m_tune),
-                    accent = colors.accent,
-                    accentSoft = colors.accentSoft,
-                    onClick = onOpenPlayerCustomization,
-                    testTag = "settings_player_customization_row"
-                )
-            }
-        }
-
-        // 2. NAVIGATION BAR
-        item {
-            SettingsGroup(title = "Navigation Bar") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenNavBarStyles)
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                        .testTag("settings_bar_style_row"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(54.dp)
-                                .height(34.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            NavStyleMiniPreviewGraphic(
-                                style = settings.navStyle,
-                                selected = true
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Bar Style",
-                                color = colors.textPrimary,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = "${settings.navStyle.label} · ${settings.navStyle.description}",
-                                color = colors.textSecondary,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "Choose Navigation Bar Style",
-                        tint = colors.textSecondary
-                    )
-                }
-
-                PrismDivider()
-                SettingsSwitchRow(
-                    title = "Compact Mode",
-                    subtitle = "Use slimmer bar height without extra padding",
-                    checked = settings.navCompactMode,
-                    onCheckedChange = onUpdateNavCompactMode
-                )
-                PrismDivider()
-                SettingsSwitchRow(
-                    title = "Show Labels",
-                    subtitle = "Display destination names under navigation icons",
-                    checked = settings.navShowLabels,
-                    onCheckedChange = onUpdateNavShowLabels
-                )
-                PrismDivider()
-
-                // Collapsible Tab Order & Visibility Customizer
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showNavOrderEditor = !showNavOrderEditor }
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Reorder & Hide Tabs",
-                            color = colors.textPrimary,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = "Customize tab sequence and visibility",
-                            color = colors.textSecondary,
-                            style = MaterialTheme.typography.bodySmall
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 680.dp)
+                .statusBarsPadding()
+                .testTag("settings_screen"),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = topNavClearance + 4.dp,
+                bottom = bottomNavClearance + 28.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            item(key = "settings_top_bar") {
+                PrismTopBar(
+                    title = activePage.title,
+                    subtitle = activePage.subtitle,
+                    applyStatusBarPadding = false,
+                    horizontalPadding = 0.dp,
+                    leading = {
+                        PrismIconButton(
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = if (activePage == SettingsPage.HUB) "Back" else "Back to Settings",
+                            onClick = navigateBackAction,
+                            modifier = Modifier.testTag("settings_back_button")
                         )
                     }
-                    Icon(
-                        imageVector = if (showNavOrderEditor) ImageVector.vectorResource(R.drawable.ic_m_expand_less) else ImageVector.vectorResource(R.drawable.ic_m_expand_more),
-                        contentDescription = "Toggle tab order editor",
-                        tint = colors.textSecondary
-                    )
-                }
+                )
+            }
 
-                AnimatedVisibility(visible = showNavOrderEditor) {
-                    val itemMap = remember { ALL_PRISM_NAV_ITEMS.associateBy { it.id } }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        settings.navOrder.forEachIndexed { idx, id ->
-                            val navItem = itemMap[id] ?: return@forEachIndexed
-                            val isHidden = id in settings.navHiddenItems
+            when (activePage) {
+                SettingsPage.HUB -> {
+                    item(key = "hub_overview") {
+                        val hudPreset = settings.resolvedHudPreset()
+                        PrismCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_hub_overview_card"),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(colors.surfaceSubtle)
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(navItem.selectedIconRes),
-                                        contentDescription = null,
-                                        tint = if (isHidden) colors.textMuted else colors.accent,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = navItem.label,
-                                        color = if (isHidden) colors.textMuted else colors.textPrimary,
-                                        style = MaterialTheme.typography.titleSmall
-                                    )
-                                }
-
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    SmallSquareIconAction(
-                                        icon = ImageVector.vectorResource(R.drawable.ic_m_arrow_upward),
-                                        contentDescription = "Move up",
-                                        enabled = idx > 0,
-                                        onClick = { onMoveNavItem(id, -1) }
-                                    )
-                                    SmallSquareIconAction(
-                                        icon = ImageVector.vectorResource(R.drawable.ic_m_arrow_downward),
-                                        contentDescription = "Move down",
-                                        enabled = idx < settings.navOrder.lastIndex,
-                                        onClick = { onMoveNavItem(id, 1) }
-                                    )
-                                    if (navItem.canHide) {
-                                        SmallSquareIconAction(
-                                            icon = if (isHidden) ImageVector.vectorResource(R.drawable.ic_m_visibility_off) else ImageVector.vectorResource(R.drawable.ic_m_visibility),
-                                            contentDescription = if (isHidden) "Show tab" else "Hide tab",
-                                            enabled = true,
-                                            tint = if (isHidden) colors.textMuted else colors.accent,
-                                            onClick = { onToggleNavItemVisibility(id) }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(selectedColorTheme.palette.background)
+                                            .border(
+                                                1.dp,
+                                                selectedColorTheme.palette.border,
+                                                RoundedCornerShape(10.dp)
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(12.dp)
+                                                .clip(CircleShape)
+                                                .background(selectedColorTheme.palette.accent)
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "${selectedColorTheme.label} · ${hudPreset.label} HUD",
+                                            color = colors.textPrimary,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "v${BuildConfig.VERSION_NAME} · Tap any category to configure",
+                                            color = colors.textSecondary,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
+                                PrismBadge(
+                                    text = hudPreset.label.uppercase(),
+                                    color = colors.accent,
+                                    containerColor = colors.accentSoft
+                                )
                             }
                         }
                     }
-                }
-            }
-        }
 
-        // 3. PLAYBACK & STREAMING
-        item {
-            SettingsGroup(title = "Playback & Streaming") {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    SettingsChipRow(
-                        label = "Default Speed",
-                        options = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f),
-                        selected = settings.defaultSpeed,
-                        labelOf = { "${it}x" },
-                        onSelect = onUpdateSpeed
-                    )
-
-                    SettingsChipRow(
-                        label = "Hold-to-Speed",
-                        options = listOf(1.5f, 2.0f, 2.5f, 3.0f),
-                        selected = settings.temporarySpeed,
-                        labelOf = { "${it}x" },
-                        onSelect = onUpdateTempSpeed
-                    )
-
-                    SettingsChipRow(
-                        label = "Double-Tap Seek Step",
-                        options = listOf(5, 10, 15, 30),
-                        selected = settings.seekDurationSec,
-                        labelOf = { "${it}s" },
-                        onSelect = onUpdateSeekDuration
-                    )
-
-                    SettingsChipRow(
-                        label = "Controls Auto-Hide",
-                        options = listOf(3, 4, 6, 8),
-                        selected = settings.controlsTimeoutSec,
-                        labelOf = { "${it}s" },
-                        onSelect = onUpdateControlsTimeout
-                    )
-
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "Default Aspect Ratio",
-                            color = colors.textPrimary,
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        AspectRatioMode.entries.chunked(3).forEach { rowModes ->
+                    item(key = "hub_appearance_nav") {
+                        val visibleTabCount = (ALL_PRISM_NAV_ITEMS.size - settings.navHiddenItems.size)
+                            .coerceAtLeast(1)
+                        SettingsGroup(title = "Appearance & Navigation") {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp)
+                                    .clickable(onClick = onOpenColorThemes)
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .testTag("settings_color_theme_row"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                rowModes.forEach { mode ->
-                                    PrismChip(
-                                        label = mode.label,
-                                        selected = settings.defaultAspectRatio == mode.name,
-                                        onClick = { onUpdateAspectRatio(mode.name) },
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(selectedColorTheme.palette.background)
+                                            .border(
+                                                1.dp,
+                                                selectedColorTheme.palette.border,
+                                                RoundedCornerShape(10.dp)
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clip(CircleShape)
+                                                .background(selectedColorTheme.palette.accent)
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "Color Theme",
+                                            color = colors.textPrimary,
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        Text(
+                                            text = "${selectedColorTheme.label} · ${selectedVisualStyle.label}",
+                                            color = colors.textSecondary,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
                                 }
-                            }
-                        }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Stream Buffer Profile",
-                            color = colors.textPrimary,
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            StreamBufferMode.entries.forEach { mode ->
-                                PrismChip(
-                                    label = mode.shortLabel,
-                                    selected = settings.streamBufferMode == mode,
-                                    onClick = { onUpdateStreamBufferMode(mode) },
-                                    modifier = Modifier.weight(1f)
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = "Choose Color Theme",
+                                    tint = colors.textSecondary
                                 )
                             }
+
+                            PrismDivider()
+                            SettingsActionRow(
+                                title = "Navigation Bar & Tabs",
+                                subtitle = "${settings.navStyle.label} · ${if (settings.navCompactMode) "Compact" else "Standard"} · $visibleTabCount tabs",
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_dns),
+                                accent = colors.secondaryAccent,
+                                accentSoft = colors.secondaryAccent.copy(alpha = 0.16f),
+                                onClick = { activePageName = SettingsPage.APPEARANCE_NAV.name },
+                                testTag = "settings_nav_category_row"
+                            )
                         }
-                        Text(
-                            text = settings.streamBufferMode.description,
-                            color = colors.textSecondary,
-                            style = MaterialTheme.typography.bodySmall
-                        )
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Adaptive Quality Cap",
-                            color = colors.textPrimary,
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            StreamingQualityLimit.entries.forEach { limit ->
-                                PrismChip(
-                                    label = limit.shortLabel,
-                                    selected = settings.streamingQualityLimit == limit,
-                                    onClick = { onUpdateStreamingQualityLimit(limit) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+                    item(key = "hub_player_streaming") {
+                        val hudPreset = settings.resolvedHudPreset()
+                        val aspectLabel = AspectRatioMode.entries
+                            .firstOrNull { it.name == settings.defaultAspectRatio }
+                            ?.label ?: AspectRatioMode.BEST_FIT.label
+                        val enabledGestureCount = GestureSlot.entries.count { slot ->
+                            val action = settings.gestureActionMap[slot.id] ?: slot.defaultAction.id
+                            action != "none"
                         }
-                        Text(
-                            text = settings.streamingQualityLimit.description,
-                            color = colors.textSecondary,
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                        SettingsGroup(title = "Player & Streaming") {
+                            SettingsActionRow(
+                                title = "HUD & Quick Menu",
+                                subtitle = "${hudPreset.label} preset · ${hudPreset.shortDescription}",
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_tune),
+                                accent = colors.accent,
+                                accentSoft = colors.accentSoft,
+                                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.HUD) },
+                                testTag = "settings_player_customization_row"
+                            )
+                            PrismDivider()
+                            SettingsActionRow(
+                                title = "Playback & Streaming",
+                                subtitle = "${settings.defaultSpeed}x speed · ${settings.streamBufferMode.shortLabel} · ${settings.streamingQualityLimit.shortLabel} cap",
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_speed),
+                                accent = colors.accent,
+                                accentSoft = colors.accentSoft,
+                                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) },
+                                testTag = "settings_playback_category_row"
+                            )
+                            PrismDivider()
+                            SettingsActionRow(
+                                title = "Video & Display",
+                                subtitle = "$aspectLabel · ${if (settings.videoUnderNotch) "Notch fill" else "Safe cutout"}",
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_aspect_ratio),
+                                accent = colors.secondaryAccent,
+                                accentSoft = colors.secondaryAccent.copy(alpha = 0.16f),
+                                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.VIDEO) },
+                                testTag = "settings_video_category_row"
+                            )
+                            PrismDivider()
+                            SettingsActionRow(
+                                title = "Gestures & Screen Lock",
+                                subtitle = "${settings.seekDurationSec}s seek · $enabledGestureCount active gestures",
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_touch_app),
+                                accent = colors.accent,
+                                accentSoft = colors.accentSoft,
+                                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES) },
+                                testTag = "settings_gestures_category_row"
+                            )
+                            PrismDivider()
+                            SettingsActionRow(
+                                title = "Audio & Equalizer",
+                                subtitle = "${if (settings.eqEnabled) "EQ (${EqualizerPreset.fromId(settings.eqPreset).label})" else "EQ off"} · ${settings.resolvedDefaultAudioTrackMode().label}",
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_equalizer),
+                                accent = colors.success,
+                                accentSoft = colors.successSoft,
+                                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.AUDIO) },
+                                testTag = "settings_audio_category_row"
+                            )
+                        }
+                    }
+
+                    item(key = "hub_subtitles") {
+                        val mainFont = SubtitleFontOption.fromId(settings.subtitleFont)
+                        val mainWeightLabel = when {
+                            settings.subtitleFontWeight.equals("BOLD", ignoreCase = true) -> "Bold"
+                            settings.subtitleFontWeight.equals("NORMAL", ignoreCase = true) -> "Normal"
+                            else -> "Default"
+                        }
+                        val pipStyle = settings.toPipSubtitleStyle()
+                        val pipFont = SubtitleFontOption.fromId(pipStyle.subtitleFontId)
+                        val pipWeightLabel = if (pipStyle.isBoldWeight) "Bold" else "Normal"
+
+                        SettingsGroup(title = "Subtitles") {
+                            SettingsActionRow(
+                                title = "Main Player Subtitles",
+                                subtitle = "${mainFont.label} · ${settings.subtitleFontSize}sp · $mainWeightLabel",
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_subtitles),
+                                accent = colors.accent,
+                                accentSoft = colors.accentSoft,
+                                onClick = onOpenMainSubtitleSettings,
+                                testTag = "settings_main_subtitles_row"
+                            )
+                            PrismDivider()
+                            SettingsActionRow(
+                                title = "PiP Subtitles",
+                                subtitle = "${pipFont.label} · ${pipStyle.fontSizeSp}sp · $pipWeightLabel · ${pipStyle.backgroundOpacityPercent}% backdrop",
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_picture_in_picture_alt),
+                                accent = colors.secondaryAccent,
+                                accentSoft = colors.secondaryAccent.copy(alpha = 0.16f),
+                                onClick = onOpenPipSubtitleSettings,
+                                testTag = "settings_pip_subtitles_row"
+                            )
+                        }
+                    }
+
+                    item(key = "hub_device_utilities") {
+                        val castSummary = if (settings.castDiscoveryEnabled) {
+                            "${settings.resolvedCastProtocolPreference().shortLabel} · ${
+                                if (castState.isCastingActive) "Casting active" else "Ready on Wi-Fi"
+                            }"
+                        } else {
+                            "Discovery disabled"
+                        }
+                        val updateSummary = if (updateState.isUpdateAvailable && !updateState.latestAvailableVersion.isNullOrBlank()) {
+                            "Update available: ${updateState.latestAvailableVersion}"
+                        } else {
+                            "Installed: v${BuildConfig.VERSION_NAME}"
+                        }
+                        SettingsGroup(title = "Device & Utilities") {
+                            SettingsActionRow(
+                                title = "TV Casting (Chromecast & DLNA)",
+                                subtitle = castSummary,
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_cast),
+                                accent = colors.accent,
+                                accentSoft = colors.accentSoft,
+                                onClick = { activePageName = SettingsPage.CASTING.name },
+                                testTag = "settings_casting_category_row"
+                            )
+                            PrismDivider()
+                            SettingsActionRow(
+                                title = "Backup & Diagnostics",
+                                subtitle = "JSON settings, $remoteM3uPlaylistCount M3U links & $logCount logs",
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_upload),
+                                accent = colors.success,
+                                accentSoft = colors.successSoft,
+                                onClick = { activePageName = SettingsPage.BACKUP_DIAGNOSTICS.name },
+                                testTag = "settings_backup_diag_category_row"
+                            )
+                            PrismDivider()
+                            SettingsActionRow(
+                                title = "Software Updates",
+                                subtitle = updateSummary,
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_system_update),
+                                accent = colors.secondaryAccent,
+                                accentSoft = colors.secondaryAccent.copy(alpha = 0.16f),
+                                onClick = { activePageName = SettingsPage.UPDATES.name },
+                                testTag = "settings_updates_category_row"
+                            )
+                        }
+                    }
+
+                    item(key = "hub_help_about") {
+                        SettingsGroup(title = "Help & About") {
+                            SettingsActionRow(
+                                title = "PrismPlay Feature Guide",
+                                subtitle = "Interactive walkthrough, TV casting, IPTV guide, equalizer & live HUD audit",
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_help_outline),
+                                accent = colors.accent,
+                                accentSoft = colors.accentSoft,
+                                onClick = { showGuideSheet = true },
+                                testTag = "settings_open_guide_button"
+                            )
+                            PrismDivider()
+                            SettingsActionRow(
+                                title = "About PrismPlay",
+                                subtitle = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                                icon = Icons.Default.Info,
+                                accent = colors.secondaryAccent,
+                                accentSoft = colors.secondaryAccent.copy(alpha = 0.16f),
+                                onClick = onNavigateToAbout,
+                                testTag = "about_navigation_card"
+                            )
+                        }
                     }
                 }
 
-                PrismDivider()
-                SettingsSwitchRow(
-                    title = "Video Under Notch",
-                    subtitle = "Extend landscape video into display cutout area",
-                    checked = settings.videoUnderNotch,
-                    onCheckedChange = onUpdateVideoUnderNotch
+                SettingsPage.APPEARANCE_NAV -> settingsNavigationSubPage(
+                    settings = settings,
+                    showNavOrderEditor = showNavOrderEditor,
+                    onToggleNavOrderEditor = { showNavOrderEditor = !showNavOrderEditor },
+                    onOpenNavBarStyles = onOpenNavBarStyles,
+                    onUpdateNavCompactMode = onUpdateNavCompactMode,
+                    onUpdateNavShowLabels = onUpdateNavShowLabels,
+                    onMoveNavItem = onMoveNavItem,
+                    onToggleNavItemVisibility = onToggleNavItemVisibility
                 )
-                PrismDivider()
-                SettingsSwitchRow(
-                    title = "Resume Playback",
-                    subtitle = "Continue local videos and streams from last position",
-                    checked = settings.resumePlayback,
-                    onCheckedChange = onUpdateResumePlayback
-                )
-                PrismDivider()
-                SettingsSwitchRow(
-                    title = "Keep Screen Awake",
-                    subtitle = "Prevent display sleep during active playback",
-                    checked = settings.keepScreenAwake,
-                    onCheckedChange = onUpdateKeepAwake
-                )
-            }
-        }
 
-        // 4. GESTURE CONTROLS
-        item {
-            SettingsGroup(title = "Player Gestures") {
-                SettingsSwitchRow(
-                    title = "Brightness Swipe (Left)",
-                    subtitle = "Slide vertically on the left edge to adjust brightness",
-                    checked = settings.gestureBrightness,
-                    onCheckedChange = onUpdateBrightnessGesture
+                SettingsPage.CASTING -> settingsCastingSubPage(
+                    settings = settings,
+                    castState = castState,
+                    onUpdateCastDiscoveryEnabled = onUpdateCastDiscoveryEnabled,
+                    onUpdateCastAutoDiscoverOnOpen = onUpdateCastAutoDiscoverOnOpen,
+                    onUpdateCastStopDiscoveryOnClose = onUpdateCastStopDiscoveryOnClose,
+                    onUpdateCastPreferredProtocol = onUpdateCastPreferredProtocol,
+                    onUpdateCastDisconnectBehavior = onUpdateCastDisconnectBehavior,
+                    onOpenCastDiagnostics = onOpenCastDiagnostics
                 )
-                PrismDivider()
-                SettingsSwitchRow(
-                    title = "Volume & Boost Swipe (Right)",
-                    subtitle = "Slide vertically on the right edge (up to 200% boost)",
-                    checked = settings.gestureVolume,
-                    onCheckedChange = onUpdateVolumeGesture
-                )
-                PrismDivider()
-                SettingsSwitchRow(
-                    title = "Horizontal Seek Scrub",
-                    subtitle = "Swipe horizontally across video to scrub timeline",
-                    checked = settings.gestureSeek,
-                    onCheckedChange = onUpdateSeekGesture
-                )
-            }
-        }
 
-        // 5. SUBTITLES (SEPARATED INTO DEDICATED CUSTOMIZATION SCREENS)
-        item {
-            val mainFont = SubtitleFontOption.fromId(settings.subtitleFont)
-            val mainWeightLabel = when {
-                settings.subtitleFontWeight.equals("BOLD", ignoreCase = true) -> "Bold"
-                settings.subtitleFontWeight.equals("NORMAL", ignoreCase = true) -> "Normal"
-                else -> "Default"
-            }
-            val pipStyle = settings.toPipSubtitleStyle()
-            val pipFont = SubtitleFontOption.fromId(pipStyle.subtitleFontId)
-            val pipWeightLabel = if (pipStyle.isBoldWeight) "Bold" else "Normal"
-
-            SettingsGroup(title = "Subtitles") {
-                SettingsActionRow(
-                    title = "Main Player Subtitles",
-                    subtitle = "${mainFont.label} · ${settings.subtitleFontSize}sp · $mainWeightLabel",
-                    icon = ImageVector.vectorResource(R.drawable.ic_m_subtitles),
-                    accent = colors.accent,
-                    accentSoft = colors.accentSoft,
-                    onClick = onOpenMainSubtitleSettings,
-                    testTag = "settings_main_subtitles_row"
-                )
-                PrismDivider()
-                SettingsActionRow(
-                    title = "PiP Subtitles",
-                    subtitle = "${pipFont.label} · ${pipStyle.fontSizeSp}sp · $pipWeightLabel · ${pipStyle.backgroundOpacityPercent}% backdrop",
-                    icon = ImageVector.vectorResource(R.drawable.ic_m_picture_in_picture_alt),
-                    accent = colors.secondaryAccent,
-                    accentSoft = colors.secondaryAccent.copy(alpha = 0.16f),
-                    onClick = onOpenPipSubtitleSettings,
-                    testTag = "settings_pip_subtitles_row"
-                )
-            }
-        }
-
-        // 5B. TV CASTING (CHROMECAST & DLNA / UPnP)
-        item {
-            val selectedProtocol = settings.resolvedCastProtocolPreference()
-            val selectedDisconnectBehavior = settings.resolvedCastDisconnectBehavior()
-            SettingsGroup(title = "TV Casting (Chromecast & DLNA)") {
-                SettingsSwitchRow(
-                    title = "Enable TV Discovery",
-                    subtitle = "Scan local Wi-Fi for Chromecast and DLNA / UPnP TVs",
-                    checked = settings.castDiscoveryEnabled,
-                    onCheckedChange = onUpdateCastDiscoveryEnabled,
-                    testTag = "settings_cast_discovery_switch"
-                )
-                PrismDivider()
-                SettingsSwitchRow(
-                    title = "Auto-Discover on Open",
-                    subtitle = "Start scanning automatically when the Cast dialog opens",
-                    checked = settings.castAutoDiscoverOnOpen,
-                    onCheckedChange = onUpdateCastAutoDiscoverOnOpen,
-                    testTag = "settings_cast_auto_discover_switch"
-                )
-                PrismDivider()
-                SettingsSwitchRow(
-                    title = "Stop Discovery on Close",
-                    subtitle = "Shut down SSDP and Cast discovery sockets when picker closes",
-                    checked = settings.castStopDiscoveryOnClose,
-                    onCheckedChange = onUpdateCastStopDiscoveryOnClose,
-                    testTag = "settings_cast_stop_on_close_switch"
-                )
-                PrismDivider()
-
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SettingsChipRow(
-                            label = "Preferred Casting Protocol",
-                            options = CastProtocolPreference.entries,
-                            selected = selectedProtocol,
-                            labelOf = { it.shortLabel },
-                            onSelect = onUpdateCastPreferredProtocol,
-                            useMonospace = false
-                        )
-                        Text(
-                            text = selectedProtocol.description,
-                            color = colors.textSecondary,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SettingsChipRow(
-                            label = "Disconnect Behavior",
-                            options = CastDisconnectBehavior.entries,
-                            selected = selectedDisconnectBehavior,
-                            labelOf = { it.shortLabel },
-                            onSelect = onUpdateCastDisconnectBehavior,
-                            useMonospace = false
-                        )
-                        Text(
-                            text = selectedDisconnectBehavior.description,
-                            color = colors.textSecondary,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-
-                PrismDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                        .testTag("settings_cast_server_status_row"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    val serverRunning = castState.serverStatus.isRunning
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (serverRunning) colors.successSoft else colors.surfaceSubtle),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (castState.isCastingActive) ImageVector.vectorResource(R.drawable.ic_m_cast_connected) else ImageVector.vectorResource(R.drawable.ic_m_dns),
-                            contentDescription = "Local media server status",
-                            tint = if (serverRunning) colors.success else colors.textSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Local HTTP Media Server",
-                            color = colors.textPrimary,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        val activeDeviceInfo = castState.activeDevice?.let { dev ->
-                            "Casting to ${dev.name} (${dev.protocol.badge})"
-                        } ?: castState.localHostIp?.let { ip ->
-                            "Wi-Fi LAN IP: $ip"
-                        } ?: "Wi-Fi standby"
-                        Text(
-                            text = "${castState.serverStatus.displaySummary()} · $activeDeviceInfo",
-                            color = if (serverRunning) colors.success else colors.textSecondary,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-
-                PrismDivider()
-                SettingsActionRow(
-                    title = "Cast Diagnostics",
-                    subtitle = "Inspect SSDP discovery, Chromecast session & local HTTP server logs",
-                    icon = ImageVector.vectorResource(R.drawable.ic_m_cast),
-                    accent = colors.accent,
-                    accentSoft = colors.accentSoft,
-                    onClick = onOpenCastDiagnostics,
-                    testTag = "settings_cast_diagnostics_row"
-                )
-            }
-        }
-
-        // 6. BACKUP & TRANSFER (SETTINGS & M3U PLAYLIST LINKS)
-        item {
-            SettingsGroup(title = "Backup & Transfer") {
-                backupBanner?.let { (isOk, msg) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(if (isOk) colors.successSoft else colors.dangerSoft)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = msg,
-                            color = if (isOk) colors.success else colors.danger,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Dismiss",
-                            color = if (isOk) colors.success else colors.danger,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clickable { backupBanner = null }
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
-                        )
-                    }
-                    PrismDivider()
-                }
-
-                SettingsActionRow(
-                    title = "Export Settings",
-                    subtitle = "Save theme, navigation, playback, gestures & subtitles to JSON",
-                    icon = ImageVector.vectorResource(R.drawable.ic_m_upload),
-                    accent = colors.accent,
-                    accentSoft = colors.accentSoft,
-                    onClick = { exportSettingsLauncher.launch("prismplay_settings.json") },
-                    testTag = "settings_export_settings_row"
-                )
-                PrismDivider()
-                SettingsActionRow(
-                    title = "Import Settings",
-                    subtitle = "Restore app preferences from a PrismPlay JSON backup",
-                    icon = ImageVector.vectorResource(R.drawable.ic_m_download),
-                    accent = colors.success,
-                    accentSoft = colors.successSoft,
-                    onClick = {
+                SettingsPage.BACKUP_DIAGNOSTICS -> settingsBackupDiagnosticsSubPage(
+                    backupBanner = backupBanner,
+                    onDismissBackupBanner = { backupBanner = null },
+                    remoteM3uPlaylistCount = remoteM3uPlaylistCount,
+                    onLaunchExportSettings = { exportSettingsLauncher.launch("prismplay_settings.json") },
+                    onLaunchImportSettings = {
                         importSettingsLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     },
-                    testTag = "settings_import_settings_row"
-                )
-                PrismDivider()
-                SettingsActionRow(
-                    title = "Export M3U Playlist Links",
-                    subtitle = if (remoteM3uPlaylistCount > 0) {
-                        "Save $remoteM3uPlaylistCount remote IPTV M3U link(s), EPG & headers"
-                    } else {
-                        "No remote M3U links added yet"
-                    },
-                    icon = ImageVector.vectorResource(R.drawable.ic_m_link),
-                    accent = colors.secondaryAccent,
-                    accentSoft = colors.secondaryAccent.copy(alpha = 0.16f),
-                    onClick = {
-                        if (remoteM3uPlaylistCount == 0) {
-                            val msg = "No remote M3U playlist links to export. Add an M3U link in IPTV first."
-                            backupBanner = false to msg
-                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                        } else {
-                            exportM3uLinksLauncher.launch("prismplay_m3u_links.json")
-                        }
-                    },
-                    testTag = "settings_export_m3u_links_row"
-                )
-                PrismDivider()
-                SettingsActionRow(
-                    title = "Import M3U Playlist Links",
-                    subtitle = "Load remote M3U URLs from JSON backup or plain-text list",
-                    icon = ImageVector.vectorResource(R.drawable.ic_m_cloud_download),
-                    accent = colors.accent,
-                    accentSoft = colors.accentSoft,
-                    onClick = {
+                    onLaunchExportM3uLinks = { exportM3uLinksLauncher.launch("prismplay_m3u_links.json") },
+                    onLaunchImportM3uLinks = {
                         importM3uLinksLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     },
-                    testTag = "settings_import_m3u_links_row"
+                    onShowEmptyM3uNotice = {
+                        val msg = "No remote M3U playlist links to export. Add an M3U link in IPTV first."
+                        backupBanner = false to msg
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    },
+                    logCount = logCount,
+                    crashReportCount = crashReportCount,
+                    onOpenDiagnostics = onOpenDiagnostics,
+                    onOpenCrashReports = onOpenCrashReports,
+                    onLaunchExportLogs = { exportLogsLauncher.launch("prismplay_diagnostics.txt") },
+                    onShareDiagnosticReport = {
+                        DiagnosticsShareHelper.shareDiagnosticReport(context, useJson = false)
+                    },
+                    onRequestClearLogs = { showClearLogsConfirm = true }
                 )
-            }
-        }
 
-        // 7. DIAGNOSTICS & LOGS
-        item {
-            SettingsGroup(title = "Diagnostics & Logs") {
-                SettingsActionRow(
-                    title = "Playback Logs",
-                    subtitle = "$logCount events stored locally on device",
-                    icon = ImageVector.vectorResource(R.drawable.ic_m_description),
-                    accent = colors.accent,
-                    accentSoft = colors.accentSoft,
-                    onClick = onOpenDiagnostics,
-                    testTag = "view_logs_button"
-                )
-                PrismDivider()
-                SettingsActionRow(
-                    title = "Crash Reports",
-                    subtitle = if (crashReportCount == 0) "No crashes recorded" else "$crashReportCount report(s) captured",
-                    icon = ImageVector.vectorResource(R.drawable.ic_m_bug_report),
-                    accent = if (crashReportCount > 0) colors.danger else colors.success,
-                    accentSoft = if (crashReportCount > 0) colors.dangerSoft else colors.successSoft,
-                    onClick = onOpenCrashReports,
-                    testTag = "view_crash_reports_button"
-                )
-                PrismDivider()
-                SettingsActionRow(
-                    title = "Export TXT Report",
-                    subtitle = "Save diagnostic report via Android file picker",
-                    icon = ImageVector.vectorResource(R.drawable.ic_m_download),
-                    accent = colors.success,
-                    accentSoft = colors.successSoft,
-                    onClick = { exportLogsLauncher.launch("prismplay_diagnostics.txt") },
-                    testTag = "export_logs_button"
-                )
-                PrismDivider()
-                SettingsActionRow(
-                    title = "Share Diagnostic Report",
-                    subtitle = "Send sanitized playback & crash logs",
-                    icon = Icons.Default.Share,
-                    accent = colors.accent,
-                    accentSoft = colors.accentSoft,
-                    onClick = { DiagnosticsShareHelper.shareDiagnosticReport(context, useJson = false) },
-                    testTag = "share_diagnostic_report_button"
-                )
-                PrismDivider()
-                SettingsActionRow(
-                    title = "Clear Local Logs",
-                    subtitle = "Delete all diagnostic events and crash reports",
-                    icon = ImageVector.vectorResource(R.drawable.ic_m_delete_sweep),
-                    accent = colors.danger,
-                    accentSoft = colors.dangerSoft,
-                    onClick = { showClearLogsConfirm = true },
-                    testTag = "clear_logs_settings_button"
-                )
-            }
-        }
-
-        // 7. SOFTWARE UPDATES
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "SOFTWARE UPDATES",
-                    color = colors.textMuted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    letterSpacing = 0.8.sp,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-                SettingsUpdateSectionCard(
+                SettingsPage.UPDATES -> settingsUpdatesSubPage(
                     updateState = updateState,
                     onCheckForUpdates = onCheckForUpdates,
-                    onUpdateNow = onStartUpdateDownload,
-                    onOpenReleaseDialog = onOpenUpdateDialog,
+                    onStartUpdateDownload = onStartUpdateDownload,
+                    onOpenUpdateDialog = onOpenUpdateDialog,
                     onOpenGitHubReleasePage = onOpenGitHubReleasePage,
                     onToggleUpdateNotifications = onToggleUpdateNotifications,
                     onNotifyLatestVersion = onNotifyLatestVersion
-                )
-            }
-        }
-
-        // 8. FEATURE GUIDE & ABOUT
-        item {
-            SettingsGroup(title = "Help & About") {
-                SettingsActionRow(
-                    title = "PrismPlay Feature Guide",
-                    subtitle = "Interactive walkthrough, TV casting, IPTV guide, equalizer & live HUD audit",
-                    icon = ImageVector.vectorResource(R.drawable.ic_m_help_outline),
-                    accent = colors.accent,
-                    accentSoft = colors.accentSoft,
-                    onClick = { showGuideSheet = true },
-                    testTag = "settings_open_guide_button"
-                )
-                PrismDivider()
-                SettingsActionRow(
-                    title = "About PrismPlay",
-                    subtitle = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
-                    icon = Icons.Default.Info,
-                    accent = colors.secondaryAccent,
-                    accentSoft = colors.secondaryAccent.copy(alpha = 0.16f),
-                    onClick = onNavigateToAbout,
-                    testTag = "about_navigation_card"
                 )
             }
         }
@@ -1046,7 +689,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsGroup(
+internal fun SettingsGroup(
     title: String,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -1070,7 +713,7 @@ private fun SettingsGroup(
 }
 
 @Composable
-private fun <T> SettingsChipRow(
+internal fun <T> SettingsChipRow(
     label: String,
     options: List<T>,
     selected: T,
@@ -1103,7 +746,7 @@ private fun <T> SettingsChipRow(
 }
 
 @Composable
-private fun SettingsSwitchRow(
+internal fun SettingsSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -1114,6 +757,7 @@ private fun SettingsSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 56.dp)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1148,7 +792,7 @@ private fun SettingsSwitchRow(
 }
 
 @Composable
-private fun SettingsActionRow(
+internal fun SettingsActionRow(
     title: String,
     subtitle: String,
     icon: ImageVector,
@@ -1161,6 +805,7 @@ private fun SettingsActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 56.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag(testTag),
@@ -1208,7 +853,7 @@ private fun SettingsActionRow(
 }
 
 @Composable
-private fun SmallSquareIconAction(
+internal fun SmallSquareIconAction(
     icon: ImageVector,
     contentDescription: String,
     enabled: Boolean,
@@ -1218,6 +863,7 @@ private fun SmallSquareIconAction(
     val colors = PrismTheme.colors
     Box(
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .size(34.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(colors.surface)

@@ -171,6 +171,69 @@ enum class HudControlId(
 }
 
 /**
+ * Curated HUD density presets for one-tap switching between a clean minimal phone HUD (Easy),
+ * balanced controls (Standard), and full studio dock (Pro).
+ */
+enum class HudPreset(
+    val id: String,
+    val label: String,
+    val shortDescription: String,
+    val hiddenControls: Set<String>,
+    val visibleOptionalDockControls: Set<String>
+) {
+    EASY(
+        id = "easy",
+        label = "Easy",
+        shortDescription = "Clean phone HUD: Audio, Subs & Tools",
+        hiddenControls = setOf(
+            HudControlId.SPEED.id,
+            HudControlId.QUALITY.id,
+            HudControlId.ASPECT_RATIO.id,
+            HudControlId.UP_NEXT_QUEUE.id,
+            HudControlId.PREVIOUS_TRACK.id,
+            HudControlId.NEXT_TRACK.id,
+            HudControlId.SIDE_BRIGHTNESS.id,
+            HudControlId.SIDE_VOLUME.id
+        ),
+        visibleOptionalDockControls = emptySet()
+    ),
+    STANDARD(
+        id = "standard",
+        label = "Standard",
+        shortDescription = "Balanced dock with Speed, Quality & Aspect Ratio",
+        hiddenControls = emptySet(),
+        visibleOptionalDockControls = emptySet()
+    ),
+    PRO(
+        id = "pro",
+        label = "Pro",
+        shortDescription = "Full studio dock with Equalizer, Enhance, Stats & PiP",
+        hiddenControls = emptySet(),
+        visibleOptionalDockControls = HudControlId.OPTIONAL_DOCK_IDS
+    ),
+    CUSTOM(
+        id = "custom",
+        label = "Custom",
+        shortDescription = "Tailored control visibility",
+        hiddenControls = emptySet(),
+        visibleOptionalDockControls = emptySet()
+    );
+
+    companion object {
+        val SELECTABLE_PRESETS: List<HudPreset> = listOf(EASY, STANDARD, PRO)
+
+        fun fromId(id: String?): HudPreset =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) || it.name.equals(id, ignoreCase = true) }
+                ?: EASY
+
+        fun detect(hiddenControls: Set<String>, visibleOptionalDockControls: Set<String>): HudPreset =
+            SELECTABLE_PRESETS.firstOrNull {
+                it.hiddenControls == hiddenControls && it.visibleOptionalDockControls == visibleOptionalDockControls
+            } ?: CUSTOM
+    }
+}
+
+/**
  * Quick-access menu items inside the player Tools / Options sheets.
  */
 enum class QuickMenuControlId(

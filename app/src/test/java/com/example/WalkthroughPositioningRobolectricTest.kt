@@ -148,7 +148,10 @@ class WalkthroughPositioningRobolectricTest {
                         durationMs = 120_000L,
                         currentPositionMs = 30_000L
                     ),
-                    settings = PlayerSettings(),
+                    settings = PlayerSettings(
+                        hudPreset = com.example.player.HudPreset.STANDARD.id,
+                        hudHiddenControls = com.example.player.HudPreset.STANDARD.hiddenControls
+                    ),
                     supportsSystemPip = true,
                     isDspSupported = true
                 )

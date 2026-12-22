@@ -223,6 +223,7 @@ class PlayerRepository(
     suspend fun setLockUnlockMode(mode: com.example.player.LockUnlockMode) = preferences.updateLockUnlockMode(mode)
     suspend fun setLockRequireConfirmation(requireConfirmation: Boolean) = preferences.updateLockRequireConfirmation(requireConfirmation)
     suspend fun setLockAllowedControls(allowed: Set<String>) = preferences.updateLockAllowedControls(allowed)
+    suspend fun setHudPreset(preset: com.example.player.HudPreset) = preferences.updateHudPreset(preset)
     suspend fun setHudDockOrder(order: List<String>) = preferences.updateHudDockOrder(order)
     suspend fun setHudHiddenControls(hidden: Set<String>) = preferences.updateHudHiddenControls(hidden)
     suspend fun setHudVisibleOptionalDockControls(visible: Set<String>) = preferences.updateHudVisibleOptionalDockControls(visible)

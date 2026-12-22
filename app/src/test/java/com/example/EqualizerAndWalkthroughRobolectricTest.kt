@@ -223,7 +223,10 @@ class EqualizerAndWalkthroughRobolectricTest {
                 isStream = true,
                 queueSourceType = com.example.player.QueueSourceType.IPTV
             ),
-            settings = PlayerSettings(),
+            settings = PlayerSettings(
+                hudPreset = com.example.player.HudPreset.STANDARD.id,
+                hudHiddenControls = com.example.player.HudPreset.STANDARD.hiddenControls
+            ),
             isInteractiveWalkthroughPreview = false,
             supportsSystemPip = true,
             isDspSupported = true

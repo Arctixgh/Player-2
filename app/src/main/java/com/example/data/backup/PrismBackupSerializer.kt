@@ -20,6 +20,7 @@ import com.example.player.DefaultAudioTrackMode
 import com.example.player.DefaultOrientationMode
 import com.example.player.EqualizerPreset
 import com.example.player.HudControlId
+import com.example.player.HudPreset
 import com.example.player.LockUnlockMode
 import com.example.player.LockedAllowedControl
 import com.example.player.PlayerCustomizationCodecs
@@ -132,6 +133,7 @@ object PrismBackupSerializer {
             put("lockUnlockMode", LockUnlockMode.fromId(settings.lockUnlockMode).id)
             put("lockRequireConfirmation", settings.lockRequireConfirmation)
             put("lockAllowedControls", JSONArray(settings.lockAllowedControls.sorted()))
+            put("hudPreset", settings.resolvedHudPreset().id)
             put("hudDockOrder", JSONArray(HudControlId.sanitizeDockOrder(settings.hudDockOrder)))
             put("hudHiddenControls", JSONArray(settings.hudHiddenControls.sorted()))
             put("hudVisibleOptionalDockControls", JSONArray(settings.hudVisibleOptionalDockControls.sorted()))
@@ -370,6 +372,25 @@ object PrismBackupSerializer {
                         .filter { it in HudControlId.OPTIONAL_DOCK_IDS }
                         .toSet()
                 } else fallback.hudVisibleOptionalDockControls,
+                hudPreset = run {
+                    val decodedHidden = if (s.has("hudHiddenControls")) {
+                        parseStringArray(s.optJSONArray("hudHiddenControls"))
+                            .filter { it in HudControlId.ALL_IDS }
+                            .toSet()
+                    } else fallback.hudHiddenControls
+                    val decodedOptional = if (s.has("hudVisibleOptionalDockControls")) {
+                        parseStringArray(s.optJSONArray("hudVisibleOptionalDockControls"))
+                            .filter { it in HudControlId.OPTIONAL_DOCK_IDS }
+                            .toSet()
+                    } else fallback.hudVisibleOptionalDockControls
+                    val explicitPreset = s.optString("hudPreset", "").takeIf { it.isNotBlank() }
+                    when {
+                        explicitPreset != null -> HudPreset.fromId(explicitPreset).id
+                        s.has("hudHiddenControls") || s.has("hudVisibleOptionalDockControls") ->
+                            HudPreset.detect(decodedHidden, decodedOptional).id
+                        else -> fallback.hudPreset
+                    }
+                },
                 quickMenuHiddenControls = if (s.has("quickMenuHiddenControls")) {
                     parseStringArray(s.optJSONArray("quickMenuHiddenControls"))
                         .filter { it in QuickMenuControlId.ALL_IDS }

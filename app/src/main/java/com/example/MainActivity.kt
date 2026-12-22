@@ -918,6 +918,7 @@ fun MainContent(
     val diagnosticLogs by viewModel.diagnosticLogs.collectAsState()
     val crashReports by viewModel.crashReports.collectAsState()
     val diagnosticsFilter by viewModel.diagnosticsFilter.collectAsState()
+    val playerCustomizationCategory by viewModel.playerCustomizationCategory.collectAsState()
     val isInAppPip by viewModel.isInAppPip.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
     val deepLinkEvent by viewModel.deepLinkEvent.collectAsState()
@@ -1384,7 +1385,7 @@ fun MainContent(
                                 viewModel.navigateTo(AppDestination.NAV_BAR_STYLE)
                             },
                             onOpenPlayerCustomization = {
-                                viewModel.navigateTo(AppDestination.PLAYER_CUSTOMIZATION)
+                                viewModel.openPlayerCustomization(com.example.player.CustomizationCategory.HUD)
                             },
                             onUpdateNavStyle = {
                                 viewModel.updateNavStyle(it)
@@ -1504,6 +1505,9 @@ fun MainContent(
                             onUpdateCastPreferredProtocol = { viewModel.updateCastPreferredProtocol(it) },
                             onUpdateCastDisconnectBehavior = { viewModel.updateCastDisconnectBehavior(it) },
                             onOpenCastDiagnostics = { viewModel.openDiagnostics(LogViewerFilter.CAST) },
+                            onOpenPlayerCustomizationCategory = { category ->
+                                viewModel.openPlayerCustomization(category)
+                            },
                             onBack = {
                                 viewModel.navigateBack()
                             }
@@ -1599,6 +1603,7 @@ fun MainContent(
                             settings = settings,
                             callbacks = buildPlayerCustomizationCallbacks(viewModel, context),
                             bottomNavClearance = bottomNavClearance,
+                            initialCategory = playerCustomizationCategory,
                             onBack = { viewModel.navigateBack() }
                         )
                     }
@@ -1839,6 +1844,7 @@ private fun buildPlayerCustomizationCallbacks(
     onUpdateLockUnlockMode = { viewModel.updateLockUnlockMode(it) },
     onUpdateLockRequireConfirmation = { viewModel.updateLockRequireConfirmation(it) },
     onToggleLockAllowedControl = { viewModel.toggleLockAllowedControl(it) },
+    onSelectHudPreset = { viewModel.updateHudPreset(it) },
     onMoveHudDockControl = { id, dir -> viewModel.moveHudDockControl(id, dir) },
     onToggleHudControlVisibility = { viewModel.toggleHudControlVisibility(it) },
     onToggleQuickMenuControlVisibility = { viewModel.toggleQuickMenuControlVisibility(it) },

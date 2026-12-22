@@ -52,6 +52,7 @@ import com.example.player.DefaultOrientationMode
 import com.example.player.EqualizerPreset
 import com.example.player.GestureAction
 import com.example.player.GestureSlot
+import com.example.player.HudPreset
 import com.example.player.LockUnlockMode
 import com.example.player.PreferredZoomMode
 import com.example.player.VideoEnhancementConfig
@@ -77,6 +78,7 @@ data class PlayerCustomizationCallbacks(
     val onUpdateLockUnlockMode: (LockUnlockMode) -> Unit = {},
     val onUpdateLockRequireConfirmation: (Boolean) -> Unit = {},
     val onToggleLockAllowedControl: (String) -> Unit = {},
+    val onSelectHudPreset: (HudPreset) -> Unit = {},
     val onMoveHudDockControl: (String, Int) -> Unit = { _, _ -> },
     val onToggleHudControlVisibility: (String) -> Unit = {},
     val onToggleQuickMenuControlVisibility: (String) -> Unit = {},

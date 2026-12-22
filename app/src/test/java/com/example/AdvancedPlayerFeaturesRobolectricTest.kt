@@ -29,6 +29,7 @@ import com.example.player.FeatureAuditContext
 import com.example.player.GestureAction
 import com.example.player.GestureSlot
 import com.example.player.HudControlId
+import com.example.player.HudPreset
 import com.example.player.LockUnlockMode
 import com.example.player.LockedAllowedControl
 import com.example.player.PlaybackStats
@@ -62,7 +63,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
+@Config(sdk = [36])
 class AdvancedPlayerFeaturesRobolectricTest {
 
     @get:Rule
@@ -776,7 +777,8 @@ class AdvancedPlayerFeaturesRobolectricTest {
         assertEquals(DecoderPreference.AUTO, afterFullReset.resolvedDecoderPreference())
         assertEquals(VideoEnhancementPreset.NORMAL, afterFullReset.toVideoEnhancementConfig().preset)
         assertFalse(afterFullReset.videoNightModeEnabled)
-        assertTrue(afterFullReset.hudHiddenControls.isEmpty())
+        assertEquals(HudPreset.EASY.hiddenControls, afterFullReset.hudHiddenControls)
+        assertEquals(HudPreset.EASY, afterFullReset.resolvedHudPreset())
     }
 
     @Test
@@ -810,6 +812,15 @@ class AdvancedPlayerFeaturesRobolectricTest {
     @Test
     fun `bottom bar invisible options default off and can be manually added to invoke existing features`() {
         val defaults = PlayerSettings()
+        assertEquals(HudPreset.EASY, defaults.resolvedHudPreset())
+        assertEquals(
+            listOf(
+                HudControlId.AUDIO,
+                HudControlId.SUBTITLES,
+                HudControlId.TOOLS
+            ),
+            defaults.resolvedHudDockControls()
+        )
         assertEquals(
             listOf(
                 HudControlId.AUDIO,
@@ -819,7 +830,10 @@ class AdvancedPlayerFeaturesRobolectricTest {
                 HudControlId.ASPECT_RATIO,
                 HudControlId.TOOLS
             ),
-            defaults.resolvedHudDockControls()
+            PlayerSettings(
+                hudPreset = HudPreset.STANDARD.id,
+                hudHiddenControls = HudPreset.STANDARD.hiddenControls
+            ).resolvedHudDockControls()
         )
         assertFalse(defaults.isHudControlVisible(HudControlId.EQUALIZER))
         assertFalse(defaults.isHudControlVisible(HudControlId.VIDEO_ENHANCEMENT))
@@ -828,6 +842,7 @@ class AdvancedPlayerFeaturesRobolectricTest {
         assertTrue(defaults.isHudControlVisible(HudControlId.PIP))
 
         var settings by mutableStateOf(defaults)
+        var showOverlay by mutableStateOf(false)
         var eqOpens = 0
         var enhanceOpens = 0
         var statsToggles = 0
@@ -835,36 +850,70 @@ class AdvancedPlayerFeaturesRobolectricTest {
 
         composeRule.setContent {
             ApexPlayerTheme {
-                androidx.compose.foundation.layout.Column {
-                    PlayerCustomizationScreen(
-                        settings = settings,
-                        callbacks = PlayerCustomizationCallbacks(
-                            onToggleHudControlVisibility = { id ->
-                                val control = HudControlId.fromId(id)
-                                if (control != null && !control.defaultVisible) {
-                                    val next = settings.hudVisibleOptionalDockControls.toMutableSet()
-                                    if (control.id in next) next.remove(control.id) else next.add(control.id)
-                                    settings = settings.copy(hudVisibleOptionalDockControls = next)
-                                } else {
-                                    val next = settings.hudHiddenControls.toMutableSet()
-                                    if (id in next) next.remove(id) else next.add(id)
-                                    settings = settings.copy(hudHiddenControls = next)
+                if (!showOverlay) {
+                    androidx.compose.foundation.layout.Column {
+                        PlayerCustomizationScreen(
+                            settings = settings,
+                            callbacks = PlayerCustomizationCallbacks(
+                                onToggleHudControlVisibility = { id ->
+                                    val control = HudControlId.fromId(id)
+                                    if (control != null && !control.defaultVisible) {
+                                        val next = settings.hudVisibleOptionalDockControls.toMutableSet()
+                                        if (control.id in next) next.remove(control.id) else next.add(control.id)
+                                        settings = settings.copy(hudVisibleOptionalDockControls = next)
+                                    } else {
+                                        val next = settings.hudHiddenControls.toMutableSet()
+                                        if (id in next) next.remove(id) else next.add(id)
+                                        settings = settings.copy(hudHiddenControls = next)
+                                    }
                                 }
-                            }
-                        ),
-                        bottomNavClearance = 0.dp,
+                            ),
+                            bottomNavClearance = 0.dp,
+                            onBack = {},
+                        )
+                    }
+                } else {
+                    PlayerControlsOverlay(
+                        visible = true,
+                        state = PlayerUiState(title = "Optional Dock Test", isLocked = false),
+                        isLandscape = true,
+                        seekStepSec = 10,
                         onBack = {},
+                        onPlayPause = {},
+                        onSeekTo = {},
+                        onSeekBy = {},
+                        onToggleLock = {},
+                        onToggleLockedFastSpeed = {},
+                        onToggleOrientation = {},
+                        onToggleRotationLock = {},
+                        onToggleNightMode = {},
+                        onOpenAudioSheet = {},
+                        onOpenEqualizerSheet = { eqOpens++ },
+                        onOpenSubtitleSheet = {},
+                        onOpenQualitySheet = {},
+                        onOpenSpeedSheet = {},
+                        onOpenDisplaySheet = {},
+                        onOpenToolsSheet = {},
+                        onOpenOptionsSheet = {},
+                        onOpenGuideSheet = {},
+                        onEnterPiP = { pipEnters++ },
+                        onUserInteraction = {},
+                        onToggleStatsOverlay = { statsToggles++ },
+                        onOpenVideoEnhancementSheet = { enhanceOpens++ },
+                        hudDockOrder = settings.hudDockOrder,
+                        hudHiddenControls = settings.hudHiddenControls,
+                        hudVisibleOptionalDockControls = settings.hudVisibleOptionalDockControls
                     )
                 }
             }
         }
 
         // Invisible Options section exposes all 4 opt-in features without modifying the active bottom bar
-        composeRule.onNodeWithTag("hud_invisible_options_section").assertIsDisplayed()
-        composeRule.onNodeWithTag("hud_toggle_vis_${HudControlId.EQUALIZER.id}").performClick()
-        composeRule.onNodeWithTag("hud_toggle_vis_${HudControlId.VIDEO_ENHANCEMENT.id}").performClick()
-        composeRule.onNodeWithTag("hud_toggle_vis_${HudControlId.PLAYBACK_STATS.id}").performClick()
-        composeRule.onNodeWithTag("hud_toggle_vis_${HudControlId.DOCK_PIP.id}").performClick()
+        composeRule.onNodeWithTag("hud_invisible_options_section").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_toggle_vis_${HudControlId.EQUALIZER.id}").performScrollTo().performClick()
+        composeRule.onNodeWithTag("hud_toggle_vis_${HudControlId.VIDEO_ENHANCEMENT.id}").performScrollTo().performClick()
+        composeRule.onNodeWithTag("hud_toggle_vis_${HudControlId.PLAYBACK_STATS.id}").performScrollTo().performClick()
+        composeRule.onNodeWithTag("hud_toggle_vis_${HudControlId.DOCK_PIP.id}").performScrollTo().performClick()
 
         assertTrue(settings.isHudControlVisible(HudControlId.EQUALIZER))
         assertTrue(settings.isHudControlVisible(HudControlId.VIDEO_ENHANCEMENT))
@@ -872,41 +921,8 @@ class AdvancedPlayerFeaturesRobolectricTest {
         assertTrue(settings.isHudControlVisible(HudControlId.DOCK_PIP))
 
         // Verify PlayerControlsOverlay shows all 4 added dock controls and invokes existing callbacks
-        composeRule.setContent {
-            ApexPlayerTheme {
-                PlayerControlsOverlay(
-                    visible = true,
-                    state = PlayerUiState(title = "Optional Dock Test", isLocked = false),
-                    isLandscape = true,
-                    seekStepSec = 10,
-                    onBack = {},
-                    onPlayPause = {},
-                    onSeekTo = {},
-                    onSeekBy = {},
-                    onToggleLock = {},
-                    onToggleLockedFastSpeed = {},
-                    onToggleOrientation = {},
-                    onToggleRotationLock = {},
-                    onToggleNightMode = {},
-                    onOpenAudioSheet = {},
-                    onOpenEqualizerSheet = { eqOpens++ },
-                    onOpenSubtitleSheet = {},
-                    onOpenQualitySheet = {},
-                    onOpenSpeedSheet = {},
-                    onOpenDisplaySheet = {},
-                    onOpenToolsSheet = {},
-                    onOpenOptionsSheet = {},
-                    onOpenGuideSheet = {},
-                    onEnterPiP = { pipEnters++ },
-                    onUserInteraction = {},
-                    onToggleStatsOverlay = { statsToggles++ },
-                    onOpenVideoEnhancementSheet = { enhanceOpens++ },
-                    hudDockOrder = settings.hudDockOrder,
-                    hudHiddenControls = settings.hudHiddenControls,
-                    hudVisibleOptionalDockControls = settings.hudVisibleOptionalDockControls
-                )
-            }
-        }
+        showOverlay = true
+        composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("player_dock_equalizer").performClick()
         composeRule.onNodeWithTag("player_dock_enhance").performClick()

@@ -20,6 +20,7 @@ import com.example.player.EqualizerPreset
 import com.example.player.GestureAction
 import com.example.player.GestureSlot
 import com.example.player.HudControlId
+import com.example.player.HudPreset
 import com.example.player.LockUnlockMode
 import com.example.player.LockedAllowedControl
 import com.example.player.PlayerCustomizationCodecs
@@ -218,8 +219,9 @@ data class PlayerSettings(
     val lockRequireConfirmation: Boolean = false,
     val lockAllowedControls: Set<String> = LockedAllowedControl.DEFAULT_ALLOWED_IDS,
     // Player HUD & Quick Menu Customization
+    val hudPreset: String = HudPreset.EASY.id,
     val hudDockOrder: List<String> = HudControlId.DEFAULT_DOCK_ORDER,
-    val hudHiddenControls: Set<String> = emptySet(),
+    val hudHiddenControls: Set<String> = HudPreset.EASY.hiddenControls,
     val hudVisibleOptionalDockControls: Set<String> = emptySet(),
     val quickMenuHiddenControls: Set<String> = emptySet(),
     // Gesture Customization
@@ -307,6 +309,8 @@ data class PlayerSettings(
         }
 
     fun isQuickMenuControlVisible(control: QuickMenuControlId): Boolean = control.id !in quickMenuHiddenControls
+
+    fun resolvedHudPreset(): HudPreset = HudPreset.fromId(hudPreset)
 
     fun resolvedHudDockControls(): List<HudControlId> {
         val ordered = HudControlId.sanitizeDockOrder(hudDockOrder)
@@ -480,6 +484,7 @@ class PlayerPreferences(private val context: Context) {
         private val KEY_LOCK_UNLOCK_MODE = stringPreferencesKey("lock_unlock_mode")
         private val KEY_LOCK_CONFIRM = booleanPreferencesKey("lock_require_confirmation")
         private val KEY_LOCK_ALLOWED_CONTROLS = stringPreferencesKey("lock_allowed_controls")
+        private val KEY_HUD_PRESET = stringPreferencesKey("hud_preset")
         private val KEY_HUD_DOCK_ORDER = stringPreferencesKey("hud_dock_order")
         private val KEY_HUD_HIDDEN_CONTROLS = stringPreferencesKey("hud_hidden_controls")
         private val KEY_HUD_VISIBLE_OPTIONAL_DOCK = stringPreferencesKey("hud_visible_optional_dock_controls")
@@ -572,6 +577,7 @@ class PlayerPreferences(private val context: Context) {
         private const val SNAP_LOCK_UNLOCK_MODE = "lock_unlock_mode"
         private const val SNAP_LOCK_CONFIRM = "lock_require_confirmation"
         private const val SNAP_LOCK_ALLOWED_CONTROLS = "lock_allowed_controls"
+        private const val SNAP_HUD_PRESET = "hud_preset"
         private const val SNAP_HUD_DOCK_ORDER = "hud_dock_order"
         private const val SNAP_HUD_HIDDEN_CONTROLS = "hud_hidden_controls"
         private const val SNAP_HUD_VISIBLE_OPTIONAL_DOCK = "hud_visible_optional_dock_controls"
@@ -702,6 +708,7 @@ class PlayerPreferences(private val context: Context) {
             .putString(SNAP_LOCK_UNLOCK_MODE, LockUnlockMode.fromId(settings.lockUnlockMode).id)
             .putBoolean(SNAP_LOCK_CONFIRM, settings.lockRequireConfirmation)
             .putString(SNAP_LOCK_ALLOWED_CONTROLS, PlayerCustomizationCodecs.encodeCsvSet(settings.lockAllowedControls))
+            .putString(SNAP_HUD_PRESET, settings.resolvedHudPreset().id)
             .putString(SNAP_HUD_DOCK_ORDER, PlayerCustomizationCodecs.encodeCsvList(HudControlId.sanitizeDockOrder(settings.hudDockOrder)))
             .putString(SNAP_HUD_HIDDEN_CONTROLS, PlayerCustomizationCodecs.encodeCsvSet(settings.hudHiddenControls))
             .putString(SNAP_HUD_VISIBLE_OPTIONAL_DOCK, PlayerCustomizationCodecs.encodeCsvSet(settings.hudVisibleOptionalDockControls))
@@ -900,7 +907,7 @@ class PlayerPreferences(private val context: Context) {
             ),
             hudHiddenControls = PlayerCustomizationCodecs.decodeCsvSet(
                 startupSnapshotPrefs.getString(SNAP_HUD_HIDDEN_CONTROLS, null),
-                emptySet(),
+                HudPreset.EASY.hiddenControls,
                 HudControlId.ALL_IDS
             ),
             hudVisibleOptionalDockControls = PlayerCustomizationCodecs.decodeCsvSet(
@@ -908,6 +915,19 @@ class PlayerPreferences(private val context: Context) {
                 emptySet(),
                 HudControlId.OPTIONAL_DOCK_IDS
             ),
+            hudPreset = startupSnapshotPrefs.getString(SNAP_HUD_PRESET, null)?.let { HudPreset.fromId(it).id }
+                ?: HudPreset.detect(
+                    PlayerCustomizationCodecs.decodeCsvSet(
+                        startupSnapshotPrefs.getString(SNAP_HUD_HIDDEN_CONTROLS, null),
+                        HudPreset.EASY.hiddenControls,
+                        HudControlId.ALL_IDS
+                    ),
+                    PlayerCustomizationCodecs.decodeCsvSet(
+                        startupSnapshotPrefs.getString(SNAP_HUD_VISIBLE_OPTIONAL_DOCK, null),
+                        emptySet(),
+                        HudControlId.OPTIONAL_DOCK_IDS
+                    )
+                ).id,
             quickMenuHiddenControls = PlayerCustomizationCodecs.decodeCsvSet(
                 startupSnapshotPrefs.getString(SNAP_QUICK_MENU_HIDDEN, null),
                 emptySet(),
@@ -1045,7 +1065,7 @@ class PlayerPreferences(private val context: Context) {
             ),
             hudHiddenControls = PlayerCustomizationCodecs.decodeCsvSet(
                 prefs[KEY_HUD_HIDDEN_CONTROLS],
-                emptySet(),
+                HudPreset.EASY.hiddenControls,
                 HudControlId.ALL_IDS
             ),
             hudVisibleOptionalDockControls = PlayerCustomizationCodecs.decodeCsvSet(
@@ -1053,6 +1073,19 @@ class PlayerPreferences(private val context: Context) {
                 emptySet(),
                 HudControlId.OPTIONAL_DOCK_IDS
             ),
+            hudPreset = prefs[KEY_HUD_PRESET]?.let { HudPreset.fromId(it).id }
+                ?: HudPreset.detect(
+                    PlayerCustomizationCodecs.decodeCsvSet(
+                        prefs[KEY_HUD_HIDDEN_CONTROLS],
+                        HudPreset.EASY.hiddenControls,
+                        HudControlId.ALL_IDS
+                    ),
+                    PlayerCustomizationCodecs.decodeCsvSet(
+                        prefs[KEY_HUD_VISIBLE_OPTIONAL_DOCK],
+                        emptySet(),
+                        HudControlId.OPTIONAL_DOCK_IDS
+                    )
+                ).id,
             quickMenuHiddenControls = PlayerCustomizationCodecs.decodeCsvSet(
                 prefs[KEY_QUICK_MENU_HIDDEN],
                 emptySet(),
@@ -1540,13 +1573,13 @@ class PlayerPreferences(private val context: Context) {
             prefs[KEY_LOCK_ALLOWED_CONTROLS] = PlayerCustomizationCodecs.encodeCsvSet(
                 imported.lockAllowedControls.filter { it in LockedAllowedControl.ALL_IDS }.toSet()
             )
+            val safeHudHidden = imported.hudHiddenControls.filter { it in HudControlId.ALL_IDS }.toSet()
+            val safeHudOptional = imported.hudVisibleOptionalDockControls.filter { it in HudControlId.OPTIONAL_DOCK_IDS }.toSet()
+            val resolvedPresetId = HudPreset.detect(safeHudHidden, safeHudOptional).id
+            prefs[KEY_HUD_PRESET] = resolvedPresetId
             prefs[KEY_HUD_DOCK_ORDER] = PlayerCustomizationCodecs.encodeCsvList(HudControlId.sanitizeDockOrder(imported.hudDockOrder))
-            prefs[KEY_HUD_HIDDEN_CONTROLS] = PlayerCustomizationCodecs.encodeCsvSet(
-                imported.hudHiddenControls.filter { it in HudControlId.ALL_IDS }.toSet()
-            )
-            prefs[KEY_HUD_VISIBLE_OPTIONAL_DOCK] = PlayerCustomizationCodecs.encodeCsvSet(
-                imported.hudVisibleOptionalDockControls.filter { it in HudControlId.OPTIONAL_DOCK_IDS }.toSet()
-            )
+            prefs[KEY_HUD_HIDDEN_CONTROLS] = PlayerCustomizationCodecs.encodeCsvSet(safeHudHidden)
+            prefs[KEY_HUD_VISIBLE_OPTIONAL_DOCK] = PlayerCustomizationCodecs.encodeCsvSet(safeHudOptional)
             prefs[KEY_QUICK_MENU_HIDDEN] = PlayerCustomizationCodecs.encodeCsvSet(
                 imported.quickMenuHiddenControls.filter { it in QuickMenuControlId.ALL_IDS }.toSet()
             )
@@ -1654,18 +1687,70 @@ class PlayerPreferences(private val context: Context) {
         appContext.dataStore.edit { it[KEY_HUD_DOCK_ORDER] = encoded }
     }
 
+    suspend fun updateHudPreset(preset: HudPreset) {
+        if (preset == HudPreset.CUSTOM) {
+            startupSnapshotPrefs.edit()
+                .putBoolean(SNAP_HAS_SNAPSHOT, true)
+                .putString(SNAP_HUD_PRESET, preset.id)
+                .apply()
+            appContext.dataStore.edit { it[KEY_HUD_PRESET] = preset.id }
+            return
+        }
+        val hiddenEncoded = PlayerCustomizationCodecs.encodeCsvSet(preset.hiddenControls)
+        val optionalEncoded = PlayerCustomizationCodecs.encodeCsvSet(preset.visibleOptionalDockControls)
+        startupSnapshotPrefs.edit()
+            .putBoolean(SNAP_HAS_SNAPSHOT, true)
+            .putString(SNAP_HUD_PRESET, preset.id)
+            .putString(SNAP_HUD_HIDDEN_CONTROLS, hiddenEncoded)
+            .putString(SNAP_HUD_VISIBLE_OPTIONAL_DOCK, optionalEncoded)
+            .apply()
+        appContext.dataStore.edit { prefs ->
+            prefs[KEY_HUD_PRESET] = preset.id
+            prefs[KEY_HUD_HIDDEN_CONTROLS] = hiddenEncoded
+            prefs[KEY_HUD_VISIBLE_OPTIONAL_DOCK] = optionalEncoded
+        }
+    }
+
     suspend fun updateHudHiddenControls(hidden: Set<String>) {
         val safe = hidden.filter { it in HudControlId.ALL_IDS }.toSet()
         val encoded = PlayerCustomizationCodecs.encodeCsvSet(safe)
-        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_HUD_HIDDEN_CONTROLS, encoded).apply()
-        appContext.dataStore.edit { it[KEY_HUD_HIDDEN_CONTROLS] = encoded }
+        var detectedPreset = HudPreset.CUSTOM.id
+        appContext.dataStore.edit { prefs ->
+            val currentOptional = PlayerCustomizationCodecs.decodeCsvSet(
+                prefs[KEY_HUD_VISIBLE_OPTIONAL_DOCK],
+                emptySet(),
+                HudControlId.OPTIONAL_DOCK_IDS
+            )
+            detectedPreset = HudPreset.detect(safe, currentOptional).id
+            prefs[KEY_HUD_HIDDEN_CONTROLS] = encoded
+            prefs[KEY_HUD_PRESET] = detectedPreset
+        }
+        startupSnapshotPrefs.edit()
+            .putBoolean(SNAP_HAS_SNAPSHOT, true)
+            .putString(SNAP_HUD_HIDDEN_CONTROLS, encoded)
+            .putString(SNAP_HUD_PRESET, detectedPreset)
+            .apply()
     }
 
     suspend fun updateHudVisibleOptionalDockControls(visible: Set<String>) {
         val safe = visible.filter { it in HudControlId.OPTIONAL_DOCK_IDS }.toSet()
         val encoded = PlayerCustomizationCodecs.encodeCsvSet(safe)
-        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_HUD_VISIBLE_OPTIONAL_DOCK, encoded).apply()
-        appContext.dataStore.edit { it[KEY_HUD_VISIBLE_OPTIONAL_DOCK] = encoded }
+        var detectedPreset = HudPreset.CUSTOM.id
+        appContext.dataStore.edit { prefs ->
+            val currentHidden = PlayerCustomizationCodecs.decodeCsvSet(
+                prefs[KEY_HUD_HIDDEN_CONTROLS],
+                HudPreset.EASY.hiddenControls,
+                HudControlId.ALL_IDS
+            )
+            detectedPreset = HudPreset.detect(currentHidden, safe).id
+            prefs[KEY_HUD_VISIBLE_OPTIONAL_DOCK] = encoded
+            prefs[KEY_HUD_PRESET] = detectedPreset
+        }
+        startupSnapshotPrefs.edit()
+            .putBoolean(SNAP_HAS_SNAPSHOT, true)
+            .putString(SNAP_HUD_VISIBLE_OPTIONAL_DOCK, encoded)
+            .putString(SNAP_HUD_PRESET, detectedPreset)
+            .apply()
     }
 
     suspend fun updateQuickMenuHiddenControls(hidden: Set<String>) {
@@ -1819,6 +1904,7 @@ class PlayerPreferences(private val context: Context) {
         val defaults = PlayerSettings()
         val next = when (category) {
             CustomizationCategory.HUD -> current.copy(
+                hudPreset = defaults.hudPreset,
                 hudDockOrder = defaults.hudDockOrder,
                 hudHiddenControls = defaults.hudHiddenControls,
                 hudVisibleOptionalDockControls = defaults.hudVisibleOptionalDockControls,

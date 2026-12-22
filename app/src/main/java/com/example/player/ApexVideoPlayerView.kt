@@ -227,14 +227,14 @@ fun ApexVideoPlayerView(
         autoHideResetToken++
     }
 
-    var showAudioSheet by remember { mutableStateOf(false) }
+    var activeMenuTab by remember { mutableStateOf<PlayerMenuTab?>(null) }
+    var lastMenuTab by remember { mutableStateOf(PlayerMenuTab.AUDIO) }
+    fun openMenuTab(tab: PlayerMenuTab) {
+        lastMenuTab = tab
+        activeMenuTab = tab
+        resetAutoHideTimer()
+    }
     var showEqualizerSheet by remember { mutableStateOf(false) }
-    var showSubtitleSheet by remember { mutableStateOf(false) }
-    var showQualitySheet by remember { mutableStateOf(false) }
-    var showSpeedSheet by remember { mutableStateOf(false) }
-    var showDisplaySheet by remember { mutableStateOf(false) }
-    var showToolsSheet by remember { mutableStateOf(false) }
-    var showOptionsSheet by remember { mutableStateOf(false) }
     var showGuideSheet by remember { mutableStateOf(false) }
     var showVideoEnhancementSheet by remember { mutableStateOf(false) }
     var isVideoEnhancementImmersive by remember { mutableStateOf(false) }
@@ -339,14 +339,8 @@ fun ApexVideoPlayerView(
     val effectiveNightDimGain = if (isVideoEnhancementImmersive) targetNightDimGain else animatedNightDimGain
     val effectiveNightDimAlpha = (1f - effectiveNightDimGain).coerceIn(0f, VideoEnhancementEngine.MAX_NIGHT_MODE_REDUCTION)
 
-    val anySheetOpen = showAudioSheet ||
+    val anySheetOpen = activeMenuTab != null ||
         showEqualizerSheet ||
-        showSubtitleSheet ||
-        showQualitySheet ||
-        showSpeedSheet ||
-        showDisplaySheet ||
-        showToolsSheet ||
-        showOptionsSheet ||
         showGuideSheet ||
         showVideoEnhancementSheet ||
         showCustomizationSheet ||
@@ -444,14 +438,8 @@ fun ApexVideoPlayerView(
     }
 
     fun closeAllPlayerSheets() {
-        showAudioSheet = false
+        activeMenuTab = null
         showEqualizerSheet = false
-        showSubtitleSheet = false
-        showQualitySheet = false
-        showSpeedSheet = false
-        showDisplaySheet = false
-        showToolsSheet = false
-        showOptionsSheet = false
         showGuideSheet = false
         showVideoEnhancementSheet = false
         isVideoEnhancementImmersive = false
@@ -1466,14 +1454,14 @@ fun ApexVideoPlayerView(
                     playerManager.toggleNightMode()
                     resetAutoHideTimer()
                 },
-                onOpenAudioSheet = { showAudioSheet = true },
+                onOpenAudioSheet = { openMenuTab(PlayerMenuTab.AUDIO) },
                 onOpenEqualizerSheet = { showEqualizerSheet = true },
-                onOpenSubtitleSheet = { showSubtitleSheet = true },
-                onOpenQualitySheet = { showQualitySheet = true },
-                onOpenSpeedSheet = { showSpeedSheet = true },
-                onOpenDisplaySheet = { showDisplaySheet = true },
-                onOpenToolsSheet = { showToolsSheet = true },
-                onOpenOptionsSheet = { showOptionsSheet = true },
+                onOpenSubtitleSheet = { openMenuTab(PlayerMenuTab.SUBTITLES) },
+                onOpenQualitySheet = { openMenuTab(PlayerMenuTab.VIDEO) },
+                onOpenSpeedSheet = { openMenuTab(PlayerMenuTab.VIDEO) },
+                onOpenDisplaySheet = { openMenuTab(PlayerMenuTab.VIDEO) },
+                onOpenToolsSheet = { openMenuTab(PlayerMenuTab.TOOLS) },
+                onOpenOptionsSheet = { openMenuTab(PlayerMenuTab.TOOLS) },
                 onOpenGuideSheet = { showGuideSheet = true },
                 onEnterPiP = triggerPiP,
                 onUserInteraction = { resetAutoHideTimer() },
@@ -1926,19 +1914,123 @@ fun ApexVideoPlayerView(
                 modifier = Modifier.zIndex(100f)
             )
             CompositionLocalProvider(LocalUseInWindowSheetOverlay provides true) {
-                PlayerOverlayFadeHost(visible = showAudioSheet) {
-                    AudioTrackSheet(
-                        tracks = state.audioTracks,
-                        isMuted = state.isMuted,
-                        audioDelayMs = state.audioDelayMs,
-                        audioBoostPercent = state.audioBoostPercent,
-                        equalizer = state.equalizer,
-                        onSelectTrack = { playerManager.selectAudioTrack(it) },
+                PlayerOverlayFadeHost(visible = activeMenuTab != null) {
+                    val displayedTab = activeMenuTab ?: lastMenuTab
+                    UnifiedPlayerMenuSheet(
+                        activeTab = displayedTab,
+                        onSelectTab = { tab -> openMenuTab(tab) },
+                        state = state,
+                        hudPreset = settings.resolvedHudPreset(),
+                        quickMenuHiddenControls = settings.quickMenuHiddenControls,
+                        videoUnderNotch = settings.videoUnderNotch,
+                        streamBufferMode = settings.streamBufferMode,
+                        subtitleFontSize = settings.subtitleFontSize,
+                        subtitleTextColor = settings.subtitleTextColor,
+                        subtitleBackgroundColor = settings.subtitleBackgroundColor,
+                        subtitlePosition = settings.subtitlePosition,
+                        subtitleEdgeType = settings.subtitleEdgeType,
+                        subtitleFont = settings.subtitleFont,
+                        currentZoomScale = zoomScaleAnim.value,
+                        isStatsOverlayVisible = showStatsOverlay,
+                        isVideoEnhancementActive = !activeEnhancementConfig.isNeutral(),
+                        queueCount = if (isStandaloneStream) 0 else queueState.items.size,
+                        onSelectHudPreset = { preset ->
+                            customizationCallbacks.onSelectHudPreset(preset)
+                            resetAutoHideTimer()
+                        },
+                        onSelectAudioTrack = { playerManager.selectAudioTrack(it) },
                         onToggleMute = { playerManager.toggleMute() },
                         onAdjustAudioDelay = { playerManager.adjustAudioDelay(it) },
                         onChangeAudioBoost = { playerManager.setAudioBoostPercent(it) },
                         onOpenEqualizerSheet = { showEqualizerSheet = true },
-                        onDismiss = { showAudioSheet = false }
+                        onSelectSubtitleTrack = { playerManager.selectSubtitleTrack(it) },
+                        onLoadExternalSubtitle = { uri -> playerManager.addExternalSubtitle(uri) },
+                        onLoadUrlSubtitle = { url -> playerManager.addExternalSubtitle(Uri.parse(url)) },
+                        onAdjustSubtitleDelay = { playerManager.adjustSubtitleDelay(it) },
+                        onChangeSubtitleFontSize = onUpdateSubtitleFontSize,
+                        onChangeSubtitleTextColor = onUpdateSubtitleTextColor,
+                        onChangeSubtitleBackgroundColor = onUpdateSubtitleBackgroundColor,
+                        onChangeSubtitlePosition = onUpdateSubtitlePosition,
+                        onChangeSubtitleEdgeType = onUpdateSubtitleEdgeType,
+                        onChangeSubtitleFont = onUpdateSubtitleFont,
+                        onSelectSpeed = { playerManager.setPlaybackSpeed(it) },
+                        onSelectTempSpeed = onUpdateTempSpeed,
+                        onSelectQuality = { playerManager.selectVideoQuality(it) },
+                        onSelectBufferMode = onUpdateStreamBufferMode,
+                        onSelectAspectRatio = { playerManager.setAspectRatio(it) },
+                        onToggleVideoUnderNotch = onUpdateVideoUnderNotch,
+                        onRotateScreen = { rotateScreen() },
+                        onToggleRotationLock = { playerManager.toggleRotationLocked() },
+                        onResetZoom = {
+                            animateZoomTo(VideoZoomState.DEFAULT)
+                            resetAutoHideTimer()
+                        },
+                        onToggleStatsOverlay = {
+                            showStatsOverlay = !showStatsOverlay
+                            resetAutoHideTimer()
+                        },
+                        onOpenVideoEnhancementSheet = {
+                            showVideoEnhancementSheet = true
+                            resetAutoHideTimer()
+                        },
+                        onOpenCustomizationCenter = {
+                            showCustomizationSheet = true
+                            resetAutoHideTimer()
+                        },
+                        onOpenQueueDrawer = {
+                            if (!isStandaloneStream) {
+                                showQueueDrawer = true
+                            }
+                            resetAutoHideTimer()
+                        },
+                        onToggleNightMode = {
+                            playerManager.toggleNightMode()
+                            resetAutoHideTimer()
+                        },
+                        onToggleAudioOnly = {
+                            playerManager.toggleAudioOnlyMode()
+                            resetAutoHideTimer()
+                        },
+                        onTakeScreenshot = {
+                            captureAndSaveScreenshot()
+                            resetAutoHideTimer()
+                        },
+                        onToggleRepeat = {
+                            val options = RepeatOption.entries
+                            val nextIndex = (state.repeatOption.ordinal + 1) % options.size
+                            playerManager.setRepeatOption(options[nextIndex])
+                            resetAutoHideTimer()
+                        },
+                        onToggleLockScreen = {
+                            playerManager.setLocked(!state.isLocked)
+                            controlsVisible = true
+                            resetAutoHideTimer()
+                        },
+                        onCopyUrl = {
+                            copyCurrentUrlToClipboard()
+                            resetAutoHideTimer()
+                        },
+                        onOpenGuide = {
+                            showGuideSheet = true
+                            resetAutoHideTimer()
+                        },
+                        onStepFrame = { forward ->
+                            playerManager.stepFrame(forward)
+                            resetAutoHideTimer()
+                        },
+                        onSetPointA = { playerManager.setPointA() },
+                        onSetPointB = { playerManager.setPointB() },
+                        onClearABRepeat = { playerManager.clearABRepeat() },
+                        onSetSleepTimer = { playerManager.setSleepTimer(it) },
+                        onStartCustomSleepTimer = { h, m -> playerManager.startCustomSleepTimer(h, m) },
+                        onTogglePauseSleepTimer = { playerManager.togglePauseSleepTimer() },
+                        onResetSleepTimer = { playerManager.resetSleepTimer() },
+                        onCancelSleepTimer = { playerManager.cancelSleepTimer() },
+                        onJumpToTimestamp = { playerManager.seekTo(it) },
+                        onDismiss = {
+                            activeMenuTab = null
+                            resetAutoHideTimer()
+                        }
                     )
                 }
 
@@ -1952,192 +2044,6 @@ fun ApexVideoPlayerView(
                         onChangeBassBoost = { playerManager.setBassBoostPercent(it) },
                         onReset = { playerManager.resetEqualizer() },
                         onDismiss = { showEqualizerSheet = false }
-                    )
-                }
-
-                PlayerOverlayFadeHost(visible = showSubtitleSheet) {
-                    SubtitleSheet(
-                        tracks = state.subtitleTracks,
-                        subtitleDelayMs = state.subtitleDelayMs,
-                        fontSize = settings.subtitleFontSize,
-                        textColor = settings.subtitleTextColor,
-                        backgroundColor = settings.subtitleBackgroundColor,
-                        subtitlePosition = settings.subtitlePosition,
-                        subtitleEdgeType = settings.subtitleEdgeType,
-                        subtitleFont = settings.subtitleFont,
-                        onSelectTrack = { playerManager.selectSubtitleTrack(it) },
-                        onLoadExternalSubtitle = { uri -> playerManager.addExternalSubtitle(uri) },
-                        onLoadUrlSubtitle = { url -> playerManager.addExternalSubtitle(Uri.parse(url)) },
-                        onAdjustSubtitleDelay = { playerManager.adjustSubtitleDelay(it) },
-                        onChangeFontSize = onUpdateSubtitleFontSize,
-                        onChangeTextColor = onUpdateSubtitleTextColor,
-                        onChangeBackgroundColor = onUpdateSubtitleBackgroundColor,
-                        onChangePosition = onUpdateSubtitlePosition,
-                        onChangeEdgeType = onUpdateSubtitleEdgeType,
-                        onChangeSubtitleFont = onUpdateSubtitleFont,
-                        onDismiss = { showSubtitleSheet = false }
-                    )
-                }
-
-                PlayerOverlayFadeHost(visible = showQualitySheet) {
-                    QualitySheet(
-                        tracks = state.videoTracks,
-                        isAutoQuality = state.isAutoQuality,
-                        streamBufferMode = settings.streamBufferMode,
-                        onSelectBufferMode = onUpdateStreamBufferMode,
-                        onSelectQuality = { playerManager.selectVideoQuality(it) },
-                        onDismiss = { showQualitySheet = false }
-                    )
-                }
-
-                PlayerOverlayFadeHost(visible = showSpeedSheet) {
-                    SpeedSheet(
-                        currentSpeed = state.playbackSpeed,
-                        tempSpeedSetting = state.temporarySpeedValue,
-                        onSelectSpeed = { playerManager.setPlaybackSpeed(it) },
-                        onSelectTempSpeedSetting = onUpdateTempSpeed,
-                        onDismiss = { showSpeedSheet = false }
-                    )
-                }
-
-                PlayerOverlayFadeHost(visible = showDisplaySheet) {
-                    DisplayAspectSheet(
-                        currentAspectRatio = state.aspectRatio,
-                        videoUnderNotch = settings.videoUnderNotch,
-                        isRotationLocked = state.isRotationLocked,
-                        currentZoomScale = zoomScaleAnim.value,
-                        onSelectAspectRatio = { playerManager.setAspectRatio(it) },
-                        onToggleVideoUnderNotch = onUpdateVideoUnderNotch,
-                        onRotateScreen = { rotateScreen() },
-                        onToggleRotationLock = { playerManager.toggleRotationLocked() },
-                        onResetZoom = {
-                            animateZoomTo(VideoZoomState.DEFAULT)
-                            resetAutoHideTimer()
-                        },
-                        onDismiss = { showDisplaySheet = false }
-                    )
-                }
-
-                PlayerOverlayFadeHost(visible = showToolsSheet) {
-                    PlaybackToolsSheet(
-                        state = state,
-                        videoUnderNotch = settings.videoUnderNotch,
-                        quickMenuHiddenControls = settings.quickMenuHiddenControls,
-                        isStatsOverlayVisible = showStatsOverlay,
-                        isVideoEnhancementActive = !activeEnhancementConfig.isNeutral(),
-                        onToggleStatsOverlay = {
-                            showStatsOverlay = !showStatsOverlay
-                            resetAutoHideTimer()
-                        },
-                        onOpenVideoEnhancementSheet = {
-                            showVideoEnhancementSheet = true
-                            resetAutoHideTimer()
-                        },
-                        onOpenCustomizationCenter = {
-                            showCustomizationSheet = true
-                            resetAutoHideTimer()
-                        },
-                        queueCount = if (isStandaloneStream) 0 else queueState.items.size,
-                        onOpenQueueDrawer = {
-                            if (!isStandaloneStream) {
-                                showQueueDrawer = true
-                            }
-                            resetAutoHideTimer()
-                        },
-                        onRotateScreen = { rotateScreen() },
-                        onToggleRotationLock = { playerManager.toggleRotationLocked() },
-                        onToggleNightMode = { playerManager.toggleNightMode() },
-                        onToggleAudioOnly = { playerManager.toggleAudioOnlyMode() },
-                        onTakeScreenshot = { captureAndSaveScreenshot() },
-                        onToggleVideoUnderNotch = onUpdateVideoUnderNotch,
-                        onOpenAudioSheet = { showAudioSheet = true },
-                        onOpenEqualizerSheet = { showEqualizerSheet = true },
-                        onOpenDisplaySheet = { showDisplaySheet = true },
-                        onSetPointA = { playerManager.setPointA() },
-                        onSetPointB = { playerManager.setPointB() },
-                        onClearABRepeat = { playerManager.clearABRepeat() },
-                        onSetSleepTimer = { playerManager.setSleepTimer(it) },
-                        onStartCustomSleepTimer = { h, m -> playerManager.startCustomSleepTimer(h, m) },
-                        onTogglePauseSleepTimer = { playerManager.togglePauseSleepTimer() },
-                        onResetSleepTimer = { playerManager.resetSleepTimer() },
-                        onCancelSleepTimer = { playerManager.cancelSleepTimer() },
-                        onJumpToTimestamp = { playerManager.seekTo(it) },
-                        onDismiss = { showToolsSheet = false }
-                    )
-                }
-
-                PlayerOverlayFadeHost(visible = showOptionsSheet) {
-                    PlayerOptionsSheet(
-                        state = state,
-                        videoUnderNotch = settings.videoUnderNotch,
-                        quickMenuHiddenControls = settings.quickMenuHiddenControls,
-                        isStatsOverlayVisible = showStatsOverlay,
-                        isVideoEnhancementActive = !activeEnhancementConfig.isNeutral(),
-                        onToggleStatsOverlay = {
-                            showStatsOverlay = !showStatsOverlay
-                            resetAutoHideTimer()
-                        },
-                        onOpenVideoEnhancementSheet = {
-                            showVideoEnhancementSheet = true
-                            resetAutoHideTimer()
-                        },
-                        onOpenCustomizationCenter = {
-                            showCustomizationSheet = true
-                            resetAutoHideTimer()
-                        },
-                        queueCount = if (isStandaloneStream) 0 else queueState.items.size,
-                        onOpenQueueDrawer = {
-                            if (!isStandaloneStream) {
-                                showQueueDrawer = true
-                            }
-                            resetAutoHideTimer()
-                        },
-                        onCopyUrl = {
-                            copyCurrentUrlToClipboard()
-                            resetAutoHideTimer()
-                        },
-                        onOpenGuide = {
-                            showGuideSheet = true
-                            resetAutoHideTimer()
-                        },
-                        onOpenEqualizerSheet = {
-                            showEqualizerSheet = true
-                            resetAutoHideTimer()
-                        },
-                        onToggleAudioOnly = {
-                            playerManager.toggleAudioOnlyMode()
-                            resetAutoHideTimer()
-                        },
-                        onToggleNightMode = {
-                            playerManager.toggleNightMode()
-                            resetAutoHideTimer()
-                        },
-                        onTakeScreenshot = {
-                            captureAndSaveScreenshot()
-                            resetAutoHideTimer()
-                        },
-                        onToggleRepeat = {
-                            val options = RepeatOption.entries
-                            val nextIndex = (state.repeatOption.ordinal + 1) % options.size
-                            playerManager.setRepeatOption(options[nextIndex])
-                            resetAutoHideTimer()
-                        },
-                        onToggleRotationLock = {
-                            playerManager.toggleRotationLocked()
-                            resetAutoHideTimer()
-                        },
-                        onToggleVideoUnderNotch = {
-                            onUpdateVideoUnderNotch(!settings.videoUnderNotch)
-                            resetAutoHideTimer()
-                        },
-                        onStepFrame = { forward ->
-                            playerManager.stepFrame(forward)
-                            resetAutoHideTimer()
-                        },
-                        onDismiss = {
-                            showOptionsSheet = false
-                            resetAutoHideTimer()
-                        }
                     )
                 }
 
@@ -2391,22 +2297,22 @@ fun ApexVideoPlayerView(
                                 playerManager.setBrightnessPercent(nextB)
                             }
                             FeatureDemoType.VOLUME_INTERACTIVE, FeatureDemoType.OPEN_AUDIO_SHEET -> {
-                                showAudioSheet = true
+                                openMenuTab(PlayerMenuTab.AUDIO)
                             }
                             FeatureDemoType.OPEN_EQUALIZER -> {
                                 showEqualizerSheet = true
                             }
                             FeatureDemoType.OPEN_SUBTITLE_SHEET -> {
-                                showSubtitleSheet = true
+                                openMenuTab(PlayerMenuTab.SUBTITLES)
                             }
                             FeatureDemoType.OPEN_SPEED_SHEET -> {
-                                showSpeedSheet = true
+                                openMenuTab(PlayerMenuTab.VIDEO)
                             }
                             FeatureDemoType.TOGGLE_ROTATION -> {
                                 rotateScreen()
                             }
                             FeatureDemoType.OPEN_DISPLAY_SHEET -> {
-                                showDisplaySheet = true
+                                openMenuTab(PlayerMenuTab.VIDEO)
                             }
                             FeatureDemoType.ZOOM_PINCH_DEMO -> {
                                 val nextScale = if (currentVisualZoomState().scale > 1.2f) {
@@ -2417,13 +2323,13 @@ fun ApexVideoPlayerView(
                                 animateZoomTo(nextScale)
                             }
                             FeatureDemoType.OPEN_QUALITY_SHEET -> {
-                                showQualitySheet = true
+                                openMenuTab(PlayerMenuTab.VIDEO)
                             }
                             FeatureDemoType.OPEN_TOOLS_SHEET -> {
-                                showToolsSheet = true
+                                openMenuTab(PlayerMenuTab.TOOLS)
                             }
                             FeatureDemoType.OPEN_OPTIONS_SHEET -> {
-                                showOptionsSheet = true
+                                openMenuTab(PlayerMenuTab.TOOLS)
                             }
                             FeatureDemoType.TRANSPORT_SEEK_DEMO -> {
                                 playerManager.togglePlayPause()
