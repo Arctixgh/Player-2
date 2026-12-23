@@ -955,34 +955,73 @@ class ApexPlayerManager(private val context: Context) {
             }
         }
 
-        // 3. One-shot hardware decoder step-down to 480p safe profile
+        // 3. Hardware decoder error recovery: step down to 480p first, then fallback to software preferred decoding if persistent
         if ((error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
                 error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED) &&
-            !forceDecoderStepDown480p &&
-            recoveryAttemptsForUri < 2
+            recoveryAttemptsForUri < 3
         ) {
             recoveryAttemptsForUri++
+            val switchedToSoftware = !forceDecoderStepDown480p || currentDecoderPreference != DecoderPreference.SOFTWARE_PREFERRED
             forceDecoderStepDown480p = true
+            if (currentDecoderPreference != DecoderPreference.SOFTWARE_PREFERRED) {
+                currentDecoderPreference = DecoderPreference.SOFTWARE_PREFERRED
+            }
             AppLogger.warn(
                 category = LogCategory.DECODER,
                 component = "Recovery",
-                message = "Decoder error (${error.errorCodeName}) — stepping down adaptive cap to 480p and retrying",
+                message = "Decoder error (${error.errorCodeName}) — switching to software decoding & 480p cap and retrying (attempt $recoveryAttemptsForUri)",
                 details = error.localizedMessage.orEmpty(),
                 positionMs = resumePos
             )
             try {
-                trackSelector.parameters = trackSelector.parameters.buildUpon()
-                    .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                    .build()
-                applyAdaptiveTrackConstraints()
-                if (isLive) {
-                    exoPlayer.seekToDefaultPosition()
-                } else if (resumePos > 0L) {
-                    exoPlayer.seekTo(resumePos)
+                if (switchedToSoftware) {
+                    val activeUri = _uiState.value.uri
+                    val currentRepeat = try { exoPlayer.repeatMode } catch (_: Throwable) { Player.REPEAT_MODE_OFF }
+                    val isMuted = _uiState.value.isMuted
+                    recreatePlayerPreservingAudioType(
+                        isAudioContent = _uiState.value.isAudioOnlyMode,
+                        headers = activeHeaders,
+                        drmLicenseType = activeDrmLicenseType,
+                        drmLicenseKey = activeDrmLicenseKey
+                    )
+                    player.repeatMode = currentRepeat
+                    player.volume = if (isMuted) 0f else 1f
+                    player.playbackParameters = PlaybackParameters(_uiState.value.playbackSpeed)
+                    if (activeUri.isNotBlank()) {
+                        val mediaItem = buildMediaItem(
+                            uriString = activeUri,
+                            title = _uiState.value.title,
+                            isStream = _uiState.value.isStream,
+                            isAudio = _uiState.value.isAudioOnlyMode,
+                            externalSubtitleUri = lastExternalSubtitleUri,
+                            externalSubtitleMime = lastExternalSubtitleMime,
+                            drmLicenseType = activeDrmLicenseType,
+                            drmLicenseKey = activeDrmLicenseKey
+                        )
+                        player.setMediaItem(mediaItem)
+                    }
+                    if (isLive) {
+                        player.seekToDefaultPosition()
+                    } else if (resumePos > 0L) {
+                        player.seekTo(resumePos)
+                    }
+                    player.prepare()
+                    player.playWhenReady = true
+                    return
+                } else {
+                    trackSelector.parameters = trackSelector.parameters.buildUpon()
+                        .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                        .build()
+                    applyAdaptiveTrackConstraints()
+                    if (isLive) {
+                        exoPlayer.seekToDefaultPosition()
+                    } else if (resumePos > 0L) {
+                        exoPlayer.seekTo(resumePos)
+                    }
+                    exoPlayer.prepare()
+                    exoPlayer.playWhenReady = true
+                    return
                 }
-                exoPlayer.prepare()
-                exoPlayer.playWhenReady = true
-                return
             } catch (_: Throwable) {
             }
         }

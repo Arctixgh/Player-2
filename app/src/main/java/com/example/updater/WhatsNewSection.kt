@@ -86,6 +86,28 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
+            version = "3.64.0",
+            tagLabel = "FIX",
+            title = "Robust Hardware Decoder Fallback & Recovery",
+            summary = "Automatic secondary recovery step switching to software preferred decoding on persistent decoder failure",
+            highlights = listOf(
+                "Upgraded decoder recovery to automatically transition from hardware MediaCodec to software preferred decoding and 480p safe profile upon persistent decode errors.",
+                "Prevents codec exception crashes on high-profile HEVC streams and ensures seamless playback resilience."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
+            version = "3.63.0",
+            tagLabel = "FIX",
+            title = "Hardware Decoder Crash Auto-Software Fallback",
+            summary = "Automatic fallback to software/FFmpeg decoding on MediaCodec decoder failure",
+            highlights = listOf(
+                "Added bulletproof resilience against hardware MediaCodec decoding crashes (such as MediaTek/Qualcomm HEVC 10-bit decoder failures).",
+                "Automatically steps down to software preferred decoding and retries playback seamlessly without interrupting the user."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
             version = "3.62.0",
             tagLabel = "IMPROVED",
             title = "Network Stream Quick Strip Side Gaps",
