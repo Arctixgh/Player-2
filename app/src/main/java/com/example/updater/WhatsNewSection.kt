@@ -86,6 +86,17 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
+            version = "3.61.0",
+            tagLabel = "FEATURE",
+            title = "IPTV EPG Channel Zapper & Quick Discovery Hub",
+            summary = "1-tap quick zapping, live EPG now & next program viewer",
+            highlights = listOf(
+                "Added a comprehensive IPTV EPG Channel Zapper & Quick Discovery Hub with dedicated action screens.",
+                "Features 1-tap quick channel zapping strips, live EPG now/next program timelines, and instant category filters optimized for portrait and landscape phone viewing."
+            ),
+            actionType = RecentUpdateActionType.OPEN_IPTV
+        ),
+        RecentUpdateRelease(
             version = "3.60.0",
             tagLabel = "FEATURE",
             title = "Advanced Playback Gestures & Speed Hub",

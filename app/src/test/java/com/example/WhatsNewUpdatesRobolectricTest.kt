@@ -45,6 +45,7 @@ class WhatsNewUpdatesRobolectricTest {
         var openedOnline = 0
         var openedGuide = 0
         var openedGithub = 0
+        var openedIptv = 0
 
         composeRule.setContent {
             ApexPlayerTheme {
@@ -63,6 +64,7 @@ class WhatsNewUpdatesRobolectricTest {
                         callbacks = WhatsNewCallbacks(
                             onOpenFeatureGuide = { openedGuide++ },
                             onOpenPlayerSettings = { openedOnline++ },
+                            onOpenIptv = { openedIptv++ },
                             onOpenGitHubReleases = { openedGithub++ }
                         )
                     )
@@ -73,9 +75,9 @@ class WhatsNewUpdatesRobolectricTest {
 
         composeRule.onNodeWithTag("settings_whats_new_card").assertIsDisplayed()
         composeRule.onNodeWithText("What's New").assertIsDisplayed()
-        composeRule.onNodeWithTag("whats_new_action_3.60.0").performClick()
+        composeRule.onNodeWithTag("whats_new_action_3.61.0").performClick()
         composeRule.waitForIdle()
-        assertEquals(1, openedOnline)
+        assertEquals(1, openedIptv)
 
         // Expand v3.56.0 entry, copy notes, and tap action
         composeRule.onNodeWithTag("whats_new_release_3.56.0").performScrollTo().performClick()
@@ -89,7 +91,7 @@ class WhatsNewUpdatesRobolectricTest {
 
         composeRule.onNodeWithTag("whats_new_action_3.56.0").performScrollTo().performClick()
         composeRule.waitForIdle()
-        assertEquals(2, openedOnline)
+        assertEquals(1, openedOnline)
 
         composeRule.onNodeWithTag("whats_new_github_releases_button").performScrollTo().performClick()
         composeRule.waitForIdle()
