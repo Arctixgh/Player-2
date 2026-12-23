@@ -96,7 +96,13 @@ internal enum class LibrarySortOption(val label: String) {
     RECENT("Recently Added"),
     NAME("Title (A-Z)"),
     DURATION("Duration"),
-    SIZE("File Size")
+    SIZE("File Size");
+
+    fun next(): LibrarySortOption {
+        val entries = entries
+        val nextIdx = (entries.indexOf(this) + 1) % entries.size
+        return entries[nextIdx]
+    }
 }
 
 internal enum class LibraryMediaFilter(val label: String) {

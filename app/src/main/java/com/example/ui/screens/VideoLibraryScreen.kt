@@ -92,6 +92,7 @@ import com.example.data.model.PlaylistEntity
 import com.example.data.model.WatchHistoryEntity
 import com.example.player.QueueSourceType
 import com.example.ui.components.PrismButton
+import com.example.ui.components.PrismButtonStyle
 import com.example.ui.components.PrismCard
 import com.example.ui.components.PrismChip
 import com.example.ui.components.PrismEmptyState
@@ -661,6 +662,51 @@ fun VideoLibraryScreen(
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            if (viewMode != LibraryViewMode.FOLDERS && filteredItems.isNotEmpty()) {
+                val (srcType, srcLabel) = resolveSourceContext()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp)
+                        .testTag("library_quick_action_bar"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PrismButton(
+                        text = "Play All",
+                        icon = Icons.Default.PlayArrow,
+                        style = PrismButtonStyle.PRIMARY,
+                        onClick = {
+                            launchPlayback(filteredItems, 0, srcType, srcLabel)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("library_play_all_button")
+                    )
+                    PrismButton(
+                        text = "Shuffle",
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_repeat),
+                        style = PrismButtonStyle.TONAL,
+                        onClick = {
+                            val shuffled = filteredItems.shuffled()
+                            launchPlayback(shuffled, 0, srcType, srcLabel)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("library_shuffle_all_button")
+                    )
+                    PrismChip(
+                        label = sortOption.label,
+                        selected = true,
+                        onClick = {
+                            sortOption = sortOption.next()
+                        },
+                        leadingIcon = ImageVector.vectorResource(R.drawable.ic_m_sort),
+                        modifier = Modifier.testTag("library_quick_sort_chip")
+                    )
+                }
             }
 
             // Main content region with spring-driven state transitions

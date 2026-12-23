@@ -86,8 +86,19 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
-            version = "3.56.0",
+            version = "3.57.0",
             tagLabel = "NEW",
+            title = "Library Browse Speed & Quick Actions",
+            summary = "One-tap Play All, Shuffle, and 1-tap Sort cycle chip",
+            highlights = listOf(
+                "Added a lightning-fast quick action bar in Video & Audio Library with direct Play All and Shuffle All playback buttons.",
+                "Added a 1-tap Sort cycle chip to instantly cycle through Recently Added, Title (A-Z), Duration, and File Size without opening menus."
+            ),
+            actionType = RecentUpdateActionType.OPEN_FEATURE_GUIDE
+        ),
+        RecentUpdateRelease(
+            version = "3.56.0",
+            tagLabel = "FEATURE",
             title = "Instant Lag-Free System PiP",
             summary = "Smooth, buttery PiP entry when leaving the app or exiting video",
             highlights = listOf(

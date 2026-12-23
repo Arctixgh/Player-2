@@ -56,13 +56,13 @@ class WhatsNewUpdatesRobolectricTest {
                 ) {
                     WhatsNewRecentUpdatesCard(
                         updateState = AppUpdateUiState(
-                            installedVersionName = "3.52.0",
-                            installedVersionCode = 111,
+                            installedVersionName = RecentUpdatesCatalog.currentRelease().version,
+                            installedVersionCode = BuildConfig.VERSION_CODE,
                             status = UpdateCheckStatus.UpToDate()
                         ),
                         callbacks = WhatsNewCallbacks(
                             onOpenFeatureGuide = { openedGuide++ },
-                            onOpenOnlineStream = { openedOnline++ },
+                            onOpenPlayerSettings = { openedOnline++ },
                             onOpenGitHubReleases = { openedGithub++ }
                         )
                     )
@@ -73,21 +73,21 @@ class WhatsNewUpdatesRobolectricTest {
 
         composeRule.onNodeWithTag("settings_whats_new_card").assertIsDisplayed()
         composeRule.onNodeWithText("What's New").assertIsDisplayed()
-        composeRule.onNodeWithTag("whats_new_action_3.52.0").performClick()
+        composeRule.onNodeWithTag("whats_new_action_3.57.0").performClick()
         composeRule.waitForIdle()
         assertEquals(1, openedGuide)
 
-        // Expand v3.51.0 entry, copy notes, and tap Try Network Stream action
-        composeRule.onNodeWithTag("whats_new_release_3.51.0").performScrollTo().performClick()
+        // Expand v3.56.0 entry, copy notes, and tap action
+        composeRule.onNodeWithTag("whats_new_release_3.56.0").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("whats_new_copy_3.51.0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("whats_new_copy_3.56.0").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         val copiedText = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-        assertTrue(copiedText.contains("3.51.0"))
-        assertTrue(copiedText.contains("Smart Stream Composer"))
+        assertTrue(copiedText.contains("3.56.0"))
+        assertTrue(copiedText.contains("Instant Lag-Free System PiP"))
 
-        composeRule.onNodeWithTag("whats_new_action_3.51.0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("whats_new_action_3.56.0").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(1, openedOnline)
 
