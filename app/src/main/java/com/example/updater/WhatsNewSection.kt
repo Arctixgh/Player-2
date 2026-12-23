@@ -86,6 +86,17 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
+            version = "3.62.0",
+            tagLabel = "IMPROVED",
+            title = "Network Stream Quick Strip Side Gaps",
+            summary = "Refined horizontal stream strip padding matching IPTV style side gaps",
+            highlights = listOf(
+                "Polished the horizontal quick stream selection strip in Network Stream to respect clean side gap margins instead of spanning full edge-to-edge width.",
+                "Aligns seamlessly with IPTV quick strip and card padding conventions across portrait and landscape phone layouts."
+            ),
+            actionType = RecentUpdateActionType.OPEN_ONLINE_STREAM
+        ),
+        RecentUpdateRelease(
             version = "3.61.0",
             tagLabel = "FEATURE",
             title = "IPTV EPG Channel Zapper & Quick Discovery Hub",
