@@ -1177,6 +1177,9 @@ fun MainContent(
                                         queueSourceLabel = sourceLabel
                                     )
                                 }
+                            },
+                            onDismissContinueWatching = { uri ->
+                                viewModel.dismissContinueWatching(uri)
                             }
                         )
                     }

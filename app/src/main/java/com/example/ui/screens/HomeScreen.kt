@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -99,7 +100,8 @@ fun HomeScreen(
     isLoadingMedia: Boolean = false,
     isLoadingLibraryData: Boolean = false,
     startupHints: StartupUiHints = StartupUiHints(),
-    onPlayFromQueue: ((List<MediaItemModel>, Int, QueueSourceType, String, Long) -> Unit)? = null
+    onPlayFromQueue: ((List<MediaItemModel>, Int, QueueSourceType, String, Long) -> Unit)? = null,
+    onDismissContinueWatching: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val colors = PrismTheme.colors
@@ -229,57 +231,85 @@ fun HomeScreen(
                             modifier = Modifier.testTag("home_loading_continue_watching")
                         )
                     } else {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(
-                                items = continueWatching.take(10),
-                                key = { it.uri },
-                                contentType = { "home_resume_card" }
-                            ) { entry ->
-                                val progress = if (entry.durationMs > 0L) {
-                                    (entry.lastPositionMs.toFloat() / entry.durationMs.toFloat()).coerceIn(0f, 1f)
-                                } else 0f
-                                val remaining = (entry.durationMs - entry.lastPositionMs).coerceAtLeast(0L)
-                                PrismMediaCard(
-                                    title = entry.title,
-                                    subtitle = if (remaining > 0L) "${formatDuration(remaining)} left" else "Resume",
-                                    uriString = entry.uri,
-                                    durationMs = entry.durationMs,
-                                    isStream = entry.isStream,
-                                    progressFraction = progress,
-                                    isFavorite = entry.uri in favoriteUris,
-                                    onFavoriteClick = {
-                                        onToggleFavorite(
-                                            entry.uri,
-                                            entry.title,
-                                            entry.durationMs,
-                                            "",
-                                            entry.isStream
+                        val heroEntry = continueWatching.first()
+                        val remainingEntries = continueWatching.drop(1).take(9)
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ResumeLastHeroCard(
+                                entry = heroEntry,
+                                isFavorite = heroEntry.uri in favoriteUris,
+                                onResume = {
+                                    launchContinueWatchingEntry(
+                                        entry = heroEntry,
+                                        startPositionMs = heroEntry.lastPositionMs,
+                                        onPlayMedia = onPlayMedia,
+                                        onPlayFromQueue = onPlayFromQueue
+                                    )
+                                },
+                                onRestart = {
+                                    launchContinueWatchingEntry(
+                                        entry = heroEntry,
+                                        startPositionMs = 0L,
+                                        onPlayMedia = onPlayMedia,
+                                        onPlayFromQueue = onPlayFromQueue
+                                    )
+                                },
+                                onDismiss = { onDismissContinueWatching(heroEntry.uri) },
+                                onToggleFavorite = {
+                                    onToggleFavorite(
+                                        heroEntry.uri,
+                                        heroEntry.title,
+                                        heroEntry.durationMs,
+                                        "",
+                                        heroEntry.isStream
+                                    )
+                                },
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+
+                            if (remainingEntries.isNotEmpty()) {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.testTag("home_continue_watching_row")
+                                ) {
+                                    itemsIndexed(
+                                        items = remainingEntries,
+                                        key = { _, entry -> entry.uri },
+                                        contentType = { _, _ -> "home_resume_card" }
+                                    ) { idx, entry ->
+                                        ContinueWatchingQueueCard(
+                                            entry = entry,
+                                            index = idx,
+                                            isFavorite = entry.uri in favoriteUris,
+                                            onResume = {
+                                                launchContinueWatchingEntry(
+                                                    entry = entry,
+                                                    startPositionMs = entry.lastPositionMs,
+                                                    onPlayMedia = onPlayMedia,
+                                                    onPlayFromQueue = onPlayFromQueue
+                                                )
+                                            },
+                                            onRestart = {
+                                                launchContinueWatchingEntry(
+                                                    entry = entry,
+                                                    startPositionMs = 0L,
+                                                    onPlayMedia = onPlayMedia,
+                                                    onPlayFromQueue = onPlayFromQueue
+                                                )
+                                            },
+                                            onDismiss = { onDismissContinueWatching(entry.uri) },
+                                            onToggleFavorite = {
+                                                onToggleFavorite(
+                                                    entry.uri,
+                                                    entry.title,
+                                                    entry.durationMs,
+                                                    "",
+                                                    entry.isStream
+                                                )
+                                            }
                                         )
-                                    },
-                                    onClick = {
-                                        if (entry.isStream || onPlayFromQueue == null) {
-                                            onPlayMedia(entry.uri, entry.title, entry.lastPositionMs, entry.isStream, entry.durationMs)
-                                        } else {
-                                            val singleModel = MediaItemModel(
-                                                uri = entry.uri,
-                                                title = entry.title,
-                                                durationMs = entry.durationMs,
-                                                isStream = false
-                                            )
-                                            onPlayFromQueue(
-                                                listOf(singleModel),
-                                                0,
-                                                QueueSourceType.SINGLE,
-                                                "Continue Watching",
-                                                entry.lastPositionMs
-                                            )
-                                        }
-                                    },
-                                    modifier = Modifier.width(232.dp)
-                                )
+                                    }
+                                }
                             }
                         }
                     }

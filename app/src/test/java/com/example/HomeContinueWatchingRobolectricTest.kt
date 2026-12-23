@@ -1,0 +1,187 @@
+package com.example
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import com.example.data.model.WatchHistoryEntity
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.ResumeLastHeroCard
+import com.example.ui.theme.ApexPlayerTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w412dp-h915dp")
+class HomeContinueWatchingRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val primaryEntry = WatchHistoryEntity(
+        uri = "content://media/external/video/101",
+        title = "Alpine Documentary 4K",
+        durationMs = 1_800_000L,
+        lastPositionMs = 420_000L,
+        isStream = false
+    )
+
+    private val secondaryEntry = WatchHistoryEntity(
+        uri = "https://cdn.example.com/live/concert.m3u8",
+        title = "Live Concert Replay",
+        durationMs = 900_000L,
+        lastPositionMs = 120_000L,
+        isStream = true
+    )
+
+    @Test
+    fun `portrait home shows resume last hero card and fires resume restart dismiss actions`() {
+        val playedCalls = mutableListOf<Pair<String, Long>>()
+        val dismissedUris = mutableListOf<String>()
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                HomeScreen(
+                    continueWatching = listOf(primaryEntry, secondaryEntry),
+                    history = listOf(primaryEntry, secondaryEntry),
+                    localVideos = emptyList(),
+                    localAudio = emptyList(),
+                    favorites = emptyList(),
+                    curatedStreams = emptyList(),
+                    isDarkTheme = true,
+                    topNavClearance = 0.dp,
+                    bottomNavClearance = 80.dp,
+                    hasMediaPermission = true,
+                    onRequestMediaPermission = {},
+                    onToggleTheme = {},
+                    onPlayMedia = { uri, _, startPos, _, _ ->
+                        playedCalls += uri to startPos
+                    },
+                    onToggleFavorite = { _, _, _, _, _ -> },
+                    onNavigateToOnline = {},
+                    onNavigateToIptv = {},
+                    onNavigateToLibrary = {},
+                    onNavigateToPlaylists = {},
+                    onNavigateToSettings = {},
+                    onDismissContinueWatching = { uri ->
+                        dismissedUris += uri
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("home_resume_last_card", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("RESUME LAST", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Alpine Documentary 4K", useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("home_resume_last_button", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithTag("home_restart_last_button", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithTag("home_dismiss_last_button", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+
+        assertEquals(
+            listOf(
+                primaryEntry.uri to 420_000L,
+                primaryEntry.uri to 0L
+            ),
+            playedCalls
+        )
+        assertEquals(listOf(primaryEntry.uri), dismissedUris)
+
+        // Verify remaining Continue Watching card in LazyRow exposes Resume, Restart, and Dismiss
+        composeRule.onNodeWithTag("home_cw_card_0", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("home_cw_resume_0", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithTag("home_cw_restart_0", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithTag("home_cw_dismiss_0", useUnmergedTree = true).performClick()
+
+        assertEquals(
+            listOf(
+                primaryEntry.uri to 420_000L,
+                primaryEntry.uri to 0L,
+                secondaryEntry.uri to 120_000L,
+                secondaryEntry.uri to 0L
+            ),
+            playedCalls
+        )
+        assertEquals(listOf(primaryEntry.uri, secondaryEntry.uri), dismissedUris)
+    }
+
+    @Test
+    @Config(qualifiers = "w915dp-h412dp-land")
+    fun `landscape resume last hero card uses compact single-band layout with all actions accessible`() {
+        var resumeCount = 0
+        var restartCount = 0
+        var dismissCount = 0
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    ResumeLastHeroCard(
+                        entry = primaryEntry,
+                        isFavorite = false,
+                        onResume = { resumeCount++ },
+                        onRestart = { restartCount++ },
+                        onDismiss = { dismissCount++ },
+                        onToggleFavorite = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("home_resume_last_landscape_layout", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("home_resume_last_portrait_layout", useUnmergedTree = true).assertDoesNotExist()
+
+        val cardNode = composeRule.onNodeWithTag("home_resume_last_card", useUnmergedTree = true)
+        cardNode.assertIsDisplayed()
+        val bounds = cardNode.fetchSemanticsNode().boundsInRoot
+        val landscapeRowNode = composeRule.onNodeWithTag("home_resume_last_landscape_layout", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val childDebug = landscapeRowNode.children.joinToString(", ") { child ->
+            val b = child.boundsInRoot
+            "${b.width / composeRule.density.density}x${b.height / composeRule.density.density}"
+        }
+        val heightDp = bounds.height / composeRule.density.density
+        val widthDp = bounds.width / composeRule.density.density
+        assertTrue(
+            "Expected wide landscape card width >= 600.dp and compact height <= 160.dp, got ${widthDp}dp x ${heightDp}dp (row=${landscapeRowNode.boundsInRoot.height / composeRule.density.density}dp, children=[$childDebug])",
+            widthDp >= 600f && heightDp <= 160f
+        )
+
+        composeRule.onNodeWithTag("home_resume_last_button", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithTag("home_restart_last_button", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithTag("home_dismiss_last_button", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+
+        assertEquals(1, resumeCount)
+        assertEquals(1, restartCount)
+        assertEquals(1, dismissCount)
+    }
+}

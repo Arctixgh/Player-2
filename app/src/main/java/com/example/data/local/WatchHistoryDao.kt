@@ -28,6 +28,9 @@ interface WatchHistoryDao {
     @Update
     suspend fun update(item: WatchHistoryEntity)
 
+    @Query("UPDATE watch_history SET lastPositionMs = 0, isCompleted = 0 WHERE uri = :uri")
+    suspend fun dismissFromContinueWatching(uri: String)
+
     @Query("DELETE FROM watch_history WHERE uri = :uri")
     suspend fun deleteByUri(uri: String)
 

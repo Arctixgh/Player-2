@@ -86,8 +86,19 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
-            version = "3.52.0",
+            version = "3.53.0",
             tagLabel = "NEW",
+            title = "Instant Resume Last Card",
+            summary = "One-tap Resume, Restart & Dismiss actions on Home",
+            highlights = listOf(
+                "Upgraded Home Continue Watching with an adaptive Resume Last hero card featuring instant Resume, Restart, and Dismiss controls.",
+                "Switches automatically between a stacked portrait layout and a compact horizontal band in phone landscape."
+            ),
+            actionType = RecentUpdateActionType.OPEN_FEATURE_GUIDE
+        ),
+        RecentUpdateRelease(
+            version = "3.52.0",
+            tagLabel = "FEATURE",
             title = "What's New & Recent Updates",
             summary = "Interactive release notes right inside Software Updates",
             highlights = listOf(

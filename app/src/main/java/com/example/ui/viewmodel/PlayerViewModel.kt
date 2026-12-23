@@ -1862,6 +1862,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // History
+    fun dismissContinueWatching(uri: String) = viewModelScope.launch {
+        recentSavedPositions.remove(uri)
+        repository.dismissFromContinueWatching(uri)
+    }
     fun deleteHistoryItem(uri: String) = viewModelScope.launch {
         recentSavedPositions.remove(uri)
         repository.deleteHistory(uri)
