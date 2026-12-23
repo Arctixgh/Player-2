@@ -86,6 +86,28 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
+            version = "3.59.0",
+            tagLabel = "FEATURE",
+            title = "Optimized PiP Transition & Paused Exit",
+            summary = "Lag-free PiP state handling & smart back-press exit when paused",
+            highlights = listOf(
+                "Optimized Picture-in-Picture transition state handling for smooth, lag-free entry, exit, and return flow back to the main activity.",
+                "Pressing back while a video is paused now exits the player normally without triggering in-app PiP."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
+            version = "3.58.0",
+            tagLabel = "NEW",
+            title = "Subtitle & Audio Track Management Hub",
+            summary = "One-tap quick switching, sync offset shortcuts & font presets",
+            highlights = listOf(
+                "Added comprehensive Subtitle and Audio Track management hubs in the unified player menu with one-tap quick switching and preset language filters.",
+                "Added lightning-fast sync offset shortcuts (-500ms, -100ms, 0, +100ms, +500ms), 200% audio boost, and live preview of caption typography in portrait and landscape."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
             version = "3.57.0",
             tagLabel = "NEW",
             title = "Library Browse Speed & Quick Actions",

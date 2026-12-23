@@ -73,9 +73,9 @@ class WhatsNewUpdatesRobolectricTest {
 
         composeRule.onNodeWithTag("settings_whats_new_card").assertIsDisplayed()
         composeRule.onNodeWithText("What's New").assertIsDisplayed()
-        composeRule.onNodeWithTag("whats_new_action_3.57.0").performClick()
+        composeRule.onNodeWithTag("whats_new_action_3.59.0").performClick()
         composeRule.waitForIdle()
-        assertEquals(1, openedGuide)
+        assertEquals(1, openedOnline)
 
         // Expand v3.56.0 entry, copy notes, and tap action
         composeRule.onNodeWithTag("whats_new_release_3.56.0").performScrollTo().performClick()
@@ -89,7 +89,7 @@ class WhatsNewUpdatesRobolectricTest {
 
         composeRule.onNodeWithTag("whats_new_action_3.56.0").performScrollTo().performClick()
         composeRule.waitForIdle()
-        assertEquals(1, openedOnline)
+        assertEquals(2, openedOnline)
 
         composeRule.onNodeWithTag("whats_new_github_releases_button").performScrollTo().performClick()
         composeRule.waitForIdle()

@@ -234,8 +234,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 116)
-        assertEquals("3.57.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 118)
+        assertEquals("3.59.0", BuildConfig.VERSION_NAME)
         assertEquals("4K UHD", com.example.ui.screens.extractChannelQualityBadge("Cinema 4K Live"))
         assertEquals("FHD", com.example.ui.screens.extractChannelQualityBadge("Sports 1080p Stream"))
         assertEquals("HD", com.example.ui.screens.extractChannelQualityBadge("World News HD"))
@@ -319,11 +319,10 @@ class ExampleRobolectricTest {
         assertTrue(isPiPAutoEnterEligible(AppDestination.HOME, activeVideoPlaying, isInAppPip = true))
         assertTrue(canEnterPiPManually(AppDestination.HOME, activeVideoPlaying, isInAppPip = true))
 
-        // Blank URI, paused video, or audio-only playback must NEVER auto-enter PiP
+        // Blank URI or audio-only playback must NEVER auto-enter PiP
         assertFalse(isPiPAutoEnterEligible(AppDestination.PLAYER, PlayerUiState()))
-        assertFalse(isPiPAutoEnterEligible(AppDestination.PLAYER, activeVideoPlaying.copy(isPlaying = false)))
         assertFalse(isPiPAutoEnterEligible(AppDestination.PLAYER, activeVideoPlaying.copy(isAudioOnlyMode = true)))
-        assertFalse(isPiPAutoEnterEligible(AppDestination.PLAYER, activeVideoPlaying.copy(hasVideoTrack = false)))
+        assertFalse(isPiPAutoEnterEligible(AppDestination.PLAYER, activeVideoPlaying.copy(hasVideoTrack = false, uri = "content://media/external/audio/media/1", title = "song.mp3")))
     }
 
     @Test
@@ -1675,6 +1674,20 @@ class ExampleRobolectricTest {
                 isCastingActive = true
             )
         )
+    }
+
+    @Test
+    fun `test paused video back press does not enter in app pip`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = PlayerViewModel(app)
+        vm.playMedia("https://example.com/movie.mp4", "Paused Movie")
+        vm.playerManager.pause()
+        assertFalse(vm.playerState.value.isPlaying)
+
+        vm.navigateBack()
+        assertFalse(vm.isInAppPip.value)
+        assertFalse(vm.isMiniAudioPlayerActive.value)
+        assertEquals(AppDestination.HOME, vm.currentDestination.value)
     }
 }
 

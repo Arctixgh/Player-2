@@ -765,11 +765,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     _currentDestination.value = returnDest
                     return true
                 }
-                if (shouldMinimizeToMiniAudio(playerManager.uiState.value, castManager.isCastingActive())) {
+                val state = playerManager.uiState.value
+                val isPlaying = state.isPlaying
+                if (isPlaying && shouldMinimizeToMiniAudio(state, castManager.isCastingActive())) {
                     enterMiniAudioPlayer()
                     return true
                 }
-                if (!castManager.isCastingActive() && playerManager.uiState.value.uri.isNotBlank() && playerManager.uiState.value.errorMessage == null) {
+                if (isPlaying && !castManager.isCastingActive() && state.uri.isNotBlank() && state.errorMessage == null) {
                     enterInAppPip()
                     return true
                 }
@@ -1671,15 +1673,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun addItemsToQueue(itemsToAdd: List<MediaItemModel>): Int {
         if (itemsToAdd.isEmpty()) return 0
         val currentState = playerState.value
-        if (currentState.isStream || isStreamUri(currentState.uri)) return 0
-        val localItemsToAdd = itemsToAdd.filterNot { it.isStream || isStreamUri(it.uri) }
-        if (localItemsToAdd.isEmpty()) return 0
         val fallbackCurrentItem = if (activeQueue.isEmpty() && currentState.uri.isNotBlank()) {
             MediaItemModel(
                 uri = currentState.uri,
                 title = currentState.title.ifBlank { "Current Media" },
                 durationMs = currentState.durationMs,
-                isStream = false,
+                isStream = currentState.isStream,
                 isAudio = com.example.data.model.isAudioMediaRef(currentState.uri, currentState.title)
             )
         } else {
@@ -1687,7 +1686,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
         val (updatedState, addedCount) = PlaybackQueueLogic.appendItems(
             state = _playbackQueueState.value,
-            newItems = localItemsToAdd,
+            newItems = itemsToAdd,
             fallbackCurrentItem = fallbackCurrentItem
         )
         if (addedCount > 0 || updatedState.items != activeQueue) {
