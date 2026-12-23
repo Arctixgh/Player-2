@@ -153,6 +153,24 @@ fun OnlineStreamScreen(
             )
         }
 
+        item {
+            val clipText = clipboard.getText()?.text?.orEmpty().orEmpty()
+            SmartPastePlayCard(
+                clipboardText = clipText,
+                onPlayClipboard = { url ->
+                    streamUrl = url
+                    val resolvedTitle = url.substringAfterLast("/").substringBefore("?").ifBlank { "Network Stream" }
+                    streamTitle = resolvedTitle
+                    if (onPlayStreamWithDrm != null) {
+                        onPlayStreamWithDrm(url, resolvedTitle, emptyMap(), null, null)
+                    } else {
+                        onPlayStream(url, resolvedTitle, emptyMap())
+                    }
+                },
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+
         // 1. Stream Composer Card
         item {
             PrismCard(
