@@ -135,9 +135,8 @@ internal fun isPiPAutoEnterEligible(
     return !isCastingActive &&
         (dest == AppDestination.PLAYER || isInAppPip) &&
         pState.uri.isNotBlank() &&
-        pState.isPlaying &&
         !pState.isAudioOnlyMode &&
-        pState.hasVideoTrack
+        (pState.hasVideoTrack || !com.example.data.model.isAudioMediaRef(pState.uri, pState.title))
 }
 
 internal fun canEnterPiPManually(

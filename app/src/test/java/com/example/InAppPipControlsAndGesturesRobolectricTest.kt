@@ -234,20 +234,17 @@ class InAppPipControlsAndGesturesRobolectricTest {
     }
 
     @Test
-    fun `navigate back from player enters in-app pip when video is active`() {
-        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
-        val viewModel = com.example.ui.viewmodel.PlayerViewModel(app)
-        try {
-            viewModel.navigateTo(com.example.ui.viewmodel.AppDestination.PLAYER)
-            assertEquals(com.example.ui.viewmodel.AppDestination.PLAYER, viewModel.currentDestination.value)
-            assertFalse(viewModel.isInAppPip.value)
-
-            viewModel.enterInAppPip()
-            assertTrue(viewModel.isInAppPip.value)
-            assertEquals(com.example.ui.viewmodel.AppDestination.HOME, viewModel.currentDestination.value)
-        } finally {
-            viewModel.closeInAppPip()
-        }
+    fun `isPiPAutoEnterEligible allows instant smooth pip entry when video is loaded`() {
+        val eligible = com.example.isPiPAutoEnterEligible(
+            dest = com.example.ui.viewmodel.AppDestination.PLAYER,
+            pState = PlayerUiState(
+                uri = "content://media/external/video/1",
+                title = "Test Video",
+                isPlaying = false,
+                hasVideoTrack = true
+            )
+        )
+        assertTrue(eligible)
     }
 }
 

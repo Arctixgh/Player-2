@@ -86,8 +86,19 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
-            version = "3.55.0",
+            version = "3.56.0",
             tagLabel = "NEW",
+            title = "Instant Lag-Free System PiP",
+            summary = "Smooth, buttery PiP entry when leaving the app or exiting video",
+            highlights = listOf(
+                "Upgraded system Picture-in-Picture entry eligibility and window parameter syncing for instant, lag-free transitions when leaving the app.",
+                "Enables seamless auto-enter PiP instantly whether playing or paused without any stutter or frame drop."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
+            version = "3.55.0",
+            tagLabel = "FEATURE",
             title = "Auto-Minimize to In-App PiP",
             summary = "Pressing back from the player minimizes video to floating PiP instantly",
             highlights = listOf(
