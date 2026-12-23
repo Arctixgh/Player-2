@@ -86,6 +86,17 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
+            version = "3.65.0",
+            tagLabel = "FEATURE",
+            title = "Multi-Window PiP & Background Audio Queue Hub",
+            summary = "Dedicated action hub for floating PiP windows, background audio persistence & queue management",
+            highlights = listOf(
+                "Added a comprehensive Multi-Window PiP & Background Audio Queue Hub with dedicated action screens.",
+                "Features live background queue management, track shuffling, one-tap item jumping, and multi-window floating PiP persistence optimized for portrait and landscape phones."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
             version = "3.64.0",
             tagLabel = "FIX",
             title = "Robust Hardware Decoder Fallback & Recovery",
