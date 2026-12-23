@@ -86,6 +86,17 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
+            version = "3.60.0",
+            tagLabel = "FEATURE",
+            title = "Advanced Playback Gestures & Speed Hub",
+            summary = "Dedicated action screen, 1-tap quick speed presets & gesture controls",
+            highlights = listOf(
+                "Added a comprehensive Advanced Video Playback Gestures and Speed Control Hub with dedicated action screens.",
+                "Features 1-tap quick speed presets (0.5x to 3.0x), adjustable seek jump durations, gesture sensitivity sliders, and quick floating control strips optimized for portrait and landscape phone layouts."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
             version = "3.59.0",
             tagLabel = "FEATURE",
             title = "Optimized PiP Transition & Paused Exit",
