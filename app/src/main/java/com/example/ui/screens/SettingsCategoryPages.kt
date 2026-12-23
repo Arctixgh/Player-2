@@ -45,6 +45,9 @@ import com.example.cast.CastProtocolPreference
 import com.example.data.preferences.PlayerSettings
 import com.example.diagnostics.DiagnosticsShareHelper
 import com.example.ui.components.ALL_PRISM_NAV_ITEMS
+import com.example.ui.components.PrismBadge
+import com.example.ui.components.PrismButton
+import com.example.ui.components.PrismButtonStyle
 import com.example.ui.components.PrismDivider
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.PrismTheme
@@ -276,132 +279,267 @@ internal fun LazyListScope.settingsCastingSubPage(
     onUpdateCastStopDiscoveryOnClose: (Boolean) -> Unit,
     onUpdateCastPreferredProtocol: (CastProtocolPreference) -> Unit,
     onUpdateCastDisconnectBehavior: (CastDisconnectBehavior) -> Unit,
-    onOpenCastDiagnostics: () -> Unit
+    onOpenCastDiagnostics: () -> Unit,
+    onOpenCastQuickActions: () -> Unit = {},
+    onOpenCastDevicePicker: () -> Unit = {}
 ) {
     item(key = "subpage_casting") {
         val colors = PrismTheme.colors
         val selectedProtocol = settings.resolvedCastProtocolPreference()
         val selectedDisconnectBehavior = settings.resolvedCastDisconnectBehavior()
-        SettingsGroup(title = "TV Casting (Chromecast & DLNA)") {
-            SettingsSwitchRow(
-                title = "Enable TV Discovery",
-                subtitle = "Scan local Wi-Fi for Chromecast and DLNA / UPnP TVs",
-                checked = settings.castDiscoveryEnabled,
-                onCheckedChange = onUpdateCastDiscoveryEnabled,
-                testTag = "settings_cast_discovery_switch"
-            )
-            PrismDivider()
-            SettingsSwitchRow(
-                title = "Auto-Discover on Open",
-                subtitle = "Start scanning automatically when the Cast dialog opens",
-                checked = settings.castAutoDiscoverOnOpen,
-                onCheckedChange = onUpdateCastAutoDiscoverOnOpen,
-                testTag = "settings_cast_auto_discover_switch"
-            )
-            PrismDivider()
-            SettingsSwitchRow(
-                title = "Stop Discovery on Close",
-                subtitle = "Shut down SSDP and Cast discovery sockets when picker closes",
-                checked = settings.castStopDiscoveryOnClose,
-                onCheckedChange = onUpdateCastStopDiscoveryOnClose,
-                testTag = "settings_cast_stop_on_close_switch"
-            )
-            PrismDivider()
+        val activeDevice = castState.activeDevice
+        val isCasting = castState.isCastingActive && activeDevice != null
 
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SettingsChipRow(
-                        label = "Preferred Casting Protocol",
-                        options = CastProtocolPreference.entries,
-                        selected = selectedProtocol,
-                        labelOf = { it.shortLabel },
-                        onSelect = onUpdateCastPreferredProtocol,
-                        useMonospace = false
-                    )
-                    Text(
-                        text = selectedProtocol.description,
-                        color = colors.textSecondary,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SettingsChipRow(
-                        label = "Disconnect Behavior",
-                        options = CastDisconnectBehavior.entries,
-                        selected = selectedDisconnectBehavior,
-                        labelOf = { it.shortLabel },
-                        onSelect = onUpdateCastDisconnectBehavior,
-                        useMonospace = false
-                    )
-                    Text(
-                        text = selectedDisconnectBehavior.description,
-                        color = colors.textSecondary,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-
-            PrismDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-                    .testTag("settings_cast_server_status_row"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                val serverRunning = castState.serverStatus.isRunning
-                Box(
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            SettingsGroup(title = "Wireless Device Sync") {
+                Column(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (serverRunning) colors.successSoft else colors.surfaceSubtle),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(14.dp)
+                        .testTag("settings_cast_overview_card"),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = if (castState.isCastingActive) {
-                            ImageVector.vectorResource(R.drawable.ic_m_cast_connected)
-                        } else {
-                            ImageVector.vectorResource(R.drawable.ic_m_dns)
-                        },
-                        contentDescription = "Local media server status",
-                        tint = if (serverRunning) colors.success else colors.textSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Local HTTP Media Server",
-                        color = colors.textPrimary,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    val activeDeviceInfo = castState.activeDevice?.let { dev ->
-                        "Casting to ${dev.name} (${dev.protocol.badge})"
-                    } ?: castState.localHostIp?.let { ip ->
-                        "Wi-Fi LAN IP: $ip"
-                    } ?: "Wi-Fi standby"
-                    Text(
-                        text = "${castState.serverStatus.displaySummary()} · $activeDeviceInfo",
-                        color = if (serverRunning) colors.success else colors.textSecondary,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    when {
+                                        !castState.wifiConnected -> colors.warningSoft
+                                        isCasting -> colors.accentSoft
+                                        else -> colors.surfaceSubtle
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(
+                                    when {
+                                        !castState.wifiConnected -> R.drawable.ic_m_wifi_off
+                                        isCasting -> R.drawable.ic_m_cast_connected
+                                        else -> R.drawable.ic_m_cast
+                                    }
+                                ),
+                                contentDescription = "TV Casting status",
+                                tint = when {
+                                    !castState.wifiConnected -> colors.warning
+                                    isCasting -> colors.accent
+                                    else -> colors.textSecondary
+                                },
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when {
+                                    isCasting && activeDevice != null -> "Casting to ${activeDevice.name}"
+                                    !castState.wifiConnected -> "Wi-Fi Network Disconnected"
+                                    castState.discoveredDevices.isNotEmpty() ->
+                                        "${castState.discoveredDevices.size} Receiver(s) Ready"
+                                    else -> "Ready on Local Wi-Fi"
+                                },
+                                color = colors.textPrimary,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val netSummary = buildString {
+                                append(castState.localHostIp?.let { "LAN $it" } ?: "Wi-Fi required")
+                                append(" · ")
+                                append(
+                                    if (isCasting && activeDevice != null) {
+                                        "${activeDevice.protocol.badge} ${castState.connectionState.label}"
+                                    } else {
+                                        selectedProtocol.label
+                                    }
+                                )
+                            }
+                            Text(
+                                text = netSummary,
+                                color = colors.textSecondary,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        PrismBadge(
+                            text = when {
+                                !castState.wifiConnected -> "OFFLINE"
+                                isCasting -> activeDevice?.protocol?.badge ?: "LIVE"
+                                castState.isDiscovering -> "SCANNING"
+                                else -> "READY"
+                            },
+                            color = when {
+                                !castState.wifiConnected -> colors.warning
+                                isCasting -> colors.accent
+                                else -> colors.success
+                            },
+                            containerColor = when {
+                                !castState.wifiConnected -> colors.warningSoft
+                                isCasting -> colors.accentSoft
+                                else -> colors.successSoft
+                            }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        PrismButton(
+                            text = "Quick Controls",
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_tune),
+                            style = PrismButtonStyle.PRIMARY,
+                            onClick = onOpenCastQuickActions,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_cast_quick_actions_button")
+                        )
+                        PrismButton(
+                            text = "Pick TV / Scan",
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_cast),
+                            style = PrismButtonStyle.TONAL,
+                            onClick = onOpenCastDevicePicker,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_cast_pick_device_button")
+                        )
+                    }
                 }
             }
 
-            PrismDivider()
-            SettingsActionRow(
-                title = "Cast Diagnostics",
-                subtitle = "Inspect SSDP discovery, Chromecast session & local HTTP server logs",
-                icon = ImageVector.vectorResource(R.drawable.ic_m_cast),
-                accent = colors.accent,
-                accentSoft = colors.accentSoft,
-                onClick = onOpenCastDiagnostics,
-                testTag = "settings_cast_diagnostics_row"
-            )
+            SettingsGroup(title = "Discovery & Connection") {
+                SettingsSwitchRow(
+                    title = "Enable TV Discovery",
+                    subtitle = "Scan local Wi-Fi for Chromecast and DLNA / UPnP TVs",
+                    checked = settings.castDiscoveryEnabled,
+                    onCheckedChange = onUpdateCastDiscoveryEnabled,
+                    testTag = "settings_cast_discovery_switch"
+                )
+                PrismDivider()
+                SettingsSwitchRow(
+                    title = "Auto-Discover on Open",
+                    subtitle = "Start scanning automatically when the Cast dialog opens",
+                    checked = settings.castAutoDiscoverOnOpen,
+                    onCheckedChange = onUpdateCastAutoDiscoverOnOpen,
+                    testTag = "settings_cast_auto_discover_switch"
+                )
+                PrismDivider()
+                SettingsSwitchRow(
+                    title = "Stop Discovery on Close",
+                    subtitle = "Shut down SSDP and Cast discovery sockets when picker closes",
+                    checked = settings.castStopDiscoveryOnClose,
+                    onCheckedChange = onUpdateCastStopDiscoveryOnClose,
+                    testTag = "settings_cast_stop_on_close_switch"
+                )
+            }
+
+            SettingsGroup(title = "Protocol & Handoff") {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SettingsChipRow(
+                            label = "Preferred Casting Protocol",
+                            options = CastProtocolPreference.entries,
+                            selected = selectedProtocol,
+                            labelOf = { it.shortLabel },
+                            onSelect = onUpdateCastPreferredProtocol,
+                            useMonospace = false
+                        )
+                        Text(
+                            text = selectedProtocol.description,
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
+                    PrismDivider()
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SettingsChipRow(
+                            label = "Disconnect Behavior",
+                            options = CastDisconnectBehavior.entries,
+                            selected = selectedDisconnectBehavior,
+                            labelOf = { it.shortLabel },
+                            onSelect = onUpdateCastDisconnectBehavior,
+                            useMonospace = false
+                        )
+                        Text(
+                            text = selectedDisconnectBehavior.description,
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+
+            SettingsGroup(title = "Local Relay & Diagnostics") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .testTag("settings_cast_server_status_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val serverRunning = castState.serverStatus.isRunning
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (serverRunning) colors.successSoft else colors.surfaceSubtle),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (castState.isCastingActive) {
+                                ImageVector.vectorResource(R.drawable.ic_m_cast_connected)
+                            } else {
+                                ImageVector.vectorResource(R.drawable.ic_m_dns)
+                            },
+                            contentDescription = "Local media server status",
+                            tint = if (serverRunning) colors.success else colors.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Local HTTP Media Server",
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        val activeDeviceInfo = castState.activeDevice?.let { dev ->
+                            "Casting to ${dev.name} (${dev.protocol.badge})"
+                        } ?: castState.localHostIp?.let { ip ->
+                            "Wi-Fi LAN IP: $ip"
+                        } ?: "Wi-Fi standby"
+                        Text(
+                            text = "${castState.serverStatus.displaySummary()} · $activeDeviceInfo",
+                            color = if (serverRunning) colors.success else colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+
+                PrismDivider()
+                SettingsActionRow(
+                    title = "Cast Diagnostics",
+                    subtitle = "Inspect SSDP discovery, Chromecast session & local HTTP server logs",
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_cast),
+                    accent = colors.accent,
+                    accentSoft = colors.accentSoft,
+                    onClick = onOpenCastDiagnostics,
+                    testTag = "settings_cast_diagnostics_row"
+                )
+            }
         }
     }
 }

@@ -86,6 +86,18 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
+            version = "3.67.0",
+            tagLabel = "CASTING",
+            title = "Refreshed TV Casting & Quick Controls Sheet",
+            summary = "Cleaner portrait/landscape Cast stage, filterable receiver picker & instant remote controls",
+            highlights = listOf(
+                "Added Cast Quick Controls sheet with 1-tap Play/Pause, ±15s skip, TV volume/mute slider, and live protocol & disconnect mode switching.",
+                "Refreshed Cast Device Picker & Active Cast Stage for portrait and landscape phones with protocol filter pills and 48dp accessible touch targets.",
+                "Updated Settings -> TV Casting with a live Wireless Device Sync card and instant Quick Controls & Pick TV shortcuts."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
             version = "3.66.0",
             tagLabel = "FEATURE",
             title = "Unified Hub Access Across Player, Settings & Live TV",

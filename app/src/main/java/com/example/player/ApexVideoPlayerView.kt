@@ -211,6 +211,8 @@ fun ApexVideoPlayerView(
     onCastVolumeChange: (Float) -> Unit = {},
     onClearCastError: () -> Unit = {},
     onResumeLocalFromCastError: () -> Unit = onDisconnectCast,
+    onUpdateCastPreferredProtocol: (com.example.cast.CastProtocolPreference) -> Unit = {},
+    onUpdateCastDisconnectBehavior: (com.example.cast.CastDisconnectBehavior) -> Unit = {},
     onMinimizeToMiniAudio: () -> Unit = {},
     onOpenBackgroundQueueHub: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -254,6 +256,7 @@ fun ApexVideoPlayerView(
     var showGestureSpeedHub by remember { mutableStateOf(false) }
     var showIptvZapperHub by remember { mutableStateOf(false) }
     var showCastPicker by remember { mutableStateOf(false) }
+    var showCastQuickActions by remember { mutableStateOf(false) }
     fun openCastPickerSheet() {
         showCastPicker = true
         onOpenCastPicker()
@@ -360,7 +363,8 @@ fun ApexVideoPlayerView(
         showLiveEpgOverlay ||
         showGestureSpeedHub ||
         showIptvZapperHub ||
-        showCastPicker
+        showCastPicker ||
+        showCastQuickActions
 
     var walkthroughController by remember { mutableStateOf<WalkthroughSessionController?>(null) }
     var walkthroughSnapshot by remember { mutableStateOf<WalkthroughPlayerSnapshot?>(null) }
@@ -464,6 +468,7 @@ fun ApexVideoPlayerView(
             showCastPicker = false
             onCloseCastPicker()
         }
+        showCastQuickActions = false
     }
 
     fun startWalkthrough(startFeatureId: String? = null, fromExternalCaller: Boolean = false) {
@@ -553,9 +558,11 @@ fun ApexVideoPlayerView(
             showGuideSheet ||
             showVideoEnhancementSheet ||
             showCustomizationSheet ||
-            showCastPicker
+            showCastPicker ||
+            showCastQuickActions
     ) {
         when {
+            showCastQuickActions -> showCastQuickActions = false
             showCastPicker -> closeCastPickerSheet()
             showCustomizationSheet -> showCustomizationSheet = false
             showVideoEnhancementSheet -> showVideoEnhancementSheet = false
@@ -1402,6 +1409,10 @@ fun ApexVideoPlayerView(
                 onResumeLocal = {
                     onResumeLocalFromCastError()
                     resetAutoHideTimer()
+                },
+                onOpenQuickActions = {
+                    showCastQuickActions = true
+                    resetAutoHideTimer()
                 }
             )
 
@@ -2119,6 +2130,11 @@ fun ApexVideoPlayerView(
                                 resetAutoHideTimer()
                             }
                         } else null,
+                        isCastingActive = castState.isCastingActive,
+                        onOpenCastQuickActions = {
+                            showCastQuickActions = true
+                            resetAutoHideTimer()
+                        },
                         onDismiss = {
                             activeMenuTab = null
                             resetAutoHideTimer()
@@ -2381,7 +2397,56 @@ fun ApexVideoPlayerView(
                             onClearCastError()
                             resetAutoHideTimer()
                         },
+                        onOpenQuickActions = {
+                            showCastQuickActions = true
+                            resetAutoHideTimer()
+                        },
                         onDismiss = { closeCastPickerSheet() }
+                    )
+                }
+
+                PlayerOverlayFadeHost(visible = showCastQuickActions) {
+                    com.example.cast.CastQuickActionsSheet(
+                        castState = castState,
+                        preferredProtocol = settings.resolvedCastProtocolPreference(),
+                        disconnectBehavior = settings.resolvedCastDisconnectBehavior(),
+                        hasActiveMedia = state.uri.isNotBlank(),
+                        onTogglePlayPause = {
+                            onCastPlayPause()
+                            resetAutoHideTimer()
+                        },
+                        onSeekBy = { delta ->
+                            onCastSeekBy(delta)
+                            resetAutoHideTimer()
+                        },
+                        onVolumeChange = { vol ->
+                            onCastVolumeChange(vol)
+                            resetAutoHideTimer()
+                        },
+                        onSelectPreferredProtocol = { pref ->
+                            onUpdateCastPreferredProtocol(pref)
+                            resetAutoHideTimer()
+                        },
+                        onSelectDisconnectBehavior = { behavior ->
+                            onUpdateCastDisconnectBehavior(behavior)
+                            resetAutoHideTimer()
+                        },
+                        onRefreshDiscovery = {
+                            onRefreshCastDiscovery()
+                            resetAutoHideTimer()
+                        },
+                        onOpenDevicePicker = {
+                            showCastQuickActions = false
+                            openCastPickerSheet()
+                        },
+                        onDisconnect = {
+                            onDisconnectCast()
+                            resetAutoHideTimer()
+                        },
+                        onDismiss = {
+                            showCastQuickActions = false
+                            resetAutoHideTimer()
+                        }
                     )
                 }
             }

@@ -193,6 +193,8 @@ fun UnifiedPlayerMenuSheet(
     onOpenBackgroundQueueHub: () -> Unit = {},
     onOpenGestureSpeedHub: () -> Unit = {},
     onOpenIptvZapperHub: (() -> Unit)? = null,
+    isCastingActive: Boolean = false,
+    onOpenCastQuickActions: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val sheetScrollState = rememberScrollState()
@@ -329,6 +331,8 @@ fun UnifiedPlayerMenuSheet(
                         onOpenBackgroundQueueHub = onOpenBackgroundQueueHub,
                         onOpenGestureSpeedHub = onOpenGestureSpeedHub,
                         onOpenIptvZapperHub = onOpenIptvZapperHub,
+                        isCastingActive = isCastingActive,
+                        onOpenCastQuickActions = onOpenCastQuickActions,
                         onDismiss = onDismiss
                     )
                 }

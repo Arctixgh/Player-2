@@ -395,6 +395,8 @@ internal fun UnifiedToolsTabContent(
     onOpenBackgroundQueueHub: () -> Unit = {},
     onOpenGestureSpeedHub: () -> Unit = {},
     onOpenIptvZapperHub: (() -> Unit)? = null,
+    isCastingActive: Boolean = false,
+    onOpenCastQuickActions: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val isWide = LocalSheetWideLayout.current
@@ -602,6 +604,22 @@ internal fun UnifiedToolsTabContent(
                     onClick = {
                         onDismiss()
                         onOpenIptvZapperHub()
+                    }
+                )
+            )
+        }
+        if (onOpenCastQuickActions != null) {
+            add(
+                UnifiedToolAction(
+                    label = if (isCastingActive) "Cast Controls" else "Cast Quick Sync",
+                    icon = ImageVector.vectorResource(
+                        if (isCastingActive) R.drawable.ic_m_cast_connected else R.drawable.ic_m_cast
+                    ),
+                    active = isCastingActive,
+                    testTag = "tools_open_cast_quick_actions_tile",
+                    onClick = {
+                        onDismiss()
+                        onOpenCastQuickActions()
                     }
                 )
             )

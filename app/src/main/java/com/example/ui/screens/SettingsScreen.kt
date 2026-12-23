@@ -153,6 +153,8 @@ fun SettingsScreen(
     onUpdateCastPreferredProtocol: (CastProtocolPreference) -> Unit = {},
     onUpdateCastDisconnectBehavior: (CastDisconnectBehavior) -> Unit = {},
     onOpenCastDiagnostics: () -> Unit = {},
+    onOpenCastQuickActions: () -> Unit = {},
+    onOpenCastDevicePicker: () -> Unit = {},
     onOpenPlayerCustomizationCategory: (CustomizationCategory) -> Unit = { onOpenPlayerCustomization() },
     onNavigateToOnlineStream: () -> Unit = {},
     onNavigateToIptv: () -> Unit = {},
@@ -618,7 +620,9 @@ fun SettingsScreen(
                     onUpdateCastStopDiscoveryOnClose = onUpdateCastStopDiscoveryOnClose,
                     onUpdateCastPreferredProtocol = onUpdateCastPreferredProtocol,
                     onUpdateCastDisconnectBehavior = onUpdateCastDisconnectBehavior,
-                    onOpenCastDiagnostics = onOpenCastDiagnostics
+                    onOpenCastDiagnostics = onOpenCastDiagnostics,
+                    onOpenCastQuickActions = onOpenCastQuickActions,
+                    onOpenCastDevicePicker = onOpenCastDevicePicker
                 )
 
                 SettingsPage.BACKUP_DIAGNOSTICS -> settingsBackupDiagnosticsSubPage(

@@ -949,10 +949,17 @@ fun MainContent(
     }
     var showBackgroundQueueHub by remember { mutableStateOf(false) }
     var showGestureSpeedHub by remember { mutableStateOf(false) }
+    var showCastQuickActionsHub by remember { mutableStateOf(false) }
+    var showGlobalCastPicker by remember { mutableStateOf(false) }
     LaunchedEffect(isInPiP) {
         if (isInPiP) {
             showBackgroundQueueHub = false
             showGestureSpeedHub = false
+            showCastQuickActionsHub = false
+            if (showGlobalCastPicker) {
+                showGlobalCastPicker = false
+                viewModel.closeCastDevicePicker()
+            }
         }
     }
 
@@ -1557,6 +1564,11 @@ fun MainContent(
                             onUpdateCastPreferredProtocol = { viewModel.updateCastPreferredProtocol(it) },
                             onUpdateCastDisconnectBehavior = { viewModel.updateCastDisconnectBehavior(it) },
                             onOpenCastDiagnostics = { viewModel.openDiagnostics(LogViewerFilter.CAST) },
+                            onOpenCastQuickActions = { showCastQuickActionsHub = true },
+                            onOpenCastDevicePicker = {
+                                viewModel.openCastDevicePicker()
+                                showGlobalCastPicker = true
+                            },
                             onOpenPlayerCustomizationCategory = { category ->
                                 viewModel.openPlayerCustomization(category)
                             },
@@ -1812,6 +1824,60 @@ fun MainContent(
                     }
                 },
                 onDismiss = { showGestureSpeedHub = false }
+            )
+        }
+
+        if (showCastQuickActionsHub && !isInPiP) {
+            com.example.cast.CastQuickActionsSheet(
+                castState = castState,
+                preferredProtocol = settings.resolvedCastProtocolPreference(),
+                disconnectBehavior = settings.resolvedCastDisconnectBehavior(),
+                hasActiveMedia = settingsPlayerState.uri.isNotBlank(),
+                onTogglePlayPause = { viewModel.toggleCastPlayPause() },
+                onSeekBy = { delta -> viewModel.seekCastBy(delta) },
+                onVolumeChange = { vol -> viewModel.setCastVolumePercent(vol) },
+                onSelectPreferredProtocol = { pref -> viewModel.updateCastPreferredProtocol(pref) },
+                onSelectDisconnectBehavior = { behavior -> viewModel.updateCastDisconnectBehavior(behavior) },
+                onRefreshDiscovery = { viewModel.refreshCastDiscovery() },
+                onOpenDevicePicker = {
+                    showCastQuickActionsHub = false
+                    viewModel.openCastDevicePicker()
+                    showGlobalCastPicker = true
+                },
+                onDisconnect = { viewModel.disconnectCast() },
+                onOpenDiagnostics = { viewModel.openDiagnostics(LogViewerFilter.CAST) },
+                onDismiss = { showCastQuickActionsHub = false }
+            )
+        }
+
+        if (showGlobalCastPicker && !isInPiP) {
+            val compatPreview = remember(showGlobalCastPicker, settingsPlayerState.uri, castState.activeDevice) {
+                if (showGlobalCastPicker && settingsPlayerState.uri.isNotBlank()) {
+                    viewModel.evaluateCurrentMediaForCast()
+                } else {
+                    null
+                }
+            }
+            com.example.cast.CastDevicePickerDialog(
+                castState = castState,
+                preferredProtocol = settings.resolvedCastProtocolPreference(),
+                compatibilityResult = compatPreview,
+                mediaTitle = settingsPlayerState.title,
+                onSelectDevice = { dev ->
+                    if (settingsPlayerState.uri.isNotBlank()) {
+                        viewModel.connectAndCastCurrentMedia(dev)
+                    } else {
+                        viewModel.clearCastError()
+                    }
+                },
+                onDisconnect = { viewModel.disconnectCast() },
+                onRefreshDiscovery = { viewModel.refreshCastDiscovery() },
+                onClearError = { viewModel.clearCastError() },
+                onOpenQuickActions = { showCastQuickActionsHub = true },
+                onDismiss = {
+                    showGlobalCastPicker = false
+                    viewModel.closeCastDevicePicker()
+                }
             )
         }
 
@@ -2154,7 +2220,9 @@ private fun PlayerScreenDestination(
         onClearCastError = { viewModel.clearCastError() },
         onResumeLocalFromCastError = {
             viewModel.disconnectCast(com.example.cast.CastDisconnectBehavior.STOP_AND_RESUME_LOCAL)
-        }
+        },
+        onUpdateCastPreferredProtocol = { pref -> viewModel.updateCastPreferredProtocol(pref) },
+        onUpdateCastDisconnectBehavior = { behavior -> viewModel.updateCastDisconnectBehavior(behavior) }
     )
 }
 
