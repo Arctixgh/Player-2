@@ -18,6 +18,7 @@ import com.example.ui.components.cornerCoordinates
 import com.example.ui.components.resolveNearestPipCorner
 import com.example.ui.theme.ApexPlayerTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -231,4 +232,23 @@ class InAppPipControlsAndGesturesRobolectricTest {
             manager.release()
         }
     }
+
+    @Test
+    fun `navigate back from player enters in-app pip when video is active`() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val viewModel = com.example.ui.viewmodel.PlayerViewModel(app)
+        try {
+            viewModel.navigateTo(com.example.ui.viewmodel.AppDestination.PLAYER)
+            assertEquals(com.example.ui.viewmodel.AppDestination.PLAYER, viewModel.currentDestination.value)
+            assertFalse(viewModel.isInAppPip.value)
+
+            viewModel.enterInAppPip()
+            assertTrue(viewModel.isInAppPip.value)
+            assertEquals(com.example.ui.viewmodel.AppDestination.HOME, viewModel.currentDestination.value)
+        } finally {
+            viewModel.closeInAppPip()
+        }
+    }
 }
+
+

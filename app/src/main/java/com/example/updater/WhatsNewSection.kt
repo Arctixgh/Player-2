@@ -86,8 +86,19 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
-            version = "3.54.0",
+            version = "3.55.0",
             tagLabel = "NEW",
+            title = "Auto-Minimize to In-App PiP",
+            summary = "Pressing back from the player minimizes video to floating PiP instantly",
+            highlights = listOf(
+                "Pressing back while watching a video now automatically minimizes playback into the interactive in-app floating PiP window instead of stopping.",
+                "Keep listening and watching your videos seamlessly while browsing the home, library, and settings."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
+            version = "3.54.0",
+            tagLabel = "FEATURE",
             title = "Upgraded Floating PiP",
             summary = "Seek ±10s, corner snapping, resize & tidy landscape bounds",
             highlights = listOf(

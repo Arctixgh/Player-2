@@ -769,6 +769,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     enterMiniAudioPlayer()
                     return true
                 }
+                if (!castManager.isCastingActive() && playerManager.uiState.value.uri.isNotBlank() && playerManager.uiState.value.errorMessage == null) {
+                    enterInAppPip()
+                    return true
+                }
                 cancelAutoPlayCountdown("navigate_back")
                 if (castManager.isCastingActive()) {
                     castManager.disconnect()
