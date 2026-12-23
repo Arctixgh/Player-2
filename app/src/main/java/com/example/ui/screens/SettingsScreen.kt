@@ -90,6 +90,7 @@ import com.example.ui.theme.PrismTheme
 import com.example.ui.theme.PrismVisualStyle
 import com.example.ui.theme.SubtitleFontOption
 import com.example.updater.AppUpdateUiState
+import com.example.updater.WhatsNewCallbacks
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -153,6 +154,8 @@ fun SettingsScreen(
     onUpdateCastDisconnectBehavior: (CastDisconnectBehavior) -> Unit = {},
     onOpenCastDiagnostics: () -> Unit = {},
     onOpenPlayerCustomizationCategory: (CustomizationCategory) -> Unit = { onOpenPlayerCustomization() },
+    onNavigateToOnlineStream: () -> Unit = {},
+    onNavigateToIptv: () -> Unit = {},
     onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -514,7 +517,7 @@ fun SettingsScreen(
                         val updateSummary = if (updateState.isUpdateAvailable && !updateState.latestAvailableVersion.isNullOrBlank()) {
                             "Update available: ${updateState.latestAvailableVersion}"
                         } else {
-                            "Installed: v${BuildConfig.VERSION_NAME}"
+                            "Installed: v${BuildConfig.VERSION_NAME} • What's New"
                         }
                         SettingsGroup(title = "Device & Utilities") {
                             SettingsActionRow(
@@ -633,7 +636,20 @@ fun SettingsScreen(
                     onToggleUpdateNotifications = onToggleUpdateNotifications,
                     onNotifyLatestVersion = onNotifyLatestVersion,
                     onCancelUpdateDownload = onCancelUpdateDownload,
-                    onRestartFreshUpdateDownload = onRestartFreshUpdateDownload
+                    onRestartFreshUpdateDownload = onRestartFreshUpdateDownload,
+                    whatsNewCallbacks = WhatsNewCallbacks(
+                        onOpenFeatureGuide = { showGuideSheet = true },
+                        onOpenOnlineStream = onNavigateToOnlineStream,
+                        onOpenHudSettings = {
+                            onOpenPlayerCustomizationCategory(CustomizationCategory.HUD)
+                        },
+                        onOpenPlayerSettings = {
+                            onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES)
+                        },
+                        onOpenIptv = onNavigateToIptv,
+                        onCheckForUpdates = onCheckForUpdates,
+                        onOpenGitHubReleases = onOpenGitHubReleasePage
+                    )
                 )
             }
         }

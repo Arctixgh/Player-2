@@ -4,22 +4,23 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import com.example.R
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,8 +28,12 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +49,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.model.MediaItemModel
 import com.example.data.model.StreamBookmarkEntity
 import com.example.data.model.WatchHistoryEntity
@@ -109,6 +117,7 @@ fun OnlineStreamScreen(
 ) {
     val colors = PrismTheme.colors
     val clipboard = LocalClipboardManager.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     var streamUrl by remember { mutableStateOf("") }
     var streamTitle by remember { mutableStateOf("") }
@@ -123,7 +132,51 @@ fun OnlineStreamScreen(
     var drmLicenseUrlOrKey by remember { mutableStateOf("") }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
 
+    var clipboardText by remember { mutableStateOf(clipboard.getText()?.text.orEmpty()) }
+    var lastAutoAppliedUrl by remember { mutableStateOf<String?>(null) }
+    var userEditedComposer by remember { mutableStateOf(false) }
+
+    val parsedClipboardStream = remember(clipboardText) {
+        parseClipboardStreamCandidate(clipboardText)
+    }
+
+    LaunchedEffect(Unit) {
+        val latest = clipboard.getText()?.text.orEmpty()
+        if (latest != clipboardText) {
+            clipboardText = latest
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, clipboard) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                clipboardText = clipboard.getText()?.text.orEmpty()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(parsedClipboardStream) {
+        val detected = parsedClipboardStream ?: return@LaunchedEffect
+        val canAutoPopulate = !userEditedComposer && (
+            streamUrl.isBlank() ||
+                (lastAutoAppliedUrl != null && streamUrl == lastAutoAppliedUrl && detected.url != lastAutoAppliedUrl)
+            )
+        if (canAutoPopulate) {
+            streamUrl = detected.url
+            if (streamTitle.isBlank() && detected.suggestedTitle != "Network Stream") {
+                streamTitle = detected.suggestedTitle
+            }
+            lastAutoAppliedUrl = detected.url
+            feedbackMessage = "Detected ${detected.protocolLabel} stream URL from clipboard"
+        }
+    }
+
     val streamHistory = remember(history) { history.filter { it.isStream } }
+    val recentStripEntries = remember(streamHistory) {
+        streamHistory.distinctBy { it.uri }.take(12)
+    }
 
     fun buildHeaders(): Map<String, String> = buildMap {
         putAll(StreamingHttpClientFactory.parseCustomHeaderLines(extraHeadersText))
@@ -132,6 +185,17 @@ fun OnlineStreamScreen(
         if (originHeader.isNotBlank()) put("Origin", originHeader.trim())
         if (cookieHeader.isNotBlank()) put("Cookie", cookieHeader.trim())
         if (authHeader.isNotBlank()) put("Authorization", authHeader.trim())
+    }
+
+    fun launchStreamPlayback(url: String, title: String, headers: Map<String, String> = emptyMap()) {
+        val resolvedTitle = title.trim().ifBlank {
+            com.example.streaming.MediaFormatDetector.inferFriendlyTitleFromUrl(url)
+        }
+        if (onPlayStreamWithDrm != null) {
+            onPlayStreamWithDrm(url, resolvedTitle, headers, null, null)
+        } else {
+            onPlayStream(url, resolvedTitle, headers)
+        }
     }
 
     LazyColumn(
@@ -143,7 +207,7 @@ fun OnlineStreamScreen(
             top = topNavClearance + 4.dp,
             bottom = bottomNavClearance + 24.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             PrismTopBar(
@@ -154,21 +218,33 @@ fun OnlineStreamScreen(
         }
 
         item {
-            val clipText = clipboard.getText()?.text?.orEmpty().orEmpty()
             SmartPastePlayCard(
-                clipboardText = clipText,
-                onPlayClipboard = { url ->
-                    streamUrl = url
-                    val resolvedTitle = url.substringAfterLast("/").substringBefore("?").ifBlank { "Network Stream" }
-                    streamTitle = resolvedTitle
-                    if (onPlayStreamWithDrm != null) {
-                        onPlayStreamWithDrm(url, resolvedTitle, emptyMap(), null, null)
-                    } else {
-                        onPlayStream(url, resolvedTitle, emptyMap())
-                    }
+                clipboardText = clipboardText,
+                onPlayClipboard = { parsed ->
+                    streamUrl = parsed.url
+                    streamTitle = parsed.suggestedTitle
+                    userEditedComposer = true
+                    feedbackMessage = null
+                    launchStreamPlayback(parsed.url, parsed.suggestedTitle)
                 },
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
+        }
+
+        if (recentStripEntries.isNotEmpty()) {
+            item {
+                RecentStreamUrlsStrip(
+                    entries = recentStripEntries,
+                    activeUrl = streamUrl,
+                    onSelectAndReload = { entry ->
+                        streamUrl = entry.uri
+                        streamTitle = entry.title
+                        userEditedComposer = true
+                        feedbackMessage = null
+                        launchStreamPlayback(entry.uri, entry.title)
+                    }
+                )
+            }
         }
 
         // 1. Stream Composer Card
@@ -189,6 +265,7 @@ fun OnlineStreamScreen(
                         value = streamUrl,
                         onValueChange = {
                             streamUrl = it
+                            userEditedComposer = true
                             feedbackMessage = null
                         },
                         placeholder = "https://example.com/stream.m3u8",
@@ -200,9 +277,15 @@ fun OnlineStreamScreen(
                                 if (streamUrl.isNotEmpty()) {
                                     Box(
                                         modifier = Modifier
+                                            .minimumInteractiveComponentSize()
                                             .size(34.dp)
                                             .clip(CircleShape)
-                                            .clickable { streamUrl = "" },
+                                            .clickable {
+                                                streamUrl = ""
+                                                userEditedComposer = true
+                                                feedbackMessage = null
+                                            }
+                                            .testTag("online_clear_url_button"),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
@@ -215,13 +298,25 @@ fun OnlineStreamScreen(
                                 }
                                 Box(
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .size(34.dp)
                                         .clip(CircleShape)
                                         .clickable {
-                                            val clip = clipboard.getText()?.text?.trim().orEmpty()
-                                            if (clip.isNotEmpty()) {
-                                                streamUrl = clip
-                                                feedbackMessage = "URL pasted from clipboard"
+                                            val rawClip = clipboard.getText()?.text.orEmpty()
+                                            clipboardText = rawClip
+                                            val parsed = parseClipboardStreamCandidate(rawClip)
+                                            val resolved = parsed?.url ?: rawClip.trim()
+                                            if (resolved.isNotEmpty()) {
+                                                streamUrl = resolved
+                                                if (streamTitle.isBlank() && parsed != null && parsed.suggestedTitle != "Network Stream") {
+                                                    streamTitle = parsed.suggestedTitle
+                                                }
+                                                userEditedComposer = true
+                                                feedbackMessage = if (parsed != null) {
+                                                    "Pasted ${parsed.protocolLabel} stream URL from clipboard"
+                                                } else {
+                                                    "URL pasted from clipboard"
+                                                }
                                             }
                                         }
                                         .testTag("online_paste_button"),
@@ -609,6 +704,7 @@ private fun StreamEntryRow(
         }
         Box(
             modifier = Modifier
+                .minimumInteractiveComponentSize()
                 .size(38.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onDelete),
@@ -623,3 +719,110 @@ private fun StreamEntryRow(
         }
     }
 }
+
+@Composable
+private fun RecentStreamUrlsStrip(
+    entries: List<WatchHistoryEntity>,
+    activeUrl: String,
+    onSelectAndReload: (WatchHistoryEntity) -> Unit
+) {
+    val colors = PrismTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("recent_stream_urls_section"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_history),
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = "Recent Stream URLs",
+                    color = colors.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = OutfitFontFamily
+                )
+            }
+            Text(
+                text = "Tap to reload",
+                color = colors.textSecondary.copy(alpha = 0.78f),
+                fontSize = 11.sp,
+                fontFamily = OutfitFontFamily
+            )
+        }
+
+        LazyRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("recent_stream_urls_strip"),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            itemsIndexed(
+                items = entries,
+                key = { _, item -> item.uri }
+            ) { index, entry ->
+                val isSelected = activeUrl.trim() == entry.uri.trim()
+                val protocolLabel = remember(entry.uri) { resolveStreamProtocolLabel(entry.uri) }
+                val compactUrl = remember(entry.uri) { formatCompactStreamUrl(entry.uri) }
+                Surface(
+                    onClick = { onSelectAndReload(entry) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isSelected) colors.accentSoft else colors.surfaceElevated,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (isSelected) colors.accent.copy(alpha = 0.72f) else colors.borderSubtle
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .widthIn(min = 136.dp, max = 244.dp)
+                        .testTag("recent_stream_url_chip_$index")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        PrismBadge(
+                            text = protocolLabel,
+                            color = colors.accent,
+                            containerColor = if (isSelected) colors.surfaceElevated else colors.accentSoft
+                        )
+                        Text(
+                            text = compactUrl,
+                            color = if (isSelected) colors.textPrimary else colors.textSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "Reload ${entry.uri}",
+                            tint = colors.accent,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

@@ -50,6 +50,8 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.PrismTheme
 import com.example.updater.AppUpdateUiState
 import com.example.updater.SettingsUpdateSectionCard
+import com.example.updater.WhatsNewCallbacks
+import com.example.updater.WhatsNewRecentUpdatesCard
 
 internal enum class SettingsPage(
     val id: String,
@@ -572,11 +574,15 @@ internal fun LazyListScope.settingsUpdatesSubPage(
     onToggleUpdateNotifications: (Boolean) -> Unit,
     onNotifyLatestVersion: () -> Unit,
     onCancelUpdateDownload: () -> Unit = {},
-    onRestartFreshUpdateDownload: () -> Unit = onStartUpdateDownload
+    onRestartFreshUpdateDownload: () -> Unit = onStartUpdateDownload,
+    whatsNewCallbacks: WhatsNewCallbacks = WhatsNewCallbacks(
+        onCheckForUpdates = onCheckForUpdates,
+        onOpenGitHubReleases = onOpenGitHubReleasePage
+    )
 ) {
     item(key = "subpage_updates") {
         val colors = PrismTheme.colors
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 text = "SOFTWARE UPDATES",
                 color = colors.textMuted,
@@ -595,7 +601,22 @@ internal fun LazyListScope.settingsUpdatesSubPage(
                 onToggleUpdateNotifications = onToggleUpdateNotifications,
                 onNotifyLatestVersion = onNotifyLatestVersion,
                 onCancelDownload = onCancelUpdateDownload,
-                onRestartFreshDownload = onRestartFreshUpdateDownload
+                onRestartFreshDownload = onRestartFreshUpdateDownload,
+                whatsNewCallbacks = whatsNewCallbacks
+            )
+
+            Text(
+                text = "RECENT UPDATES & CHANGELOG",
+                color = colors.textMuted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = JetBrainsMonoFontFamily,
+                letterSpacing = 0.8.sp,
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp)
+            )
+            WhatsNewRecentUpdatesCard(
+                updateState = updateState,
+                callbacks = whatsNewCallbacks
             )
         }
     }

@@ -14,6 +14,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,8 +33,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -916,13 +919,18 @@ fun SettingsUpdateSectionCard(
     onToggleUpdateNotifications: (Boolean) -> Unit = {},
     onNotifyLatestVersion: () -> Unit = {},
     onCancelDownload: () -> Unit = {},
-    onRestartFreshDownload: () -> Unit = onUpdateNow
+    onRestartFreshDownload: () -> Unit = onUpdateNow,
+    whatsNewCallbacks: WhatsNewCallbacks = WhatsNewCallbacks(
+        onCheckForUpdates = onCheckForUpdates,
+        onOpenGitHubReleases = onOpenGitHubReleasePage
+    )
 ) {
     val context = LocalContext.current
     val colors = PrismTheme.colors
     val status = updateState.status
     val isChecking = status is UpdateCheckStatus.Checking
     val isDownloading = status is UpdateCheckStatus.Downloading
+    var showWhatsNewDialog by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     var notificationsAllowed by remember {
@@ -1088,6 +1096,55 @@ fun SettingsUpdateSectionCard(
                         modifier = Modifier.testTag("settings_latest_version_text")
                     )
                 }
+            }
+
+            val currentHighlights = remember(updateState.installedVersionName) {
+                RecentUpdatesCatalog.currentRelease(updateState.installedVersionName)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.accentSoft.copy(alpha = 0.45f))
+                    .border(1.dp, colors.accent.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
+                    .clickable { showWhatsNewDialog = true }
+                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                    .testTag("settings_whats_new_trigger"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Star,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "What's New in v${currentHighlights.version}",
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = OutfitFontFamily,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = currentHighlights.summary,
+                        color = colors.textSecondary,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontFamily = PlusJakartaFontFamily
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Open What's New",
+                    tint = colors.accent,
+                    modifier = Modifier.size(18.dp)
+                )
             }
 
             // Status Message Row & Compact Status Card
@@ -1386,6 +1443,14 @@ fun SettingsUpdateSectionCard(
                 )
             }
         }
+    }
+
+    if (showWhatsNewDialog) {
+        WhatsNewDialog(
+            installedVersionName = updateState.installedVersionName,
+            callbacks = whatsNewCallbacks,
+            onDismiss = { showWhatsNewDialog = false }
+        )
     }
 }
 

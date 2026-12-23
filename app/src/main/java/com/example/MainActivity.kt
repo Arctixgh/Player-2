@@ -1550,6 +1550,12 @@ fun MainContent(
                             onOpenPlayerCustomizationCategory = { category ->
                                 viewModel.openPlayerCustomization(category)
                             },
+                            onNavigateToOnlineStream = {
+                                viewModel.navigateTo(AppDestination.ONLINE)
+                            },
+                            onNavigateToIptv = {
+                                viewModel.navigateTo(AppDestination.IPTV)
+                            },
                             onBack = {
                                 viewModel.navigateBack()
                             }

@@ -1,0 +1,685 @@
+package com.example.updater
+
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
+import com.example.R
+import com.example.ui.components.PrismBadge
+import com.example.ui.components.PrismButton
+import com.example.ui.components.PrismButtonStyle
+import com.example.ui.components.PrismCard
+import com.example.ui.components.PrismDialog
+import com.example.ui.components.PrismDivider
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.PlusJakartaFontFamily
+import com.example.ui.theme.PrismTheme
+
+enum class RecentUpdateActionType(val label: String) {
+    OPEN_FEATURE_GUIDE("Open Guide"),
+    OPEN_ONLINE_STREAM("Try Network Stream"),
+    OPEN_HUD_SETTINGS("HUD Settings"),
+    OPEN_PLAYER_SETTINGS("Player Settings"),
+    OPEN_IPTV("Open Live TV"),
+    CHECK_UPDATES("Check Updates")
+}
+
+data class RecentUpdateRelease(
+    val version: String,
+    val tagLabel: String,
+    val title: String,
+    val summary: String,
+    val highlights: List<String>,
+    val actionType: RecentUpdateActionType
+)
+
+object RecentUpdatesCatalog {
+    val entries: List<RecentUpdateRelease> = listOf(
+        RecentUpdateRelease(
+            version = "3.52.0",
+            tagLabel = "NEW",
+            title = "What's New & Recent Updates",
+            summary = "Interactive release notes right inside Software Updates",
+            highlights = listOf(
+                "Added an interactive What's New timeline showing recently shipped PrismPlay features and fixes.",
+                "Expand any version to read highlights, copy release notes, or jump straight to try the updated feature."
+            ),
+            actionType = RecentUpdateActionType.OPEN_FEATURE_GUIDE
+        ),
+        RecentUpdateRelease(
+            version = "3.51.0",
+            tagLabel = "FEATURE",
+            title = "Smart Stream Composer",
+            summary = "Recent stream URLs strip, clipboard auto-parse & animated badge",
+            highlights = listOf(
+                "Added a horizontal scrolling strip of recent online stream URLs above the composer for one-tap reloading.",
+                "Auto-detects and parses valid stream URLs from your clipboard when opening Network Stream.",
+                "Added smooth fade-in and pulse animation to the Smart Paste-and-Play protocol badge."
+            ),
+            actionType = RecentUpdateActionType.OPEN_ONLINE_STREAM
+        ),
+        RecentUpdateRelease(
+            version = "3.50.3",
+            tagLabel = "FEATURE",
+            title = "Smart Paste-and-Play",
+            summary = "Instant clipboard stream card with protocol badge",
+            highlights = listOf(
+                "Surfaces a one-tap Smart Paste-and-Play card above the composer with automatic HLS, DASH, RTSP, and MP4 detection."
+            ),
+            actionType = RecentUpdateActionType.OPEN_ONLINE_STREAM
+        ),
+        RecentUpdateRelease(
+            version = "3.50.2",
+            tagLabel = "IMPROVED",
+            title = "Direct Standard HUD Controls",
+            summary = "Bottom HUD buttons jump straight to their menu sections",
+            highlights = listOf(
+                "Tapping Audio, Subs, Video, or Tools buttons in the Standard HUD bar now opens directly to the matching tab."
+            ),
+            actionType = RecentUpdateActionType.OPEN_HUD_SETTINGS
+        ),
+        RecentUpdateRelease(
+            version = "3.50.1",
+            tagLabel = "FIX",
+            title = "Gesture, Zoom & Rotation",
+            summary = "Smoother pinch-zoom, HUD auto-hide & orientation switches",
+            highlights = listOf(
+                "Hardened gesture conflict handling, zoom transforms, and flicker-free transitions between portrait and landscape."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
+            version = "3.50.0",
+            tagLabel = "FEATURE",
+            title = "IPTV Quick-Access Strip",
+            summary = "Favorites, Recent, and Resume Last bar in Live TV",
+            highlights = listOf(
+                "Added a compact adaptive quick-access strip for Favorites, Recent channels, and Resume Last across portrait and landscape."
+            ),
+            actionType = RecentUpdateActionType.OPEN_IPTV
+        )
+    )
+
+    fun currentRelease(installedVersion: String = BuildConfig.VERSION_NAME): RecentUpdateRelease {
+        return entries.firstOrNull { it.version == installedVersion } ?: entries.first()
+    }
+
+    fun formatReleaseNotesText(entry: RecentUpdateRelease): String = buildString {
+        appendLine("PrismPlay v${entry.version} — ${entry.title}")
+        entry.highlights.forEach { bullet ->
+            appendLine("• $bullet")
+        }
+    }.trim()
+}
+
+data class WhatsNewCallbacks(
+    val onOpenFeatureGuide: () -> Unit = {},
+    val onOpenOnlineStream: () -> Unit = {},
+    val onOpenHudSettings: () -> Unit = {},
+    val onOpenPlayerSettings: () -> Unit = {},
+    val onOpenIptv: () -> Unit = {},
+    val onCheckForUpdates: () -> Unit = {},
+    val onOpenGitHubReleases: () -> Unit = {}
+)
+
+internal fun dispatchWhatsNewAction(
+    actionType: RecentUpdateActionType,
+    callbacks: WhatsNewCallbacks
+) {
+    when (actionType) {
+        RecentUpdateActionType.OPEN_FEATURE_GUIDE -> callbacks.onOpenFeatureGuide()
+        RecentUpdateActionType.OPEN_ONLINE_STREAM -> callbacks.onOpenOnlineStream()
+        RecentUpdateActionType.OPEN_HUD_SETTINGS -> callbacks.onOpenHudSettings()
+        RecentUpdateActionType.OPEN_PLAYER_SETTINGS -> callbacks.onOpenPlayerSettings()
+        RecentUpdateActionType.OPEN_IPTV -> callbacks.onOpenIptv()
+        RecentUpdateActionType.CHECK_UPDATES -> callbacks.onCheckForUpdates()
+    }
+}
+
+@Composable
+internal fun WhatsNewRecentUpdatesCard(
+    updateState: AppUpdateUiState,
+    callbacks: WhatsNewCallbacks,
+    modifier: Modifier = Modifier
+) {
+    val colors = PrismTheme.colors
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val releases = RecentUpdatesCatalog.entries
+    var expandedVersion by remember(updateState.installedVersionName) {
+        mutableStateOf(RecentUpdatesCatalog.currentRelease(updateState.installedVersionName).version)
+    }
+
+    PrismCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("settings_whats_new_card"),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.accentSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "What's New",
+                                color = colors.textPrimary,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            PrismBadge(
+                                text = "v${updateState.installedVersionName}",
+                                color = colors.accent,
+                                containerColor = colors.accentSoft
+                            )
+                        }
+                        Text(
+                            text = "Recent features & improvements — tap any update to inspect or jump in",
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.surfaceSubtle)
+                        .clickable {
+                            val allNotes = releases.joinToString("\n\n") {
+                                RecentUpdatesCatalog.formatReleaseNotesText(it)
+                            }
+                            clipboard.setText(AnnotatedString(allNotes))
+                            Toast.makeText(context, "Copied recent release notes", Toast.LENGTH_SHORT).show()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .testTag("whats_new_copy_all_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_content_copy),
+                        contentDescription = "Copy all recent release notes",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            if (updateState.isUpdateAvailable && updateState.latestRelease != null) {
+                val remoteRelease = updateState.latestRelease
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.accentSoft.copy(alpha = 0.5f))
+                        .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PrismBadge(
+                            text = "INCOMING v${remoteRelease.versionName}",
+                            color = colors.accent,
+                            containerColor = colors.surfaceElevated
+                        )
+                        Text(
+                            text = remoteRelease.formattedReleaseDate,
+                            color = colors.textSecondary,
+                            fontSize = 11.sp,
+                            fontFamily = JetBrainsMonoFontFamily
+                        )
+                    }
+                    Text(
+                        text = remoteRelease.changelog,
+                        color = colors.textPrimary,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        fontFamily = PlusJakartaFontFamily
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                releases.forEach { entry ->
+                    val isExpanded = expandedVersion == entry.version
+                    val isCurrent = entry.version == updateState.installedVersionName
+                    RecentUpdateAccordionRow(
+                        entry = entry,
+                        isCurrent = isCurrent,
+                        isExpanded = isExpanded,
+                        onToggleExpand = {
+                            expandedVersion = if (isExpanded) "" else entry.version
+                        },
+                        onRunAction = {
+                            dispatchWhatsNewAction(entry.actionType, callbacks)
+                        },
+                        onCopyEntry = {
+                            clipboard.setText(
+                                AnnotatedString(RecentUpdatesCatalog.formatReleaseNotesText(entry))
+                            )
+                            Toast.makeText(
+                                context,
+                                "Copied v${entry.version} release notes",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    )
+                }
+            }
+
+            PrismDivider()
+
+            PrismButton(
+                text = "View All Releases on GitHub",
+                icon = ImageVector.vectorResource(R.drawable.ic_m_open_in_new),
+                style = PrismButtonStyle.TONAL,
+                onClick = callbacks.onOpenGitHubReleases,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("whats_new_github_releases_button")
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecentUpdateAccordionRow(
+    entry: RecentUpdateRelease,
+    isCurrent: Boolean,
+    isExpanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onRunAction: () -> Unit,
+    onCopyEntry: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    val badgeColor = when {
+        isCurrent -> colors.accent
+        entry.tagLabel == "FIX" -> colors.success
+        else -> colors.secondaryAccent
+    }
+    val badgeBg = when {
+        isCurrent -> colors.accentSoft
+        entry.tagLabel == "FIX" -> colors.successSoft
+        else -> colors.secondaryAccent.copy(alpha = 0.16f)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = colors.surfaceSubtle,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isExpanded) colors.accent.copy(alpha = 0.45f) else colors.borderSubtle
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .clickable(onClick = onToggleExpand)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .testTag("whats_new_release_${entry.version}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "v${entry.version}",
+                            color = colors.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = JetBrainsMonoFontFamily
+                        )
+                        PrismBadge(
+                            text = if (isCurrent) "CURRENT" else entry.tagLabel,
+                            color = badgeColor,
+                            containerColor = badgeBg
+                        )
+                    }
+                    Text(
+                        text = entry.title,
+                        color = colors.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = OutfitFontFamily,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!isExpanded) {
+                        Text(
+                            text = entry.summary,
+                            color = colors.textSecondary,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontFamily = PlusJakartaFontFamily
+                        )
+                    }
+                }
+
+                Icon(
+                    imageVector = ImageVector.vectorResource(
+                        if (isExpanded) R.drawable.ic_m_expand_less else R.drawable.ic_m_expand_more
+                    ),
+                    contentDescription = if (isExpanded) "Collapse v${entry.version}" else "Expand v${entry.version}",
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PrismDivider()
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        entry.highlights.forEach { bullet ->
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 6.dp)
+                                        .size(5.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.accent)
+                                )
+                                Text(
+                                    text = bullet,
+                                    color = colors.textSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                    fontFamily = PlusJakartaFontFamily
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PrismButton(
+                            text = entry.actionType.label,
+                            icon = Icons.Default.PlayArrow,
+                            style = PrismButtonStyle.TONAL,
+                            onClick = onRunAction,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("whats_new_action_${entry.version}")
+                        )
+                        PrismButton(
+                            text = "Copy",
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_content_copy),
+                            style = PrismButtonStyle.OUTLINED,
+                            onClick = onCopyEntry,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                            modifier = Modifier.testTag("whats_new_copy_${entry.version}")
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WhatsNewDialog(
+    installedVersionName: String,
+    callbacks: WhatsNewCallbacks,
+    onDismiss: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val current = remember(installedVersionName) {
+        RecentUpdatesCatalog.currentRelease(installedVersionName)
+    }
+
+    PrismDialog(onDismissRequest = onDismiss) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isCompactHeight = maxHeight < 460.dp
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("whats_new_dialog"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.accentSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "What's New",
+                                color = colors.textPrimary,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontFamily = OutfitFontFamily
+                            )
+                            PrismBadge(
+                                text = "v${current.version}",
+                                color = colors.accent,
+                                containerColor = colors.accentSoft
+                            )
+                        }
+                        Text(
+                            text = current.title,
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = if (isCompactHeight) 180.dp else 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    RecentUpdatesCatalog.entries.take(3).forEach { entry ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.surfaceSubtle)
+                                .border(1.dp, colors.borderSubtle, RoundedCornerShape(12.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "v${entry.version}",
+                                    color = colors.accent,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = JetBrainsMonoFontFamily
+                                )
+                                Text(
+                                    text = "• ${entry.title}",
+                                    color = colors.textPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = OutfitFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            entry.highlights.forEach { bullet ->
+                                Text(
+                                    text = "• $bullet",
+                                    color = colors.textSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    fontFamily = PlusJakartaFontFamily
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    PrismButton(
+                        text = "Copy",
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_content_copy),
+                        style = PrismButtonStyle.TONAL,
+                        onClick = {
+                            val summary = RecentUpdatesCatalog.entries.take(3).joinToString("\n\n") {
+                                RecentUpdatesCatalog.formatReleaseNotesText(it)
+                            }
+                            clipboard.setText(AnnotatedString(summary))
+                            Toast.makeText(context, "Copied release notes", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier
+                            .weight(0.85f)
+                            .testTag("whats_new_dialog_copy_button")
+                    )
+                    PrismButton(
+                        text = current.actionType.label,
+                        icon = Icons.Default.PlayArrow,
+                        style = PrismButtonStyle.PRIMARY,
+                        onClick = {
+                            onDismiss()
+                            dispatchWhatsNewAction(current.actionType, callbacks)
+                        },
+                        modifier = Modifier
+                            .weight(1.35f)
+                            .testTag("whats_new_dialog_action_button")
+                    )
+                }
+            }
+        }
+    }
+}
