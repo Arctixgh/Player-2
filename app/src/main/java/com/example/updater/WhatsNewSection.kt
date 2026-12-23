@@ -86,8 +86,19 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
-            version = "3.53.0",
+            version = "3.54.0",
             tagLabel = "NEW",
+            title = "Upgraded Floating PiP",
+            summary = "Seek ±10s, corner snapping, resize & tidy landscape bounds",
+            highlights = listOf(
+                "Added 10-second seek back/forward buttons and left/right double-tap seeking directly inside the in-app floating PiP window.",
+                "Added magnetic corner snapping on drag release, a one-tap Compact/Expanded resize toggle, and tidy bounds across portrait and landscape."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
+            version = "3.53.0",
+            tagLabel = "FEATURE",
             title = "Instant Resume Last Card",
             summary = "One-tap Resume, Restart & Dismiss actions on Home",
             highlights = listOf(

@@ -98,7 +98,7 @@ class WhatsNewUpdatesRobolectricTest {
 
     @Test
     fun `settings update card opens interactive whats new dialog on tap`() {
-        var guideClicks = 0
+        var actionClicks = 0
 
         composeRule.setContent {
             ApexPlayerTheme {
@@ -111,7 +111,7 @@ class WhatsNewUpdatesRobolectricTest {
                     SettingsUpdateSectionCard(
                         updateState = AppUpdateUiState(
                             installedVersionName = RecentUpdatesCatalog.currentRelease().version,
-                            installedVersionCode = 111,
+                            installedVersionCode = BuildConfig.VERSION_CODE,
                             status = UpdateCheckStatus.UpToDate()
                         ),
                         onCheckForUpdates = {},
@@ -119,7 +119,11 @@ class WhatsNewUpdatesRobolectricTest {
                         onOpenReleaseDialog = {},
                         onOpenGitHubReleasePage = {},
                         whatsNewCallbacks = WhatsNewCallbacks(
-                            onOpenFeatureGuide = { guideClicks++ }
+                            onOpenFeatureGuide = { actionClicks++ },
+                            onOpenPlayerSettings = { actionClicks++ },
+                            onOpenOnlineStream = { actionClicks++ },
+                            onOpenHudSettings = { actionClicks++ },
+                            onOpenIptv = { actionClicks++ }
                         )
                     )
                 }
@@ -133,6 +137,6 @@ class WhatsNewUpdatesRobolectricTest {
         composeRule.onNodeWithTag("whats_new_dialog", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("whats_new_dialog_action_button", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
-        assertEquals(1, guideClicks)
+        assertEquals(1, actionClicks)
     }
 }

@@ -1,13 +1,15 @@
 package com.example.ui.components
 
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
-import com.example.R
 import android.graphics.Color as AndroidColor
+import android.graphics.Rect
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,34 +19,35 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,9 +55,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -64,24 +73,116 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
-import android.graphics.Rect
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
+import com.example.R
 import com.example.data.preferences.PipSubtitleStyle
 import com.example.player.ApexPlayerManager
 import com.example.player.PipPlaybackProgressIndicator
 import com.example.player.PipSubtitleOverlayHost
 import com.example.player.PlayerUiState
 import com.example.player.configurePlayerViewSubtitles
+import com.example.player.formatDuration
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlayerPalette
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+enum class PipCorner {
+    TOP_START,
+    TOP_END,
+    BOTTOM_START,
+    BOTTOM_END
+}
+
+enum class PipWindowSizePreset {
+    COMPACT,
+    EXPANDED;
+
+    fun toggled(): PipWindowSizePreset = if (this == COMPACT) EXPANDED else COMPACT
+}
+
+internal fun calculatePipWindowDimensions(
+    containerWidth: Dp,
+    containerHeight: Dp,
+    aspectRatio: Float,
+    sizePreset: PipWindowSizePreset
+): Pair<Dp, Dp> {
+    val safeAspect = aspectRatio.coerceIn(0.75f, 2.4f)
+    val isLandscape = containerWidth > containerHeight
+    if (isLandscape) {
+        val maxHeight = (containerHeight * if (sizePreset == PipWindowSizePreset.EXPANDED) 0.56f else 0.44f)
+            .coerceAtLeast(112.dp)
+        val maxWidth = (containerWidth * if (sizePreset == PipWindowSizePreset.EXPANDED) 0.44f else 0.34f)
+            .coerceIn(192.dp, 340.dp)
+        val preferredWidth = if (sizePreset == PipWindowSizePreset.EXPANDED) 300.dp else 220.dp
+        val clampedWidth = minOf(preferredWidth, maxWidth)
+        val rawHeight = clampedWidth / safeAspect
+        return if (rawHeight > maxHeight) {
+            val fittedHeight = maxHeight
+            val fittedWidth = (fittedHeight * safeAspect).coerceIn(180.dp, maxWidth)
+            fittedWidth to fittedHeight
+        } else {
+            clampedWidth to rawHeight
+        }
+    } else {
+        val maxWidth = (containerWidth - 28.dp).coerceAtLeast(180.dp)
+        val maxHeight = (containerHeight * if (sizePreset == PipWindowSizePreset.EXPANDED) 0.42f else 0.32f)
+            .coerceAtLeast(120.dp)
+        val preferredWidth = if (sizePreset == PipWindowSizePreset.EXPANDED) 304.dp else 212.dp
+        val clampedWidth = minOf(preferredWidth, maxWidth)
+        val rawHeight = clampedWidth / safeAspect
+        return if (rawHeight > maxHeight) {
+            val fittedHeight = maxHeight
+            val fittedWidth = (fittedHeight * safeAspect).coerceIn(180.dp, maxWidth)
+            fittedWidth to fittedHeight
+        } else {
+            clampedWidth to rawHeight
+        }
+    }
+}
+
+internal fun resolveNearestPipCorner(
+    currentX: Float,
+    currentY: Float,
+    dragDeltaX: Float,
+    dragDeltaY: Float,
+    minX: Float,
+    maxX: Float,
+    minY: Float,
+    maxY: Float
+): PipCorner {
+    val projectedX = currentX + dragDeltaX * 0.22f
+    val projectedY = currentY + dragDeltaY * 0.22f
+    val midX = (minX + maxX) * 0.5f
+    val midY = (minY + maxY) * 0.5f
+    val isEnd = projectedX >= midX
+    val isBottom = projectedY >= midY
+    return when {
+        !isBottom && !isEnd -> PipCorner.TOP_START
+        !isBottom && isEnd -> PipCorner.TOP_END
+        isBottom && !isEnd -> PipCorner.BOTTOM_START
+        else -> PipCorner.BOTTOM_END
+    }
+}
+
+internal fun cornerCoordinates(
+    corner: PipCorner,
+    minX: Float,
+    maxX: Float,
+    minY: Float,
+    maxY: Float
+): Pair<Float, Float> = when (corner) {
+    PipCorner.TOP_START -> minX to minY
+    PipCorner.TOP_END -> maxX to minY
+    PipCorner.BOTTOM_START -> minX to maxY
+    PipCorner.BOTTOM_END -> maxX to maxY
+}
+
 /**
- * An interactive, draggable in-app floating Picture-in-Picture window.
- * Allows users to keep watching the current video while browsing and interacting with
- * Home, Library, Playlists, Online Streams, IPTV, and Settings.
+ * Interactive, corner-snapping in-app floating Picture-in-Picture window.
+ * Supports free drag with magnetic corner snap, compact/expanded size toggle,
+ * 10-second seek back/forward controls & double-tap seeking, and tidy landscape bounds.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -94,16 +195,56 @@ fun InAppFloatingPipWindow(
     modifier: Modifier = Modifier,
     pipSubtitleStyle: PipSubtitleStyle = PipSubtitleStyle.DEFAULT,
     nightModeDimAlpha: Float = 0f,
-    onVideoBoundsChanged: ((Rect) -> Unit)? = null
+    onVideoBoundsChanged: ((Rect) -> Unit)? = null,
+    onSeekBy: ((Long) -> Unit)? = null,
+    onPlayPause: (() -> Unit)? = null,
+    renderVideoSurface: Boolean = true
 ) {
     var showControls by remember { mutableStateOf(true) }
-    var userInteractedAt by remember { mutableStateOf(System.currentTimeMillis()) }
+    var userInteractedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var activeCorner by rememberSaveable { mutableStateOf(PipCorner.BOTTOM_END) }
+    var sizePreset by rememberSaveable { mutableStateOf(PipWindowSizePreset.COMPACT) }
+    var seekFeedbackLabel by remember { mutableStateOf<String?>(null) }
+    var seekFeedbackToken by remember { mutableLongStateOf(0L) }
+    var isDragging by remember { mutableStateOf(false) }
+
+    val coroutineScope = rememberCoroutineScope()
+
+    val performPlayPause: () -> Unit = {
+        if (onPlayPause != null) {
+            onPlayPause()
+        } else {
+            playerManager.togglePlayPause()
+        }
+        userInteractedAt = System.currentTimeMillis()
+    }
+
+    val performSeekBy: (Long) -> Unit = { deltaMs ->
+        if (!state.isLiveStream) {
+            if (onSeekBy != null) {
+                onSeekBy(deltaMs)
+            } else {
+                playerManager.seekBy(deltaMs)
+            }
+            seekFeedbackLabel = if (deltaMs < 0L) "« 10s" else "10s »"
+            seekFeedbackToken = System.currentTimeMillis()
+            userInteractedAt = System.currentTimeMillis()
+        }
+    }
 
     // Auto-hide controls after 3 seconds
-    LaunchedEffect(showControls, userInteractedAt, state.isPlaying) {
-        if (showControls && state.isPlaying) {
+    LaunchedEffect(showControls, userInteractedAt, state.isPlaying, isDragging) {
+        if (showControls && state.isPlaying && !isDragging) {
             delay(3000L)
             showControls = false
+        }
+    }
+
+    // Auto-clear transient seek feedback pill
+    LaunchedEffect(seekFeedbackToken) {
+        if (seekFeedbackLabel != null) {
+            delay(850L)
+            seekFeedbackLabel = null
         }
     }
 
@@ -113,60 +254,154 @@ fun InAppFloatingPipWindow(
         val screenHeightPx = with(density) { maxHeight.toPx() }
         val bottomClearancePx = with(density) { bottomClearance.toPx() }
 
-        // Adaptive window sizing based on video aspect ratio
         val rawAspectRatio = if (state.videoWidthPx > 0 && state.videoHeightPx > 0) {
             state.videoWidthPx.toFloat() / state.videoHeightPx.toFloat()
         } else {
-            1.777f // 16:9 fallback
+            1.777f
         }
-        val aspectRatio = rawAspectRatio.coerceIn(0.75f, 2.4f)
+        val (targetWidthDp, targetHeightDp) = calculatePipWindowDimensions(
+            containerWidth = maxWidth,
+            containerHeight = maxHeight,
+            aspectRatio = rawAspectRatio,
+            sizePreset = sizePreset
+        )
 
-        val windowWidthDp = if (maxWidth > 600.dp) 260.dp else 220.dp
-        val windowHeightDp = windowWidthDp / aspectRatio
+        val windowWidthDp by animateDpAsState(
+            targetValue = targetWidthDp,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMedium
+            ),
+            label = "pipWindowWidth"
+        )
+        val windowHeightDp by animateDpAsState(
+            targetValue = targetHeightDp,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMedium
+            ),
+            label = "pipWindowHeight"
+        )
 
-        val windowWidthPx = with(density) { windowWidthDp.toPx() }
-        val windowHeightPx = with(density) { windowHeightDp.toPx() }
+        val targetWidthPx = with(density) { targetWidthDp.toPx() }
+        val targetHeightPx = with(density) { targetHeightDp.toPx() }
 
         val minPaddingPx = with(density) { 14.dp.toPx() }
         val minXPx = minPaddingPx
-        val maxXPx = (screenWidthPx - windowWidthPx - minPaddingPx).coerceAtLeast(minXPx)
-        val minYPx = with(density) { 36.dp.toPx() }
-        val maxYPx = (screenHeightPx - windowHeightPx - bottomClearancePx - minPaddingPx).coerceAtLeast(minYPx)
+        val maxXPx = (screenWidthPx - targetWidthPx - minPaddingPx).coerceAtLeast(minXPx)
+        val minYPx = with(density) { if (maxWidth > maxHeight) 16.dp.toPx() else 36.dp.toPx() }
+        val maxYPx = (screenHeightPx - targetHeightPx - bottomClearancePx - minPaddingPx).coerceAtLeast(minYPx)
 
-        // Default position: bottom-right
-        var offsetX by remember { mutableFloatStateOf(maxXPx) }
-        var offsetY by remember { mutableFloatStateOf(maxYPx) }
+        val initialCoords = remember { cornerCoordinates(activeCorner, minXPx, maxXPx, minYPx, maxYPx) }
+        val offsetXAnim = remember { Animatable(initialCoords.first) }
+        val offsetYAnim = remember { Animatable(initialCoords.second) }
+        var hasInitializedOffset by remember { mutableStateOf(false) }
 
-        // Keep inside bounds if screen size or clearance changes
-        LaunchedEffect(maxXPx, maxYPx) {
-            offsetX = offsetX.coerceIn(minXPx, maxXPx)
-            offsetY = offsetY.coerceIn(minYPx, maxYPx)
+        LaunchedEffect(activeCorner, minXPx, maxXPx, minYPx, maxYPx) {
+            if (isDragging) return@LaunchedEffect
+            val (goalX, goalY) = cornerCoordinates(activeCorner, minXPx, maxXPx, minYPx, maxYPx)
+            if (!hasInitializedOffset) {
+                offsetXAnim.snapTo(goalX)
+                offsetYAnim.snapTo(goalY)
+                hasInitializedOffset = true
+            } else {
+                val snapSpec = spring<Float>(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMedium
+                )
+                launch { offsetXAnim.animateTo(goalX, snapSpec) }
+                launch { offsetYAnim.animateTo(goalY, snapSpec) }
+            }
         }
+
+        val liveWindowWidthPx = with(density) { windowWidthDp.toPx() }
+        var totalDragX by remember { mutableFloatStateOf(0f) }
+        var totalDragY by remember { mutableFloatStateOf(0f) }
 
         Box(
             modifier = Modifier
                 .offset {
                     IntOffset(
-                        x = offsetX.roundToInt(),
-                        y = offsetY.roundToInt()
+                        x = offsetXAnim.value.roundToInt(),
+                        y = offsetYAnim.value.roundToInt()
                     )
                 }
                 .size(width = windowWidthDp, height = windowHeightDp)
                 .shadow(elevation = 16.dp, shape = RoundedCornerShape(16.dp))
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color.Black)
-                .pointerInput(Unit) {
-                    detectDragGestures { change, dragAmount ->
-                        change.consume()
-                        offsetX = (offsetX + dragAmount.x).coerceIn(minXPx, maxXPx)
-                        offsetY = (offsetY + dragAmount.y).coerceIn(minYPx, maxYPx)
-                        showControls = true
-                        userInteractedAt = System.currentTimeMillis()
-                    }
+                .pointerInput(minXPx, maxXPx, minYPx, maxYPx) {
+                    detectDragGestures(
+                        onDragStart = {
+                            isDragging = true
+                            totalDragX = 0f
+                            totalDragY = 0f
+                            showControls = true
+                            userInteractedAt = System.currentTimeMillis()
+                        },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            totalDragX += dragAmount.x
+                            totalDragY += dragAmount.y
+                            coroutineScope.launch {
+                                offsetXAnim.snapTo((offsetXAnim.value + dragAmount.x).coerceIn(minXPx, maxXPx))
+                                offsetYAnim.snapTo((offsetYAnim.value + dragAmount.y).coerceIn(minYPx, maxYPx))
+                            }
+                            userInteractedAt = System.currentTimeMillis()
+                        },
+                        onDragEnd = {
+                            isDragging = false
+                            activeCorner = resolveNearestPipCorner(
+                                currentX = offsetXAnim.value,
+                                currentY = offsetYAnim.value,
+                                dragDeltaX = totalDragX,
+                                dragDeltaY = totalDragY,
+                                minX = minXPx,
+                                maxX = maxXPx,
+                                minY = minYPx,
+                                maxY = maxYPx
+                            )
+                            val (goalX, goalY) = cornerCoordinates(activeCorner, minXPx, maxXPx, minYPx, maxYPx)
+                            coroutineScope.launch {
+                                val snapSpec = spring<Float>(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                                launch { offsetXAnim.animateTo(goalX, snapSpec) }
+                                launch { offsetYAnim.animateTo(goalY, snapSpec) }
+                            }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            activeCorner = resolveNearestPipCorner(
+                                currentX = offsetXAnim.value,
+                                currentY = offsetYAnim.value,
+                                dragDeltaX = 0f,
+                                dragDeltaY = 0f,
+                                minX = minXPx,
+                                maxX = maxXPx,
+                                minY = minYPx,
+                                maxY = maxYPx
+                            )
+                        }
+                    )
                 }
-                .clickable {
-                    showControls = !showControls
-                    userInteractedAt = System.currentTimeMillis()
+                .pointerInput(state.isLiveStream, liveWindowWidthPx) {
+                    detectTapGestures(
+                        onTap = {
+                            showControls = !showControls
+                            userInteractedAt = System.currentTimeMillis()
+                        },
+                        onDoubleTap = { tapOffset ->
+                            if (!state.isLiveStream) {
+                                val deltaMs = if (tapOffset.x < liveWindowWidthPx * 0.5f) -10_000L else 10_000L
+                                performSeekBy(deltaMs)
+                                showControls = true
+                            } else {
+                                performPlayPause()
+                            }
+                        }
+                    )
                 }
                 .onGloballyPositioned { coordinates ->
                     if (onVideoBoundsChanged != null) {
@@ -185,42 +420,43 @@ fun InAppFloatingPipWindow(
                 }
                 .testTag("in_app_pip_window")
         ) {
-            // Video Surface
-            AndroidView(
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        layoutParams = FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                        useController = false
-                        setShutterBackgroundColor(AndroidColor.TRANSPARENT)
-                        player = playerManager.player
+            if (renderVideoSurface) {
+                AndroidView(
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            layoutParams = FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            useController = false
+                            setShutterBackgroundColor(AndroidColor.TRANSPARENT)
+                            player = playerManager.player
+                            configurePlayerViewSubtitles(
+                                subtitleView = subtitleView,
+                                isInPiP = true,
+                                hasBitmapOnlyCues = state.hasBitmapSubtitleCues && state.currentSubtitleText.isBlank(),
+                                pipStyle = pipSubtitleStyle,
+                                context = ctx,
+                                useComposeOverlayInPiP = state.currentSubtitleText.isNotBlank()
+                            )
+                        }
+                    },
+                    update = { pv ->
+                        if (pv.player != playerManager.player) {
+                            pv.player = playerManager.player
+                        }
                         configurePlayerViewSubtitles(
-                            subtitleView = subtitleView,
+                            subtitleView = pv.subtitleView,
                             isInPiP = true,
                             hasBitmapOnlyCues = state.hasBitmapSubtitleCues && state.currentSubtitleText.isBlank(),
                             pipStyle = pipSubtitleStyle,
-                            context = ctx,
+                            context = pv.context,
                             useComposeOverlayInPiP = state.currentSubtitleText.isNotBlank()
                         )
-                    }
-                },
-                update = { pv ->
-                    if (pv.player != playerManager.player) {
-                        pv.player = playerManager.player
-                    }
-                    configurePlayerViewSubtitles(
-                        subtitleView = pv.subtitleView,
-                        isInPiP = true,
-                        hasBitmapOnlyCues = state.hasBitmapSubtitleCues && state.currentSubtitleText.isBlank(),
-                        pipStyle = pipSubtitleStyle,
-                        context = pv.context,
-                        useComposeOverlayInPiP = state.currentSubtitleText.isNotBlank()
-                    )
-                },
-                modifier = Modifier.fillMaxSize()
-            )
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
             // Independent Night Mode low-brightness dimming in floating PiP (beneath subtitles & controls)
             val effectiveDimAlpha = if (!state.isAudioOnlyMode) {
@@ -266,6 +502,32 @@ fun InAppFloatingPipWindow(
                 border = BorderStroke(1.5.dp, PlayerPalette.accent.copy(alpha = 0.55f))
             ) {}
 
+            // Transient seek feedback badge (double-tap or seek button)
+            AnimatedVisibility(
+                visible = seekFeedbackLabel != null,
+                enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.9f),
+                exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.9f),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(PlayerPalette.accent.copy(alpha = 0.92f))
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                        .testTag("in_app_pip_seek_feedback")
+                ) {
+                    Text(
+                        text = seekFeedbackLabel.orEmpty(),
+                        color = Color.Black,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = JetBrainsMonoFontFamily
+                    )
+                }
+            }
+
             // Controls Overlay
             AnimatedVisibility(
                 visible = showControls,
@@ -273,7 +535,7 @@ fun InAppFloatingPipWindow(
                 exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.96f, animationSpec = tween(220)),
                 modifier = Modifier.fillMaxSize()
             ) {
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
@@ -281,96 +543,179 @@ fun InAppFloatingPipWindow(
                                 colors = listOf(
                                     Color.Black.copy(alpha = 0.72f),
                                     Color.Black.copy(alpha = 0.25f),
-                                    Color.Black.copy(alpha = 0.75f)
+                                    Color.Black.copy(alpha = 0.78f)
                                 )
                             )
                         )
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    // Top Bar: Expand (Left) & Close (Right)
+                    // Top Bar: Expand (Left) | Resize + Close (Right)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.65f))
-                                .clickable {
-                                    onExpand()
-                                }
-                                .testTag("in_app_pip_expand"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_open_in_full),
-                                contentDescription = "Expand to fullscreen player",
-                                tint = PlayerPalette.textPrimary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.65f))
-                                .clickable {
-                                    onClose()
-                                }
-                                .testTag("in_app_pip_close"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close floating player",
-                                tint = PlayerPalette.textPrimary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-
-                    // Center: Play / Pause Button
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .align(Alignment.Center)
-                            .clip(CircleShape)
-                            .background(PlayerPalette.accent.copy(alpha = 0.9f))
-                            .clickable {
-                                playerManager.togglePlayPause()
-                                userInteractedAt = System.currentTimeMillis()
-                            }
-                            .testTag("in_app_pip_play_pause"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (state.isPlaying) ImageVector.vectorResource(R.drawable.ic_m_pause) else Icons.Default.PlayArrow,
-                            contentDescription = if (state.isPlaying) "Pause" else "Play",
-                            tint = Color.Black,
-                            modifier = Modifier.size(20.dp)
+                        PipControlIconButton(
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_open_in_full),
+                            contentDescription = "Expand to fullscreen player",
+                            onClick = onExpand,
+                            testTag = "in_app_pip_expand"
                         )
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            PipControlIconButton(
+                                icon = if (sizePreset == PipWindowSizePreset.COMPACT) {
+                                    ImageVector.vectorResource(R.drawable.ic_m_zoom_in)
+                                } else {
+                                    ImageVector.vectorResource(R.drawable.ic_m_zoom_out_map)
+                                },
+                                contentDescription = if (sizePreset == PipWindowSizePreset.COMPACT) {
+                                    "Expand floating window size"
+                                } else {
+                                    "Shrink floating window size"
+                                },
+                                onClick = {
+                                    sizePreset = sizePreset.toggled()
+                                    userInteractedAt = System.currentTimeMillis()
+                                },
+                                testTag = "in_app_pip_resize"
+                            )
+
+                            PipControlIconButton(
+                                icon = Icons.Default.Close,
+                                contentDescription = "Close floating player",
+                                onClick = onClose,
+                                testTag = "in_app_pip_close"
+                            )
+                        }
                     }
 
-                    // Bottom Bar: Stream Title
-                    if (state.title.isNotBlank()) {
+                    // Center Transport Row: [-10s] [Play/Pause] [+10s]
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!state.isLiveStream) {
+                            PipControlIconButton(
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_replay10),
+                                contentDescription = "Seek backward 10 seconds",
+                                containerColor = Color.Black.copy(alpha = 0.62f),
+                                visualSize = 32.dp,
+                                iconSize = 18.dp,
+                                onClick = { performSeekBy(-10_000L) },
+                                testTag = "in_app_pip_seek_back"
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(PlayerPalette.accent.copy(alpha = 0.94f))
+                                .semantics {
+                                    contentDescription = if (state.isPlaying) "Pause" else "Play"
+                                }
+                                .clickable { performPlayPause() }
+                                .testTag("in_app_pip_play_pause"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (state.isPlaying) {
+                                    ImageVector.vectorResource(R.drawable.ic_m_pause)
+                                } else {
+                                    Icons.Default.PlayArrow
+                                },
+                                contentDescription = null,
+                                tint = Color.Black,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        if (!state.isLiveStream) {
+                            PipControlIconButton(
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_forward10),
+                                contentDescription = "Seek forward 10 seconds",
+                                containerColor = Color.Black.copy(alpha = 0.62f),
+                                visualSize = 32.dp,
+                                iconSize = 18.dp,
+                                onClick = { performSeekBy(10_000L) },
+                                testTag = "in_app_pip_seek_forward"
+                            )
+                        }
+                    }
+
+                    // Bottom Bar: Title & compact time / LIVE pill
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = state.title,
+                            text = state.title.ifBlank { "Playing" },
                             color = PlayerPalette.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             fontFamily = OutfitFontFamily,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .fillMaxWidth(0.9f)
+                            modifier = Modifier.weight(1f)
+                        )
+                        val timeText = when {
+                            state.isLiveStream -> "LIVE"
+                            state.durationMs > 0L -> "${formatDuration(state.currentPositionMs)}/${formatDuration(state.durationMs)}"
+                            else -> formatDuration(state.currentPositionMs)
+                        }
+                        Text(
+                            text = timeText,
+                            color = if (state.isLiveStream) PlayerPalette.accent else PlayerPalette.textSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 6.dp)
                         )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PipControlIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    testTag: String,
+    containerColor: Color = Color.Black.copy(alpha = 0.65f),
+    tint: Color = PlayerPalette.textPrimary,
+    visualSize: Dp = 30.dp,
+    iconSize: Dp = 15.dp
+) {
+    Box(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .size(visualSize)
+            .clip(CircleShape)
+            .background(containerColor)
+            .semantics { this.contentDescription = contentDescription }
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(iconSize)
+        )
     }
 }
