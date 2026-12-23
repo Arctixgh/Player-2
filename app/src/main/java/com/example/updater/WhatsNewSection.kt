@@ -86,6 +86,17 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
+            version = "3.66.0",
+            tagLabel = "FEATURE",
+            title = "Unified Hub Access Across Player, Settings & Live TV",
+            summary = "Direct access to PiP & Background Audio Hub, Gestures & Speed Hub, and EPG & Zapper Hub",
+            highlights = listOf(
+                "Wired PiP & Background Audio Hub into Player Tools, Settings, Mini Audio Bar, Audio-Only quick controls, and Floating In-App PiP.",
+                "Added Gestures & Speed Hub in Player Tools & Settings, plus 1-tap EPG & Zapper Hub in IPTV Studio and Live TV player tools."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
             version = "3.65.0",
             tagLabel = "FEATURE",
             title = "Multi-Window PiP & Background Audio Queue Hub",

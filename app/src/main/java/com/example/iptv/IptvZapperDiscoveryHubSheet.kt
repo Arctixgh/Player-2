@@ -16,11 +16,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,10 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.IptvChannelEntity
-import com.example.ui.components.PrismBadge
+import com.example.data.model.IptvEpgProgramEntity
 import com.example.ui.components.PrismBottomSheet
-import com.example.ui.components.PrismButton
-import com.example.ui.components.PrismButtonStyle
 import com.example.ui.components.PrismCard
 import com.example.ui.components.PrismTextField
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -54,28 +51,41 @@ import com.example.ui.theme.PrismTheme
 @Composable
 fun IptvZapperDiscoveryHubSheet(
     channels: List<IptvChannelEntity>,
-    favorites: List<String>,
-    recentChannels: List<IptvChannelEntity>,
+    favoriteStreamUrls: Set<String>,
+    recentStreamUrls: Set<String>,
+    epgByTvgId: Map<String, List<IptvEpgProgramEntity>> = emptyMap(),
+    darkSurface: Boolean = false,
     onSelectChannel: (IptvChannelEntity) -> Unit,
-    onToggleFavorite: (String) -> Unit,
+    onToggleFavorite: (IptvChannelEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = PrismTheme.colors
+    val titleColor = if (darkSurface) com.example.ui.theme.PlayerPalette.textPrimary else colors.textPrimary
+    val secondaryColor = if (darkSurface) com.example.ui.theme.PlayerPalette.textSecondary else colors.textSecondary
+    val mutedColor = if (darkSurface) com.example.ui.theme.PlayerPalette.textMuted else colors.textMuted
+    val cardColor = if (darkSurface) com.example.ui.theme.PlayerPalette.surfaceElevated else colors.surfaceSubtle
+    val borderColor = if (darkSurface) com.example.ui.theme.PlayerPalette.border else colors.borderSubtle
+    val accentColor = if (darkSurface) com.example.ui.theme.PlayerPalette.accent else colors.accent
+    val accentSoftColor = if (darkSurface) com.example.ui.theme.PlayerPalette.accentSoft else colors.accentSoft
+
     val scrollState = rememberScrollState()
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
+    val nowMs = remember(channels.size) { System.currentTimeMillis() }
 
     val categories = remember(channels) {
-        listOf("All", "Favorites", "Recent") + channels.map { it.groupTitle }.distinct().filter { it.isNotBlank() }
+        listOf("All", "Favorites", "Recent") + channels.map { it.groupTitle }.distinct().filter { it.isNotBlank() }.take(18)
     }
 
-    val filteredChannels = remember(channels, favorites, recentChannels, searchQuery, selectedCategory) {
+    val filteredChannels = remember(channels, favoriteStreamUrls, recentStreamUrls, searchQuery, selectedCategory) {
         channels.filter { ch ->
-            val matchQuery = searchQuery.isBlank() || ch.name.contains(searchQuery, ignoreCase = true) || ch.groupTitle.contains(searchQuery, ignoreCase = true)
+            val matchQuery = searchQuery.isBlank() ||
+                ch.name.contains(searchQuery, ignoreCase = true) ||
+                ch.groupTitle.contains(searchQuery, ignoreCase = true)
             val matchCategory = when (selectedCategory) {
                 "All" -> true
-                "Favorites" -> favorites.contains(ch.channelKey)
-                "Recent" -> recentChannels.any { it.channelKey == ch.channelKey }
+                "Favorites" -> ch.streamUrl in favoriteStreamUrls
+                "Recent" -> ch.streamUrl in recentStreamUrls
                 else -> ch.groupTitle.equals(selectedCategory, ignoreCase = true)
             }
             matchQuery && matchCategory
@@ -86,7 +96,7 @@ fun IptvZapperDiscoveryHubSheet(
         title = "EPG & Zapper Hub",
         subtitle = "1-tap quick channel zapping, favorites & live EPG discovery",
         onDismiss = onDismiss,
-        darkSurface = true,
+        darkSurface = darkSurface,
         scrollable = true,
         scrollState = scrollState
     ) {
@@ -96,16 +106,14 @@ fun IptvZapperDiscoveryHubSheet(
                 .testTag("iptv_zapper_discovery_hub_sheet"),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Search Bar
             PrismTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 placeholder = "Search live channels or groups...",
-                darkSurface = true,
+                darkSurface = darkSurface,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Category Chips
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -117,19 +125,19 @@ fun IptvZapperDiscoveryHubSheet(
                     Surface(
                         onClick = { selectedCategory = cat },
                         modifier = Modifier
-                            .heightIn(min = 40.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("zapper_category_$cat"),
                         shape = RoundedCornerShape(10.dp),
-                        color = if (selected) colors.accentSoft else colors.surfaceSubtle,
-                        border = BorderStroke(1.dp, if (selected) colors.accent else colors.borderSubtle)
+                        color = if (selected) accentSoftColor else cardColor,
+                        border = BorderStroke(1.dp, if (selected) accentColor else borderColor)
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = cat,
-                                color = if (selected) colors.accent else colors.textPrimary,
+                                color = if (selected) accentColor else titleColor,
                                 fontSize = 12.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 fontFamily = OutfitFontFamily
@@ -139,21 +147,36 @@ fun IptvZapperDiscoveryHubSheet(
                 }
             }
 
-            // Channel List
-            com.example.player.PlayerSheetSectionLabel("Channels (${filteredChannels.size})")
+            Text(
+                text = "CHANNELS (${filteredChannels.size})",
+                color = mutedColor,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = JetBrainsMonoFontFamily
+            )
+
             if (filteredChannels.isEmpty()) {
-                PrismCard {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = cardColor,
+                    border = BorderStroke(1.dp, borderColor),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Text(
                         text = "No channels match your current filter.",
-                        color = colors.textSecondary,
+                        color = secondaryColor,
                         fontSize = 13.sp,
-                        fontFamily = PlusJakartaFontFamily
+                        fontFamily = PlusJakartaFontFamily,
+                        modifier = Modifier.padding(14.dp)
                     )
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    filteredChannels.take(30).forEach { channel ->
-                        val isFav = favorites.contains(channel.channelKey)
+                    filteredChannels.take(40).forEach { channel ->
+                        val isFav = channel.streamUrl in favoriteStreamUrls
+                        val epgInfo = remember(channel.tvgId, epgByTvgId, nowMs) {
+                            IptvZapperLogic.resolveEpgForChannel(channel, epgByTvgId, nowMs)
+                        }
                         Surface(
                             onClick = {
                                 onSelectChannel(channel)
@@ -161,15 +184,16 @@ fun IptvZapperDiscoveryHubSheet(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 52.dp)
                                 .testTag("zapper_channel_${channel.id}"),
                             shape = RoundedCornerShape(12.dp),
-                            color = colors.surfaceSubtle,
-                            border = BorderStroke(1.dp, colors.borderSubtle)
+                            color = cardColor,
+                            border = BorderStroke(1.dp, borderColor)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(12.dp),
+                                    .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
@@ -177,48 +201,52 @@ fun IptvZapperDiscoveryHubSheet(
                                     modifier = Modifier
                                         .size(36.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(colors.accentSoft),
+                                        .background(accentSoftColor),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = ImageVector.vectorResource(R.drawable.ic_m_live_tv),
                                         contentDescription = null,
-                                        tint = colors.accent,
+                                        tint = accentColor,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = channel.name,
-                                        color = colors.textPrimary,
+                                        color = titleColor,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         fontFamily = OutfitFontFamily,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    val subText = epgInfo.nowNext.current?.title?.let { "Now: $it" }
+                                        ?: channel.groupTitle.ifBlank { "Live TV" }
                                     Text(
-                                        text = channel.groupTitle.ifBlank { "Live TV" },
-                                        color = colors.textSecondary,
+                                        text = subText,
+                                        color = secondaryColor,
                                         fontSize = 11.sp,
                                         fontFamily = PlusJakartaFontFamily,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Surface(
-                                    onClick = { onToggleFavorite(channel.channelKey) },
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .testTag("zapper_fav_${channel.id}"),
-                                    shape = CircleShape,
-                                    color = if (isFav) colors.accentSoft else colors.surfaceElevated
+                                IconButton(
+                                    onClick = { onToggleFavorite(channel) },
+                                    modifier = Modifier.testTag("zapper_fav_${channel.id}")
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isFav) accentSoftColor else cardColor),
+                                        contentAlignment = Alignment.Center
+                                    ) {
                                         Icon(
                                             imageVector = Icons.Default.Star,
-                                            contentDescription = "Favorite",
-                                            tint = if (isFav) colors.accent else colors.textSecondary,
+                                            contentDescription = if (isFav) "Remove favorite" else "Favorite channel",
+                                            tint = if (isFav) accentColor else secondaryColor,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }

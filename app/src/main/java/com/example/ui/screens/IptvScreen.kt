@@ -368,6 +368,7 @@ fun IptvScreen(
     var deletePlaylistTarget by remember { mutableStateOf<IptvPlaylistEntity?>(null) }
     var epgConfigPlaylist by remember { mutableStateOf<IptvPlaylistEntity?>(null) }
     var detailChannel by remember { mutableStateOf<IptvChannelEntity?>(null) }
+    var showZapperHub by remember { mutableStateOf(false) }
 
     val exportM3uLinksLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -674,7 +675,8 @@ fun IptvScreen(
                                     } else {
                                         IptvViewMode.COMPACT
                                     }
-                                }
+                                },
+                                onOpenZapperHub = { showZapperHub = true }
                             )
                         }
 
@@ -1221,6 +1223,20 @@ fun IptvScreen(
             onPlay = { controller.playChannel(ch, filteredChannels) },
             onToggleFavorite = { controller.toggleFavorite(ch) },
             onDismiss = { detailChannel = null }
+        )
+    }
+
+    if (showZapperHub) {
+        val recentUrls = remember(recentChannels) { recentChannels.map { it.streamUrl }.toSet() }
+        com.example.iptv.IptvZapperDiscoveryHubSheet(
+            channels = scopedChannels,
+            favoriteStreamUrls = favoriteUrls,
+            recentStreamUrls = recentUrls,
+            epgByTvgId = epgByTvgId,
+            darkSurface = false,
+            onSelectChannel = { ch -> controller.playChannel(ch, scopedChannels) },
+            onToggleFavorite = { ch -> controller.toggleFavorite(ch) },
+            onDismiss = { showZapperHub = false }
         )
     }
 }
@@ -1798,7 +1814,8 @@ private fun IptvFilterAndSearchConsole(
     onToggleSortMenu: (Boolean) -> Unit,
     onSelectSortMode: (IptvChannelSort) -> Unit,
     viewMode: IptvViewMode,
-    onToggleViewMode: () -> Unit
+    onToggleViewMode: () -> Unit,
+    onOpenZapperHub: () -> Unit = {}
 ) {
     val colors = PrismTheme.colors
 
@@ -1824,6 +1841,39 @@ private fun IptvFilterAndSearchConsole(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (totalScopedChannels > 0) {
+                    Surface(
+                        onClick = onOpenZapperHub,
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.accentSoft,
+                        border = BorderStroke(1.dp, colors.accent),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 48.dp)
+                            .testTag("iptv_open_zapper_hub_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_live_tv),
+                                contentDescription = "Open EPG and Zapper Hub",
+                                tint = colors.accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Zapper Hub",
+                                color = colors.accent,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
                 // Favorites Toggle Pill
                 Surface(
                     onClick = onToggleFavoritesOnly,

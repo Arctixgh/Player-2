@@ -190,6 +190,9 @@ fun UnifiedPlayerMenuSheet(
     onResetSleepTimer: () -> Unit,
     onCancelSleepTimer: () -> Unit,
     onJumpToTimestamp: (Long) -> Unit,
+    onOpenBackgroundQueueHub: () -> Unit = {},
+    onOpenGestureSpeedHub: () -> Unit = {},
+    onOpenIptvZapperHub: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val sheetScrollState = rememberScrollState()
@@ -323,6 +326,9 @@ fun UnifiedPlayerMenuSheet(
                         onResetSleepTimer = onResetSleepTimer,
                         onCancelSleepTimer = onCancelSleepTimer,
                         onJumpToTimestamp = onJumpToTimestamp,
+                        onOpenBackgroundQueueHub = onOpenBackgroundQueueHub,
+                        onOpenGestureSpeedHub = onOpenGestureSpeedHub,
+                        onOpenIptvZapperHub = onOpenIptvZapperHub,
                         onDismiss = onDismiss
                     )
                 }

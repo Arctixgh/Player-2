@@ -198,7 +198,8 @@ fun InAppFloatingPipWindow(
     onVideoBoundsChanged: ((Rect) -> Unit)? = null,
     onSeekBy: ((Long) -> Unit)? = null,
     onPlayPause: (() -> Unit)? = null,
-    renderVideoSurface: Boolean = true
+    renderVideoSurface: Boolean = true,
+    onOpenQueueHub: (() -> Unit)? = null
 ) {
     var showControls by remember { mutableStateOf(true) }
     var userInteractedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -567,6 +568,18 @@ fun InAppFloatingPipWindow(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
+                            if (onOpenQueueHub != null) {
+                                PipControlIconButton(
+                                    icon = ImageVector.vectorResource(R.drawable.ic_m_queue_music),
+                                    contentDescription = "Open PiP & background queue hub",
+                                    onClick = {
+                                        onOpenQueueHub()
+                                        userInteractedAt = System.currentTimeMillis()
+                                    },
+                                    testTag = "in_app_pip_queue_hub"
+                                )
+                            }
+
                             PipControlIconButton(
                                 icon = if (sizePreset == PipWindowSizePreset.COMPACT) {
                                     ImageVector.vectorResource(R.drawable.ic_m_zoom_in)

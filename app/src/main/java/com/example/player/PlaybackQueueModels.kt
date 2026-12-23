@@ -190,6 +190,25 @@ object PlaybackQueueLogic {
         return state.copy(items = keep, autoPlayCountdown = null)
     }
 
+    fun shuffleUpcoming(
+        state: PlaybackQueueState,
+        random: kotlin.random.Random = kotlin.random.Random.Default
+    ): PlaybackQueueState {
+        if (state.currentIndex !in state.items.indices) return state
+        val upcomingStart = state.currentIndex + 1
+        if (upcomingStart >= state.items.size - 1) return state
+        val prefix = state.items.subList(0, upcomingStart).toList()
+        val upcoming = state.items.subList(upcomingStart, state.items.size).toMutableList()
+        upcoming.shuffle(random)
+        val rebuilt = prefix + upcoming
+        val updatedCountdown = state.autoPlayCountdown?.let { countdown ->
+            rebuilt.getOrNull(upcomingStart)?.let { newNext ->
+                countdown.copy(nextItem = newNext, nextIndex = upcomingStart)
+            }
+        }
+        return state.copy(items = rebuilt, autoPlayCountdown = updatedCountdown)
+    }
+
     fun appendItems(
         state: PlaybackQueueState,
         newItems: List<MediaItemModel>,

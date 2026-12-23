@@ -156,6 +156,8 @@ fun SettingsScreen(
     onOpenPlayerCustomizationCategory: (CustomizationCategory) -> Unit = { onOpenPlayerCustomization() },
     onNavigateToOnlineStream: () -> Unit = {},
     onNavigateToIptv: () -> Unit = {},
+    onOpenBackgroundQueueHub: () -> Unit = {},
+    onOpenGestureSpeedHub: () -> Unit = {},
     onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -468,6 +470,26 @@ fun SettingsScreen(
                                 accentSoft = colors.successSoft,
                                 onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.AUDIO) },
                                 testTag = "settings_audio_category_row"
+                            )
+                            PrismDivider()
+                            SettingsActionRow(
+                                title = "PiP & Background Audio Hub",
+                                subtitle = "Floating PiP controls, background audio mode & Up Next queue",
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_picture_in_picture_alt),
+                                accent = colors.accent,
+                                accentSoft = colors.accentSoft,
+                                onClick = onOpenBackgroundQueueHub,
+                                testTag = "settings_pip_bg_queue_row"
+                            )
+                            PrismDivider()
+                            SettingsActionRow(
+                                title = "Gestures & Speed Hub",
+                                subtitle = "1-tap playback speed presets, seek step & touch sensitivity",
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_speed),
+                                accent = colors.secondaryAccent,
+                                accentSoft = colors.secondaryAccent.copy(alpha = 0.16f),
+                                onClick = onOpenGestureSpeedHub,
+                                testTag = "settings_gesture_speed_hub_row"
                             )
                         }
                     }

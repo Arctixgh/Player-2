@@ -136,7 +136,8 @@ internal fun MiniAudioPlayerBar(
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenQueueHub: (() -> Unit)? = null
 ) {
     val colors = PrismTheme.colors
     val progressTarget = if (playerState.durationMs > 0L) {
@@ -260,6 +261,20 @@ internal fun MiniAudioPlayerBar(
                             tint = colors.accent,
                             modifier = Modifier.size(24.dp)
                         )
+                    }
+
+                    if (onOpenQueueHub != null) {
+                        IconButton(
+                            onClick = onOpenQueueHub,
+                            modifier = Modifier.testTag("mini_audio_queue_hub_button")
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_queue_music),
+                                contentDescription = "Background queue and PiP hub",
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
                     }
 
                     IconButton(

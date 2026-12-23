@@ -392,6 +392,9 @@ internal fun UnifiedToolsTabContent(
     onResetSleepTimer: () -> Unit,
     onCancelSleepTimer: () -> Unit,
     onJumpToTimestamp: (Long) -> Unit,
+    onOpenBackgroundQueueHub: () -> Unit = {},
+    onOpenGestureSpeedHub: () -> Unit = {},
+    onOpenIptvZapperHub: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val isWide = LocalSheetWideLayout.current
@@ -561,6 +564,44 @@ internal fun UnifiedToolsTabContent(
                     onClick = {
                         onDismiss()
                         onOpenCustomizationCenter()
+                    }
+                )
+            )
+        }
+        add(
+            UnifiedToolAction(
+                label = "PiP & Bg Queue",
+                icon = ImageVector.vectorResource(R.drawable.ic_m_picture_in_picture_alt),
+                active = false,
+                testTag = "tools_open_pip_bg_queue_tile",
+                onClick = {
+                    onDismiss()
+                    onOpenBackgroundQueueHub()
+                }
+            )
+        )
+        add(
+            UnifiedToolAction(
+                label = "Gestures & Speed",
+                icon = ImageVector.vectorResource(R.drawable.ic_m_touch_app),
+                active = false,
+                testTag = "tools_open_gesture_speed_hub_tile",
+                onClick = {
+                    onDismiss()
+                    onOpenGestureSpeedHub()
+                }
+            )
+        )
+        if (state.isIptvLiveSession && onOpenIptvZapperHub != null) {
+            add(
+                UnifiedToolAction(
+                    label = "Zapper Hub",
+                    icon = ImageVector.vectorResource(R.drawable.ic_m_live_tv),
+                    active = true,
+                    testTag = "tools_open_iptv_zapper_hub_tile",
+                    onClick = {
+                        onDismiss()
+                        onOpenIptvZapperHub()
                     }
                 )
             )

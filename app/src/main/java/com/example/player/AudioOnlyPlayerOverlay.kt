@@ -501,7 +501,8 @@ internal fun AudioOnlyQuickControlsOverlay(
     onCycleSleepTimer: () -> Unit,
     onCycleRepeat: () -> Unit,
     onMinimizeToMiniBar: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenQueueHub: (() -> Unit)? = null
 ) {
     if (!visible) return
 
@@ -547,6 +548,16 @@ internal fun AudioOnlyQuickControlsOverlay(
                     onClick = onCycleRepeat,
                     testTag = "audio_quick_repeat"
                 )
+                if (onOpenQueueHub != null) {
+                    QuickAudioActionChip(
+                        icon = ImageVector.vectorResource(R.drawable.ic_m_queue_music),
+                        label = "Hub",
+                        contentDescription = "Open PiP and background queue hub",
+                        active = false,
+                        onClick = onOpenQueueHub,
+                        testTag = "audio_quick_queue_hub"
+                    )
+                }
                 QuickAudioActionChip(
                     icon = ImageVector.vectorResource(R.drawable.ic_m_expand_more),
                     label = "Mini",

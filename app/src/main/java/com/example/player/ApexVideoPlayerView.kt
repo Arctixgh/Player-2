@@ -212,6 +212,7 @@ fun ApexVideoPlayerView(
     onClearCastError: () -> Unit = {},
     onResumeLocalFromCastError: () -> Unit = onDisconnectCast,
     onMinimizeToMiniAudio: () -> Unit = {},
+    onOpenBackgroundQueueHub: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -250,6 +251,8 @@ fun ApexVideoPlayerView(
     var showChannelBrowser by remember { mutableStateOf(false) }
     var showLiveEpgOverlay by remember { mutableStateOf(false) }
     var showChannelInfoOverlay by remember { mutableStateOf(false) }
+    var showGestureSpeedHub by remember { mutableStateOf(false) }
+    var showIptvZapperHub by remember { mutableStateOf(false) }
     var showCastPicker by remember { mutableStateOf(false) }
     fun openCastPickerSheet() {
         showCastPicker = true
@@ -275,6 +278,7 @@ fun ApexVideoPlayerView(
             showChannelBrowser = false
             showLiveEpgOverlay = false
             showChannelInfoOverlay = false
+            showIptvZapperHub = false
         }
     }
     val allowChannelInfoBanner = settings.isHudControlVisible(HudControlId.IPTV_CHANNEL_INFO_OVERLAY)
@@ -354,6 +358,8 @@ fun ApexVideoPlayerView(
         showQueueDrawer ||
         showChannelBrowser ||
         showLiveEpgOverlay ||
+        showGestureSpeedHub ||
+        showIptvZapperHub ||
         showCastPicker
 
     var walkthroughController by remember { mutableStateOf<WalkthroughSessionController?>(null) }
@@ -1663,6 +1669,10 @@ fun ApexVideoPlayerView(
                 },
                 onMinimizeToMiniBar = {
                     onMinimizeToMiniAudio()
+                },
+                onOpenQueueHub = {
+                    onOpenBackgroundQueueHub()
+                    resetAutoHideTimer()
                 }
             )
 
@@ -2095,8 +2105,83 @@ fun ApexVideoPlayerView(
                         onResetSleepTimer = { playerManager.resetSleepTimer() },
                         onCancelSleepTimer = { playerManager.cancelSleepTimer() },
                         onJumpToTimestamp = { playerManager.seekTo(it) },
+                        onOpenBackgroundQueueHub = {
+                            onOpenBackgroundQueueHub()
+                            resetAutoHideTimer()
+                        },
+                        onOpenGestureSpeedHub = {
+                            showGestureSpeedHub = true
+                            resetAutoHideTimer()
+                        },
+                        onOpenIptvZapperHub = if (isIptvLiveActive) {
+                            {
+                                showIptvZapperHub = true
+                                resetAutoHideTimer()
+                            }
+                        } else null,
                         onDismiss = {
                             activeMenuTab = null
+                            resetAutoHideTimer()
+                        }
+                    )
+                }
+
+                PlayerOverlayFadeHost(visible = showGestureSpeedHub) {
+                    PlayerGestureSpeedHubSheet(
+                        settings = settings,
+                        currentSpeed = state.playbackSpeed,
+                        onSelectSpeed = { speed ->
+                            playerManager.setPlaybackSpeed(speed)
+                            customizationCallbacks.onUpdateDefaultSpeed(speed)
+                            resetAutoHideTimer()
+                        },
+                        onUpdateSeekDuration = { sec ->
+                            customizationCallbacks.onUpdateSeekDuration(sec)
+                            resetAutoHideTimer()
+                        },
+                        onUpdateGestureSensitivity = { sensitivity ->
+                            customizationCallbacks.onUpdateGestureSensitivity(sensitivity)
+                            resetAutoHideTimer()
+                        },
+                        onToggleGestureSetting = { key, enabled ->
+                            when (key) {
+                                "double_tap" -> customizationCallbacks.onUpdateDoubleTapGesture(enabled)
+                                "brightness" -> customizationCallbacks.onUpdateBrightnessGesture(enabled)
+                                "volume" -> customizationCallbacks.onUpdateVolumeGesture(enabled)
+                                "zoom" -> customizationCallbacks.onUpdatePinchZoomGesture(enabled)
+                            }
+                            resetAutoHideTimer()
+                        },
+                        onDismiss = {
+                            showGestureSpeedHub = false
+                            resetAutoHideTimer()
+                        }
+                    )
+                }
+
+                PlayerOverlayFadeHost(visible = showIptvZapperHub && isIptvLiveActive) {
+                    val zapperFavUrls = remember(iptvFavorites) {
+                        iptvFavorites.map { it.streamUrl }.toSet()
+                    }
+                    val zapperRecentUrls = remember(iptvRecentChannels) {
+                        iptvRecentChannels.map { it.streamUrl }.toSet()
+                    }
+                    com.example.iptv.IptvZapperDiscoveryHubSheet(
+                        channels = iptvAllChannels,
+                        favoriteStreamUrls = zapperFavUrls,
+                        recentStreamUrls = zapperRecentUrls,
+                        epgByTvgId = iptvEpgByTvgId,
+                        darkSurface = true,
+                        onSelectChannel = { channel ->
+                            onIptvSelectChannel(channel, iptvAllChannels)
+                            resetAutoHideTimer()
+                        },
+                        onToggleFavorite = { channel ->
+                            onIptvToggleFavorite(channel)
+                            resetAutoHideTimer()
+                        },
+                        onDismiss = {
+                            showIptvZapperHub = false
                             resetAutoHideTimer()
                         }
                     )

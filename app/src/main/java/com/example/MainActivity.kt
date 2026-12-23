@@ -947,6 +947,14 @@ fun MainContent(
     val remoteM3uPlaylistCount = remember(iptvPlaylists) {
         iptvPlaylists.count { it.sourceType == com.example.data.model.IptvSourceType.REMOTE_URL }
     }
+    var showBackgroundQueueHub by remember { mutableStateOf(false) }
+    var showGestureSpeedHub by remember { mutableStateOf(false) }
+    LaunchedEffect(isInPiP) {
+        if (isInPiP) {
+            showBackgroundQueueHub = false
+            showGestureSpeedHub = false
+        }
+    }
 
     val saveableStateHolder = rememberSaveableStateHolder()
     val context = LocalContext.current
@@ -1558,6 +1566,12 @@ fun MainContent(
                             onNavigateToIptv = {
                                 viewModel.navigateTo(AppDestination.IPTV)
                             },
+                            onOpenBackgroundQueueHub = {
+                                showBackgroundQueueHub = true
+                            },
+                            onOpenGestureSpeedHub = {
+                                showGestureSpeedHub = true
+                            },
                             onBack = {
                                 viewModel.navigateBack()
                             }
@@ -1680,6 +1694,9 @@ fun MainContent(
                             settings = settings,
                             isInPiP = isInPiP,
                             onEnterPiP = onEnterPiP,
+                            onOpenBackgroundQueueHub = {
+                                showBackgroundQueueHub = true
+                            },
                             onVideoBoundsChanged = onVideoBoundsChanged
                         )
                     }
@@ -1713,6 +1730,7 @@ fun MainContent(
                 pipSubtitleStyle = settings.toPipSubtitleStyle(),
                 nightModeDimAlpha = pipNightModeDimAlpha,
                 bottomClearance = bottomNavClearance,
+                onOpenQueueHub = { showBackgroundQueueHub = true },
                 onVideoBoundsChanged = onVideoBoundsChanged
             )
         }
@@ -1726,9 +1744,76 @@ fun MainContent(
             onExpand = { viewModel.expandFromMiniAudioPlayer() },
             onPlayPause = { viewModel.playerManager.togglePlayPause() },
             onSkipNext = { viewModel.playNextInQueue() },
+            onOpenQueueHub = { showBackgroundQueueHub = true },
             onClose = { viewModel.closeMiniAudioPlayer() },
             modifier = Modifier.align(Alignment.BottomCenter)
         )
+
+        if (showBackgroundQueueHub && !isInPiP) {
+            com.example.player.BackgroundAudioQueueManagerHubSheet(
+                settings = settings,
+                playerState = settingsPlayerState,
+                queueState = queueState,
+                isInAppPip = isInAppPip,
+                isMiniAudioActive = isMiniAudioPlayerActive,
+                onTogglePlayPause = { viewModel.playerManager.togglePlayPause() },
+                onSkipPrevious = { viewModel.playPreviousInQueue() },
+                onSkipNext = { viewModel.playNextInQueue() },
+                onToggleInAppPip = {
+                    if (isInAppPip) {
+                        viewModel.expandFromInAppPip()
+                    } else {
+                        viewModel.enterInAppPip()
+                    }
+                },
+                onEnterSystemPip = {
+                    (context as? MainActivity)?.enterPiP()
+                },
+                onToggleAudioOnlyMode = {
+                    viewModel.playerManager.toggleAudioOnlyMode()
+                },
+                onMinimizeToMiniAudio = {
+                    viewModel.enterMiniAudioPlayer()
+                },
+                onOpenPipSubtitleSettings = {
+                    viewModel.navigateTo(AppDestination.PIP_SUBTITLE_SETTINGS)
+                },
+                onSelectQueueItem = { idx -> viewModel.playQueueItemAt(idx) },
+                onRemoveQueueItem = { idx -> viewModel.removeQueueItem(idx) },
+                onShuffleQueue = { viewModel.shuffleUpcomingQueue() },
+                onClearUpcomingQueue = { viewModel.clearUpcomingQueue() },
+                onDismiss = { showBackgroundQueueHub = false }
+            )
+        }
+
+        if (showGestureSpeedHub && !isInPiP) {
+            val activeSpeed = if (settingsPlayerState.uri.isNotBlank()) {
+                settingsPlayerState.playbackSpeed
+            } else {
+                settings.defaultSpeed
+            }
+            com.example.player.PlayerGestureSpeedHubSheet(
+                settings = settings,
+                currentSpeed = activeSpeed,
+                onSelectSpeed = { speed ->
+                    viewModel.updateDefaultSpeed(speed)
+                    if (settingsPlayerState.uri.isNotBlank()) {
+                        viewModel.playerManager.setPlaybackSpeed(speed)
+                    }
+                },
+                onUpdateSeekDuration = { sec -> viewModel.updateSeekDuration(sec) },
+                onUpdateGestureSensitivity = { sens -> viewModel.updateGestureSensitivity(sens) },
+                onToggleGestureSetting = { key, enabled ->
+                    when (key) {
+                        "double_tap" -> viewModel.updateDoubleTapGesture(enabled)
+                        "brightness" -> viewModel.updateBrightnessGesture(enabled)
+                        "volume" -> viewModel.updateVolumeGesture(enabled)
+                        "zoom" -> viewModel.updatePinchZoomGesture(enabled)
+                    }
+                },
+                onDismiss = { showGestureSpeedHub = false }
+            )
+        }
 
         if (updateState.showUpdatePromptDialog && updateState.latestRelease != null && !isInPiP) {
             AppUpdateNotificationDialog(
@@ -1975,6 +2060,7 @@ private fun PlayerScreenDestination(
     settings: PlayerSettings,
     isInPiP: Boolean,
     onEnterPiP: () -> Unit,
+    onOpenBackgroundQueueHub: () -> Unit,
     onVideoBoundsChanged: (Rect) -> Unit
 ) {
     val playerState by viewModel.playerState.collectAsState()
@@ -2015,6 +2101,7 @@ private fun PlayerScreenDestination(
         onBack = { viewModel.navigateBack() },
         onEnterPiP = onEnterPiP,
         onMinimizeToMiniAudio = { viewModel.enterMiniAudioPlayer() },
+        onOpenBackgroundQueueHub = onOpenBackgroundQueueHub,
         onVideoBoundsChanged = onVideoBoundsChanged,
         externalWalkthroughToken = walkthroughLaunchRequest?.token,
         externalWalkthroughFeatureId = walkthroughLaunchRequest?.startFeatureId,
@@ -2077,6 +2164,7 @@ private fun InAppFloatingPipHost(
     pipSubtitleStyle: com.example.data.preferences.PipSubtitleStyle,
     nightModeDimAlpha: Float,
     bottomClearance: Dp,
+    onOpenQueueHub: () -> Unit,
     onVideoBoundsChanged: (Rect) -> Unit
 ) {
     val playerState by viewModel.playerState.collectAsState()
@@ -2087,6 +2175,7 @@ private fun InAppFloatingPipHost(
             bottomClearance = bottomClearance,
             onExpand = { viewModel.expandFromInAppPip() },
             onClose = { viewModel.closeInAppPip() },
+            onOpenQueueHub = onOpenQueueHub,
             pipSubtitleStyle = pipSubtitleStyle,
             nightModeDimAlpha = nightModeDimAlpha,
             onVideoBoundsChanged = onVideoBoundsChanged

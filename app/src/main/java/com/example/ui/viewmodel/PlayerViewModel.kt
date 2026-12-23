@@ -1670,6 +1670,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
+    fun shuffleUpcomingQueue() {
+        val currentState = _playbackQueueState.value
+        val updatedState = PlaybackQueueLogic.shuffleUpcoming(currentState)
+        if (updatedState.items == activeQueue) return
+        if (updatedState.nextItem?.uri != currentState.nextItem?.uri) {
+            cancelAutoPlayCountdown("queue_shuffled")
+        }
+        activeQueue = updatedState.items
+        syncQueueState()
+        AppLogger.info(
+            category = LogCategory.PLAYER,
+            component = "Queue",
+            message = "Shuffled ${updatedState.upcomingItems.size} upcoming item(s) in queue"
+        )
+    }
+
     fun addItemsToQueue(itemsToAdd: List<MediaItemModel>): Int {
         if (itemsToAdd.isEmpty()) return 0
         val currentState = playerState.value
