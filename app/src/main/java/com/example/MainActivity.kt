@@ -34,6 +34,8 @@ import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -43,6 +45,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.abs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.pager.HorizontalPager
@@ -1094,7 +1099,13 @@ fun MainContent(
             if (isPrimaryTab) {
                 val targetPageIndex = primaryTabs.indexOf(currentDestination)
                 if (targetPageIndex >= 0 && targetPageIndex != pagerState.currentPage) {
-                    pagerState.animateScrollToPage(targetPageIndex)
+                    pagerState.animateScrollToPage(
+                        page = targetPageIndex,
+                        animationSpec = androidx.compose.animation.core.spring(
+                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioLowBouncy,
+                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                        )
+                    )
                 }
             }
         }
@@ -1735,9 +1746,22 @@ fun MainContent(
         if (isPrimaryTab && !isInPiP) {
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                beyondViewportPageCount = 1
             ) { page ->
-                renderDestination(primaryTabs[page])
+                val pageOffset = abs((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val progress = 1f - pageOffset.coerceIn(0f, 1f)
+                            scaleX = 0.96f + (0.04f * progress)
+                            scaleY = 0.96f + (0.04f * progress)
+                            alpha = 0.65f + (0.35f * progress)
+                        }
+                ) {
+                    renderDestination(primaryTabs[page])
+                }
             }
         } else {
             AnimatedContent(
@@ -1746,22 +1770,29 @@ fun MainContent(
                     val initialOrder = navigationTransitionOrder(initialState, settings.navOrder)
                     val targetOrder = navigationTransitionOrder(targetState, settings.navOrder)
                     val isForward = targetOrder >= initialOrder
-                    val slideDuration = 260
+                    val springSpecFloat = spring<Float>(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                    val springSpecInt = spring<IntOffset>(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
                     (slideInHorizontally(
-                        animationSpec = tween(slideDuration, easing = FastOutSlowInEasing),
+                        animationSpec = springSpecInt,
                         initialOffsetX = { fullWidth ->
-                            if (isForward) (fullWidth * 0.14f).toInt() else -(fullWidth * 0.14f).toInt()
+                            if (isForward) (fullWidth * 0.15f).toInt() else -(fullWidth * 0.15f).toInt()
                         }
-                    ) + fadeIn(tween(220)) + scaleIn(
-                        initialScale = 0.992f,
-                        animationSpec = tween(220, easing = FastOutSlowInEasing)
+                    ) + fadeIn(springSpecFloat) + scaleIn(
+                        initialScale = 0.98f,
+                        animationSpec = springSpecFloat
                     )).togetherWith(
                         slideOutHorizontally(
-                            animationSpec = tween(200, easing = FastOutSlowInEasing),
+                            animationSpec = springSpecInt,
                             targetOffsetX = { fullWidth ->
-                                if (isForward) -(fullWidth * 0.10f).toInt() else (fullWidth * 0.10f).toInt()
+                                if (isForward) -(fullWidth * 0.12f).toInt() else (fullWidth * 0.12f).toInt()
                             }
-                        ) + fadeOut(tween(180))
+                        ) + fadeOut(springSpecFloat)
                     )
                 },
                 label = "mainDestinationTransition",

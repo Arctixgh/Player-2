@@ -86,6 +86,18 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
+            version = "3.70.0",
+            tagLabel = "ANIMATION",
+            title = "Predictive Back Animations & Spring Physics Pane-Switching",
+            summary = "Fluid predictive back gesture animations and bouncy spring physics for butter-smooth pane navigation",
+            highlights = listOf(
+                "Integrated spring physics and page-transformation scaling/alpha effects in HorizontalPager.",
+                "Upgraded main screen transitions and back navigation with spring-based motion and depth scaling.",
+                "Enhanced predictive back touch responsiveness across portrait and landscape viewports."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
             version = "3.69.0",
             tagLabel = "PERFORMANCE",
             title = "Hardware-Accelerated HorizontalPager Tab Paging",
