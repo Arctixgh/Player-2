@@ -86,6 +86,18 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
+            version = "3.72.0",
+            tagLabel = "NAVIGATION",
+            title = "Ultra-Smooth Pager Pre-Caching & Spring Fling Physics",
+            summary = "Enhanced swipeable screen navigation with offscreen page pre-caching and custom spring fling snap physics",
+            highlights = listOf(
+                "Increased HorizontalPager offscreen pre-caching limit for instant zero-latency tab switching.",
+                "Integrated spring-backed custom fling behavior for butter-smooth snap physics.",
+                "Optimized responsive two-pane layout support and touch responsiveness across portrait and landscape."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
             version = "3.71.0",
             tagLabel = "STUDIO",
             title = "Dynamic Theme Studio & Live Color Preview Builder",
