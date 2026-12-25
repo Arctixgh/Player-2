@@ -86,6 +86,30 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
+            version = "3.69.0",
+            tagLabel = "PERFORMANCE",
+            title = "Hardware-Accelerated HorizontalPager Tab Paging",
+            summary = "Upgraded primary tab swiping to Jetpack Compose HorizontalPager for butter-smooth, zero-lag physics",
+            highlights = listOf(
+                "Integrated Compose HorizontalPager for primary screen navigation (Home, Library, Online, IPTV).",
+                "Synchronized pager and bottom navigation seamlessly with spring physics and zero frame drops.",
+                "Optimized responsive two-pane layout support and touch responsiveness across portrait and landscape."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
+            version = "3.68.0",
+            tagLabel = "NAVIGATION",
+            title = "Swipeable Screen Navigation & Gesture Tabs",
+            summary = "Smooth horizontal edge-to-edge screen swapping between Home, Library, Online, and IPTV tabs",
+            highlights = listOf(
+                "Added horizontal swipe gesture navigation across primary main screens for instant tab switching.",
+                "Optimized responsive two-pane layout support and smooth animated transitions in portrait and landscape.",
+                "Focused performance and touch feedback polish across all primary viewing destinations."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
             version = "3.67.0",
             tagLabel = "CASTING",
             title = "Refreshed TV Casting & Quick Controls Sheet",

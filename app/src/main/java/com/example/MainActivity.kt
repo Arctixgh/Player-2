@@ -45,6 +45,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -58,6 +60,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -1068,33 +1071,46 @@ fun MainContent(
     ) {
         val isLandscapeCompact = maxHeight < 480.dp && maxWidth > maxHeight
 
-        AnimatedContent(
-            targetState = currentDestination,
-            transitionSpec = {
-                val initialOrder = navigationTransitionOrder(initialState, settings.navOrder)
-                val targetOrder = navigationTransitionOrder(targetState, settings.navOrder)
-                val isForward = targetOrder >= initialOrder
-                val slideDuration = 260
-                (slideInHorizontally(
-                    animationSpec = tween(slideDuration, easing = FastOutSlowInEasing),
-                    initialOffsetX = { fullWidth ->
-                        if (isForward) (fullWidth * 0.14f).toInt() else -(fullWidth * 0.14f).toInt()
+        val primaryTabs = remember(settings.navOrder) {
+            val orderedIds = settings.navOrder.ifEmpty { listOf("home", "library", "online", "iptv") }
+            orderedIds.mapNotNull { id ->
+                when (id) {
+                    "home" -> AppDestination.HOME
+                    "library" -> AppDestination.LIBRARY
+                    "online" -> AppDestination.ONLINE
+                    "iptv" -> AppDestination.IPTV
+                    else -> null
+                }
+            }.ifEmpty { listOf(AppDestination.HOME, AppDestination.LIBRARY, AppDestination.ONLINE, AppDestination.IPTV) }
+        }
+        val isPrimaryTab = currentDestination in primaryTabs
+        val pagerState = rememberPagerState(
+            initialPage = maxOf(0, primaryTabs.indexOf(currentDestination))
+        ) {
+            primaryTabs.size
+        }
+
+        LaunchedEffect(currentDestination) {
+            if (isPrimaryTab) {
+                val targetPageIndex = primaryTabs.indexOf(currentDestination)
+                if (targetPageIndex >= 0 && targetPageIndex != pagerState.currentPage) {
+                    pagerState.animateScrollToPage(targetPageIndex)
+                }
+            }
+        }
+
+        LaunchedEffect(pagerState) {
+            snapshotFlow { pagerState.settledPage }.collect { settledPage ->
+                if (isPrimaryTab) {
+                    val targetDest = primaryTabs.getOrNull(settledPage)
+                    if (targetDest != null && targetDest != currentDestination) {
+                        viewModel.navigateTo(targetDest)
                     }
-                ) + fadeIn(tween(220)) + scaleIn(
-                    initialScale = 0.992f,
-                    animationSpec = tween(220, easing = FastOutSlowInEasing)
-                )).togetherWith(
-                    slideOutHorizontally(
-                        animationSpec = tween(200, easing = FastOutSlowInEasing),
-                        targetOffsetX = { fullWidth ->
-                            if (isForward) -(fullWidth * 0.10f).toInt() else (fullWidth * 0.10f).toInt()
-                        }
-                    ) + fadeOut(tween(180))
-                )
-            },
-            label = "mainDestinationTransition",
-            modifier = Modifier.fillMaxSize()
-        ) { destination ->
+                }
+            }
+        }
+
+        val renderDestination: @Composable (AppDestination) -> Unit = { destination ->
             saveableStateHolder.SaveableStateProvider(key = destination.id) {
                 when (destination) {
                     AppDestination.HOME -> {
@@ -1713,6 +1729,45 @@ fun MainContent(
                         )
                     }
                 }
+            }
+        }
+
+        if (isPrimaryTab && !isInPiP) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                renderDestination(primaryTabs[page])
+            }
+        } else {
+            AnimatedContent(
+                targetState = currentDestination,
+                transitionSpec = {
+                    val initialOrder = navigationTransitionOrder(initialState, settings.navOrder)
+                    val targetOrder = navigationTransitionOrder(targetState, settings.navOrder)
+                    val isForward = targetOrder >= initialOrder
+                    val slideDuration = 260
+                    (slideInHorizontally(
+                        animationSpec = tween(slideDuration, easing = FastOutSlowInEasing),
+                        initialOffsetX = { fullWidth ->
+                            if (isForward) (fullWidth * 0.14f).toInt() else -(fullWidth * 0.14f).toInt()
+                        }
+                    ) + fadeIn(tween(220)) + scaleIn(
+                        initialScale = 0.992f,
+                        animationSpec = tween(220, easing = FastOutSlowInEasing)
+                    )).togetherWith(
+                        slideOutHorizontally(
+                            animationSpec = tween(200, easing = FastOutSlowInEasing),
+                            targetOffsetX = { fullWidth ->
+                                if (isForward) -(fullWidth * 0.10f).toInt() else (fullWidth * 0.10f).toInt()
+                            }
+                        ) + fadeOut(tween(180))
+                    )
+                },
+                label = "mainDestinationTransition",
+                modifier = Modifier.fillMaxSize()
+            ) { destination ->
+                renderDestination(destination)
             }
         }
 
