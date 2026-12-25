@@ -115,6 +115,7 @@ enum class AppDestination(val id: String, val label: String) {
     PLAYER_CUSTOMIZATION("PLAYER_CUSTOMIZATION", "Customization"),
     ABOUT("ABOUT", "About"),
     DIAGNOSTICS("DIAGNOSTICS", "Diagnostics"),
+    CUSTOM_THEME_BUILDER("CUSTOM_THEME_BUILDER", "Theme Studio"),
     PLAYER("PLAYER", "Player")
 }
 

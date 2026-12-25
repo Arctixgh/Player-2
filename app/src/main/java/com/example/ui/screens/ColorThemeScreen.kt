@@ -70,7 +70,8 @@ fun ColorThemeScreen(
     userStoreTheme: PrismColorTheme = ThemeProvider.resolveStoreTheme(selectedTheme),
     themeError: String? = null,
     onDismissError: () -> Unit = {},
-    onResetDefaults: (() -> Unit)? = null
+    onResetDefaults: (() -> Unit)? = null,
+    onOpenThemeBuilder: () -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -177,6 +178,55 @@ fun ColorThemeScreen(
                                 modifier = Modifier.testTag("theme_error_dismiss_button")
                             )
                         }
+                    }
+                }
+            }
+
+            // Dynamic Theme Builder & Live Preview Studio Entry Card
+            item {
+                PrismCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("open_theme_studio_card"),
+                    shape = RoundedCornerShape(16.dp),
+                    containerColor = colors.accentSoft,
+                    borderColor = colors.accent.copy(alpha = 0.5f),
+                    onClick = onOpenThemeBuilder
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(colors.accent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                tint = colors.onAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Dynamic Theme Studio",
+                                color = colors.textPrimary,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "Live color preview & swipe navigation physics tuning",
+                                color = colors.textSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        PrismBadge(text = "STUDIO")
                     }
                 }
             }

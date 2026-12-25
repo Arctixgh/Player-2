@@ -86,6 +86,18 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
+            version = "3.71.0",
+            tagLabel = "STUDIO",
+            title = "Dynamic Theme Studio & Live Color Preview Builder",
+            summary = "Dedicated Theme Studio with live component preview, color palette presets, and navigation spring physics tuning",
+            highlights = listOf(
+                "Added Dynamic Theme Studio with real-time component color preview stage.",
+                "Included instant preset palette selectors and swipeable navigation spring physics tuning controls.",
+                "Optimized adaptive two-pane layout support across portrait and landscape viewports."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
             version = "3.70.0",
             tagLabel = "ANIMATION",
             title = "Predictive Back Animations & Spring Physics Pane-Switching",

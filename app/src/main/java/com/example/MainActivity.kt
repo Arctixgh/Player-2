@@ -114,6 +114,7 @@ import com.example.ui.components.prismNavClearance
 import com.example.ui.theme.PrismTheme
 import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.ColorThemeScreen
+import com.example.ui.screens.CustomThemeBuilderScreen
 import com.example.ui.screens.DEVELOPER_AVATAR_URL
 import com.example.ui.screens.DiagnosticsScreen
 import com.example.ui.screens.HomeScreen
@@ -1653,6 +1654,26 @@ fun MainContent(
                             onSelectVisualStyle = {
                                 viewModel.updateVisualStyle(it)
                             },
+                            onOpenThemeBuilder = {
+                                viewModel.navigateTo(AppDestination.CUSTOM_THEME_BUILDER)
+                            },
+                            onBack = {
+                                viewModel.navigateBack()
+                            }
+                        )
+                    }
+
+                    AppDestination.CUSTOM_THEME_BUILDER -> {
+                        CustomThemeBuilderScreen(
+                            selectedTheme = selectedColorTheme,
+                            selectedVisualStyle = selectedVisualStyle,
+                            settings = settings,
+                            onSelectTheme = {
+                                viewModel.updateColorTheme(it)
+                            },
+                            onUpdateSettings = {
+                                // settings updates if needed
+                            },
                             onBack = {
                                 viewModel.navigateBack()
                             }
@@ -2134,11 +2155,12 @@ internal fun navigationTransitionOrder(
         AppDestination.SETTINGS -> 20
         AppDestination.NAV_BAR_STYLE -> 21
         AppDestination.COLOR_THEME -> 22
-        AppDestination.DIAGNOSTICS -> 23
-        AppDestination.ABOUT -> 24
-        AppDestination.MAIN_SUBTITLE_SETTINGS -> 25
-        AppDestination.PIP_SUBTITLE_SETTINGS -> 26
-        AppDestination.PLAYER_CUSTOMIZATION -> 27
+        AppDestination.CUSTOM_THEME_BUILDER -> 23
+        AppDestination.DIAGNOSTICS -> 24
+        AppDestination.ABOUT -> 25
+        AppDestination.MAIN_SUBTITLE_SETTINGS -> 26
+        AppDestination.PIP_SUBTITLE_SETTINGS -> 27
+        AppDestination.PLAYER_CUSTOMIZATION -> 28
         AppDestination.PLAYER -> 30
     }
 }
