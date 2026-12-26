@@ -115,7 +115,7 @@ internal fun calculatePipWindowDimensions(
             .coerceAtLeast(112.dp)
         val maxWidth = (containerWidth * if (sizePreset == PipWindowSizePreset.EXPANDED) 0.44f else 0.34f)
             .coerceIn(192.dp, 340.dp)
-        val preferredWidth = if (sizePreset == PipWindowSizePreset.EXPANDED) 300.dp else 220.dp
+        val preferredWidth = if (sizePreset == PipWindowSizePreset.EXPANDED) 300.dp else 232.dp
         val clampedWidth = minOf(preferredWidth, maxWidth)
         val rawHeight = clampedWidth / safeAspect
         return if (rawHeight > maxHeight) {
@@ -129,7 +129,7 @@ internal fun calculatePipWindowDimensions(
         val maxWidth = (containerWidth - 28.dp).coerceAtLeast(180.dp)
         val maxHeight = (containerHeight * if (sizePreset == PipWindowSizePreset.EXPANDED) 0.42f else 0.32f)
             .coerceAtLeast(120.dp)
-        val preferredWidth = if (sizePreset == PipWindowSizePreset.EXPANDED) 304.dp else 212.dp
+        val preferredWidth = if (sizePreset == PipWindowSizePreset.EXPANDED) 304.dp else 232.dp
         val clampedWidth = minOf(preferredWidth, maxWidth)
         val rawHeight = clampedWidth / safeAspect
         return if (rawHeight > maxHeight) {
@@ -536,7 +536,15 @@ fun InAppFloatingPipWindow(
                 exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.96f, animationSpec = tween(220)),
                 modifier = Modifier.fillMaxSize()
             ) {
-                Column(
+                val isCompactWindow = sizePreset == PipWindowSizePreset.COMPACT || windowHeightDp < 145.dp
+                val topBtnVisualSize = if (isCompactWindow) 28.dp else 30.dp
+                val topBtnIconSize = if (isCompactWindow) 14.dp else 15.dp
+                val playBtnSize = if (isCompactWindow) 34.dp else 38.dp
+                val playIconSize = if (isCompactWindow) 18.dp else 20.dp
+                val seekBtnVisualSize = if (isCompactWindow) 28.dp else 32.dp
+                val seekBtnIconSize = if (isCompactWindow) 16.dp else 18.dp
+
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
@@ -544,34 +552,39 @@ fun InAppFloatingPipWindow(
                                 colors = listOf(
                                     Color.Black.copy(alpha = 0.72f),
                                     Color.Black.copy(alpha = 0.25f),
-                                    Color.Black.copy(alpha = 0.78f)
+                                    Color.Black.copy(alpha = 0.82f)
                                 )
                             )
                         )
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    // Top Bar: Expand (Left) | Resize + Close (Right)
+                    // Top Bar: Expand (Left) | Queue + Resize + Close (Right)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         PipControlIconButton(
                             icon = ImageVector.vectorResource(R.drawable.ic_m_open_in_full),
                             contentDescription = "Expand to fullscreen player",
+                            visualSize = topBtnVisualSize,
+                            iconSize = topBtnIconSize,
                             onClick = onExpand,
                             testTag = "in_app_pip_expand"
                         )
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            horizontalArrangement = Arrangement.spacedBy(if (windowWidthDp < 210.dp) 0.dp else 2.dp)
                         ) {
                             if (onOpenQueueHub != null) {
                                 PipControlIconButton(
                                     icon = ImageVector.vectorResource(R.drawable.ic_m_queue_music),
                                     contentDescription = "Open PiP & background queue hub",
+                                    visualSize = topBtnVisualSize,
+                                    iconSize = topBtnIconSize,
                                     onClick = {
                                         onOpenQueueHub()
                                         userInteractedAt = System.currentTimeMillis()
@@ -591,6 +604,8 @@ fun InAppFloatingPipWindow(
                                 } else {
                                     "Shrink floating window size"
                                 },
+                                visualSize = topBtnVisualSize,
+                                iconSize = topBtnIconSize,
                                 onClick = {
                                     sizePreset = sizePreset.toggled()
                                     userInteractedAt = System.currentTimeMillis()
@@ -601,6 +616,8 @@ fun InAppFloatingPipWindow(
                             PipControlIconButton(
                                 icon = Icons.Default.Close,
                                 contentDescription = "Close floating player",
+                                visualSize = topBtnVisualSize,
+                                iconSize = topBtnIconSize,
                                 onClick = onClose,
                                 testTag = "in_app_pip_close"
                             )
@@ -609,7 +626,10 @@ fun InAppFloatingPipWindow(
 
                     // Center Transport Row: [-10s] [Play/Pause] [+10s]
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .padding(bottom = if (windowHeightDp < 120.dp) 6.dp else 0.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -618,8 +638,8 @@ fun InAppFloatingPipWindow(
                                 icon = ImageVector.vectorResource(R.drawable.ic_m_replay10),
                                 contentDescription = "Seek backward 10 seconds",
                                 containerColor = Color.Black.copy(alpha = 0.62f),
-                                visualSize = 32.dp,
-                                iconSize = 18.dp,
+                                visualSize = seekBtnVisualSize,
+                                iconSize = seekBtnIconSize,
                                 onClick = { performSeekBy(-10_000L) },
                                 testTag = "in_app_pip_seek_back"
                             )
@@ -628,7 +648,7 @@ fun InAppFloatingPipWindow(
                         Box(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .size(38.dp)
+                                .size(playBtnSize)
                                 .clip(CircleShape)
                                 .background(PlayerPalette.accent.copy(alpha = 0.94f))
                                 .semantics {
@@ -646,7 +666,7 @@ fun InAppFloatingPipWindow(
                                 },
                                 contentDescription = null,
                                 tint = Color.Black,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(playIconSize)
                             )
                         }
 
@@ -655,8 +675,8 @@ fun InAppFloatingPipWindow(
                                 icon = ImageVector.vectorResource(R.drawable.ic_m_forward10),
                                 contentDescription = "Seek forward 10 seconds",
                                 containerColor = Color.Black.copy(alpha = 0.62f),
-                                visualSize = 32.dp,
-                                iconSize = 18.dp,
+                                visualSize = seekBtnVisualSize,
+                                iconSize = seekBtnIconSize,
                                 onClick = { performSeekBy(10_000L) },
                                 testTag = "in_app_pip_seek_forward"
                             )
@@ -666,35 +686,57 @@ fun InAppFloatingPipWindow(
                     // Bottom Bar: Title & compact time / LIVE pill
                     Row(
                         modifier = Modifier
+                            .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .padding(horizontal = 2.dp, vertical = 2.dp),
+                            .padding(start = 8.dp, end = 8.dp, bottom = 6.dp)
+                            .testTag("in_app_pip_bottom_bar"),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = state.title.ifBlank { "Playing" },
                             color = PlayerPalette.textPrimary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontSize = if (isCompactWindow) 10.5.sp else 11.5.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
                             fontFamily = OutfitFontFamily,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("in_app_pip_title")
                         )
                         val timeText = when {
                             state.isLiveStream -> "LIVE"
                             state.durationMs > 0L -> "${formatDuration(state.currentPositionMs)}/${formatDuration(state.durationMs)}"
                             else -> formatDuration(state.currentPositionMs)
                         }
-                        Text(
-                            text = timeText,
-                            color = if (state.isLiveStream) PlayerPalette.accent else PlayerPalette.textSecondary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            maxLines = 1,
-                            modifier = Modifier.padding(start = 6.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .padding(start = 6.dp)
+                                .then(
+                                    if (state.isLiveStream) {
+                                        Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(PlayerPalette.accent.copy(alpha = 0.22f))
+                                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .testTag("in_app_pip_status_badge")
+                        ) {
+                            Text(
+                                text = timeText,
+                                color = if (state.isLiveStream) PlayerPalette.accent else PlayerPalette.textSecondary,
+                                fontSize = if (isCompactWindow) 9.5.sp else 10.sp,
+                                lineHeight = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }

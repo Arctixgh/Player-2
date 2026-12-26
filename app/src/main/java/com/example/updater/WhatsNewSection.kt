@@ -86,6 +86,18 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
+            version = "3.72.1",
+            tagLabel = "FIX",
+            title = "Compact In-App PiP Channel & LIVE Label Fix",
+            summary = "Fixed initial compact floating PiP window clipping channel title and LIVE badge at the bottom edge",
+            highlights = listOf(
+                "Replaced fixed-height PiP controls Column with a responsive Box overlay so compact PiP never clips bottom metadata.",
+                "Tuned initial compact PiP dimensions (232dp width) and compact button visuals while preserving 48dp touch targets.",
+                "Added crisp pill styling and progress-bar clearance for the channel name and LIVE status badge."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
             version = "3.72.0",
             tagLabel = "NAVIGATION",
             title = "Ultra-Smooth Pager Pre-Caching & Spring Fling Physics",

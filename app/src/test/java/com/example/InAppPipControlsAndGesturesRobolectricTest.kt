@@ -246,6 +246,72 @@ class InAppPipControlsAndGesturesRobolectricTest {
         )
         assertTrue(eligible)
     }
+
+    @Test
+    fun `compact initial floating pip displays channel title and LIVE badge completely unclipped within window bounds`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = ApexPlayerManager(context)
+        try {
+            composeRule.setContent {
+                ApexPlayerTheme {
+                    InAppFloatingPipWindow(
+                        playerManager = manager,
+                        state = PlayerUiState(
+                            uri = "https://stream.example.com/live/sonymax.m3u8",
+                            title = "SONY MAX HD",
+                            isPlaying = true,
+                            isLiveStream = true,
+                            videoWidthPx = 1920,
+                            videoHeightPx = 1080
+                        ),
+                        bottomClearance = 80.dp,
+                        onExpand = {},
+                        onClose = {},
+                        onOpenQueueHub = {},
+                        renderVideoSurface = false
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val windowBounds = composeRule.onNodeWithTag("in_app_pip_window", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode().boundsInRoot
+            val bottomBarBounds = composeRule.onNodeWithTag("in_app_pip_bottom_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode().boundsInRoot
+            val titleNode = composeRule.onNodeWithTag("in_app_pip_title", useUnmergedTree = true)
+                .assertIsDisplayed()
+            val badgeNode = composeRule.onNodeWithTag("in_app_pip_status_badge", useUnmergedTree = true)
+                .assertIsDisplayed()
+            composeRule.onNodeWithText("SONY MAX HD", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithText("LIVE", useUnmergedTree = true).assertIsDisplayed()
+
+            val titleBounds = titleNode.fetchSemanticsNode().boundsInRoot
+            val badgeBounds = badgeNode.fetchSemanticsNode().boundsInRoot
+            val playBounds = composeRule.onNodeWithTag("in_app_pip_play_pause", useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot
+
+            assertTrue(
+                "Compact PiP bottom bar ($bottomBarBounds) must fit inside window bounds ($windowBounds) without clipping",
+                bottomBarBounds.bottom <= windowBounds.bottom && bottomBarBounds.top >= windowBounds.top
+            )
+            assertTrue(
+                "Compact PiP title ($titleBounds) must fit inside window bounds ($windowBounds)",
+                titleBounds.bottom <= windowBounds.bottom && titleBounds.left >= windowBounds.left
+            )
+            assertTrue(
+                "Compact PiP LIVE badge ($badgeBounds) must fit inside window bounds ($windowBounds)",
+                badgeBounds.bottom <= windowBounds.bottom && badgeBounds.right <= windowBounds.right
+            )
+            assertTrue(
+                "Bottom bar ($bottomBarBounds) must sit below play button ($playBounds)",
+                bottomBarBounds.top >= playBounds.bottom - 2f
+            )
+        } finally {
+            manager.release()
+        }
+    }
 }
 
 
