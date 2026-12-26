@@ -537,12 +537,12 @@ fun InAppFloatingPipWindow(
                 modifier = Modifier.fillMaxSize()
             ) {
                 val isCompactWindow = sizePreset == PipWindowSizePreset.COMPACT || windowHeightDp < 145.dp
-                val topBtnVisualSize = if (isCompactWindow) 28.dp else 30.dp
-                val topBtnIconSize = if (isCompactWindow) 14.dp else 15.dp
-                val playBtnSize = if (isCompactWindow) 34.dp else 38.dp
-                val playIconSize = if (isCompactWindow) 18.dp else 20.dp
-                val seekBtnVisualSize = if (isCompactWindow) 28.dp else 32.dp
-                val seekBtnIconSize = if (isCompactWindow) 16.dp else 18.dp
+                val topBtnVisualSize = if (isCompactWindow) 26.dp else 30.dp
+                val topBtnIconSize = if (isCompactWindow) 13.dp else 15.dp
+                val playBtnSize = if (isCompactWindow) 32.dp else 38.dp
+                val playIconSize = if (isCompactWindow) 16.dp else 20.dp
+                val seekBtnVisualSize = if (isCompactWindow) 26.dp else 32.dp
+                val seekBtnIconSize = if (isCompactWindow) 14.dp else 18.dp
 
                 Box(
                     modifier = Modifier
@@ -550,192 +550,196 @@ fun InAppFloatingPipWindow(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.Black.copy(alpha = 0.72f),
-                                    Color.Black.copy(alpha = 0.25f),
-                                    Color.Black.copy(alpha = 0.82f)
+                                    Color.Black.copy(alpha = 0.76f),
+                                    Color.Black.copy(alpha = 0.28f),
+                                    Color.Black.copy(alpha = 0.84f)
                                 )
                             )
                         )
                 ) {
-                    // Top Bar: Expand (Left) | Queue + Resize + Close (Right)
-                    Row(
+                    androidx.compose.foundation.layout.Column(
                         modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .padding(horizontal = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .fillMaxSize()
+                            .padding(horizontal = 6.dp, vertical = if (isCompactWindow) 4.dp else 6.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        PipControlIconButton(
-                            icon = ImageVector.vectorResource(R.drawable.ic_m_open_in_full),
-                            contentDescription = "Expand to fullscreen player",
-                            visualSize = topBtnVisualSize,
-                            iconSize = topBtnIconSize,
-                            onClick = onExpand,
-                            testTag = "in_app_pip_expand"
-                        )
-
+                        // Top Bar: Expand (Left) | Queue + Resize + Close (Right)
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(if (windowWidthDp < 210.dp) 0.dp else 2.dp)
+                            modifier = Modifier
+                                .fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (onOpenQueueHub != null) {
+                            PipControlIconButton(
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_open_in_full),
+                                contentDescription = "Expand to fullscreen player",
+                                visualSize = topBtnVisualSize,
+                                iconSize = topBtnIconSize,
+                                onClick = onExpand,
+                                testTag = "in_app_pip_expand"
+                            )
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(if (windowWidthDp < 210.dp) 0.dp else 2.dp)
+                            ) {
+                                if (onOpenQueueHub != null) {
+                                    PipControlIconButton(
+                                        icon = ImageVector.vectorResource(R.drawable.ic_m_queue_music),
+                                        contentDescription = "Open PiP & background queue hub",
+                                        visualSize = topBtnVisualSize,
+                                        iconSize = topBtnIconSize,
+                                        onClick = {
+                                            onOpenQueueHub()
+                                            userInteractedAt = System.currentTimeMillis()
+                                        },
+                                        testTag = "in_app_pip_queue_hub"
+                                    )
+                                }
+
                                 PipControlIconButton(
-                                    icon = ImageVector.vectorResource(R.drawable.ic_m_queue_music),
-                                    contentDescription = "Open PiP & background queue hub",
+                                    icon = if (sizePreset == PipWindowSizePreset.COMPACT) {
+                                        ImageVector.vectorResource(R.drawable.ic_m_zoom_in)
+                                    } else {
+                                        ImageVector.vectorResource(R.drawable.ic_m_zoom_out_map)
+                                    },
+                                    contentDescription = if (sizePreset == PipWindowSizePreset.COMPACT) {
+                                        "Expand floating window size"
+                                    } else {
+                                        "Shrink floating window size"
+                                    },
                                     visualSize = topBtnVisualSize,
                                     iconSize = topBtnIconSize,
                                     onClick = {
-                                        onOpenQueueHub()
+                                        sizePreset = sizePreset.toggled()
                                         userInteractedAt = System.currentTimeMillis()
                                     },
-                                    testTag = "in_app_pip_queue_hub"
+                                    testTag = "in_app_pip_resize"
+                                )
+
+                                PipControlIconButton(
+                                    icon = Icons.Default.Close,
+                                    contentDescription = "Close floating player",
+                                    visualSize = topBtnVisualSize,
+                                    iconSize = topBtnIconSize,
+                                    onClick = onClose,
+                                    testTag = "in_app_pip_close"
+                                )
+                            }
+                        }
+
+                        // Center Transport Row: [-10s] [Play/Pause] [+10s]
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = if (isCompactWindow) 2.dp else 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(if (isCompactWindow) 8.dp else 12.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (!state.isLiveStream) {
+                                PipControlIconButton(
+                                    icon = ImageVector.vectorResource(R.drawable.ic_m_replay10),
+                                    contentDescription = "Seek backward 10 seconds",
+                                    containerColor = Color.Black.copy(alpha = 0.62f),
+                                    visualSize = seekBtnVisualSize,
+                                    iconSize = seekBtnIconSize,
+                                    onClick = { performSeekBy(-10_000L) },
+                                    testTag = "in_app_pip_seek_back"
                                 )
                             }
 
-                            PipControlIconButton(
-                                icon = if (sizePreset == PipWindowSizePreset.COMPACT) {
-                                    ImageVector.vectorResource(R.drawable.ic_m_zoom_in)
-                                } else {
-                                    ImageVector.vectorResource(R.drawable.ic_m_zoom_out_map)
-                                },
-                                contentDescription = if (sizePreset == PipWindowSizePreset.COMPACT) {
-                                    "Expand floating window size"
-                                } else {
-                                    "Shrink floating window size"
-                                },
-                                visualSize = topBtnVisualSize,
-                                iconSize = topBtnIconSize,
-                                onClick = {
-                                    sizePreset = sizePreset.toggled()
-                                    userInteractedAt = System.currentTimeMillis()
-                                },
-                                testTag = "in_app_pip_resize"
-                            )
-
-                            PipControlIconButton(
-                                icon = Icons.Default.Close,
-                                contentDescription = "Close floating player",
-                                visualSize = topBtnVisualSize,
-                                iconSize = topBtnIconSize,
-                                onClick = onClose,
-                                testTag = "in_app_pip_close"
-                            )
-                        }
-                    }
-
-                    // Center Transport Row: [-10s] [Play/Pause] [+10s]
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .fillMaxWidth()
-                            .padding(bottom = if (windowHeightDp < 120.dp) 6.dp else 0.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (!state.isLiveStream) {
-                            PipControlIconButton(
-                                icon = ImageVector.vectorResource(R.drawable.ic_m_replay10),
-                                contentDescription = "Seek backward 10 seconds",
-                                containerColor = Color.Black.copy(alpha = 0.62f),
-                                visualSize = seekBtnVisualSize,
-                                iconSize = seekBtnIconSize,
-                                onClick = { performSeekBy(-10_000L) },
-                                testTag = "in_app_pip_seek_back"
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(playBtnSize)
-                                .clip(CircleShape)
-                                .background(PlayerPalette.accent.copy(alpha = 0.94f))
-                                .semantics {
-                                    contentDescription = if (state.isPlaying) "Pause" else "Play"
-                                }
-                                .clickable { performPlayPause() }
-                                .testTag("in_app_pip_play_pause"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (state.isPlaying) {
-                                    ImageVector.vectorResource(R.drawable.ic_m_pause)
-                                } else {
-                                    Icons.Default.PlayArrow
-                                },
-                                contentDescription = null,
-                                tint = Color.Black,
-                                modifier = Modifier.size(playIconSize)
-                            )
-                        }
-
-                        if (!state.isLiveStream) {
-                            PipControlIconButton(
-                                icon = ImageVector.vectorResource(R.drawable.ic_m_forward10),
-                                contentDescription = "Seek forward 10 seconds",
-                                containerColor = Color.Black.copy(alpha = 0.62f),
-                                visualSize = seekBtnVisualSize,
-                                iconSize = seekBtnIconSize,
-                                onClick = { performSeekBy(10_000L) },
-                                testTag = "in_app_pip_seek_forward"
-                            )
-                        }
-                    }
-
-                    // Bottom Bar: Title & compact time / LIVE pill
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(start = 8.dp, end = 8.dp, bottom = 6.dp)
-                            .testTag("in_app_pip_bottom_bar"),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = state.title.ifBlank { "Playing" },
-                            color = PlayerPalette.textPrimary,
-                            fontSize = if (isCompactWindow) 10.5.sp else 11.5.sp,
-                            lineHeight = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = OutfitFontFamily,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("in_app_pip_title")
-                        )
-                        val timeText = when {
-                            state.isLiveStream -> "LIVE"
-                            state.durationMs > 0L -> "${formatDuration(state.currentPositionMs)}/${formatDuration(state.durationMs)}"
-                            else -> formatDuration(state.currentPositionMs)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .padding(start = 6.dp)
-                                .then(
-                                    if (state.isLiveStream) {
-                                        Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(PlayerPalette.accent.copy(alpha = 0.22f))
-                                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                                    } else {
-                                        Modifier
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(playBtnSize)
+                                    .clip(CircleShape)
+                                    .background(PlayerPalette.accent.copy(alpha = 0.94f))
+                                    .semantics {
+                                        contentDescription = if (state.isPlaying) "Pause" else "Play"
                                     }
+                                    .clickable { performPlayPause() }
+                                    .testTag("in_app_pip_play_pause"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (state.isPlaying) {
+                                        ImageVector.vectorResource(R.drawable.ic_m_pause)
+                                    } else {
+                                        Icons.Default.PlayArrow
+                                    },
+                                    contentDescription = null,
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(playIconSize)
                                 )
-                                .testTag("in_app_pip_status_badge")
+                            }
+
+                            if (!state.isLiveStream) {
+                                PipControlIconButton(
+                                    icon = ImageVector.vectorResource(R.drawable.ic_m_forward10),
+                                    contentDescription = "Seek forward 10 seconds",
+                                    containerColor = Color.Black.copy(alpha = 0.62f),
+                                    visualSize = seekBtnVisualSize,
+                                    iconSize = seekBtnIconSize,
+                                    onClick = { performSeekBy(10_000L) },
+                                    testTag = "in_app_pip_seek_forward"
+                                )
+                            }
+                        }
+
+                        // Bottom Bar: Title & compact time / LIVE pill
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 2.dp)
+                                .testTag("in_app_pip_bottom_bar"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = timeText,
-                                color = if (state.isLiveStream) PlayerPalette.accent else PlayerPalette.textSecondary,
-                                fontSize = if (isCompactWindow) 9.5.sp else 10.sp,
-                                lineHeight = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = JetBrainsMonoFontFamily,
+                                text = state.title.ifBlank { "Playing" },
+                                color = PlayerPalette.textPrimary,
+                                fontSize = if (isCompactWindow) 10.sp else 11.5.sp,
+                                lineHeight = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = OutfitFontFamily,
                                 maxLines = 1,
-                                softWrap = false
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("in_app_pip_title")
                             )
+                            val timeText = when {
+                                state.isLiveStream -> "LIVE"
+                                state.durationMs > 0L -> "${formatDuration(state.currentPositionMs)}/${formatDuration(state.durationMs)}"
+                                else -> formatDuration(state.currentPositionMs)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .padding(start = 6.dp)
+                                    .then(
+                                        if (state.isLiveStream) {
+                                            Modifier
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(PlayerPalette.accent.copy(alpha = 0.22f))
+                                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .testTag("in_app_pip_status_badge")
+                            ) {
+                                Text(
+                                    text = timeText,
+                                    color = if (state.isLiveStream) PlayerPalette.accent else PlayerPalette.textSecondary,
+                                    fontSize = if (isCompactWindow) 9.sp else 10.sp,
+                                    lineHeight = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }

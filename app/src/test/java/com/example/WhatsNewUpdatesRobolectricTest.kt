@@ -77,7 +77,7 @@ class WhatsNewUpdatesRobolectricTest {
 
         composeRule.onNodeWithTag("settings_whats_new_card").assertIsDisplayed()
         composeRule.onNodeWithText("What's New").assertIsDisplayed()
-        composeRule.onNodeWithTag("whats_new_action_3.72.1").performClick()
+        composeRule.onNodeWithTag("whats_new_action_3.73.1").performClick()
         composeRule.waitForIdle()
         assertEquals(1, openedOnline)
 

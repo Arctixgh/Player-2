@@ -116,6 +116,8 @@ enum class AppDestination(val id: String, val label: String) {
     ABOUT("ABOUT", "About"),
     DIAGNOSTICS("DIAGNOSTICS", "Diagnostics"),
     CUSTOM_THEME_BUILDER("CUSTOM_THEME_BUILDER", "Theme Studio"),
+    CLOUD_SYNC_HUB("CLOUD_SYNC_HUB", "Cloud Backup"),
+    GESTURE_TUTORIAL("GESTURE_TUTORIAL", "Gesture Guide"),
     PLAYER("PLAYER", "Player")
 }
 

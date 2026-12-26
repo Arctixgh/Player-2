@@ -86,6 +86,30 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
+            version = "3.73.1",
+            tagLabel = "FIX",
+            title = "Compact Initial PiP Layout & Metadata Scaling Fix",
+            summary = "Optimized initial compact floating PiP window layout to display channel name and LIVE badge perfectly without clipping",
+            highlights = listOf(
+                "Upgraded in-app floating PiP controls overlay to use a responsive vertical Column layout with SpaceBetween.",
+                "Ensured channel title, LIVE badge, and progress indicators display crisply and unclipped in both initial compact and expanded states.",
+                "Tuned compact button sizing and padding to maintain 48dp touch targets while maximizing readable metadata space."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
+            version = "3.73.0",
+            tagLabel = "FEATURE",
+            title = "Advanced Cloud Sync Vault & Interactive Gesture Guide",
+            summary = "New cross-device cloud sync backup hub and interactive gesture walkthrough studio",
+            highlights = listOf(
+                "Added Advanced Cloud Sync & Watch History Backup Hub for cross-device synchronization.",
+                "Introduced Interactive Gesture Guide walkthrough studio for mastering player shortcuts and edge slides.",
+                "Optimized responsive two-pane layout support and touch responsiveness across portrait and landscape."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
             version = "3.72.1",
             tagLabel = "FIX",
             title = "Compact In-App PiP Channel & LIVE Label Fix",

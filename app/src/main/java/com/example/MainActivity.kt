@@ -113,10 +113,12 @@ import com.example.ui.components.VideoThumbnailLoader
 import com.example.ui.components.prismNavClearance
 import com.example.ui.theme.PrismTheme
 import com.example.ui.screens.AboutScreen
+import com.example.ui.screens.CloudSyncHubScreen
 import com.example.ui.screens.ColorThemeScreen
 import com.example.ui.screens.CustomThemeBuilderScreen
 import com.example.ui.screens.DEVELOPER_AVATAR_URL
 import com.example.ui.screens.DiagnosticsScreen
+import com.example.ui.screens.GestureTutorialWalkthroughScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.IptvScreen
 import com.example.ui.screens.MainSubtitleSettingsScreen
@@ -1748,6 +1750,18 @@ fun MainContent(
                         )
                     }
 
+                    AppDestination.CLOUD_SYNC_HUB -> {
+                        CloudSyncHubScreen(
+                            onBack = { viewModel.navigateBack() }
+                        )
+                    }
+
+                    AppDestination.GESTURE_TUTORIAL -> {
+                        GestureTutorialWalkthroughScreen(
+                            onBack = { viewModel.navigateBack() }
+                        )
+                    }
+
                     AppDestination.PLAYER -> {
                         PlayerScreenDestination(
                             viewModel = viewModel,
@@ -2161,6 +2175,8 @@ internal fun navigationTransitionOrder(
         AppDestination.MAIN_SUBTITLE_SETTINGS -> 26
         AppDestination.PIP_SUBTITLE_SETTINGS -> 27
         AppDestination.PLAYER_CUSTOMIZATION -> 28
+        AppDestination.CLOUD_SYNC_HUB -> 29
+        AppDestination.GESTURE_TUTORIAL -> 29
         AppDestination.PLAYER -> 30
     }
 }
