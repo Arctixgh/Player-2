@@ -86,6 +86,18 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
+            version = "3.74.0",
+            tagLabel = "ENHANCEMENT",
+            title = "Comprehensive Video Player Compatibility & Live Edge Engine",
+            summary = "Advanced IPTV compatibility matrix optimization, multi-audio TS extraction, live stream buffering load control, and real A/V sync delay processor",
+            highlights = listOf(
+                "Upgraded HLS MPEG-TS extraction with robust access unit detection and multi-audio PID routing for all playlist channels.",
+                "Optimized live stream buffering load control and speed-controlled live edge positioning for sub-30s sliding windows.",
+                "Implemented scoped decoder fallback isolation and real audio delay processing for accurate A/V synchronization."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
             version = "3.73.1",
             tagLabel = "FIX",
             title = "Compact Initial PiP Layout & Metadata Scaling Fix",

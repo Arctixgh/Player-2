@@ -99,7 +99,7 @@ internal data class SafeBufferConfig(
 internal object SafeBufferPolicy {
     private const val MB = 1024 * 1024
 
-    fun resolve(context: Context, mode: StreamBufferMode): SafeBufferConfig {
+    fun resolve(context: Context, mode: StreamBufferMode, isLive: Boolean = false): SafeBufferConfig {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val memInfo = ActivityManager.MemoryInfo()
         val hasMemInfo = try {
@@ -113,27 +113,32 @@ internal object SafeBufferPolicy {
         val isLowRam = (am?.isLowRamDevice == true) || maxHeapMb <= 192L || totalRamMb <= 3072L
         val isMidRam = !isLowRam && (maxHeapMb <= 384L || totalRamMb <= 4608L)
 
-        // Strict targetBufferBytes cap prevents DefaultLoadControl from exhausting RAM on 30s-100s buffers
         val targetBytes = when {
+            isLive -> 16 * MB
             isLowRam -> 16 * MB
             isMidRam -> 24 * MB
-            mode == StreamBufferMode.LOW_INTERNET -> 32 * MB
-            else -> 36 * MB
+            mode == StreamBufferMode.LOW_INTERNET -> 28 * MB
+            else -> 32 * MB
         }
 
-        val maxBufferMs = if (isLowRam) {
-            mode.maxBufferMs.coerceAtMost(60_000)
-        } else {
-            mode.maxBufferMs
+        val maxBufferMs = when {
+            isLive -> if (isLowRam) 22_000 else 28_000
+            isLowRam -> mode.maxBufferMs.coerceAtMost(60_000)
+            else -> mode.maxBufferMs
         }
-        val minBufferMs = mode.minBufferMs.coerceAtMost(maxBufferMs)
-        val backBufferMs = if (isLowRam) mode.backBufferMs.coerceAtMost(15_000) else mode.backBufferMs
+        val minBufferMs = when {
+            isLive -> if (isLowRam) 10_000 else 12_000
+            else -> mode.minBufferMs.coerceAtMost(maxBufferMs)
+        }
+        val playbackBufferMs = if (isLive) 1_000 else mode.playbackBufferMs
+        val rebufferMs = if (isLive) 2_500 else mode.rebufferMs
+        val backBufferMs = if (isLive) 10_000 else (if (isLowRam) mode.backBufferMs.coerceAtMost(15_000) else mode.backBufferMs)
 
         return SafeBufferConfig(
             minBufferMs = minBufferMs,
             maxBufferMs = maxBufferMs,
-            playbackBufferMs = mode.playbackBufferMs,
-            rebufferMs = mode.rebufferMs,
+            playbackBufferMs = playbackBufferMs,
+            rebufferMs = rebufferMs,
             backBufferMs = backBufferMs,
             targetBufferBytes = targetBytes,
             isLowRamProfile = isLowRam
@@ -280,8 +285,8 @@ class ApexPlayerManager(private val context: Context) {
         return (curr.toFloat() / max.toFloat()).coerceIn(0f, 1f)
     }
 
-    private fun buildLoadControl(mode: StreamBufferMode): DefaultLoadControl {
-        val cfg = SafeBufferPolicy.resolve(context, mode)
+    private fun buildLoadControl(mode: StreamBufferMode, isLive: Boolean = false): DefaultLoadControl {
+        val cfg = SafeBufferPolicy.resolve(context, mode, isLive)
         AppLogger.debug(
             category = LogCategory.BUFFER,
             component = "LoadControl",
@@ -389,7 +394,8 @@ class ApexPlayerManager(private val context: Context) {
         drmLicenseType: String? = null,
         drmLicenseKey: String? = null,
         drmLicenseHeaders: Map<String, String> = activeDrmLicenseHeaders,
-        originUrl: String = activeOriginUrl
+        originUrl: String = activeOriginUrl,
+        isLive: Boolean = false
     ): ExoPlayer {
         val httpDataSourceFactory = StreamingHttpClientFactory.createMedia3DataSourceFactory(
             originUrl = originUrl,
@@ -461,7 +467,7 @@ class ApexPlayerManager(private val context: Context) {
 
         val newPlayer = ExoPlayer.Builder(context, renderersFactory)
             .setTrackSelector(trackSelector)
-            .setLoadControl(buildLoadControl(bufferMode))
+            .setLoadControl(buildLoadControl(bufferMode, isLive))
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
@@ -957,7 +963,12 @@ class ApexPlayerManager(private val context: Context) {
 
         // 3. Hardware decoder error recovery: step down to 480p first, then fallback to software preferred decoding if persistent
         if ((error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
-                error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED) &&
+                error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
+                error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
+                error.errorCode == PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED) &&
             recoveryAttemptsForUri < 3
         ) {
             recoveryAttemptsForUri++
@@ -1374,7 +1385,8 @@ class ApexPlayerManager(private val context: Context) {
         drmLicenseType: String? = activeDrmLicenseType,
         drmLicenseKey: String? = activeDrmLicenseKey,
         drmLicenseHeaders: Map<String, String> = activeDrmLicenseHeaders,
-        originUrl: String = activeOriginUrl
+        originUrl: String = activeOriginUrl,
+        isLive: Boolean = false
     ) {
         if (isReleased) return
         val oldPlayer = player
@@ -1399,7 +1411,8 @@ class ApexPlayerManager(private val context: Context) {
             drmLicenseType = drmLicenseType,
             drmLicenseKey = drmLicenseKey,
             drmLicenseHeaders = drmLicenseHeaders,
-            originUrl = originUrl
+            originUrl = originUrl,
+            isLive = isLive
         )
     }
 
@@ -1821,7 +1834,8 @@ class ApexPlayerManager(private val context: Context) {
                     drmLicenseType = resolvedDrmType,
                     drmLicenseKey = resolvedDrmKey,
                     drmLicenseHeaders = effectiveDrmHeaders,
-                    originUrl = effectiveUri
+                    originUrl = effectiveUri,
+                    isLive = isLikelyLive
                 )
             }
 

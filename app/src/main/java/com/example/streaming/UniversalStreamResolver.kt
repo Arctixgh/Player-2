@@ -148,7 +148,7 @@ class OkHttpStreamHttpProbe(
     }
 
     companion object {
-        const val MAX_INSPECT_BYTES = 16_384
+        const val MAX_INSPECT_BYTES = 65_536
         val REDIRECT_STATUS_CODES = setOf(301, 302, 303, 307, 308)
     }
 }
