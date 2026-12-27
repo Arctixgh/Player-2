@@ -1059,8 +1059,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 lastProgressSaveJob?.join()
             } catch (_: Throwable) {
             }
-            val historyEntry = if (isIptvSource) null else (repository.getHistoryEntry(uri)
-                ?: alternateLookupUri?.takeIf { it.isNotBlank() && it != uri }?.let { repository.getHistoryEntry(it) })
+            val historyEntry = repository.getHistoryEntry(uri)
+                ?: alternateLookupUri?.takeIf { it.isNotBlank() && it != uri }?.let { repository.getHistoryEntry(it) }
             val inMemorySaved = recentSavedPositions[uri]
                 ?: alternateLookupUri?.takeIf { it.isNotBlank() && it != uri }?.let { recentSavedPositions[it] }
             val effectiveDuration = maxOf(

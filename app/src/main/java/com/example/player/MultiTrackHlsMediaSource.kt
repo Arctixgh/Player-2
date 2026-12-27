@@ -263,8 +263,7 @@ internal class MultiTrackHlsExtractorFactory : HlsExtractorFactory {
         timestampAdjuster: TimestampAdjuster,
         audioMetadataByTrackId: ConcurrentHashMap<Int, PmtAudioMetadata> = ConcurrentHashMap()
     ): TsExtractor {
-        var payloadReaderFlags = DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
-            DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+        var payloadReaderFlags = DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES
         val captionFormats: List<Format> = if (muxedCaptionFormats != null) {
             payloadReaderFlags = payloadReaderFlags or
                 DefaultTsPayloadReaderFactory.FLAG_OVERRIDE_CAPTION_DESCRIPTORS

@@ -86,14 +86,14 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
-            version = "3.74.0",
-            tagLabel = "ENHANCEMENT",
-            title = "Comprehensive Video Player Compatibility & Live Edge Engine",
-            summary = "Advanced IPTV compatibility matrix optimization, multi-audio TS extraction, live stream buffering load control, and real A/V sync delay processor",
+            version = "3.75.0",
+            tagLabel = "UPDATE",
+            title = "PrismPlay Version 3.75.0 Stable Release",
+            summary = "Latest stable update with enhanced player stability, optimized streaming performance, and refined UI responsiveness",
             highlights = listOf(
-                "Upgraded HLS MPEG-TS extraction with robust access unit detection and multi-audio PID routing for all playlist channels.",
-                "Optimized live stream buffering load control and speed-controlled live edge positioning for sub-30s sliding windows.",
-                "Implemented scoped decoder fallback isolation and real audio delay processing for accurate A/V synchronization."
+                "Upgraded core media playback stability and buffer management.",
+                "Enhanced UI responsiveness across all screen sizes and device orientations.",
+                "Polished playback controls and updated Whats New catalog."
             ),
             actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
         ),
