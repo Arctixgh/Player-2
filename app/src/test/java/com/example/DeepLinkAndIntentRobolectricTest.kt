@@ -415,8 +415,7 @@ class DeepLinkAndIntentRobolectricTest {
         assertTrue(manifestText.contains("""android:pathPrefix="/open""""))
         assertTrue(manifestText.contains("""android:pathPrefix="/PrismPlay/open""""))
         assertTrue(manifestText.contains("""android:pathPrefix="/prismplay/open""""))
-        assertTrue(manifestText.contains("""android:pathPrefix="/Player-2/open""""))
-        assertTrue(manifestText.contains("""android:pathPrefix="/player-2/open""""))
+        assertFalse("Legacy Player-2 prefix must be removed from manifest", manifestText.contains("Player-2", ignoreCase = true))
         assertFalse("Obsolete github.io host must be removed from manifest", manifestText.contains("arctixgh.github.io"))
         assertTrue(manifestText.contains("""android:scheme="prismplay""""))
         assertFalse(manifestText.contains("""android:scheme="tg""""))
@@ -431,7 +430,7 @@ class DeepLinkAndIntentRobolectricTest {
             DeepLinkConfig.ASSET_LINKS_URL
         )
 
-        // Verify canonical /open/play, renamed /prismplay/open/stream, and backward-compatible /player-2/open/queue App Link routes
+        // Verify canonical /open/play, /prismplay/open/stream, and /PrismPlay/open/queue App Link routes
         val canonicalAppLink = DeepLinkParser.parseIntent(
             Intent(
                 Intent.ACTION_VIEW,
@@ -450,13 +449,13 @@ class DeepLinkAndIntentRobolectricTest {
         ) as ParsedDeepLinkAction.PlayMedia
         assertEquals("https://cdn.example.com/live.m3u8", prismPlayRepoAppLink.items.first().uri)
 
-        val legacyLowerAppLink = DeepLinkParser.parseIntent(
+        val prismPlayQueueAppLink = DeepLinkParser.parseIntent(
             Intent(
                 Intent.ACTION_VIEW,
-                Uri.parse("https://prismplay.arctixapis.workers.dev/player-2/open/queue?url=https%3A%2F%2Fcdn.example.com%2Fclip2.mkv")
+                Uri.parse("https://prismplay.arctixapis.workers.dev/PrismPlay/open/queue?url=https%3A%2F%2Fcdn.example.com%2Fclip2.mkv")
             )
         ) as ParsedDeepLinkAction.PlayMedia
-        assertTrue(legacyLowerAppLink.queueOnly)
-        assertEquals("https://cdn.example.com/clip2.mkv", legacyLowerAppLink.items.first().uri)
+        assertTrue(prismPlayQueueAppLink.queueOnly)
+        assertEquals("https://cdn.example.com/clip2.mkv", prismPlayQueueAppLink.items.first().uri)
     }
 }

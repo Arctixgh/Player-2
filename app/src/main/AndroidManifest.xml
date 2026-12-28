@@ -70,14 +70,6 @@
                     android:scheme="https"
                     android:host="prismplay.arctixapis.workers.dev"
                     android:pathPrefix="/prismplay/open" />
-                <data
-                    android:scheme="https"
-                    android:host="prismplay.arctixapis.workers.dev"
-                    android:pathPrefix="/Player-2/open" />
-                <data
-                    android:scheme="https"
-                    android:host="prismplay.arctixapis.workers.dev"
-                    android:pathPrefix="/player-2/open" />
             </intent-filter>
 
             <!-- Open With: Local & content video/audio files, HLS/DASH manifests, M3U playlists, and subtitles -->

@@ -53,7 +53,7 @@
     (function () {
       var path = window.location.pathname || "";
       var lower = path.toLowerCase();
-      var prefixes = ["/prismplay/open", "/player-2/open", "/open"];
+      var prefixes = ["/prismplay/open", "/open"];
       var route = "play";
       for (var i = 0; i < prefixes.length; i++) {
         if (lower.indexOf(prefixes[i]) === 0) {

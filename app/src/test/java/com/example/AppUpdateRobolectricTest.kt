@@ -429,14 +429,14 @@ class AppUpdateRobolectricTest {
               "draft": false,
               "prerelease": false,
               "published_at": "2026-04-06T22:55:21Z",
-              "html_url": "https://github.com/Arctixgh/Player-2/releases/tag/debug-apk-build-18-1",
-              "body": "## Debug APK Release\n\n- **Commit:** `87c32bc`\n- **Branch / Ref:** `main`\n- **Workflow Run Number:** `18`\n\n### Attached File\n- `player-2-debug-build-18.apk`",
+              "html_url": "https://github.com/Arctixgh/PrismPlay/releases/tag/debug-apk-build-18-1",
+              "body": "## Debug APK Release\n\n- **Commit:** `87c32bc`\n- **Branch / Ref:** `main`\n- **Workflow Run Number:** `18`\n\n### Attached File\n- `prismplay-debug-build-18.apk`",
               "assets": [
                 {
-                  "name": "player-2-debug-build-18.apk",
+                  "name": "prismplay-debug-build-18.apk",
                   "content_type": "application/vnd.android.package-archive",
                   "size": 31838932,
-                  "browser_download_url": "https://github.com/Arctixgh/PrismPlay/releases/download/debug-apk-build-18-1/player-2-debug-build-18.apk"
+                  "browser_download_url": "https://github.com/Arctixgh/PrismPlay/releases/download/debug-apk-build-18-1/prismplay-debug-build-18.apk"
                 }
               ]
             }
@@ -446,7 +446,7 @@ class AppUpdateRobolectricTest {
         assertNotNull("Live GitHub Actions release JSON must parse without error", parsedLive)
         assertEquals("0.0.18", parsedLive!!.versionName)
         assertEquals(1, parsedLive.assets.size)
-        assertEquals("player-2-debug-build-18.apk", parsedLive.assets.first().name)
+        assertEquals("prismplay-debug-build-18.apk", parsedLive.assets.first().name)
 
         // CI semantic version tag with -build.N.M suffix is treated as a stable release, not a prerelease
         val ciSemverParsed = SemanticVersion.parseOrNull("v3.10.1-build.19.1")
