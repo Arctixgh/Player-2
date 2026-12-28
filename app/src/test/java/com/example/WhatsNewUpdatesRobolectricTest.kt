@@ -239,12 +239,13 @@ class WhatsNewUpdatesRobolectricTest {
             val fallbackResolved = RecentUpdatesCatalog.resolveReleases(manager.uiState.value)
             assertEquals("3.77.0", fallbackResolved.first().version)
 
-            // 2. Recover online -> page 1 loads releases newer than 3.77.0 and excludes draft/prerelease
+            // 2. Recover online -> page 1 loads releases > 3.77.0 up to installedVersionName (4.4.0) and excludes uninstalled v4.5.0 & draft/prerelease
             mode = "ONLINE"
             manager.refreshWhatsNewCatalog(force = true)
             val liveState = manager.uiState.value.whatsNewState
             assertEquals(com.example.updater.WhatsNewCatalogSource.GITHUB_LIVE, liveState.source)
-            assertEquals("4.5.0", liveState.releases.first().version)
+            assertEquals("4.4.0", liveState.releases.first().version)
+            assertTrue(liveState.releases.none { it.version == "4.5.0" })
             assertTrue(liveState.releases.any { it.version == "4.4.0" })
             assertTrue(liveState.releases.any { it.version == "3.82.0" })
             assertTrue(liveState.releases.none { it.version.contains("rc") || it.version.contains("draft") })
@@ -264,40 +265,42 @@ class WhatsNewUpdatesRobolectricTest {
             manager.ensureWhatsNewLoaded()
             assertEquals(callsBeforeCacheHit, requestedUrls.size)
 
-            // Advance clock beyond 15m TTL & test ETag 304 NotModified preserves cached list
+            // Advance clock beyond 15m TTL & test ETag 304 NotModified preserves cached list (still capped at installed 4.4.0)
             clockNow += com.example.updater.AppUpdateConfig.AUTO_CHECK_MIN_INTERVAL_MS + 1_000L
             mode = "NOT_MODIFIED"
             manager.ensureWhatsNewLoaded()
             assertEquals(callsBeforeCacheHit + 1, requestedUrls.size)
             assertEquals("\"etag-p1\"", sentEtags.last())
-            assertTrue(manager.uiState.value.whatsNewState.releases.any { it.version == "4.5.0" })
+            assertTrue(manager.uiState.value.whatsNewState.releases.any { it.version == "4.4.0" })
+            assertTrue(manager.uiState.value.whatsNewState.releases.none { it.version == "4.5.0" })
 
             // 5. Network failure when cache exists -> preserves cached releases rather than wiping them
             mode = "FAIL_OFFLINE"
             manager.refreshWhatsNewCatalog(force = true)
             val cachedErrorState = manager.uiState.value.whatsNewState
             assertEquals(com.example.updater.WhatsNewCatalogSource.CACHED, cachedErrorState.source)
-            assertTrue(cachedErrorState.releases.any { it.version == "4.5.0" })
+            assertTrue(cachedErrorState.releases.any { it.version == "4.4.0" })
             assertTrue(cachedErrorState.errorMessage?.contains("cached") == true)
 
-            // 6. New GitHub release v4.6.0 published -> appears automatically at top on next sync
+            // 6. New GitHub release v4.6.0 published while still on 4.4.0 -> NOT shown in What's New before user updates
             mode = "PUBLISHED_NEW_RELEASE"
             manager.refreshWhatsNewCatalog(force = true)
-            assertEquals("4.6.0", manager.uiState.value.whatsNewState.releases.first().version)
+            assertTrue(manager.uiState.value.whatsNewState.releases.none { it.version == "4.6.0" || it.version == "4.5.0" })
 
-            // 7. Cold restart with same prefs restores cached catalog immediately
+            // 7. After user updates to 4.6.0 (cold restart with installedVersionName = "4.6.0"), cached 4.6.0 & 4.5.0 appear immediately
             val coldManager = com.example.updater.AppUpdateManager(
                 context = context,
                 scope = scope,
                 transport = transport,
                 prefs = prefs,
-                installedVersionName = "4.4.0",
-                installedVersionCode = 150,
+                installedVersionName = "4.6.0",
+                installedVersionCode = 160,
                 ioDispatcher = kotlinx.coroutines.Dispatchers.Main.immediate,
                 clockMs = { clockNow }
             )
             try {
                 assertEquals("4.6.0", coldManager.uiState.value.whatsNewState.releases.first().version)
+                assertTrue(coldManager.uiState.value.whatsNewState.releases.any { it.version == "4.5.0" })
                 assertEquals(com.example.updater.WhatsNewCatalogSource.CACHED, coldManager.uiState.value.whatsNewState.source)
             } finally {
                 coldManager.shutdown()
@@ -308,13 +311,35 @@ class WhatsNewUpdatesRobolectricTest {
     }
 
     @Test
-    fun `whats new UI renders live releases above 3_77_0, pagination button, and retry error banner`() {
+    fun `whats new UI hides uninstalled future release changelog, shows installed releases, pagination, and retry banner`() {
         var refreshCalls = 0
         var loadMoreCalls = 0
+        val unreleasedRemote = com.example.updater.GitHubReleaseInfo(
+            tagName = "v4.5.0",
+            versionName = "4.5.0",
+            title = "PrismPlay v4.5.0",
+            changelog = "- Uninstalled future changelog should not appear in What's New",
+            publishedAtIso = "2026-12-28T00:00:00Z",
+            formattedReleaseDate = "Dec 28, 2026",
+            htmlUrl = "https://github.com/Arctixgh/PrismPlay/releases/tag/v4.5.0",
+            isDraft = false,
+            isPrerelease = false,
+            assets = emptyList()
+        )
         val dynamicState = AppUpdateUiState(
             installedVersionName = "4.4.0",
             installedVersionCode = 150,
-            status = UpdateCheckStatus.UpToDate(),
+            latestAvailableVersion = "4.5.0",
+            latestRelease = unreleasedRemote,
+            status = UpdateCheckStatus.UpdateAvailable(
+                release = unreleasedRemote,
+                apkAsset = com.example.updater.GitHubReleaseAsset(
+                    name = "PrismPlay-v4.5.0-universal.apk",
+                    downloadUrl = "https://github.com/Arctixgh/PrismPlay/releases/download/v4.5.0/PrismPlay-v4.5.0-universal.apk",
+                    contentType = "application/vnd.android.package-archive",
+                    sizeBytes = 1024L
+                )
+            ),
             whatsNewState = com.example.updater.WhatsNewCatalogState(
                 releases = listOf(
                     com.example.updater.RecentUpdateRelease(
@@ -369,7 +394,7 @@ class WhatsNewUpdatesRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("whats_new_source_badge").assertIsDisplayed()
-        composeRule.onNodeWithTag("whats_new_release_4.5.0").assertIsDisplayed()
+        composeRule.onNodeWithTag("whats_new_release_4.5.0").assertDoesNotExist()
         composeRule.onNodeWithTag("whats_new_release_4.4.0").assertIsDisplayed()
         composeRule.onNodeWithTag("whats_new_error_banner").assertIsDisplayed()
 

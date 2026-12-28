@@ -145,7 +145,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val iptv = IptvController(
         repository = IptvRepository(application),
         scope = viewModelScope,
-        onLaunchPlayback = { uri, title, headers, drmLicenseType, drmLicenseKey, queue, queueIndex ->
+        onLaunchPlayback = { uri, title, headers, drmLicenseType, drmLicenseKey, queue, queueIndex, artworkUrl ->
             playMedia(
                 uri = uri,
                 title = title,
@@ -158,7 +158,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 queueIndex = queueIndex,
                 queueSourceType = QueueSourceType.IPTV,
                 queueSourceLabel = "Live Channels",
-                forceAutoPlay = true
+                forceAutoPlay = true,
+                artworkUrl = artworkUrl
             )
         }
     )
@@ -855,7 +856,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         queueSourceLabel: String = "Online Streams",
         preserveActiveQueue: Boolean = false,
         startPosMs: Long = 0L,
-        openPlayerScreen: Boolean = true
+        openPlayerScreen: Boolean = true,
+        artworkUrl: String? = null
     ) {
         val trimmedUrl = url.trim()
         cancelAutoPlayCountdown("resolve_stream")
@@ -873,7 +875,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 drmLicenseKey = drmLicenseKey,
                 drmLicenseHeaders = drmLicenseHeaders,
                 preserveActiveQueue = true,
-                startPosMs = startPosMs
+                startPosMs = startPosMs,
+                artworkUrl = artworkUrl
             )
         }
         deepLinkResolveJob = viewModelScope.launch {
@@ -916,7 +919,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         forceAutoPlay = true,
                         allowSavedResume = true,
                         alternateLookupUri = trimmedUrl,
-                        openPlayerScreen = openPlayerScreen
+                        openPlayerScreen = openPlayerScreen,
+                        artworkUrl = artworkUrl
                     )
                 }
 
@@ -978,7 +982,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         forceAutoPlay: Boolean = false,
         allowSavedResume: Boolean = true,
         alternateLookupUri: String? = null,
-        openPlayerScreen: Boolean = true
+        openPlayerScreen: Boolean = true,
+        artworkUrl: String? = null
     ) {
         cancelAutoPlayCountdown("play_media")
         val previousActiveUri = playerManager.uiState.value.uri
@@ -1030,7 +1035,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     format = if (isIptvSource) "IPTV" else "",
                     headers = headers,
                     drmLicenseType = drmLicenseType,
-                    drmLicenseKey = drmLicenseKey
+                    drmLicenseKey = drmLicenseKey,
+                    artworkUrl = artworkUrl
                 )
                 activeQueue = listOf(singleItem)
                 activeQueueIndex = 0
@@ -1125,7 +1131,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 resolvedPlan = resolvedPlan,
                 drmLicenseHeaders = drmLicenseHeaders,
                 autoPlay = if (activeCastDev != null) false else (forceAutoPlay || currentSettings.autoResumeOnReopen),
-                queueSourceType = effectivePlayerSourceType
+                queueSourceType = effectivePlayerSourceType,
+                artworkUrl = artworkUrl
             )
 
             if (isStandaloneStream && uri.isNotBlank()) {
@@ -1614,7 +1621,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 drmLicenseType = target.drmLicenseType,
                 drmLicenseKey = target.drmLicenseKey,
                 preserveActiveQueue = true,
-                openPlayerScreen = !keepMiniBar
+                openPlayerScreen = !keepMiniBar,
+                artworkUrl = target.artworkUrl
             )
         } else {
             playMedia(
@@ -1630,7 +1638,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 preserveActiveQueue = true,
                 forceAutoPlay = true,
                 allowSavedResume = false,
-                openPlayerScreen = !keepMiniBar
+                openPlayerScreen = !keepMiniBar,
+                artworkUrl = target.artworkUrl
             )
         }
     }

@@ -44,7 +44,8 @@ class IptvController(
         drmLicenseType: String?,
         drmLicenseKey: String?,
         queue: List<MediaItemModel>,
-        queueIndex: Int
+        queueIndex: Int,
+        artworkUrl: String?
     ) -> Unit
 ) {
     private val _hasLoadedPlaylists = MutableStateFlow(false)
@@ -583,7 +584,8 @@ class IptvController(
                 channel.drmLicenseType,
                 channel.drmLicenseKey,
                 boundedQueue,
-                boundedIndex
+                boundedIndex,
+                channel.logoUrl?.trim()?.takeIf { it.isNotEmpty() }
             )
             repository.recordWatchedChannel(channel)
         }
@@ -798,7 +800,13 @@ class IptvController(
     ) {
         scope.launch {
             val cached = repository.findChannelByStreamUrl(streamUrl)
-            val resolved = cached ?: IptvChannelEntity(
+            val resolved = cached?.let {
+                if (it.logoUrl.isNullOrBlank() && !logoUrl.isNullOrBlank()) {
+                    it.copy(logoUrl = logoUrl)
+                } else {
+                    it
+                }
+            } ?: IptvChannelEntity(
                 playlistId = playlistId,
                 channelKey = channelKey,
                 name = name,
@@ -839,7 +847,8 @@ class IptvController(
                 format = "IPTV",
                 headers = IptvRepository.buildPlaybackHeaders(pl, ch),
                 drmLicenseType = ch.drmLicenseType,
-                drmLicenseKey = ch.drmLicenseKey
+                drmLicenseKey = ch.drmLicenseKey,
+                artworkUrl = ch.logoUrl?.trim()?.takeIf { it.isNotEmpty() }
             )
         }
         return models to (targetIndex - windowStart)

@@ -1098,7 +1098,11 @@ fun SettingsUpdateSectionCard(
                 }
             }
 
-            val resolvedReleases = remember(updateState.whatsNewState.releases, updateState.latestRelease) {
+            val resolvedReleases = remember(
+                updateState.whatsNewState.releases,
+                updateState.latestRelease,
+                updateState.installedVersionName
+            ) {
                 RecentUpdatesCatalog.resolveReleases(updateState)
             }
             val currentHighlights = remember(updateState.installedVersionName, resolvedReleases) {

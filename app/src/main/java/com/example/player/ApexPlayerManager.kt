@@ -200,6 +200,7 @@ class ApexPlayerManager(private val context: Context) {
     private var activeExplicitMimeType: String? = null
     private var activeResolvedPlan: ResolvedStreamPlan? = null
     private var activeOriginUrl: String = ""
+    private var activeArtworkUrl: String? = null
     private var lastExternalSubtitleUri: Uri? = null
     private var lastExternalSubtitleMime: String = MimeTypes.APPLICATION_SUBRIP
     private var lastSeekTimestampMs: Long = 0L
@@ -1264,13 +1265,15 @@ class ApexPlayerManager(private val context: Context) {
         drmLicenseKey: String? = activeDrmLicenseKey,
         headers: Map<String, String> = activeHeaders,
         explicitMimeType: String? = activeExplicitMimeType,
-        drmLicenseHeaders: Map<String, String> = activeDrmLicenseHeaders
+        drmLicenseHeaders: Map<String, String> = activeDrmLicenseHeaders,
+        artworkUrl: String? = activeArtworkUrl
     ): MediaItem {
         val artworkBytes = thumbnailProvider.getImmediateArtworkBytes(
             uriString = uriString,
             title = title,
             isStream = isStream,
-            isAudio = isAudio
+            isAudio = isAudio,
+            artworkUrl = artworkUrl
         )
         val metadata = buildMediaMetadata(
             title = title,
@@ -1324,10 +1327,17 @@ class ApexPlayerManager(private val context: Context) {
         title: String,
         isStream: Boolean,
         isAudio: Boolean,
-        headers: Map<String, String>
+        headers: Map<String, String>,
+        artworkUrl: String? = activeArtworkUrl
     ) {
         notificationArtworkJob?.cancel()
-        val immediateBytes = thumbnailProvider.getImmediateArtworkBytes(uriString, title, isStream, isAudio)
+        val immediateBytes = thumbnailProvider.getImmediateArtworkBytes(
+            uriString = uriString,
+            title = title,
+            isStream = isStream,
+            isAudio = isAudio,
+            artworkUrl = artworkUrl
+        )
         safeUpdatePlaylistMetadata(
             buildMediaMetadata(
                 title = title,
@@ -1344,9 +1354,11 @@ class ApexPlayerManager(private val context: Context) {
                 title = title,
                 isStream = isStream,
                 isAudio = isAudio,
-                headers = headers
+                headers = headers,
+                artworkUrl = artworkUrl
             ) ?: return@launch
             if (isReleased || _uiState.value.uri != uriString) return@launch
+            if (immediateBytes != null && enrichedBytes.contentEquals(immediateBytes)) return@launch
             safeUpdatePlaylistMetadata(
                 buildMediaMetadata(
                     title = title,
@@ -1606,9 +1618,12 @@ class ApexPlayerManager(private val context: Context) {
         resolvedPlan: ResolvedStreamPlan? = null,
         drmLicenseHeaders: Map<String, String> = emptyMap(),
         autoPlay: Boolean = true,
-        queueSourceType: QueueSourceType? = null
+        queueSourceType: QueueSourceType? = null,
+        artworkUrl: String? = null
     ) {
         if (isReleased) return
+        val normalizedArtworkUrl = artworkUrl?.trim()?.takeIf { it.isNotEmpty() }
+        activeArtworkUrl = normalizedArtworkUrl
         isManualStopRequested = false
         completionDispatchedForCurrentRun = false
         liveRecoveryJob?.cancel()
@@ -1839,7 +1854,8 @@ class ApexPlayerManager(private val context: Context) {
                 drmLicenseKey = resolvedDrmKey,
                 headers = effectiveHeaders,
                 explicitMimeType = effectiveExplicitMime,
-                drmLicenseHeaders = effectiveDrmHeaders
+                drmLicenseHeaders = effectiveDrmHeaders,
+                artworkUrl = normalizedArtworkUrl
             )
             if (safeStartPos > 0L && !isLikelyLive) {
                 pendingResumePositionMs = safeStartPos
@@ -1858,7 +1874,8 @@ class ApexPlayerManager(private val context: Context) {
                 title = title,
                 isStream = isStream,
                 isAudio = isExplicitAudio,
-                headers = effectiveHeaders
+                headers = effectiveHeaders,
+                artworkUrl = normalizedArtworkUrl
             )
         } catch (oom: OutOfMemoryError) {
             VideoThumbnailLoader.trimCache(aggressive = true)
@@ -1989,6 +2006,7 @@ class ApexPlayerManager(private val context: Context) {
         isManualStopRequested = true
         completionDispatchedForCurrentRun = true
         pendingResumePositionMs = 0L
+        activeArtworkUrl = null
         notificationArtworkJob?.cancel()
         sleepTimerJob?.cancel()
         try {

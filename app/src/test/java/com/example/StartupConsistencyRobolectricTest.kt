@@ -371,7 +371,7 @@ class StartupConsistencyRobolectricTest {
             val controller = IptvController(
                 repository = IptvRepository(context = context, iptvDao = fakeDao),
                 scope = scope,
-                onLaunchPlayback = { _, _, _, _, _, _, _ -> }
+                onLaunchPlayback = { _, _, _, _, _, _, _, _ -> }
             )
             assertTrue(controller.isInitialDataLoading.value)
 

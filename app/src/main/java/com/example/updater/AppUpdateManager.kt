@@ -499,7 +499,7 @@ class AppUpdateManager(
         cachedGitHubReleases = mergedInitialReleases
 
         if (mergedInitialReleases.isNotEmpty()) {
-            val mapped = mergedInitialReleases.map { WhatsNewReleaseMapper.fromGitHubRelease(it) }
+            val mapped = mapVisibleWhatsNewReleases(mergedInitialReleases)
             _uiState.update {
                 it.copy(
                     whatsNewState = WhatsNewCatalogState(
@@ -766,6 +766,12 @@ class AppUpdateManager(
         }
     }
 
+    private fun mapVisibleWhatsNewReleases(releases: List<GitHubReleaseInfo>): List<RecentUpdateRelease> {
+        return releases
+            .filter { RecentUpdatesCatalog.isVersionAtOrBelowInstalled(it.versionName, installedVersionName) }
+            .map { WhatsNewReleaseMapper.fromGitHubRelease(it) }
+    }
+
     private fun mergeLatestReleaseIntoWhatsNew(release: GitHubReleaseInfo) {
         if (release.isDraft || release.isPrerelease) return
         val merged = mergeReleaseLists(
@@ -774,12 +780,14 @@ class AppUpdateManager(
             prependIncoming = true
         )
         cachedGitHubReleases = merged
-        val mapped = merged.map { WhatsNewReleaseMapper.fromGitHubRelease(it) }
+        val mapped = mapVisibleWhatsNewReleases(merged)
         _uiState.update { state ->
             state.copy(
                 whatsNewState = state.whatsNewState.copy(
                     releases = mapped,
-                    source = if (state.whatsNewState.source == WhatsNewCatalogSource.LOCAL_FALLBACK) {
+                    source = if (state.whatsNewState.source == WhatsNewCatalogSource.LOCAL_FALLBACK &&
+                        mapped.isNotEmpty()
+                    ) {
                         WhatsNewCatalogSource.GITHUB_LIVE
                     } else {
                         state.whatsNewState.source
@@ -921,7 +929,7 @@ class AppUpdateManager(
                         .remove(KEY_RATE_LIMIT_RESET_MS)
                         .apply()
 
-                    val mapped = incomingWithLatest.map { WhatsNewReleaseMapper.fromGitHubRelease(it) }
+                    val mapped = mapVisibleWhatsNewReleases(incomingWithLatest)
                     _uiState.update { state ->
                         state.copy(
                             whatsNewState = WhatsNewCatalogState(
@@ -941,13 +949,13 @@ class AppUpdateManager(
 
                 is UpdateHttpResponse.NotModified -> {
                     prefs.edit().putLong(KEY_WHATS_NEW_LAST_SYNC_MS, finishedAt).apply()
-                    val mapped = cachedGitHubReleases.map { WhatsNewReleaseMapper.fromGitHubRelease(it) }
+                    val mapped = mapVisibleWhatsNewReleases(cachedGitHubReleases)
                     _uiState.update { state ->
                         state.copy(
                             whatsNewState = state.whatsNewState.copy(
                                 releases = mapped,
                                 isLoading = false,
-                                hasLoadedRemoteOnce = mapped.isNotEmpty(),
+                                hasLoadedRemoteOnce = cachedGitHubReleases.isNotEmpty(),
                                 lastSyncedEpochMs = finishedAt,
                                 source = if (mapped.isNotEmpty()) WhatsNewCatalogSource.GITHUB_LIVE else WhatsNewCatalogSource.LOCAL_FALLBACK,
                                 errorMessage = null
@@ -960,7 +968,7 @@ class AppUpdateManager(
                     if (response.isRateLimited && response.rateLimitResetEpochMs != null) {
                         prefs.edit().putLong(KEY_RATE_LIMIT_RESET_MS, response.rateLimitResetEpochMs).apply()
                     }
-                    val mapped = cachedGitHubReleases.map { WhatsNewReleaseMapper.fromGitHubRelease(it) }
+                    val mapped = mapVisibleWhatsNewReleases(cachedGitHubReleases)
                     _uiState.update { state ->
                         state.copy(
                             whatsNewState = state.whatsNewState.copy(
@@ -978,7 +986,7 @@ class AppUpdateManager(
                 }
 
                 is UpdateHttpResponse.NetworkError -> {
-                    val mapped = cachedGitHubReleases.map { WhatsNewReleaseMapper.fromGitHubRelease(it) }
+                    val mapped = mapVisibleWhatsNewReleases(cachedGitHubReleases)
                     _uiState.update { state ->
                         state.copy(
                             whatsNewState = state.whatsNewState.copy(
@@ -1050,7 +1058,7 @@ class AppUpdateManager(
                         .putBoolean(KEY_WHATS_NEW_HAS_MORE, hasMore)
                         .apply()
 
-                    val mapped = combined.map { WhatsNewReleaseMapper.fromGitHubRelease(it) }
+                    val mapped = mapVisibleWhatsNewReleases(combined)
                     _uiState.update { state ->
                         state.copy(
                             whatsNewState = state.whatsNewState.copy(

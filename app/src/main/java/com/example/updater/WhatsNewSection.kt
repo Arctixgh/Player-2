@@ -587,29 +587,53 @@ object RecentUpdatesCatalog {
         )
     )
 
+    fun isVersionAtOrBelowInstalled(
+        candidateVersion: String,
+        installedVersion: String = BuildConfig.VERSION_NAME
+    ): Boolean {
+        val trimmedCandidate = candidateVersion.trim()
+        val trimmedInstalled = installedVersion.trim()
+        if (trimmedCandidate.isEmpty()) return false
+        if (trimmedCandidate.equals(trimmedInstalled, ignoreCase = true)) return true
+        val installed = SemanticVersion.parseOrNull(trimmedInstalled) ?: return false
+        val candidate = SemanticVersion.parseOrNull(trimmedCandidate) ?: return false
+        return candidate <= installed
+    }
+
     fun resolveReleases(updateState: AppUpdateUiState): List<RecentUpdateRelease> {
-        val dynamic = updateState.whatsNewState.releases
+        val installedVersion = updateState.installedVersionName
+        val dynamic = updateState.whatsNewState.releases.filter { entry ->
+            isVersionAtOrBelowInstalled(entry.version, installedVersion)
+        }
+        val latest = updateState.latestRelease?.takeIf {
+            !it.isDraft && !it.isPrerelease &&
+                isVersionAtOrBelowInstalled(it.versionName, installedVersion)
+        }
         if (dynamic.isNotEmpty()) {
-            val latest = updateState.latestRelease
-            if (latest != null && !latest.isDraft && !latest.isPrerelease &&
+            if (latest != null &&
                 dynamic.none { SemanticVersion.parseOrNull(it.version) == SemanticVersion.parseOrNull(latest.versionName) }
             ) {
                 return listOf(WhatsNewReleaseMapper.fromGitHubRelease(latest)) + dynamic
             }
             return dynamic
         }
-        val latest = updateState.latestRelease
-        if (latest != null && !latest.isDraft && !latest.isPrerelease) {
-            return listOf(WhatsNewReleaseMapper.fromGitHubRelease(latest)) + entries
+        val fallback = entries.filter { isVersionAtOrBelowInstalled(it.version, installedVersion) }
+        if (latest != null &&
+            fallback.none { SemanticVersion.parseOrNull(it.version) == SemanticVersion.parseOrNull(latest.versionName) }
+        ) {
+            return listOf(WhatsNewReleaseMapper.fromGitHubRelease(latest)) + fallback
         }
-        return entries
+        return fallback
     }
 
     fun currentRelease(
         installedVersion: String = BuildConfig.VERSION_NAME,
         releases: List<RecentUpdateRelease> = entries
     ): RecentUpdateRelease {
-        val pool = releases.ifEmpty { entries }
+        val eligiblePool = releases.filter { isVersionAtOrBelowInstalled(it.version, installedVersion) }
+        val pool = eligiblePool.ifEmpty {
+            entries.filter { isVersionAtOrBelowInstalled(it.version, installedVersion) }
+        }.ifEmpty { entries }
         val installedSemVer = SemanticVersion.parseOrNull(installedVersion)
         return pool.firstOrNull { entry ->
             entry.version == installedVersion ||
@@ -666,7 +690,8 @@ internal fun WhatsNewRecentUpdatesCard(
     val catalogState = updateState.whatsNewState
     val releases = remember(
         catalogState.releases,
-        updateState.latestRelease
+        updateState.latestRelease,
+        updateState.installedVersionName
     ) {
         RecentUpdatesCatalog.resolveReleases(updateState)
     }
@@ -852,46 +877,6 @@ internal fun WhatsNewRecentUpdatesCard(
                         onClick = callbacks.onRefreshCatalog,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         modifier = Modifier.testTag("whats_new_retry_button")
-                    )
-                }
-            }
-
-            if (updateState.isUpdateAvailable && updateState.latestRelease != null) {
-                val remoteRelease = updateState.latestRelease
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.accentSoft.copy(alpha = 0.5f))
-                        .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        PrismBadge(
-                            text = "INCOMING v${remoteRelease.versionName}",
-                            color = colors.accent,
-                            containerColor = colors.surfaceElevated
-                        )
-                        Text(
-                            text = remoteRelease.formattedReleaseDate,
-                            color = colors.textSecondary,
-                            fontSize = 11.sp,
-                            fontFamily = JetBrainsMonoFontFamily
-                        )
-                    }
-                    Text(
-                        text = remoteRelease.changelog,
-                        color = colors.textPrimary,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                        fontFamily = PlusJakartaFontFamily
                     )
                 }
             }
@@ -1167,8 +1152,18 @@ internal fun WhatsNewDialog(
     val colors = PrismTheme.colors
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
-    val releases = remember(updateState.whatsNewState.releases, updateState.latestRelease) {
-        RecentUpdatesCatalog.resolveReleases(updateState)
+    val releases = remember(
+        updateState.whatsNewState.releases,
+        updateState.latestRelease,
+        installedVersionName,
+        updateState.installedVersionName
+    ) {
+        val effectiveState = if (updateState.installedVersionName == installedVersionName) {
+            updateState
+        } else {
+            updateState.copy(installedVersionName = installedVersionName)
+        }
+        RecentUpdatesCatalog.resolveReleases(effectiveState)
     }
     val current = remember(installedVersionName, releases) {
         RecentUpdatesCatalog.currentRelease(installedVersionName, releases)

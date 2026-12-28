@@ -12,15 +12,24 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import android.os.Build
 import android.util.LruCache
+import androidx.core.graphics.drawable.toBitmap
 import coil.Coil
 import coil.ImageLoader
+import coil.memory.MemoryCache
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import coil.size.Scale
 import com.example.ui.components.MediaThumbnailKind
 import com.example.ui.components.VideoThumbnailLoader
 import com.example.ui.components.extractThumbnailMonogram
 import com.example.ui.components.resolveThumbnailSeed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import kotlin.math.cos
 import kotlin.math.sin
@@ -34,10 +43,11 @@ import kotlin.math.sin
  */
 class MediaThumbnailProvider(
     private val context: Context,
-    @Suppress("unused") private val imageLoader: ImageLoader = Coil.imageLoader(context)
+    private val imageLoader: ImageLoader = Coil.imageLoader(context)
 ) {
 
     private val artworkBytesCache = object : LruCache<String, ByteArray>(32) {}
+    private val channelArtworkCache = object : LruCache<String, ByteArray>(32) {}
 
     private data class NotificationArtPalette(
         val bgTop: Int,
@@ -75,15 +85,19 @@ class MediaThumbnailProvider(
 
     /**
      * Synchronously returns immediate notification artwork bytes:
-     * - Reuses already-cached extracted video frame or embedded album art when present.
+     * - Reuses already-cached IPTV channel logo/thumbnail bytes or Coil memory cache when present.
+     * - Otherwise reuses cached extracted video frame or embedded album art when present.
      * - Otherwise renders clean, item-specific studio Music/Video/Stream cover artwork.
      */
     fun getImmediateArtworkBytes(
         uriString: String,
         title: String,
         isStream: Boolean,
-        isAudio: Boolean
+        isAudio: Boolean,
+        artworkUrl: String? = null
     ): ByteArray? {
+        resolveCachedChannelArtworkBytes(artworkUrl)?.let { return it }
+
         if (uriString.isNotBlank()) {
             VideoThumbnailLoader.getCached(uriString, isAudio)?.let { cachedBmp ->
                 encodeSquareNotificationBitmap(cachedBmp)?.let { return it }
@@ -110,16 +124,29 @@ class MediaThumbnailProvider(
     }
 
     /**
-     * Asynchronously extracts real embedded album art (for audio) or a real video keyframe
-     * for the media notification, falling back to bespoke cover artwork when unavailable.
+     * Asynchronously loads explicit channel artwork (IPTV `tvg-logo`), extracted embedded album art,
+     * or a real video keyframe for the media notification, falling back to bespoke cover artwork.
      */
     suspend fun fetchArtwork(
         uriString: String,
         title: String,
         isStream: Boolean,
         isAudio: Boolean,
-        headers: Map<String, String> = emptyMap()
+        headers: Map<String, String> = emptyMap(),
+        artworkUrl: String? = null
     ): ByteArray? = withContext(Dispatchers.IO) {
+        val cleanArtworkUrl = artworkUrl?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanArtworkUrl != null) {
+            resolveCachedChannelArtworkBytes(cleanArtworkUrl)?.let { return@withContext it }
+            val channelBitmap = loadChannelArtworkBitmap(cleanArtworkUrl, headers)
+            if (channelBitmap != null) {
+                encodeChannelArtworkBitmap(channelBitmap)?.let { bytes ->
+                    channelArtworkCache.put(cleanArtworkUrl, bytes)
+                    return@withContext bytes
+                }
+            }
+        }
+
         if (uriString.isNotBlank()) {
             val extracted = VideoThumbnailLoader.loadThumbnail(
                 context = context,
@@ -144,28 +171,169 @@ class MediaThumbnailProvider(
             uriString = uriString,
             title = title,
             isStream = isStream,
-            isAudio = isAudio
+            isAudio = isAudio,
+            artworkUrl = null
         )
     }
 
-    private fun encodeSquareNotificationBitmap(source: Bitmap): ByteArray? {
+    private fun resolveCachedChannelArtworkBytes(artworkUrl: String?): ByteArray? {
+        val cleanUrl = artworkUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        channelArtworkCache.get(cleanUrl)?.let { return it }
+        val memBitmap = try {
+            imageLoader.memoryCache?.get(MemoryCache.Key(cleanUrl))?.bitmap
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        return encodeChannelArtworkBitmap(memBitmap)?.also { encoded ->
+            channelArtworkCache.put(cleanUrl, encoded)
+        }
+    }
+
+    private suspend fun loadChannelArtworkBitmap(
+        artworkUrl: String,
+        headers: Map<String, String>
+    ): Bitmap? {
+        executeCoilBitmapRequest(artworkUrl, emptyMap())?.let { return it }
+        val safeHeaders = headers.filterKeys { key ->
+            key.equals("User-Agent", ignoreCase = true) ||
+                key.equals("Referer", ignoreCase = true)
+        }
+        if (safeHeaders.isNotEmpty()) {
+            return executeCoilBitmapRequest(artworkUrl, safeHeaders)
+        }
+        return null
+    }
+
+    private suspend fun executeCoilBitmapRequest(
+        artworkUrl: String,
+        headers: Map<String, String>
+    ): Bitmap? {
+        return withTimeoutOrNull(4_500L) {
+            try {
+                val requestBuilder = ImageRequest.Builder(context)
+                    .data(artworkUrl)
+                    .allowHardware(false)
+                    .size(320, 320)
+                    .scale(Scale.FIT)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                headers.forEach { (k, v) ->
+                    if (k.isNotBlank() && v.isNotBlank()) {
+                        requestBuilder.addHeader(k, v)
+                    }
+                }
+                val result = imageLoader.execute(requestBuilder.build())
+                if (result !is SuccessResult) return@withTimeoutOrNull null
+                val drawable = result.drawable
+                when (drawable) {
+                    is BitmapDrawable -> drawable.bitmap
+                    else -> drawable.toBitmap()
+                }
+            } catch (_: Throwable) {
+                null
+            }
+        }
+    }
+
+    private fun encodeChannelArtworkBitmap(source: Bitmap): ByteArray? {
         val targetSize = 320
+        var copiedSoftware: Bitmap? = null
         return try {
             if (source.isRecycled || source.width <= 0 || source.height <= 0) return null
+            val softwareBitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && source.config == Bitmap.Config.HARDWARE) {
+                source.copy(Bitmap.Config.ARGB_8888, false).also { copiedSoftware = it }
+            } else {
+                source
+            } ?: return null
+
+            val sw = softwareBitmap.width
+            val sh = softwareBitmap.height
+            val aspectRatio = maxOf(sw, sh).toFloat() / minOf(sw, sh).coerceAtLeast(1).toFloat()
+            val needsStudioStage = softwareBitmap.hasAlpha() || aspectRatio > 1.15f
+
             val outBitmap = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(outBitmap)
-            val srcSize = minOf(source.width, source.height)
-            val left = (source.width - srcSize) / 2
-            val top = (source.height - srcSize) / 2
-            val srcRect = Rect(left, top, left + srcSize, top + srcSize)
-            val dstRect = Rect(0, 0, targetSize, targetSize)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            canvas.drawBitmap(source, srcRect, dstRect, paint)
+            val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+            if (needsStudioStage) {
+                val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
+                    shader = LinearGradient(
+                        0f, 0f, targetSize.toFloat(), targetSize.toFloat(),
+                        0xFF1B2436.toInt(),
+                        0xFF0E1420.toInt(),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawRect(0f, 0f, targetSize.toFloat(), targetSize.toFloat(), bgPaint)
+
+                val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = RadialGradient(
+                        targetSize * 0.5f, targetSize * 0.5f, targetSize * 0.55f,
+                        intArrayOf(0x483B527A, Color.TRANSPARENT),
+                        null,
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawCircle(targetSize * 0.5f, targetSize * 0.5f, targetSize * 0.55f, glowPaint)
+
+                val padding = 24f
+                val maxBox = targetSize - padding * 2f
+                val scale = minOf(maxBox / sw.toFloat(), maxBox / sh.toFloat())
+                val drawW = sw * scale
+                val drawH = sh * scale
+                val left = (targetSize - drawW) / 2f
+                val top = (targetSize - drawH) / 2f
+                val dstRect = RectF(left, top, left + drawW, top + drawH)
+                canvas.drawBitmap(softwareBitmap, null, dstRect, bitmapPaint)
+            } else {
+                val srcSize = minOf(sw, sh)
+                val left = (sw - srcSize) / 2
+                val top = (sh - srcSize) / 2
+                val srcRect = Rect(left, top, left + srcSize, top + srcSize)
+                val dstRect = Rect(0, 0, targetSize, targetSize)
+                canvas.drawBitmap(softwareBitmap, srcRect, dstRect, bitmapPaint)
+            }
+
             val bytes = bitmapToJpegBytes(outBitmap) ?: bitmapToPngBytes(outBitmap)
             outBitmap.recycle()
             bytes
         } catch (_: Throwable) {
             null
+        } finally {
+            copiedSoftware?.let { copy ->
+                if (!copy.isRecycled) copy.recycle()
+            }
+        }
+    }
+
+    private fun encodeSquareNotificationBitmap(source: Bitmap): ByteArray? {
+        val targetSize = 320
+        var copiedSoftware: Bitmap? = null
+        return try {
+            if (source.isRecycled || source.width <= 0 || source.height <= 0) return null
+            val softwareBitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && source.config == Bitmap.Config.HARDWARE) {
+                source.copy(Bitmap.Config.ARGB_8888, false).also { copiedSoftware = it }
+            } else {
+                source
+            } ?: return null
+            val outBitmap = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(outBitmap)
+            val srcSize = minOf(softwareBitmap.width, softwareBitmap.height)
+            val left = (softwareBitmap.width - srcSize) / 2
+            val top = (softwareBitmap.height - srcSize) / 2
+            val srcRect = Rect(left, top, left + srcSize, top + srcSize)
+            val dstRect = Rect(0, 0, targetSize, targetSize)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(softwareBitmap, srcRect, dstRect, paint)
+            val bytes = bitmapToJpegBytes(outBitmap) ?: bitmapToPngBytes(outBitmap)
+            outBitmap.recycle()
+            bytes
+        } catch (_: Throwable) {
+            null
+        } finally {
+            copiedSoftware?.let { copy ->
+                if (!copy.isRecycled) copy.recycle()
+            }
         }
     }
 

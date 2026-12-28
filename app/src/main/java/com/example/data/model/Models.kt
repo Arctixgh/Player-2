@@ -111,7 +111,8 @@ data class MediaItemModel(
     val drmLicenseKey: String? = null,
     val resumePositionMs: Long = 0L,
     val dateAddedSec: Long = 0L,
-    val albumId: Long = 0L
+    val albumId: Long = 0L,
+    val artworkUrl: String? = null
 )
 
 fun isAudioMediaRef(uriString: String, title: String = ""): Boolean {
