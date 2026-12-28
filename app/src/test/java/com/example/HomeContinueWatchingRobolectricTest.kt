@@ -184,4 +184,54 @@ class HomeContinueWatchingRobolectricTest {
         assertEquals(1, restartCount)
         assertEquals(1, dismissCount)
     }
+
+    @Test
+    fun `continue watching cards keep details collapsed at rest and reveal them on tap`() {
+        composeRule.setContent {
+            ApexPlayerTheme {
+                HomeScreen(
+                    continueWatching = listOf(primaryEntry, secondaryEntry),
+                    history = listOf(primaryEntry, secondaryEntry),
+                    localVideos = emptyList(),
+                    localAudio = emptyList(),
+                    favorites = emptyList(),
+                    curatedStreams = emptyList(),
+                    isDarkTheme = true,
+                    topNavClearance = 0.dp,
+                    bottomNavClearance = 80.dp,
+                    hasMediaPermission = true,
+                    onRequestMediaPermission = {},
+                    onToggleTheme = {},
+                    onPlayMedia = { _, _, _, _, _ -> },
+                    onToggleFavorite = { _, _, _, _, _ -> },
+                    onNavigateToOnline = {},
+                    onNavigateToIptv = {},
+                    onNavigateToLibrary = {},
+                    onNavigateToPlaylists = {},
+                    onNavigateToSettings = {},
+                    onDismissContinueWatching = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Hero card details collapsed at rest
+        composeRule.onNodeWithTag("home_resume_details_panel", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("home_resume_details_toggle", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.mainClock.advanceTimeBy(300L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_resume_details_panel", useUnmergedTree = true).assertIsDisplayed()
+
+        // Queue card details collapsed at rest and expand on tap
+        composeRule.onNodeWithTag("home_cw_card_0", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("home_cw_details_panel_0", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("home_cw_details_toggle_0", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.mainClock.advanceTimeBy(300L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_cw_details_panel_0", useUnmergedTree = true).assertIsDisplayed()
+    }
 }

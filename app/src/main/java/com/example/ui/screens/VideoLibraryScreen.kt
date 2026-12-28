@@ -72,6 +72,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -83,6 +84,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.vectorResource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -117,6 +119,13 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.PrismTheme
+
+private data class LibrarySearchEntry(
+    val item: MediaItemModel,
+    val titleLower: String,
+    val folderLower: String,
+    val formatLower: String
+)
 
 @Composable
 fun VideoLibraryScreen(
@@ -307,25 +316,52 @@ fun VideoLibraryScreen(
         listOf("All Folders") + names
     }
 
-    val querySortedItems = remember(combinedItems, searchQuery, sortOption) {
+    val searchIndex = remember(combinedItems) {
+        combinedItems.map { item ->
+            LibrarySearchEntry(
+                item = item,
+                titleLower = item.title.lowercase(),
+                folderLower = item.folderName?.lowercase().orEmpty(),
+                formatLower = item.format.lowercase()
+            )
+        }
+    }
+
+    val querySortedItems = remember(searchIndex, searchQuery, sortOption) {
         val query = searchQuery.trim().lowercase()
-        val matched = if (query.isEmpty()) combinedItems else combinedItems.filter { item ->
-            item.title.lowercase().contains(query) ||
-                (item.folderName?.lowercase()?.contains(query) == true) ||
-                item.format.lowercase().contains(query)
+        val matched = if (query.isEmpty()) {
+            searchIndex
+        } else {
+            searchIndex.filter { entry ->
+                entry.titleLower.contains(query) ||
+                    entry.folderLower.contains(query) ||
+                    entry.formatLower.contains(query)
+            }
         }
-        when (sortOption) {
-            LibrarySortOption.RECENT -> matched.sortedByDescending { it.dateAddedSec }
-            LibrarySortOption.NAME -> matched.sortedBy { it.title.lowercase() }
-            LibrarySortOption.DURATION -> matched.sortedByDescending { it.durationMs }
-            LibrarySortOption.SIZE -> matched.sortedByDescending { it.sizeBytes }
+        val sorted = when (sortOption) {
+            LibrarySortOption.RECENT -> matched.sortedByDescending { it.item.dateAddedSec }
+            LibrarySortOption.NAME -> matched.sortedBy { it.titleLower }
+            LibrarySortOption.DURATION -> matched.sortedByDescending { it.item.durationMs }
+            LibrarySortOption.SIZE -> matched.sortedByDescending { it.item.sizeBytes }
         }
+        sorted.map { it.item }
     }
 
     val filteredItems = remember(querySortedItems, selectedFolder) {
         if (selectedFolder == "All Folders") querySortedItems
         else querySortedItems.filter {
             (it.folderName?.takeIf { name -> name.isNotBlank() } ?: "Device Storage") == selectedFolder
+        }
+    }
+
+    val timelineGroups = remember(filteredItems, viewMode) {
+        if (viewMode == LibraryViewMode.TIMELINE) buildLibraryTimelineGroups(filteredItems) else emptyList()
+    }
+    val timelineIndexByUri = remember(filteredItems, viewMode) {
+        if (viewMode == LibraryViewMode.TIMELINE) {
+            filteredItems.withIndex().associate { it.value.uri to it.index }
+        } else {
+            emptyMap()
         }
     }
 
@@ -394,10 +430,16 @@ fun VideoLibraryScreen(
         val isLandscapeCompact = isCompactHeight && availableWidth > maxHeight
         val columnCount = computeLibraryGridColumns(availableWidth, viewMode)
         val gridState = rememberLazyGridState()
-        val isScrolledDown by remember {
-            derivedStateOf {
-                gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 72
-            }
+        var isScrolledDown by remember { mutableStateOf(false) }
+        LaunchedEffect(gridState) {
+            snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
+                .distinctUntilChanged()
+                .collect { (index, offset) ->
+                    isScrolledDown = when {
+                        isScrolledDown -> index > 0 || offset > 24
+                        else -> index > 0 || offset > 120
+                    }
+                }
         }
 
         val librarySubtitle = if (hasMediaPermission && isLoadingMedia && videos.isEmpty() && audioItems.isEmpty()) {
@@ -910,16 +952,27 @@ fun VideoLibraryScreen(
                                     ) { index, item ->
                                         val isFav = item.uri in favoriteUris
                                         val entry = historyByUri[item.uri]
-                                        val effectiveDur = maxOf(item.durationMs, entry?.durationMs ?: 0L)
-                                        val progress = when {
-                                            entry == null -> null
-                                            entry.isCompleted -> 1f
-                                            effectiveDur > 0L -> (entry.lastPositionMs.toFloat() / effectiveDur.toFloat()).coerceIn(0f, 1f)
-                                            else -> entry.progressPercent
+                                        val progressData = remember(
+                                            item.durationMs,
+                                            entry?.durationMs,
+                                            entry?.lastPositionMs,
+                                            entry?.isCompleted,
+                                            entry?.progressPercent
+                                        ) {
+                                            val effectiveDur = maxOf(item.durationMs, entry?.durationMs ?: 0L)
+                                            val progress = when {
+                                                entry == null -> null
+                                                entry.isCompleted -> 1f
+                                                effectiveDur > 0L -> (entry.lastPositionMs.toFloat() / effectiveDur.toFloat()).coerceIn(0f, 1f)
+                                                else -> entry.progressPercent
+                                            }
+                                            val remainingMs = if (entry != null && !entry.isCompleted && effectiveDur > 0L) {
+                                                (effectiveDur - entry.lastPositionMs).coerceAtLeast(0L)
+                                            } else 0L
+                                            progress to remainingMs
                                         }
-                                        val remainingMs = if (entry != null && !entry.isCompleted && effectiveDur > 0L) {
-                                            (effectiveDur - entry.lastPositionMs).coerceAtLeast(0L)
-                                        } else 0L
+                                        val progress = progressData.first
+                                        val remainingMs = progressData.second
                                         var menuOpen by remember(item.uri) { mutableStateOf(false) }
 
                                         val isSelected = item.uri in selectedUris
@@ -994,31 +1047,44 @@ fun VideoLibraryScreen(
                                     ) { index, item ->
                                         val isFav = item.uri in favoriteUris
                                         val entry = historyByUri[item.uri]
-                                        val effectiveDur = maxOf(item.durationMs, entry?.durationMs ?: 0L)
-                                        val progress = when {
-                                            entry == null -> null
-                                            entry.isCompleted -> 1f
-                                            effectiveDur > 0L -> (entry.lastPositionMs.toFloat() / effectiveDur.toFloat()).coerceIn(0f, 1f)
-                                            else -> entry.progressPercent
+                                        val rowMeta = remember(
+                                            item.uri,
+                                            item.folderName,
+                                            item.format,
+                                            item.sizeBytes,
+                                            item.durationMs,
+                                            entry?.durationMs,
+                                            entry?.lastPositionMs,
+                                            entry?.isCompleted,
+                                            entry?.progressPercent
+                                        ) {
+                                            val effectiveDur = maxOf(item.durationMs, entry?.durationMs ?: 0L)
+                                            val progress = when {
+                                                entry == null -> null
+                                                entry.isCompleted -> 1f
+                                                effectiveDur > 0L -> (entry.lastPositionMs.toFloat() / effectiveDur.toFloat()).coerceIn(0f, 1f)
+                                                else -> entry.progressPercent
+                                            }
+                                            val remainingStr = if (entry != null && !entry.isCompleted && entry.progressPercent > 0.01f && effectiveDur > 0L) {
+                                                formatLibraryRemainingTime(effectiveDur, entry.lastPositionMs)
+                                            } else if (entry?.isCompleted == true) {
+                                                "Watched"
+                                            } else ""
+                                            val subtitle = listOfNotNull(
+                                                remainingStr.takeIf { it.isNotBlank() },
+                                                item.folderName?.takeIf { it.isNotBlank() },
+                                                item.format.takeIf { it.isNotBlank() },
+                                                formatLibraryFileSize(item.sizeBytes).takeIf { it.isNotBlank() }
+                                            ).joinToString(" • ")
+                                            progress to subtitle
                                         }
-                                        val remainingStr = if (entry != null && !entry.isCompleted && entry.progressPercent > 0.01f && effectiveDur > 0L) {
-                                            formatLibraryRemainingTime(effectiveDur, entry.lastPositionMs)
-                                        } else if (entry?.isCompleted == true) {
-                                            "Watched"
-                                        } else ""
+                                        val progress = rowMeta.first
                                         var menuOpen by remember(item.uri) { mutableStateOf(false) }
-
-                                        val metaParts = listOfNotNull(
-                                            remainingStr.takeIf { it.isNotBlank() },
-                                            item.folderName?.takeIf { it.isNotBlank() },
-                                            item.format.takeIf { it.isNotBlank() },
-                                            formatLibraryFileSize(item.sizeBytes).takeIf { it.isNotBlank() }
-                                        )
 
                                         val isSelected = item.uri in selectedUris
                                         PrismMediaListRow(
                                             title = item.title,
-                                            subtitle = metaParts.joinToString(" • "),
+                                            subtitle = rowMeta.second,
                                             uriString = item.uri,
                                             durationMs = item.durationMs,
                                             isStream = false,
@@ -1205,11 +1271,13 @@ fun VideoLibraryScreen(
                                                                     maxLines = 2,
                                                                     overflow = TextOverflow.Ellipsis
                                                                 )
-                                                                val folderLine = listOfNotNull(
-                                                                    item.folderName?.takeIf { it.isNotBlank() },
-                                                                    item.resolution?.takeIf { it.isNotBlank() },
-                                                                    formatLibraryFileSize(item.sizeBytes).takeIf { it.isNotBlank() }
-                                                                ).joinToString(" · ")
+                                                                val folderLine = remember(item.folderName, item.resolution, item.sizeBytes) {
+                                                                    listOfNotNull(
+                                                                        item.folderName?.takeIf { it.isNotBlank() },
+                                                                        item.resolution?.takeIf { it.isNotBlank() },
+                                                                        formatLibraryFileSize(item.sizeBytes).takeIf { it.isNotBlank() }
+                                                                    ).joinToString(" · ")
+                                                                }
                                                                 if (folderLine.isNotBlank()) {
                                                                     Text(
                                                                         text = folderLine,
@@ -1281,8 +1349,6 @@ fun VideoLibraryScreen(
                                 }
 
                                 LibraryViewMode.TIMELINE -> {
-                                    val timelineGroups = buildLibraryTimelineGroups(filteredItems)
-                                    val indexByUri = filteredItems.withIndex().associate { it.value.uri to it.index }
                                     timelineGroups.forEach { group ->
                                         item(
                                             key = "timeline_header_${group.title}",
@@ -1316,25 +1382,39 @@ fun VideoLibraryScreen(
                                             key = { _, item -> "timeline_${group.title}_${item.uri}" },
                                             contentType = { _, item -> if (item.isAudio) "timeline_audio" else "timeline_video" }
                                         ) { _, item ->
-                                            val index = indexByUri[item.uri] ?: 0
+                                            val index = timelineIndexByUri[item.uri] ?: 0
                                             val isFav = item.uri in favoriteUris
                                             val entry = historyByUri[item.uri]
-                                            val effectiveDur = maxOf(item.durationMs, entry?.durationMs ?: 0L)
-                                            val progress = when {
-                                                entry == null -> null
-                                                entry.isCompleted -> 1f
-                                                effectiveDur > 0L -> (entry.lastPositionMs.toFloat() / effectiveDur.toFloat()).coerceIn(0f, 1f)
-                                                else -> entry.progressPercent
+                                            val rowMeta = remember(
+                                                item.uri,
+                                                item.folderName,
+                                                item.format,
+                                                item.sizeBytes,
+                                                item.durationMs,
+                                                entry?.durationMs,
+                                                entry?.lastPositionMs,
+                                                entry?.isCompleted,
+                                                entry?.progressPercent
+                                            ) {
+                                                val effectiveDur = maxOf(item.durationMs, entry?.durationMs ?: 0L)
+                                                val progress = when {
+                                                    entry == null -> null
+                                                    entry.isCompleted -> 1f
+                                                    effectiveDur > 0L -> (entry.lastPositionMs.toFloat() / effectiveDur.toFloat()).coerceIn(0f, 1f)
+                                                    else -> entry.progressPercent
+                                                }
+                                                val subtitle = listOfNotNull(
+                                                    item.folderName?.takeIf { it.isNotBlank() },
+                                                    item.format.takeIf { it.isNotBlank() },
+                                                    formatLibraryFileSize(item.sizeBytes).takeIf { it.isNotBlank() }
+                                                ).joinToString(" • ")
+                                                progress to subtitle
                                             }
+                                            val progress = rowMeta.first
                                             var menuOpen by remember(item.uri) { mutableStateOf(false) }
-                                            val metaParts = listOfNotNull(
-                                                item.folderName?.takeIf { it.isNotBlank() },
-                                                item.format.takeIf { it.isNotBlank() },
-                                                formatLibraryFileSize(item.sizeBytes).takeIf { it.isNotBlank() }
-                                            )
                                             PrismMediaListRow(
                                                 title = item.title,
-                                                subtitle = metaParts.joinToString(" • "),
+                                                subtitle = rowMeta.second,
                                                 uriString = item.uri,
                                                 durationMs = item.durationMs,
                                                 isStream = false,

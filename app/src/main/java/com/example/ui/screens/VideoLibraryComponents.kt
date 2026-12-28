@@ -1,8 +1,13 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,6 +44,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
@@ -423,21 +430,50 @@ internal fun LibraryBingeContinueCard(
     modifier: Modifier = Modifier
 ) {
     val colors = PrismTheme.colors
+    var showDetails by remember(suggestion.currentItem.uri, suggestion.historyEntry.isCompleted) {
+        mutableStateOf(false)
+    }
     val nextCandidate = suggestion.nextItem
     val isUpNextOnly = suggestion.historyEntry.isCompleted && nextCandidate != null
     val focusItem = if (isUpNextOnly) nextCandidate else suggestion.currentItem
     val eyebrow = if (isUpNextOnly) "UP NEXT IN QUEUE" else "CONTINUE WATCHING"
-    val remainingLabel = if (!isUpNextOnly) {
-        formatLibraryRemainingTime(
-            maxOf(suggestion.currentItem.durationMs, suggestion.historyEntry.durationMs),
-            suggestion.historyEntry.lastPositionMs
-        )
-    } else ""
-    val metaLine = listOfNotNull(
-        remainingLabel.takeIf { it.isNotBlank() },
-        focusItem.folderName?.takeIf { it.isNotBlank() },
-        focusItem.format.takeIf { it.isNotBlank() && it != "AUTO" }
-    ).joinToString(" • ")
+    val bannerMeta = remember(
+        focusItem.uri,
+        focusItem.folderName,
+        focusItem.format,
+        focusItem.durationMs,
+        suggestion.currentItem.durationMs,
+        suggestion.historyEntry.durationMs,
+        suggestion.historyEntry.lastPositionMs,
+        suggestion.progressFraction,
+        isUpNextOnly
+    ) {
+        val effectiveDur = maxOf(suggestion.currentItem.durationMs, suggestion.historyEntry.durationMs)
+        val remainingLabel = if (!isUpNextOnly) {
+            formatLibraryRemainingTime(effectiveDur, suggestion.historyEntry.lastPositionMs)
+        } else ""
+        val pct = (suggestion.progressFraction * 100f).toInt().coerceIn(0, 100)
+        val compactMeta = if (isUpNextOnly) {
+            focusItem.folderName?.takeIf { it.isNotBlank() }
+                ?: focusItem.format.takeIf { it.isNotBlank() && it != "AUTO" }.orEmpty()
+        } else {
+            listOfNotNull(
+                remainingLabel.takeIf { it.isNotBlank() },
+                "$pct%".takeIf { pct > 0 }
+            ).joinToString(" · ")
+        }
+        val detailParts = listOfNotNull(
+            if (!isUpNextOnly && suggestion.historyEntry.lastPositionMs > 0L) {
+                "Paused ${formatDuration(suggestion.historyEntry.lastPositionMs)}"
+            } else null,
+            if (focusItem.durationMs > 0L) "Length ${formatDuration(focusItem.durationMs)}" else null,
+            focusItem.folderName?.takeIf { it.isNotBlank() },
+            focusItem.format.takeIf { it.isNotBlank() && it != "AUTO" }
+        ).joinToString(" • ")
+        compactMeta to detailParts
+    }
+    val compactMetaLine = bannerMeta.first
+    val detailLine = bannerMeta.second
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -462,6 +498,7 @@ internal fun LibraryBingeContinueCard(
         containerColor = colors.surfaceElevated,
         borderColor = colors.accent.copy(alpha = 0.38f)
     ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -553,24 +590,30 @@ internal fun LibraryBingeContinueCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (metaLine.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { showDetails = !showDetails }
+                        .padding(vertical = 2.dp)
+                        .testTag("library_continue_details_toggle"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Text(
-                        text = metaLine,
+                        text = compactMetaLine.ifBlank { "Details" },
                         color = colors.textSecondary,
                         fontSize = 12.sp,
-                        fontFamily = PlusJakartaFontFamily,
+                        fontFamily = JetBrainsMonoFontFamily,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
-                }
-                if (!isLandscapeCompact && !isUpNextOnly && suggestion.nextItem != null) {
-                    Text(
-                        text = "Next: ${suggestion.nextItem.title}",
-                        color = colors.textMuted,
-                        fontSize = 11.sp,
-                        fontFamily = PlusJakartaFontFamily,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    Icon(
+                        imageVector = if (showDetails) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (showDetails) "Hide session details" else "Show session details",
+                        tint = colors.textMuted,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
@@ -628,6 +671,48 @@ internal fun LibraryBingeContinueCard(
                 }
             }
         }
+        AnimatedVisibility(
+            visible = showDetails,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+                    .testTag("library_continue_details_panel"),
+                shape = RoundedCornerShape(10.dp),
+                color = colors.surfaceContainer.copy(alpha = 0.85f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.borderSubtle)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    if (detailLine.isNotBlank()) {
+                        Text(
+                            text = detailLine,
+                            color = colors.textSecondary,
+                            fontSize = 11.5.sp,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (!isUpNextOnly && suggestion.nextItem != null) {
+                        Text(
+                            text = "Up next: ${suggestion.nextItem.title}",
+                            color = colors.textMuted,
+                            fontSize = 11.sp,
+                            fontFamily = PlusJakartaFontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+        }
     }
 }
 
@@ -661,24 +746,30 @@ internal fun CinematicMediaGridCard(
         label = "grid_card_press"
     )
 
-    val topBadge = when {
-        isCompleted -> "WATCHED"
-        !item.resolution.isNullOrBlank() && item.resolution != "HD" -> item.resolution
-        item.format.isNotBlank() && item.format != "AUTO" -> item.format
-        else -> null
+    val topBadge = remember(isCompleted, item.resolution, item.format) {
+        when {
+            isCompleted -> "WATCHED"
+            !item.resolution.isNullOrBlank() && item.resolution != "HD" -> item.resolution
+            item.format.isNotBlank() && item.format != "AUTO" -> item.format
+            else -> null
+        }
     }
 
-    val durationBadge = when {
-        progressFraction != null && progressFraction > 0.01f && remainingMs > 0L ->
-            formatLibraryRemainingTime(item.durationMs, item.durationMs - remainingMs)
-        item.durationMs > 0L -> formatDuration(item.durationMs)
-        else -> ""
+    val durationBadge = remember(progressFraction, remainingMs, item.durationMs) {
+        when {
+            progressFraction != null && progressFraction > 0.01f && remainingMs > 0L ->
+                formatLibraryRemainingTime(item.durationMs, item.durationMs - remainingMs)
+            item.durationMs > 0L -> formatDuration(item.durationMs)
+            else -> ""
+        }
     }
 
-    val subtitleText = listOfNotNull(
-        item.folderName?.takeIf { it.isNotBlank() },
-        formatLibraryFileSize(item.sizeBytes).takeIf { it.isNotBlank() }
-    ).joinToString(" • ").ifBlank { item.format }
+    val subtitleText = remember(item.folderName, item.sizeBytes, item.format) {
+        listOfNotNull(
+            item.folderName?.takeIf { it.isNotBlank() },
+            formatLibraryFileSize(item.sizeBytes).takeIf { it.isNotBlank() }
+        ).joinToString(" • ").ifBlank { item.format }
+    }
 
     PrismCard(
         modifier = modifier
@@ -983,18 +1074,22 @@ internal fun LibraryFolderCard(
         label = "folder_card_press"
     )
 
-    val countLabel = buildString {
-        if (summary.videoCount > 0) append("${summary.videoCount} video${if (summary.videoCount == 1) "" else "s"}")
-        if (summary.audioCount > 0) {
-            if (isNotEmpty()) append(" • ")
-            append("${summary.audioCount} audio")
-        }
-    }.ifBlank { "${summary.items.size} items" }
+    val countLabel = remember(summary.videoCount, summary.audioCount, summary.items.size) {
+        buildString {
+            if (summary.videoCount > 0) append("${summary.videoCount} video${if (summary.videoCount == 1) "" else "s"}")
+            if (summary.audioCount > 0) {
+                if (isNotEmpty()) append(" • ")
+                append("${summary.audioCount} audio")
+            }
+        }.ifBlank { "${summary.items.size} items" }
+    }
 
-    val metaLabel = listOfNotNull(
-        summary.totalDurationMs.takeIf { it > 0L }?.let { formatDuration(it) },
-        formatLibraryFileSize(summary.totalSizeBytes).takeIf { it.isNotBlank() }
-    ).joinToString(" • ")
+    val metaLabel = remember(summary.totalDurationMs, summary.totalSizeBytes) {
+        listOfNotNull(
+            summary.totalDurationMs.takeIf { it > 0L }?.let { formatDuration(it) },
+            formatLibraryFileSize(summary.totalSizeBytes).takeIf { it.isNotBlank() }
+        ).joinToString(" • ")
+    }
 
     Column(
         modifier = modifier

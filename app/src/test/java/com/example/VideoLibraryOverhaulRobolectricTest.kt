@@ -235,5 +235,14 @@ class VideoLibraryOverhaulRobolectricTest {
         composeRule.onNodeWithTag("library_play_next_button").performClick()
         assertEquals("content://media/video/2", resumedUri)
         assertEquals(0L, resumedStartMs)
+
+        // Session details are hidden at rest and expand on tap
+        composeRule.onNodeWithTag("library_continue_details_panel", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("library_continue_details_toggle", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.mainClock.advanceTimeBy(300L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("library_continue_details_panel", useUnmergedTree = true).assertIsDisplayed()
     }
 }

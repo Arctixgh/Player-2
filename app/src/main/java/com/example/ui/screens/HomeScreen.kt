@@ -135,7 +135,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         // 1. Responsive Editorial Header (Logo + Brand + Quick File Open + Theme + Settings)
-        item {
+        item(key = "home_header", contentType = "home_header") {
             HomeScreenHeader(
                 isDarkTheme = isDarkTheme,
                 selectedColorTheme = selectedColorTheme,
@@ -147,7 +147,7 @@ fun HomeScreen(
         }
 
         // 2. Concise Overview Strip (Library, Live TV, Vault, Stream)
-        item {
+        item(key = "home_overview_strip", contentType = "home_overview_strip") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -215,7 +215,7 @@ fun HomeScreen(
             isLoadingLibraryData &&
             startupHints.continueWatchingCount > 0
         if (continueWatching.isNotEmpty() || showContinueWatchingShimmer) {
-            item {
+            item(key = "home_continue_watching", contentType = "home_continue_watching") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrismSectionHeader(
                         title = "Continue Watching",
@@ -232,7 +232,9 @@ fun HomeScreen(
                         )
                     } else {
                         val heroEntry = continueWatching.first()
-                        val remainingEntries = continueWatching.drop(1).take(9)
+                        val remainingEntries = remember(continueWatching) {
+                            continueWatching.drop(1).take(9)
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             ResumeLastHeroCard(
                                 entry = heroEntry,
@@ -318,7 +320,7 @@ fun HomeScreen(
         }
 
         // 4. Local Device Media (Videos + Permission Prompt when needed)
-        item {
+        item(key = "home_local_videos", contentType = "home_local_videos") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 PrismSectionHeader(
                     title = "On Your Device",
@@ -361,15 +363,17 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(
+                        itemsIndexed(
                             items = homeVideos,
-                            key = { it.uri },
-                            contentType = { "home_video_card" }
-                        ) { video ->
-                            val subtitle = listOfNotNull(
-                                video.folderName?.takeIf { it.isNotBlank() },
-                                video.resolution?.takeIf { it.isNotBlank() && it != "HD" }
-                            ).joinToString(" • ").ifBlank { video.format }
+                            key = { _, video -> video.uri },
+                            contentType = { _, _ -> "home_video_card" }
+                        ) { idx, video ->
+                            val subtitle = remember(video.folderName, video.resolution, video.format) {
+                                listOfNotNull(
+                                    video.folderName?.takeIf { it.isNotBlank() },
+                                    video.resolution?.takeIf { it.isNotBlank() && it != "HD" }
+                                ).joinToString(" • ").ifBlank { video.format }
+                            }
 
                             PrismMediaCard(
                                 title = video.title,
@@ -390,7 +394,6 @@ fun HomeScreen(
                                     )
                                 },
                                 onClick = {
-                                    val idx = homeVideos.indexOfFirst { it.uri == video.uri }.coerceAtLeast(0)
                                     if (onPlayFromQueue != null) {
                                         onPlayFromQueue(
                                             homeVideos,
@@ -417,7 +420,7 @@ fun HomeScreen(
             isLoadingMedia &&
             startupHints.localAudioCount > 0
         if (localAudio.isNotEmpty() || showAudioShimmer) {
-            item {
+            item(key = "home_audio_library", contentType = "home_audio_library") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrismSectionHeader(
                         title = "Audio Library",
@@ -439,14 +442,17 @@ fun HomeScreen(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            items(
+                            itemsIndexed(
                                 items = homeAudio,
-                                key = { it.uri },
-                                contentType = { "home_audio_card" }
-                            ) { audio ->
+                                key = { _, audio -> audio.uri },
+                                contentType = { _, _ -> "home_audio_card" }
+                            ) { idx, audio ->
+                                val subtitle = remember(audio.folderName, audio.format) {
+                                    audio.folderName?.takeIf { it.isNotBlank() } ?: audio.format
+                                }
                                 PrismMediaCard(
                                     title = audio.title,
-                                    subtitle = audio.folderName?.takeIf { it.isNotBlank() } ?: audio.format,
+                                    subtitle = subtitle,
                                     uriString = audio.uri,
                                     durationMs = audio.durationMs,
                                     isStream = false,
@@ -463,7 +469,6 @@ fun HomeScreen(
                                         )
                                     },
                                     onClick = {
-                                        val idx = homeAudio.indexOfFirst { it.uri == audio.uri }.coerceAtLeast(0)
                                         if (onPlayFromQueue != null) {
                                             onPlayFromQueue(
                                                 homeAudio,
@@ -490,7 +495,7 @@ fun HomeScreen(
             isLoadingLibraryData &&
             startupHints.favoritesCount > 0
         if (favorites.isNotEmpty() || showFavoritesShimmer) {
-            item {
+            item(key = "home_favorites", contentType = "home_favorites") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrismSectionHeader(
                         title = "Favorites",
@@ -518,6 +523,9 @@ fun HomeScreen(
                                 )
                             }
                         }
+                        val homeFavIndexByUri = remember(homeFavQueue) {
+                            homeFavQueue.withIndex().associate { it.value.uri to it.index }
+                        }
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -527,9 +535,12 @@ fun HomeScreen(
                                 key = { it.uri },
                                 contentType = { "home_fav_card" }
                             ) { fav ->
+                                val subtitle = remember(fav.isStream, fav.resolution) {
+                                    if (fav.isStream) "Network Stream" else fav.resolution?.takeIf { it.isNotBlank() } ?: "Saved"
+                                }
                                 PrismMediaCard(
                                     title = fav.title,
-                                    subtitle = if (fav.isStream) "Network Stream" else fav.resolution?.takeIf { it.isNotBlank() } ?: "Saved",
+                                    subtitle = subtitle,
                                     uriString = fav.uri,
                                     durationMs = fav.durationMs,
                                     isStream = fav.isStream,
@@ -547,7 +558,7 @@ fun HomeScreen(
                                         if (fav.isStream || onPlayFromQueue == null) {
                                             onPlayMedia(fav.uri, fav.title, 0L, fav.isStream, fav.durationMs)
                                         } else {
-                                            val idx = homeFavQueue.indexOfFirst { it.uri == fav.uri }.coerceAtLeast(0)
+                                            val idx = homeFavIndexByUri[fav.uri] ?: 0
                                             onPlayFromQueue(
                                                 homeFavQueue,
                                                 idx,
@@ -568,7 +579,7 @@ fun HomeScreen(
 
         // 7. Curated Reference Streams
         if (curatedStreams.isNotEmpty()) {
-            item {
+            item(key = "home_reference_streams", contentType = "home_reference_streams") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrismSectionHeader(
                         title = "Reference Streams",
@@ -586,9 +597,12 @@ fun HomeScreen(
                             key = { it.uri },
                             contentType = { "home_stream_card" }
                         ) { stream ->
+                            val subtitle = remember(stream.format, stream.resolution) {
+                                "${stream.format} • ${stream.resolution ?: "Adaptive"}"
+                            }
                             PrismMediaCard(
                                 title = stream.title,
-                                subtitle = "${stream.format} • ${stream.resolution ?: "Adaptive"}",
+                                subtitle = subtitle,
                                 uriString = stream.uri,
                                 durationMs = stream.durationMs,
                                 isStream = true,
