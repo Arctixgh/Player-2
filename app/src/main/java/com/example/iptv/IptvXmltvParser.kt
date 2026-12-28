@@ -139,12 +139,14 @@ object IptvXmltvParser {
                 XmlPullParser.END_TAG -> {
                     val tag = parser.name?.lowercase(Locale.US)
                     if (tag == "programme") {
-                        if (insideProgramme && !currentChannelId.isNullOrBlank() && !currentTitle.isNullOrBlank()) {
+                        val channelId = currentChannelId
+                        val title = currentTitle
+                        if (insideProgramme && !channelId.isNullOrBlank() && !title.isNullOrBlank()) {
                             programs.add(
                                 IptvEpgProgramEntity(
                                     playlistId = playlistId,
-                                    channelTvgId = currentChannelId!!,
-                                    title = currentTitle!!,
+                                    channelTvgId = channelId,
+                                    title = title,
                                     description = currentDesc,
                                     category = currentCategory,
                                     startTimeMs = currentStartMs,

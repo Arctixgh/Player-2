@@ -812,7 +812,7 @@ fun IptvScreen(
                                     favoritesOnly && selectedLanguage != null -> "Favorites • $selectedLanguage"
                                     favoritesOnly -> "Pinned Favorite Channels"
                                     selectedCategory != null && selectedLanguage != null -> "$selectedCategory • $selectedLanguage"
-                                    selectedCategory != null -> selectedCategory!!
+                                    selectedCategory != null -> selectedCategory.orEmpty()
                                     selectedLanguage != null -> "Language: $selectedLanguage"
                                     activePlaylist != null -> "${activePlaylist.name} • Channels"
                                     else -> "All Live Channels"
@@ -2046,6 +2046,7 @@ private fun IptvFilterAndSearchConsole(
                                     contentDescription = "Clear category filter",
                                     tint = colors.accent,
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .size(15.dp)
                                         .clickable { onSelectCategory(null) }
                                 )
@@ -2098,6 +2099,7 @@ private fun IptvFilterAndSearchConsole(
                                     contentDescription = "Clear language filter",
                                     tint = colors.accent,
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .size(15.dp)
                                         .clickable { onSelectLanguage(null) }
                                 )
@@ -2299,7 +2301,7 @@ private fun IptvEpgCommandCard(
         isCombined && hasEpgUrl ->
             "${linkedList.size} XMLTV feed(s) linked • Tap Sync Guide to update all"
         !isCombined && hasAllErrors ->
-            targetPlaylist.epgLastError!!
+            targetPlaylist.epgLastError.orEmpty()
         !isCombined && targetPlaylist.epgLastRefreshedAt > 0L ->
             "Last synced ${formatIptvTimestamp(targetPlaylist.epgLastRefreshedAt)}"
         hasEpgUrl ->

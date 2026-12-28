@@ -765,7 +765,7 @@ fun VideoLibraryScreen(
                                 start = 16.dp,
                                 end = 16.dp,
                                 top = 4.dp,
-                                bottom = bottomNavClearance + 24.dp
+                                bottom = bottomNavClearance + 40.dp
                             ),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -812,7 +812,7 @@ fun VideoLibraryScreen(
                                 start = 16.dp,
                                 end = 16.dp,
                                 top = 4.dp,
-                                bottom = bottomNavClearance + 24.dp
+                                bottom = bottomNavClearance + 40.dp
                             ),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)

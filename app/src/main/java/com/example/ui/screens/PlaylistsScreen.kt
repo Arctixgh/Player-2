@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -280,6 +281,18 @@ fun PlaylistsScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        val favoritesQueue = remember(favorites) {
+            favorites.filter { !it.isStream }.map {
+                MediaItemModel(
+                    uri = it.uri,
+                    title = it.title,
+                    durationMs = it.durationMs,
+                    resolution = it.resolution,
+                    isStream = false
+                )
+            }
+        }
+
         HorizontalPager(
             state = vaultPagerState,
             beyondViewportPageCount = 1,
@@ -294,7 +307,7 @@ fun PlaylistsScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = 2.dp,
-                    bottom = bottomNavClearance + 24.dp
+                    bottom = bottomNavClearance + 40.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -369,6 +382,7 @@ fun PlaylistsScreen(
                                     }
                                     Box(
                                         modifier = Modifier
+                                            .minimumInteractiveComponentSize()
                                             .size(40.dp)
                                             .clip(CircleShape)
                                             .clickable { onDeletePlaylist(playlist.id) },
@@ -403,15 +417,6 @@ fun PlaylistsScreen(
                             )
                         }
                     } else {
-                        val queue = favorites.filter { !it.isStream }.map {
-                            MediaItemModel(
-                                uri = it.uri,
-                                title = it.title,
-                                durationMs = it.durationMs,
-                                resolution = it.resolution,
-                                isStream = false
-                            )
-                        }
                         itemsIndexed(
                             items = favorites,
                             key = { _, it -> it.uri },
@@ -431,20 +436,20 @@ fun PlaylistsScreen(
                                     if (fav.isStream) {
                                         onPlayMedia(fav.uri, fav.title, 0L, true, emptyList(), 0)
                                     } else {
-                                        val localIdx = queue.indexOfFirst { it.uri == fav.uri }.coerceAtLeast(0)
+                                        val localIdx = favoritesQueue.indexOfFirst { it.uri == fav.uri }.coerceAtLeast(0)
                                         if (onPlayMediaWithSource != null) {
                                             onPlayMediaWithSource(
                                                 fav.uri,
                                                 fav.title,
                                                 0L,
                                                 false,
-                                                queue,
+                                                favoritesQueue,
                                                 localIdx,
                                                 QueueSourceType.FAVORITES,
                                                 "Favorites"
                                             )
                                         } else {
-                                            onPlayMedia(fav.uri, fav.title, 0L, false, queue, localIdx)
+                                            onPlayMedia(fav.uri, fav.title, 0L, false, favoritesQueue, localIdx)
                                         }
                                     }
                                 }
@@ -492,6 +497,7 @@ fun PlaylistsScreen(
                                 trailing = {
                                     Box(
                                         modifier = Modifier
+                                            .minimumInteractiveComponentSize()
                                             .size(40.dp)
                                             .clip(CircleShape)
                                             .clickable { onDeleteHistoryItem(item.uri) },
@@ -774,7 +780,7 @@ private fun PlaylistDetailView(
                 start = 16.dp,
                 end = 16.dp,
                 top = 4.dp,
-                bottom = bottomNavClearance + 24.dp
+                bottom = bottomNavClearance + 40.dp
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -833,6 +839,7 @@ private fun PlaylistDetailView(
                             }
                             Box(
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .size(38.dp)
                                     .clip(CircleShape)
                                     .clickable { onRemoveItem(item.id) },

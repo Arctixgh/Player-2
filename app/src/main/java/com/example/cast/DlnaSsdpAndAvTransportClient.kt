@@ -294,8 +294,9 @@ class DlnaSsdpAndAvTransportClient(
             action = "GetProtocolInfo",
             soapEnvelope = body
         )
-        return if (res.first && !res.second.isNullOrBlank()) {
-            parseProtocolInfoSinkMimeTypes(res.second!!)
+        val payload = res.second
+        return if (res.first && !payload.isNullOrBlank()) {
+            parseProtocolInfoSinkMimeTypes(payload)
         } else {
             emptySet()
         }
@@ -544,8 +545,9 @@ class DlnaSsdpAndAvTransportClient(
             innerXml = "<InstanceID>0</InstanceID>"
         )
         val res = executeSoapAction(endpoints.avTransportControlUrl, TARGET_AV_TRANSPORT, "GetTransportInfo", body)
-        if (!res.first || res.second.isNullOrBlank()) null
-        else parseTransportStateResponseXml(res.second!!)
+        val payload = res.second
+        if (!res.first || payload.isNullOrBlank()) null
+        else parseTransportStateResponseXml(payload)
     }
 
     suspend fun getPositionInfo(endpoints: DlnaDeviceEndpoints): DlnaPositionSnapshot? = withContext(Dispatchers.IO) {
@@ -555,8 +557,9 @@ class DlnaSsdpAndAvTransportClient(
             innerXml = "<InstanceID>0</InstanceID>"
         )
         val res = executeSoapAction(endpoints.avTransportControlUrl, TARGET_AV_TRANSPORT, "GetPositionInfo", body)
-        if (!res.first || res.second.isNullOrBlank()) null
-        else parsePositionInfoResponseXml(res.second!!)
+        val payload = res.second
+        if (!res.first || payload.isNullOrBlank()) null
+        else parsePositionInfoResponseXml(payload)
     }
 
     suspend fun setVolumePercent(endpoints: DlnaDeviceEndpoints, percent: Float): DlnaActionResult =

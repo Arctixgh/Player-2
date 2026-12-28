@@ -74,7 +74,7 @@ data class SemanticVersion(
             aPre.isNullOrBlank() && bPre.isNullOrBlank() -> 0
             aPre.isNullOrBlank() && !bPre.isNullOrBlank() -> 1
             !aPre.isNullOrBlank() && bPre.isNullOrBlank() -> -1
-            else -> aPre!!.compareTo(bPre!!, ignoreCase = true)
+            else -> aPre.orEmpty().compareTo(bPre.orEmpty(), ignoreCase = true)
         }
     }
 

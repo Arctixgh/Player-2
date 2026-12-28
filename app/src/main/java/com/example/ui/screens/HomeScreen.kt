@@ -130,7 +130,7 @@ fun HomeScreen(
             .testTag("home_screen"),
         contentPadding = PaddingValues(
             top = topNavClearance + 12.dp,
-            bottom = bottomNavClearance + 24.dp
+            bottom = bottomNavClearance + 40.dp
         ),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
@@ -506,8 +506,9 @@ fun HomeScreen(
                             modifier = Modifier.testTag("home_loading_favorites")
                         )
                     } else {
-                        val homeFavQueue = remember(favorites) {
-                            favorites.take(10).filter { !it.isStream }.map { fav ->
+                        val homeFavorites = remember(favorites) { favorites.take(10) }
+                        val homeFavQueue = remember(homeFavorites) {
+                            homeFavorites.filter { !it.isStream }.map { fav ->
                                 MediaItemModel(
                                     uri = fav.uri,
                                     title = fav.title,
@@ -522,7 +523,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             items(
-                                items = favorites.take(10),
+                                items = homeFavorites,
                                 key = { it.uri },
                                 contentType = { "home_fav_card" }
                             ) { fav ->

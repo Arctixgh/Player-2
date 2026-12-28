@@ -125,7 +125,7 @@ fun PlayerCustomizationScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = 4.dp,
-                bottom = bottomNavClearance + 28.dp
+                bottom = bottomNavClearance + 40.dp
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {

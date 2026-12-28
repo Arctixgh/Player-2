@@ -243,7 +243,7 @@ fun DiagnosticsScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = 2.dp,
-                bottom = bottomNavClearance + 24.dp
+                bottom = bottomNavClearance + 40.dp
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {

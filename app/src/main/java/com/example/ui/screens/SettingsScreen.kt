@@ -863,7 +863,7 @@ fun SettingsScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = topNavClearance + 4.dp,
-                bottom = bottomNavClearance + 28.dp
+                bottom = bottomNavClearance + 40.dp
             ),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {

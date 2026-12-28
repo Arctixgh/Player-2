@@ -546,7 +546,7 @@ fun PipSubtitleSettingsScreen(
                             .width(248.dp)
                             .height(138.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF0A0D14))
+                            .background(colors.background)
                             .border(1.5.dp, colors.accent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                             .testTag("settings_pip_subtitle_preview_box")
                     ) {

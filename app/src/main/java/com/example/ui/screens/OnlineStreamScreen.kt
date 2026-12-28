@@ -205,7 +205,7 @@ fun OnlineStreamScreen(
             .testTag("online_stream_screen"),
         contentPadding = PaddingValues(
             top = topNavClearance + 4.dp,
-            bottom = bottomNavClearance + 24.dp
+            bottom = bottomNavClearance + 40.dp
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -690,6 +690,7 @@ private fun StreamEntryRow(
 
         Box(
             modifier = Modifier
+                .minimumInteractiveComponentSize()
                 .size(38.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onCopy),

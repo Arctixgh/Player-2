@@ -1740,7 +1740,7 @@ internal fun IptvFeedbackStrip(
                 Text(
                     text = when {
                         isBusy -> busyLabel ?: "Synchronizing live IPTV streams..."
-                        isError -> errorMessage!!
+                        isError -> errorMessage.orEmpty()
                         else -> statusMessage.orEmpty()
                     },
                     color = fgColor,

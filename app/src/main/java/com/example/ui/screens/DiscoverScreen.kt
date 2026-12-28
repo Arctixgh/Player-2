@@ -571,7 +571,7 @@ private fun DiscoverSpotlightView(
             start = 16.dp,
             end = 16.dp,
             top = 4.dp,
-            bottom = bottomNavClearance + 24.dp
+            bottom = bottomNavClearance + 40.dp
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -824,7 +824,7 @@ private fun DiscoverShelvesView(
         modifier = Modifier
             .fillMaxSize()
             .testTag("discover_shelves_list"),
-        contentPadding = PaddingValues(top = 4.dp, bottom = bottomNavClearance + 24.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = bottomNavClearance + 40.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         if (unwatchedVideos.isNotEmpty()) {
@@ -974,7 +974,7 @@ private fun DiscoverCollectionsView(
             start = 16.dp,
             end = 16.dp,
             top = 4.dp,
-            bottom = bottomNavClearance + 24.dp
+            bottom = bottomNavClearance + 40.dp
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -1168,7 +1168,7 @@ private fun DiscoverStreamsAndLiveView(
             start = 16.dp,
             end = 16.dp,
             top = 4.dp,
-            bottom = bottomNavClearance + 24.dp
+            bottom = bottomNavClearance + 40.dp
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
