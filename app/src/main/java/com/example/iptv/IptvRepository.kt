@@ -954,6 +954,29 @@ class IptvRepository(
         iptvDao.clearRecentChannels()
     }
 
+    suspend fun mergePlaylistsAndDeduplicate(targetPlaylistId: Long, sourcePlaylistIds: List<Long>): IptvOperationResult<Int> = withContext(Dispatchers.IO) {
+        try {
+            val allSourceChannels = mutableListOf<IptvChannelEntity>()
+            for (id in sourcePlaylistIds) {
+                val channels = iptvDao.getChannelsForPlaylistOnce(id)
+                allSourceChannels.addAll(channels)
+            }
+            val seenUrls = HashSet<String>()
+            val uniqueChannels = mutableListOf<IptvChannelEntity>()
+            for (ch in allSourceChannels) {
+                val normUrl = ch.streamUrl.trim().lowercase(Locale.US)
+                if (normUrl.isNotBlank() && seenUrls.add(normUrl)) {
+                    uniqueChannels.add(ch.copy(playlistId = targetPlaylistId))
+                }
+            }
+            iptvDao.replaceChannelsForPlaylist(targetPlaylistId, uniqueChannels)
+            iptvDao.markPlaylistRefreshed(targetPlaylistId, uniqueChannels.size, System.currentTimeMillis())
+            IptvOperationResult.Success(uniqueChannels.size, "Merged ${uniqueChannels.size} unique channels successfully")
+        } catch (e: Exception) {
+            IptvOperationResult.Failure("Failed merging playlists: ${e.message}")
+        }
+    }
+
     private fun derivePlaylistNameFromUrl(url: String): String {
         val cleaned = url.substringBefore("?").substringBefore("#").trimEnd('/')
         val segment = cleaned.substringAfterLast("/", "")

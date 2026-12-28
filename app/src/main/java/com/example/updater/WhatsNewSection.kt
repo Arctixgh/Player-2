@@ -86,6 +86,18 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
+            version = "3.76.0",
+            tagLabel = "FEATURE",
+            title = "Multi-Source Playlist Merging & Customizable Category Favorites",
+            summary = "Advanced multi-source playlist merging with duplicate deduplication, customizable category favorites drawer, and adaptive two-pane polish",
+            highlights = listOf(
+                "Added multi-source playlist merging and duplicate deduplication engine.",
+                "Introduced customizable category favorites drawer for instant channel filtering.",
+                "Optimized responsive two-pane layouts for phones and foldables."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
             version = "3.75.0",
             tagLabel = "UPDATE",
             title = "PrismPlay Version 3.75.0 Stable Release",

@@ -844,4 +844,24 @@ class IptvController(
         }
         return models to (targetIndex - windowStart)
     }
+
+    fun mergePlaylists(targetPlaylistId: Long, sourcePlaylistIds: List<Long>, onComplete: ((Boolean, String?) -> Unit)? = null) {
+        scope.launch {
+            _isBusy.value = true
+            _busyLabel.value = "Merging playlists and deduplicating channels..."
+            val result = repository.mergePlaylistsAndDeduplicate(targetPlaylistId, sourcePlaylistIds)
+            _isBusy.value = false
+            _busyLabel.value = null
+            when (result) {
+                is IptvOperationResult.Success -> {
+                    _statusMessage.value = result.message
+                    onComplete?.invoke(true, result.message)
+                }
+                is IptvOperationResult.Failure -> {
+                    _errorMessage.value = result.errorMessage
+                    onComplete?.invoke(false, result.errorMessage)
+                }
+            }
+        }
+    }
 }
