@@ -160,7 +160,8 @@ class IptvRepository(
     private val context: Context,
     private val iptvDao: IptvDao = ApexPlayerDatabase.getDatabase(context).iptvDao(),
     private val httpFetcher: IptvHttpFetcher = OkHttpIptvFetcher(),
-    private val streamProber: IptvStreamProber = OkHttpIptvStreamProber()
+    private val streamProber: IptvStreamProber = OkHttpIptvStreamProber(),
+    private val quarantineStore: IptvQuarantineStore = IptvQuarantineStore(context)
 ) {
     companion object {
         private const val MAX_M3U_BYTES = 35L * 1024L * 1024L // 35 MB
@@ -245,6 +246,8 @@ class IptvRepository(
     val allChannels: Flow<List<IptvChannelEntity>> = iptvDao.observeAllChannelsSafely()
     val favorites: Flow<List<IptvFavoriteEntity>> = iptvDao.getAllFavorites()
     val recentChannels: Flow<List<IptvRecentChannelEntity>> = iptvDao.getRecentChannels()
+    val quarantinedChannels: kotlinx.coroutines.flow.StateFlow<List<QuarantinedIptvChannel>> =
+        quarantineStore.quarantinedChannels
 
     suspend fun setPlaylistFavorite(playlistId: Long, isFavorite: Boolean) {
         iptvDao.setPlaylistFavorite(playlistId, isFavorite)
@@ -1260,6 +1263,18 @@ class IptvRepository(
         )
 
         if (autoEject && outcome.ejectedStreams.isNotEmpty()) {
+            val channelsById = channelsToScan.associateBy { it.id }
+            val quarantinedSnapshots = outcome.ejectedStreams.mapNotNull { record ->
+                val entity = channelsById[record.channelId] ?: return@mapNotNull null
+                QuarantinedIptvChannel.fromChannel(
+                    channel = entity,
+                    playlistName = record.playlistName,
+                    reason = record.reason,
+                    status = record.status
+                )
+            }
+            quarantineStore.quarantine(quarantinedSnapshots)
+
             val groupedIds = outcome.ejectedStreams.groupBy(
                 keySelector = { it.playlistId },
                 valueTransform = { it.channelId }
@@ -1268,7 +1283,7 @@ class IptvRepository(
             AppLogger.info(
                 category = LogCategory.STREAMING,
                 component = "IPTV-SCAN",
-                message = "Auto-ejected ${outcome.ejectedStreams.size} unresponsive stream(s)",
+                message = "Quarantined ${outcome.ejectedStreams.size} unresponsive stream(s)",
                 details = "scope=$scopeLabel, alive=${outcome.aliveCount}, scanned=${outcome.scannedCount}"
             )
         }
@@ -1283,6 +1298,83 @@ class IptvRepository(
             autoEjected = autoEject,
             wasCancelled = outcome.wasCancelled
         )
+    }
+
+    suspend fun restoreQuarantinedChannel(quarantineKey: String): IptvOperationResult<Int> =
+        restoreQuarantinedByKeys(setOf(quarantineKey))
+
+    suspend fun restoreAllQuarantinedChannels(): IptvOperationResult<Int> =
+        restoreQuarantinedByKeys(quarantineStore.snapshot().map { it.quarantineKey }.toSet())
+
+    suspend fun restoreQuarantinedByKeys(keys: Set<String>): IptvOperationResult<Int> =
+        withContext(Dispatchers.IO) {
+            if (keys.isEmpty()) {
+                return@withContext IptvOperationResult.Success(0, "No quarantined streams to restore")
+            }
+            try {
+                val targets = quarantineStore.snapshot().filter { it.quarantineKey in keys }
+                if (targets.isEmpty()) {
+                    return@withContext IptvOperationResult.Success(0, "Selected stream is no longer quarantined")
+                }
+
+                val existingPlaylistIds = iptvDao.getAllPlaylistsOnce().map { it.id }.toSet()
+                val grouped = targets.groupBy { it.playlistId }
+                val restoredEntitiesByPlaylist = LinkedHashMap<Long, List<IptvChannelEntity>>()
+                val handledKeys = mutableSetOf<String>()
+                var skippedDeletedPlaylists = 0
+
+                for ((playlistId, items) in grouped) {
+                    if (playlistId !in existingPlaylistIds) {
+                        skippedDeletedPlaylists += items.size
+                        items.forEach { handledKeys.add(it.quarantineKey) }
+                        continue
+                    }
+                    val existingUrls = iptvDao.getChannelsForPlaylistOnce(playlistId)
+                        .map { it.streamUrl.trim().lowercase(Locale.US) }
+                        .toHashSet()
+                    val toInsert = ArrayList<IptvChannelEntity>(items.size)
+                    for (item in items) {
+                        val normUrl = item.streamUrl.trim().lowercase(Locale.US)
+                        if (existingUrls.add(normUrl)) {
+                            toInsert.add(item.toChannelEntity())
+                        }
+                        handledKeys.add(item.quarantineKey)
+                    }
+                    if (toInsert.isNotEmpty()) {
+                        restoredEntitiesByPlaylist[playlistId] = toInsert
+                    }
+                }
+
+                var restoredCount = 0
+                for ((playlistId, entities) in restoredEntitiesByPlaylist) {
+                    entities.chunked(500).forEach { chunk ->
+                        iptvDao.insertChannels(chunk)
+                    }
+                    iptvDao.syncPlaylistChannelCount(playlistId)
+                    restoredCount += entities.size
+                }
+                quarantineStore.removeByKeys(handledKeys)
+
+                val message = when {
+                    restoredCount > 0 && skippedDeletedPlaylists > 0 ->
+                        "Restored $restoredCount stream(s) ($skippedDeletedPlaylists skipped from removed sources)"
+                    restoredCount > 0 ->
+                        "Restored $restoredCount stream(s) back to Live TV"
+                    skippedDeletedPlaylists > 0 ->
+                        "Removed $skippedDeletedPlaylists orphaned entry(s) from deleted sources"
+                    else ->
+                        "Selected stream(s) already active in your playlists"
+                }
+                IptvOperationResult.Success(restoredCount, message)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                IptvOperationResult.Failure("Failed to restore quarantined streams: ${e.message ?: "unexpected error"}")
+            }
+        }
+
+    fun clearQuarantinedChannels() {
+        quarantineStore.clearAll()
     }
 
     suspend fun mergePlaylistsAndDeduplicate(targetPlaylistId: Long, sourcePlaylistIds: List<Long>): IptvOperationResult<Int> = withContext(Dispatchers.IO) {

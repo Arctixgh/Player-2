@@ -164,24 +164,24 @@ fun prismNavClearance(
     showLabels: Boolean
 ): Dp {
     return when (style) {
-        NavigationStyle.EXPANDABLE_BAR -> 76.dp
-        NavigationStyle.FLOATING_DOCK -> if (compactMode || !showLabels) 68.dp else 78.dp
-        NavigationStyle.FLOATING_PILL -> if (compactMode || !showLabels) 80.dp else 90.dp
-        NavigationStyle.GLASS_CAPSULE -> if (compactMode || !showLabels) 78.dp else 86.dp
-        NavigationStyle.NEON_HORIZON -> if (compactMode || !showLabels) 78.dp else 88.dp
-        NavigationStyle.DETACHED_ISLANDS -> if (compactMode || !showLabels) 78.dp else 86.dp
-        NavigationStyle.ELEVATED_ORBIT -> if (compactMode || !showLabels) 86.dp else 94.dp
-        NavigationStyle.MINIMAL_LINE -> if (compactMode || !showLabels) 66.dp else 76.dp
-        NavigationStyle.CYBER_BRACKET -> if (compactMode || !showLabels) 78.dp else 88.dp
-        NavigationStyle.HALO_RING -> if (compactMode || !showLabels) 80.dp else 88.dp
-        NavigationStyle.SPLIT_DOCK -> if (compactMode || !showLabels) 78.dp else 86.dp
-        NavigationStyle.CURVED_WAVE -> if (compactMode || !showLabels) 82.dp else 90.dp
-        NavigationStyle.ANIMATED_GLASS_CAPSULE -> if (compactMode || !showLabels) 78.dp else 86.dp
-        NavigationStyle.MINIMAL_UNDERLINE -> if (compactMode || !showLabels) 76.dp else 84.dp
-        NavigationStyle.EXPANDING_PILL -> if (compactMode || !showLabels) 76.dp else 84.dp
-        NavigationStyle.FLOATING_ROUNDED -> if (compactMode || !showLabels) 80.dp else 88.dp
-        NavigationStyle.COMPACT_ICON -> if (compactMode || !showLabels) 72.dp else 80.dp
-        NavigationStyle.MODERN_FROST -> if (compactMode || !showLabels) 80.dp else 88.dp
+        NavigationStyle.EXPANDABLE_BAR -> 84.dp
+        NavigationStyle.FLOATING_DOCK -> if (compactMode || !showLabels) 76.dp else 88.dp
+        NavigationStyle.FLOATING_PILL -> if (compactMode || !showLabels) 88.dp else 98.dp
+        NavigationStyle.GLASS_CAPSULE -> if (compactMode || !showLabels) 86.dp else 96.dp
+        NavigationStyle.NEON_HORIZON -> if (compactMode || !showLabels) 86.dp else 96.dp
+        NavigationStyle.DETACHED_ISLANDS -> if (compactMode || !showLabels) 86.dp else 96.dp
+        NavigationStyle.ELEVATED_ORBIT -> if (compactMode || !showLabels) 94.dp else 102.dp
+        NavigationStyle.MINIMAL_LINE -> if (compactMode || !showLabels) 74.dp else 84.dp
+        NavigationStyle.CYBER_BRACKET -> if (compactMode || !showLabels) 86.dp else 96.dp
+        NavigationStyle.HALO_RING -> if (compactMode || !showLabels) 88.dp else 96.dp
+        NavigationStyle.SPLIT_DOCK -> if (compactMode || !showLabels) 86.dp else 96.dp
+        NavigationStyle.CURVED_WAVE -> if (compactMode || !showLabels) 90.dp else 98.dp
+        NavigationStyle.ANIMATED_GLASS_CAPSULE -> if (compactMode || !showLabels) 86.dp else 96.dp
+        NavigationStyle.MINIMAL_UNDERLINE -> if (compactMode || !showLabels) 84.dp else 92.dp
+        NavigationStyle.EXPANDING_PILL -> if (compactMode || !showLabels) 84.dp else 92.dp
+        NavigationStyle.FLOATING_ROUNDED -> if (compactMode || !showLabels) 88.dp else 96.dp
+        NavigationStyle.COMPACT_ICON -> if (compactMode || !showLabels) 80.dp else 88.dp
+        NavigationStyle.MODERN_FROST -> if (compactMode || !showLabels) 88.dp else 96.dp
     }
 }
 

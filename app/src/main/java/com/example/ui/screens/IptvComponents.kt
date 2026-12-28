@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +30,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
@@ -902,6 +906,7 @@ internal fun IptvRecentChannelTile(
  * Redesigned IPTV Source Card with active tuner indicator, protocol & EPG badges,
  * sanitized monospace endpoint pill, error banner, and direct quick-action bar.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun IptvPlaylistCompactCard(
     playlist: IptvPlaylistEntity,
@@ -910,6 +915,7 @@ internal fun IptvPlaylistCompactCard(
     onSelectAndBrowse: () -> Unit,
     onToggleFavorite: () -> Unit = {},
     onRefresh: () -> Unit,
+    onRetryEpg: (() -> Unit)? = null,
     onUpdateLink: () -> Unit = {},
     onRename: () -> Unit,
     onConfigureEpg: () -> Unit,
@@ -923,6 +929,26 @@ internal fun IptvPlaylistCompactCard(
         !playlist.authHeader.isNullOrBlank() ||
         !playlist.customHeadersRaw.isNullOrBlank()
     val hasEpg = !playlist.epgUrl.isNullOrBlank()
+    val hasPlaylistError = !playlist.lastError.isNullOrBlank()
+    val hasEpgError = hasEpg && !playlist.epgLastError.isNullOrBlank()
+    val healthLabel = when {
+        hasPlaylistError -> "UNREACHABLE"
+        hasEpgError -> "EPG ERR"
+        playlist.lastRefreshedAt > 0L -> "HEALTHY"
+        else -> "PENDING"
+    }
+    val healthFg = when {
+        hasPlaylistError -> colors.danger
+        hasEpgError -> colors.warning
+        playlist.lastRefreshedAt > 0L -> colors.success
+        else -> colors.textMuted
+    }
+    val healthBg = when {
+        hasPlaylistError -> colors.dangerSoft
+        hasEpgError -> colors.warningSoft
+        playlist.lastRefreshedAt > 0L -> colors.successSoft
+        else -> colors.surfaceContainer
+    }
 
     PrismCard(
         modifier = Modifier
@@ -996,10 +1022,15 @@ internal fun IptvPlaylistCompactCard(
                         }
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        PrismBadge(
+                            text = healthLabel,
+                            color = healthFg,
+                            containerColor = healthBg
+                        )
                         PrismBadge(
                             text = if (playlist.sourceType == IptvSourceType.LOCAL_FILE) "LOCAL M3U" else "REMOTE M3U8",
                             color = colors.textSecondary,
@@ -1246,13 +1277,13 @@ internal fun IptvPlaylistCompactCard(
                 )
             }
 
-            if (!playlist.lastError.isNullOrBlank()) {
+            if (hasPlaylistError) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .background(colors.dangerSoft)
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                        .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -1263,12 +1294,76 @@ internal fun IptvPlaylistCompactCard(
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = playlist.lastError,
+                        text = playlist.lastError.orEmpty(),
                         color = colors.danger,
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    Surface(
+                        onClick = onRefresh,
+                        enabled = !isBusy,
+                        shape = RoundedCornerShape(8.dp),
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("iptv_playlist_retry_${playlist.id}")
+                    ) {
+                        Text(
+                            text = "Retry",
+                            color = colors.danger,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            if (hasEpgError) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.warningSoft)
+                        .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_schedule),
+                        contentDescription = null,
+                        tint = colors.warning,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = "EPG: ${playlist.epgLastError.orEmpty()}",
+                        color = colors.warning,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        onClick = { onRetryEpg?.invoke() ?: onConfigureEpg() },
+                        enabled = !isBusy,
+                        shape = RoundedCornerShape(8.dp),
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("iptv_playlist_retry_epg_${playlist.id}")
+                    ) {
+                        Text(
+                            text = "Retry EPG",
+                            color = colors.warning,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1562,11 +1657,13 @@ internal fun IptvCategoryHeading(
                         text = subtitle,
                         color = colors.textSecondary,
                         style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
         }
+        Spacer(modifier = Modifier.width(8.dp))
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
@@ -1718,7 +1815,8 @@ internal fun IptvFeedbackStrip(
 @Composable
 internal fun IptvScanReportCard(
     report: com.example.iptv.IptvScanReport,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onRestoreQuarantined: (() -> Unit)? = null
 ) {
     val colors = PrismTheme.colors
     val hasIssues = report.hasIssues
@@ -1780,7 +1878,8 @@ internal fun IptvScanReportCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 PrismBadge(
                     text = "${report.aliveCount} ALIVE",
@@ -1789,17 +1888,37 @@ internal fun IptvScanReportCard(
                 )
                 if (report.ejectedCount > 0) {
                     PrismBadge(
-                        text = if (report.autoEjected) "${report.ejectedCount} EJECTED" else "${report.ejectedCount} DEAD",
-                        color = colors.danger,
-                        containerColor = colors.dangerSoft
+                        text = if (report.autoEjected) "${report.ejectedCount} QUARANTINED" else "${report.ejectedCount} DEAD",
+                        color = colors.warning,
+                        containerColor = colors.warningSoft
                     )
                 }
                 if (report.failedPlaylistNames.isNotEmpty()) {
                     PrismBadge(
                         text = "${report.failedPlaylistNames.size} SKIPPED",
-                        color = colors.warning,
-                        containerColor = colors.warningSoft
+                        color = colors.danger,
+                        containerColor = colors.dangerSoft
                     )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                if (report.autoEjected && report.ejectedCount > 0 && onRestoreQuarantined != null) {
+                    Surface(
+                        onClick = onRestoreQuarantined,
+                        shape = RoundedCornerShape(10.dp),
+                        color = colors.accentSoft,
+                        border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("iptv_scan_report_restore_btn")
+                    ) {
+                        Text(
+                            text = "Restore All",
+                            color = colors.accent,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
 
@@ -1807,7 +1926,11 @@ internal fun IptvScanReportCard(
                 HorizontalDivider(color = colors.borderSubtle)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = if (report.autoEjected) "Auto-ejected unresponsive streams" else "Unresponsive streams detected",
+                        text = if (report.autoEjected) {
+                            "Quarantined unresponsive streams (recoverable)"
+                        } else {
+                            "Unresponsive streams detected"
+                        },
                         color = colors.textSecondary,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold
@@ -1823,7 +1946,7 @@ internal fun IptvScanReportCard(
                     }
                     if (report.ejectedStreams.size > 5) {
                         Text(
-                            text = "+${report.ejectedStreams.size - 5} more unresponsive stream(s) ejected",
+                            text = "+${report.ejectedStreams.size - 5} more stream(s) saved in Quarantine",
                             color = colors.textMuted,
                             style = MaterialTheme.typography.labelSmall
                         )
@@ -1837,6 +1960,207 @@ internal fun IptvScanReportCard(
                     color = colors.textMuted,
                     style = MaterialTheme.typography.labelSmall
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Collapsible archive card for dead/unresponsive IPTV streams held in quarantine.
+ * Provides one-tap Restore All, per-channel Restore, and Clear Permanently actions.
+ */
+@Composable
+internal fun IptvQuarantineCard(
+    quarantinedChannels: List<com.example.iptv.QuarantinedIptvChannel>,
+    isBusy: Boolean,
+    onRestoreAll: () -> Unit,
+    onRestoreOne: (String) -> Unit,
+    onClearAll: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    var expanded by remember { mutableStateOf(false) }
+
+    PrismCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("iptv_quarantine_card"),
+        shape = RoundedCornerShape(18.dp),
+        borderColor = colors.warning.copy(alpha = 0.40f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .testTag("iptv_quarantine_toggle"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.warningSoft),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_error_outline),
+                        contentDescription = null,
+                        tint = colors.warning,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Quarantined Streams (${quarantinedChannels.size})",
+                        color = colors.textPrimary,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Dead channels hidden from Live TV — restore anytime",
+                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = if (expanded) "Collapse quarantined list" else "Expand quarantined list",
+                    tint = colors.textSecondary
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    onClick = onRestoreAll,
+                    enabled = !isBusy,
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.accent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("iptv_quarantine_restore_all_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            tint = colors.onAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Restore All",
+                            color = colors.onAccent,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Surface(
+                    onClick = onClearAll,
+                    enabled = !isBusy,
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.dangerSoft,
+                    border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("iptv_quarantine_clear_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = null,
+                            tint = colors.danger,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Clear",
+                            color = colors.danger,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            if (expanded) {
+                HorizontalDivider(color = colors.borderSubtle)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    quarantinedChannels.take(15).forEach { entry ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.surfaceContainer.copy(alpha = 0.6f))
+                                .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = entry.name,
+                                    color = colors.textPrimary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${entry.playlistName} • ${entry.reason}",
+                                    color = colors.textMuted,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                onClick = { onRestoreOne(entry.quarantineKey) },
+                                enabled = !isBusy,
+                                shape = RoundedCornerShape(8.dp),
+                                color = colors.accentSoft,
+                                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.4f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("iptv_quarantine_restore_item_${entry.originalChannelId}")
+                            ) {
+                                Text(
+                                    text = "Restore",
+                                    color = colors.accent,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (quarantinedChannels.size > 15) {
+                        Text(
+                            text = "+${quarantinedChannels.size - 15} more quarantined stream(s) — tap Restore All to recover everything",
+                            color = colors.textMuted,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
             }
         }
     }

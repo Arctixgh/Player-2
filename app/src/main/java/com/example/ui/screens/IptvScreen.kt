@@ -346,6 +346,7 @@ fun IptvScreen(
     val errorMessage by controller.errorMessage.collectAsState()
     val scanProgress by controller.scanProgress.collectAsState()
     val lastScanReport by controller.lastScanReport.collectAsState()
+    val quarantinedChannels by controller.quarantinedChannels.collectAsState()
     val showColdStartShimmer = isInitialDataLoading &&
         playlists.isEmpty() &&
         allChannels.isEmpty() &&
@@ -490,6 +491,24 @@ fun IptvScreen(
 
     val epgByTvgId by controller.epgByTvgId.collectAsState()
     val nowMs = remember(epgPrograms, activeView) { System.currentTimeMillis() }
+    val linkedEpgPlaylists = remember(playlists) { playlists.filter { !it.epgUrl.isNullOrBlank() } }
+    val failingEpgPlaylist = remember(linkedEpgPlaylists) {
+        linkedEpgPlaylists.firstOrNull { !it.epgLastError.isNullOrBlank() }
+    }
+    val guideChannels = remember(scopedChannels, epgByTvgId, nowMs, activeView) {
+        if (activeView != IptvPrimaryView.GUIDE) {
+            emptyList()
+        } else {
+            scopedChannels.mapNotNull { ch ->
+                val key = ch.tvgId?.trim()?.lowercase(Locale.US) ?: return@mapNotNull null
+                val progs = epgByTvgId[key] ?: return@mapNotNull null
+                val nowNext = IptvXmltvParser.resolveNowAndNext(progs, nowMs)
+                if (nowNext.current != null || nowNext.next != null) {
+                    ch to nowNext
+                } else null
+            }
+        }
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -513,7 +532,7 @@ fun IptvScreen(
                 start = horizontalInset,
                 end = horizontalInset,
                 top = topNavClearance + 8.dp,
-                bottom = bottomNavClearance + 28.dp
+                bottom = bottomNavClearance + 40.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -586,7 +605,12 @@ fun IptvScreen(
                     lastScanReport?.let { report ->
                         IptvScanReportCard(
                             report = report,
-                            onDismiss = { controller.dismissScanReport() }
+                            onDismiss = { controller.dismissScanReport() },
+                            onRestoreQuarantined = if (report.autoEjected && report.ejectedCount > 0) {
+                                { controller.restoreQuarantinedForReport(report) }
+                            } else {
+                                null
+                            }
                         )
                     }
                 }
@@ -824,8 +848,6 @@ fun IptvScreen(
 
                 IptvPrimaryView.GUIDE -> {
                     val isCombinedMode = activePlaylist == null
-                    val linkedEpgPlaylists = playlists.filter { !it.epgUrl.isNullOrBlank() }
-                    val failingEpgPlaylist = linkedEpgPlaylists.firstOrNull { !it.epgLastError.isNullOrBlank() }
                     val targetPlaylist = activePlaylist
                         ?: failingEpgPlaylist
                         ?: linkedEpgPlaylists.firstOrNull()
@@ -844,14 +866,6 @@ fun IptvScreen(
                             )
                         }
                     } else {
-                        val guideChannels = scopedChannels.mapNotNull { ch ->
-                            val key = ch.tvgId?.trim()?.lowercase(Locale.US) ?: return@mapNotNull null
-                            val progs = epgByTvgId[key] ?: return@mapNotNull null
-                            val nowNext = IptvXmltvParser.resolveNowAndNext(progs, nowMs)
-                            if (nowNext.current != null || nowNext.next != null) {
-                                ch to nowNext
-                            } else null
-                        }
                         val hasAnyEpgUrl = if (isCombinedMode) {
                             linkedEpgPlaylists.isNotEmpty()
                         } else {
@@ -1017,9 +1031,9 @@ fun IptvScreen(
 
                                 PrismButton(
                                     text = if (activePlaylist != null) {
-                                        "Verify & Auto-Clean \"${activePlaylist.name}\""
+                                        "Verify & Quarantine \"${activePlaylist.name}\""
                                     } else {
-                                        "Verify All & Auto-Eject Dead Streams"
+                                        "Verify All & Quarantine Dead"
                                     },
                                     icon = Icons.Default.Refresh,
                                     style = PrismButtonStyle.TONAL,
@@ -1037,6 +1051,21 @@ fun IptvScreen(
                             }
                         }
 
+                        if (quarantinedChannels.isNotEmpty()) {
+                            item(
+                                key = "iptv_quarantine_archive",
+                                contentType = "iptv_quarantine_card"
+                            ) {
+                                IptvQuarantineCard(
+                                    quarantinedChannels = quarantinedChannels,
+                                    isBusy = isBusy,
+                                    onRestoreAll = { controller.restoreAllQuarantined() },
+                                    onRestoreOne = { key -> controller.restoreQuarantinedStream(key) },
+                                    onClearAll = { controller.clearQuarantine() }
+                                )
+                            }
+                        }
+
                         if (favoritePlaylists.isNotEmpty()) {
                             item(key = "fav_playlists_section_header") {
                                 IptvCategoryHeading(
@@ -1045,7 +1074,11 @@ fun IptvScreen(
                                     subtitle = "Quick access to your starred IPTV sources"
                                 )
                             }
-                            items(favoritePlaylists, key = { "fav_pl_${it.id}" }) { playlist ->
+                            items(
+                                items = favoritePlaylists,
+                                key = { "fav_pl_${it.id}" },
+                                contentType = { "iptv_playlist_card" }
+                            ) { playlist ->
                                 IptvPlaylistCompactCard(
                                     playlist = playlist,
                                     isActive = selectedPlaylistId == playlist.id,
@@ -1059,6 +1092,7 @@ fun IptvScreen(
                                     },
                                     onToggleFavorite = { controller.togglePlaylistFavorite(playlist) },
                                     onRefresh = { controller.refreshPlaylist(playlist.id) },
+                                    onRetryEpg = { controller.refreshEpg(playlist.id) },
                                     onUpdateLink = {
                                         controller.clearFeedback()
                                         updateLinkPlaylist = playlist
@@ -1079,7 +1113,11 @@ fun IptvScreen(
                             }
                         }
 
-                        items(regularPlaylists, key = { "pl_${it.id}" }) { playlist ->
+                        items(
+                            items = regularPlaylists,
+                            key = { "pl_${it.id}" },
+                            contentType = { "iptv_playlist_card" }
+                        ) { playlist ->
                             IptvPlaylistCompactCard(
                                 playlist = playlist,
                                 isActive = selectedPlaylistId == playlist.id,
@@ -1093,6 +1131,7 @@ fun IptvScreen(
                                 },
                                 onToggleFavorite = { controller.togglePlaylistFavorite(playlist) },
                                 onRefresh = { controller.refreshPlaylist(playlist.id) },
+                                onRetryEpg = { controller.refreshEpg(playlist.id) },
                                 onUpdateLink = {
                                     controller.clearFeedback()
                                     updateLinkPlaylist = playlist

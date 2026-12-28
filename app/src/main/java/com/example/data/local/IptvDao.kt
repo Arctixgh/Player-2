@@ -25,6 +25,8 @@ interface IptvDao {
 
     companion object {
         const val SAFE_CURSOR_CHUNK_SIZE = 200
+        const val CHANNEL_CURSOR_CHUNK_SIZE = 1000
+        const val EPG_CURSOR_CHUNK_SIZE = 500
     }
 
     // ==========================================
@@ -141,7 +143,7 @@ interface IptvDao {
             }
     }
 
-    suspend fun getAllChannelsChunked(chunkSize: Int = SAFE_CURSOR_CHUNK_SIZE): List<IptvChannelEntity> {
+    suspend fun getAllChannelsChunked(chunkSize: Int = CHANNEL_CURSOR_CHUNK_SIZE): List<IptvChannelEntity> {
         val result = ArrayList<IptvChannelEntity>()
         var afterId = Long.MIN_VALUE
         while (true) {
@@ -164,12 +166,12 @@ interface IptvDao {
             val chunk = getChannelsForPlaylistChunkAfterId(
                 playlistId = playlistId,
                 afterId = afterId,
-                limit = SAFE_CURSOR_CHUNK_SIZE
+                limit = CHANNEL_CURSOR_CHUNK_SIZE
             )
             if (chunk.isEmpty()) break
             result.addAll(chunk)
             afterId = chunk.last().id
-            if (chunk.size < SAFE_CURSOR_CHUNK_SIZE) break
+            if (chunk.size < CHANNEL_CURSOR_CHUNK_SIZE) break
         }
         result.sortBy { it.orderIndex }
         return result
@@ -290,7 +292,7 @@ interface IptvDao {
 
     suspend fun getUpcomingEpgChunked(
         fromTimeMs: Long,
-        chunkSize: Int = SAFE_CURSOR_CHUNK_SIZE
+        chunkSize: Int = EPG_CURSOR_CHUNK_SIZE
     ): List<IptvEpgProgramEntity> {
         val result = ArrayList<IptvEpgProgramEntity>()
         var afterId = Long.MIN_VALUE

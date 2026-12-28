@@ -118,6 +118,8 @@ class IptvController(
     private val _lastScanReport = MutableStateFlow<IptvScanReport?>(null)
     val lastScanReport: StateFlow<IptvScanReport?> = _lastScanReport.asStateFlow()
 
+    val quarantinedChannels: StateFlow<List<QuarantinedIptvChannel>> = repository.quarantinedChannels
+
     private var activeScanJob: Job? = null
 
     init {
@@ -187,7 +189,7 @@ class IptvController(
                         _busyLabel.value = if (progress.phase == "Checking playlist sources") {
                             "Checking sources (${progress.scanned}/${progress.total})..."
                         } else {
-                            "Scanning ${progress.scanned}/${progress.total} • ${progress.ejectedCount} ejected"
+                            "Scanning ${progress.scanned}/${progress.total} • ${progress.ejectedCount} quarantined"
                         }
                     }
                 )
@@ -211,6 +213,64 @@ class IptvController(
                 activeScanJob = null
             }
         }
+    }
+
+    fun restoreQuarantinedStream(quarantineKey: String) {
+        scope.launch {
+            _isBusy.value = true
+            _busyLabel.value = "Restoring stream..."
+            _errorMessage.value = null
+            when (val res = repository.restoreQuarantinedChannel(quarantineKey)) {
+                is IptvOperationResult.Success -> _statusMessage.value = res.message
+                is IptvOperationResult.Failure -> _errorMessage.value = res.errorMessage
+            }
+            _isBusy.value = false
+            _busyLabel.value = null
+        }
+    }
+
+    fun restoreAllQuarantined() {
+        scope.launch {
+            _isBusy.value = true
+            _busyLabel.value = "Restoring quarantined streams..."
+            _errorMessage.value = null
+            when (val res = repository.restoreAllQuarantinedChannels()) {
+                is IptvOperationResult.Success -> {
+                    _statusMessage.value = res.message
+                    _lastScanReport.value = null
+                }
+                is IptvOperationResult.Failure -> _errorMessage.value = res.errorMessage
+            }
+            _isBusy.value = false
+            _busyLabel.value = null
+        }
+    }
+
+    fun restoreQuarantinedForReport(report: IptvScanReport) {
+        val keys = report.ejectedStreams
+            .map { "${it.playlistId}|${it.streamUrl.trim().lowercase(Locale.US)}" }
+            .toSet()
+        if (keys.isEmpty()) return
+        scope.launch {
+            _isBusy.value = true
+            _busyLabel.value = "Restoring quarantined streams..."
+            _errorMessage.value = null
+            when (val res = repository.restoreQuarantinedByKeys(keys)) {
+                is IptvOperationResult.Success -> {
+                    _statusMessage.value = res.message
+                    _lastScanReport.value = null
+                }
+                is IptvOperationResult.Failure -> _errorMessage.value = res.errorMessage
+            }
+            _isBusy.value = false
+            _busyLabel.value = null
+        }
+    }
+
+    fun clearQuarantine() {
+        repository.clearQuarantinedChannels()
+        _statusMessage.value = "Cleared quarantined stream archive"
+        _errorMessage.value = null
     }
 
     fun addRemotePlaylist(

@@ -226,7 +226,7 @@ data class IptvScanReport(
             parts.add("Verified $aliveCount/$scannedCount streams")
         }
         if (ejectedCount > 0) {
-            parts.add(if (autoEjected) "$ejectedCount auto-ejected" else "$ejectedCount unresponsive")
+            parts.add(if (autoEjected) "$ejectedCount quarantined" else "$ejectedCount unresponsive")
         }
         if (failedPlaylistNames.isNotEmpty()) {
             val preview = failedPlaylistNames.take(2).joinToString(", ")

@@ -10,7 +10,9 @@ import com.example.data.model.IptvSourceType
 import com.example.diagnostics.AppLogger
 import com.example.iptv.IptvFetchResult
 import com.example.iptv.IptvHttpFetcher
+import com.example.iptv.IptvOperationResult
 import com.example.iptv.IptvPlaylistScanEngine
+import com.example.iptv.IptvQuarantineStore
 import com.example.iptv.IptvRepository
 import com.example.iptv.IptvStreamHealthStatus
 import com.example.iptv.IptvStreamProbeResult
@@ -171,11 +173,16 @@ class IptvFaultTolerantScannerTest {
             }
         }
 
+        val quarantineFile = java.io.File.createTempFile("iptv_quarantine_test", ".json")
+        quarantineFile.deleteOnExit()
+        val quarantineStore = IptvQuarantineStore(quarantineFile)
+
         val repo = IptvRepository(
             context = context,
             iptvDao = dao,
             httpFetcher = fakeFetcher,
-            streamProber = fakeProber
+            streamProber = fakeProber,
+            quarantineStore = quarantineStore
         )
 
         val report = repo.verifyAndEjectStreams(
@@ -191,8 +198,9 @@ class IptvFaultTolerantScannerTest {
         assertEquals(listOf("DeadSource"), report.failedPlaylistNames)
         assertTrue(report.hasIssues)
         assertFalse(report.wasCancelled)
+        assertTrue(report.summaryMessage().contains("quarantined"))
 
-        // Unresponsive streams were automatically ejected from Room and counts resynced
+        // Unresponsive streams were removed from active Room tables and counts resynced
         assertEquals(0, dao.getChannelsForPlaylistOnce(deadPlaylistId).size)
         assertEquals(0, dao.getPlaylistById(deadPlaylistId)!!.channelCount)
 
@@ -200,6 +208,35 @@ class IptvFaultTolerantScannerTest {
         assertEquals(2, remainingHealthy.size)
         assertEquals(listOf("Alive News", "Alive Sports"), remainingHealthy.map { it.name })
         assertEquals(2, dao.getPlaylistById(healthyPlaylistId)!!.channelCount)
+
+        // All 4 unresponsive streams are safely persisted in recoverable quarantine
+        assertEquals(4, repo.quarantinedChannels.value.size)
+        val reloadedStore = IptvQuarantineStore(quarantineFile)
+        assertEquals(4, reloadedStore.quarantinedChannels.value.size)
+
+        // Restore one quarantined channel cleanly
+        val oneToRestore = repo.quarantinedChannels.value.first { it.name == "Removed Channel" }
+        val singleRestore = repo.restoreQuarantinedChannel(oneToRestore.quarantineKey)
+        assertTrue(singleRestore is IptvOperationResult.Success)
+        assertEquals(1, (singleRestore as IptvOperationResult.Success).data)
+        assertEquals(3, repo.quarantinedChannels.value.size)
+        assertEquals(3, dao.getChannelsForPlaylistOnce(healthyPlaylistId).size)
+        assertEquals(3, dao.getPlaylistById(healthyPlaylistId)!!.channelCount)
+
+        // Restore remaining quarantined channels
+        val restoreAll = repo.restoreAllQuarantinedChannels()
+        assertTrue(restoreAll is IptvOperationResult.Success)
+        assertEquals(3, (restoreAll as IptvOperationResult.Success).data)
+        assertEquals(0, repo.quarantinedChannels.value.size)
+        assertEquals(2, dao.getChannelsForPlaylistOnce(deadPlaylistId).size)
+        assertEquals(2, dao.getPlaylistById(deadPlaylistId)!!.channelCount)
+        assertEquals(4, dao.getChannelsForPlaylistOnce(healthyPlaylistId).size)
+        assertEquals(4, dao.getPlaylistById(healthyPlaylistId)!!.channelCount)
+
+        // Clear permanently empties store and removes file
+        repo.clearQuarantinedChannels()
+        assertTrue(repo.quarantinedChannels.value.isEmpty())
+        assertFalse(quarantineFile.exists())
     }
 
     @Test
