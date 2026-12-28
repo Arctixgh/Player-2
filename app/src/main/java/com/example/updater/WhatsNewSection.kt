@@ -28,13 +28,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,14 +77,150 @@ enum class RecentUpdateActionType(val label: String) {
     CHECK_UPDATES("Check Updates")
 }
 
+enum class WhatsNewCatalogSource {
+    GITHUB_LIVE,
+    CACHED,
+    LOCAL_FALLBACK
+}
+
 data class RecentUpdateRelease(
     val version: String,
     val tagLabel: String,
     val title: String,
     val summary: String,
     val highlights: List<String>,
-    val actionType: RecentUpdateActionType
+    val actionType: RecentUpdateActionType,
+    val formattedDate: String = "",
+    val publishedAtIso: String = "",
+    val htmlUrl: String = "",
+    val isRemote: Boolean = false
 )
+
+data class WhatsNewCatalogState(
+    val releases: List<RecentUpdateRelease> = emptyList(),
+    val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val hasLoadedRemoteOnce: Boolean = false,
+    val currentPage: Int = 0,
+    val hasMorePages: Boolean = false,
+    val lastSyncedEpochMs: Long = 0L,
+    val source: WhatsNewCatalogSource = WhatsNewCatalogSource.LOCAL_FALLBACK,
+    val errorMessage: String? = null
+)
+
+object WhatsNewReleaseMapper {
+    private val markdownLinkRegex = Regex("\\[([^\\]]+)]\\(([^)]+)\\)")
+    private val boldItalicRegex = Regex("(\\*\\*|__|~~|`)")
+    private val headingPrefixRegex = Regex("^#{1,6}\\s*")
+    private val bulletPrefixRegex = Regex("^([-*+•]|\\d+[.)])\\s+")
+    private val leadingVersionTitleRegex = Regex(
+        "^(?:PrismPlay\\s+)?v?\\d+\\.\\d+(?:\\.\\d+)*(?:-[0-9A-Za-z._-]+)?\\s*[-:—–|]*\\s*",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun fromGitHubRelease(release: GitHubReleaseInfo): RecentUpdateRelease {
+        val rawBodyLines = release.changelog
+            .replace("\r\n", "\n")
+            .split('\n')
+            .map { it.trim() }
+
+        val cleanedHighlights = rawBodyLines
+            .filter { line ->
+                line.isNotBlank() &&
+                    !line.startsWith("---") &&
+                    !line.startsWith("***") &&
+                    !line.startsWith("Full Changelog:", ignoreCase = true) &&
+                    !line.startsWith("**Full Changelog**", ignoreCase = true)
+            }
+            .mapNotNull { line ->
+                val noHeading = line.replace(headingPrefixRegex, "").trim()
+                val noBullet = noHeading.replace(bulletPrefixRegex, "").trim()
+                val plain = stripMarkdown(noBullet)
+                plain.takeIf { it.length >= 4 && !it.startsWith("https://", ignoreCase = true) }
+            }
+            .distinct()
+            .take(6)
+
+        val resolvedHighlights = if (cleanedHighlights.isNotEmpty()) {
+            cleanedHighlights
+        } else {
+            val fallbackText = stripMarkdown(release.changelog).ifBlank {
+                "Performance improvements, stability updates, and bug fixes."
+            }
+            listOf(fallbackText)
+        }
+
+        val cleanedRawTitle = stripMarkdown(release.title)
+            .replace(leadingVersionTitleRegex, "")
+            .trim()
+        val resolvedTitle = when {
+            cleanedRawTitle.length >= 4 -> cleanedRawTitle
+            release.title.isNotBlank() &&
+                !release.title.equals("v${release.versionName}", ignoreCase = true) &&
+                !release.title.equals(release.versionName, ignoreCase = true) -> stripMarkdown(release.title)
+            else -> resolvedHighlights.firstOrNull()?.take(72) ?: "PrismPlay v${release.versionName}"
+        }
+
+        val resolvedSummary = resolvedHighlights.firstOrNull()
+            ?: "Release v${release.versionName} published on ${release.formattedReleaseDate}"
+
+        val combinedText = "$resolvedTitle ${resolvedHighlights.joinToString(" ")}".lowercase()
+        val semVer = SemanticVersion.parseOrNull(release.versionName)
+        val tagLabel = when {
+            semVer != null && semVer.minor == 0 && semVer.patch == 0 && semVer.major >= 1 -> "MAJOR"
+            combinedText.contains("fix") ||
+                combinedText.contains("bug") ||
+                combinedText.contains("crash") ||
+                combinedText.contains("overlap") ||
+                combinedText.contains("patch") -> "FIX"
+            combinedText.contains("new") ||
+                combinedText.contains("add") ||
+                combinedText.contains("introduc") ||
+                combinedText.contains("design") ||
+                combinedText.contains("feature") -> "FEATURE"
+            else -> "IMPROVED"
+        }
+
+        val actionType = when {
+            combinedText.contains("iptv") ||
+                combinedText.contains("m3u") ||
+                combinedText.contains("channel") ||
+                combinedText.contains("epg") -> RecentUpdateActionType.OPEN_IPTV
+            combinedText.contains("stream") ||
+                combinedText.contains("hls") ||
+                combinedText.contains("dash") ||
+                combinedText.contains("drm") -> RecentUpdateActionType.OPEN_ONLINE_STREAM
+            combinedText.contains("hud") ||
+                combinedText.contains("mini") ||
+                combinedText.contains("theme") -> RecentUpdateActionType.OPEN_HUD_SETTINGS
+            combinedText.contains("guide") ||
+                combinedText.contains("walkthrough") -> RecentUpdateActionType.OPEN_FEATURE_GUIDE
+            combinedText.contains("update") -> RecentUpdateActionType.CHECK_UPDATES
+            else -> RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        }
+
+        return RecentUpdateRelease(
+            version = release.versionName,
+            tagLabel = tagLabel,
+            title = resolvedTitle,
+            summary = resolvedSummary,
+            highlights = resolvedHighlights,
+            actionType = actionType,
+            formattedDate = release.formattedReleaseDate,
+            publishedAtIso = release.publishedAtIso,
+            htmlUrl = release.htmlUrl,
+            isRemote = true
+        )
+    }
+
+    private fun stripMarkdown(input: String): String {
+        return input
+            .replace(markdownLinkRegex, "$1")
+            .replace(boldItalicRegex, "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+}
 
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
@@ -448,12 +587,39 @@ object RecentUpdatesCatalog {
         )
     )
 
-    fun currentRelease(installedVersion: String = BuildConfig.VERSION_NAME): RecentUpdateRelease {
-        return entries.firstOrNull { it.version == installedVersion } ?: entries.first()
+    fun resolveReleases(updateState: AppUpdateUiState): List<RecentUpdateRelease> {
+        val dynamic = updateState.whatsNewState.releases
+        if (dynamic.isNotEmpty()) {
+            val latest = updateState.latestRelease
+            if (latest != null && !latest.isDraft && !latest.isPrerelease &&
+                dynamic.none { SemanticVersion.parseOrNull(it.version) == SemanticVersion.parseOrNull(latest.versionName) }
+            ) {
+                return listOf(WhatsNewReleaseMapper.fromGitHubRelease(latest)) + dynamic
+            }
+            return dynamic
+        }
+        val latest = updateState.latestRelease
+        if (latest != null && !latest.isDraft && !latest.isPrerelease) {
+            return listOf(WhatsNewReleaseMapper.fromGitHubRelease(latest)) + entries
+        }
+        return entries
+    }
+
+    fun currentRelease(
+        installedVersion: String = BuildConfig.VERSION_NAME,
+        releases: List<RecentUpdateRelease> = entries
+    ): RecentUpdateRelease {
+        val pool = releases.ifEmpty { entries }
+        val installedSemVer = SemanticVersion.parseOrNull(installedVersion)
+        return pool.firstOrNull { entry ->
+            entry.version == installedVersion ||
+                (installedSemVer != null && SemanticVersion.parseOrNull(entry.version) == installedSemVer)
+        } ?: pool.first()
     }
 
     fun formatReleaseNotesText(entry: RecentUpdateRelease): String = buildString {
-        appendLine("PrismPlay v${entry.version} — ${entry.title}")
+        val dateSuffix = entry.formattedDate.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+        appendLine("PrismPlay v${entry.version}$dateSuffix — ${entry.title}")
         entry.highlights.forEach { bullet ->
             appendLine("• $bullet")
         }
@@ -467,7 +633,11 @@ data class WhatsNewCallbacks(
     val onOpenPlayerSettings: () -> Unit = {},
     val onOpenIptv: () -> Unit = {},
     val onCheckForUpdates: () -> Unit = {},
-    val onOpenGitHubReleases: () -> Unit = {}
+    val onOpenGitHubReleases: () -> Unit = {},
+    val onRefreshCatalog: () -> Unit = {},
+    val onLoadMoreReleases: () -> Unit = {},
+    val onEnsureCatalogLoaded: () -> Unit = {},
+    val onOpenReleaseUrl: (String) -> Unit = {}
 )
 
 internal fun dispatchWhatsNewAction(
@@ -493,9 +663,31 @@ internal fun WhatsNewRecentUpdatesCard(
     val colors = PrismTheme.colors
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val releases = RecentUpdatesCatalog.entries
-    var expandedVersion by remember(updateState.installedVersionName) {
-        mutableStateOf(RecentUpdatesCatalog.currentRelease(updateState.installedVersionName).version)
+    val catalogState = updateState.whatsNewState
+    val releases = remember(
+        catalogState.releases,
+        updateState.latestRelease
+    ) {
+        RecentUpdatesCatalog.resolveReleases(updateState)
+    }
+
+    LaunchedEffect(Unit) {
+        callbacks.onEnsureCatalogLoaded()
+    }
+
+    var expandedVersion by remember(updateState.installedVersionName, releases.firstOrNull()?.version) {
+        mutableStateOf(
+            RecentUpdatesCatalog.currentRelease(
+                installedVersion = updateState.installedVersionName,
+                releases = releases
+            ).version
+        )
+    }
+
+    val sourceLabel = when (catalogState.source) {
+        WhatsNewCatalogSource.GITHUB_LIVE -> "GitHub Live"
+        WhatsNewCatalogSource.CACHED -> "Cached Sync"
+        WhatsNewCatalogSource.LOCAL_FALLBACK -> if (catalogState.releases.isEmpty()) "Offline Archive" else "Cached"
     }
 
     PrismCard(
@@ -527,12 +719,20 @@ internal fun WhatsNewRecentUpdatesCard(
                             .background(colors.accentSoft),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Star,
-                            contentDescription = null,
-                            tint = colors.accent,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        if (catalogState.isLoading && catalogState.releases.isEmpty()) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = colors.accent
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Star,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Row(
@@ -549,36 +749,109 @@ internal fun WhatsNewRecentUpdatesCard(
                                 color = colors.accent,
                                 containerColor = colors.accentSoft
                             )
+                            PrismBadge(
+                                text = sourceLabel,
+                                color = if (catalogState.source == WhatsNewCatalogSource.GITHUB_LIVE) colors.success else colors.textSecondary,
+                                containerColor = colors.surfaceSubtle,
+                                modifier = Modifier.testTag("whats_new_source_badge")
+                            )
                         }
                         Text(
-                            text = "Recent features & improvements — tap any update to inspect or jump in",
+                            text = if (catalogState.isLoading) {
+                                "Syncing release notes from GitHub Releases..."
+                            } else {
+                                "Live GitHub Releases catalog • tap any version to inspect"
+                            },
                             color = colors.textSecondary,
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(colors.surfaceSubtle)
-                        .clickable {
-                            val allNotes = releases.joinToString("\n\n") {
-                                RecentUpdatesCatalog.formatReleaseNotesText(it)
-                            }
-                            clipboard.setText(AnnotatedString(allNotes))
-                            Toast.makeText(context, "Copied recent release notes", Toast.LENGTH_SHORT).show()
-                        }
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                        .testTag("whats_new_copy_all_button"),
-                    contentAlignment = Alignment.Center
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_m_content_copy),
-                        contentDescription = "Copy all recent release notes",
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(16.dp)
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surfaceSubtle)
+                            .clickable(enabled = !catalogState.isLoading) {
+                                callbacks.onRefreshCatalog()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .testTag("whats_new_refresh_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (catalogState.isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = colors.accent
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Refresh What's New from GitHub",
+                                tint = colors.accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surfaceSubtle)
+                            .clickable {
+                                val allNotes = releases.joinToString("\n\n") {
+                                    RecentUpdatesCatalog.formatReleaseNotesText(it)
+                                }
+                                clipboard.setText(AnnotatedString(allNotes))
+                                Toast.makeText(context, "Copied recent release notes", Toast.LENGTH_SHORT).show()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .testTag("whats_new_copy_all_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_content_copy),
+                            contentDescription = "Copy all recent release notes",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            if (!catalogState.errorMessage.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.warningSoft)
+                        .border(1.dp, colors.warning.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .testTag("whats_new_error_banner"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = catalogState.errorMessage,
+                        color = colors.textSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        fontFamily = PlusJakartaFontFamily,
+                        modifier = Modifier.weight(1f)
+                    )
+                    PrismButton(
+                        text = "Retry",
+                        style = PrismButtonStyle.TONAL,
+                        onClick = callbacks.onRefreshCatalog,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("whats_new_retry_button")
                     )
                 }
             }
@@ -626,7 +899,10 @@ internal fun WhatsNewRecentUpdatesCard(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 releases.forEach { entry ->
                     val isExpanded = expandedVersion == entry.version
-                    val isCurrent = entry.version == updateState.installedVersionName
+                    val installedSemVer = SemanticVersion.parseOrNull(updateState.installedVersionName)
+                    val entrySemVer = SemanticVersion.parseOrNull(entry.version)
+                    val isCurrent = entry.version == updateState.installedVersionName ||
+                        (installedSemVer != null && entrySemVer == installedSemVer)
                     RecentUpdateAccordionRow(
                         entry = entry,
                         isCurrent = isCurrent,
@@ -646,9 +922,27 @@ internal fun WhatsNewRecentUpdatesCard(
                                 "Copied v${entry.version} release notes",
                                 Toast.LENGTH_SHORT
                             ).show()
-                        }
+                        },
+                        onOpenReleasePage = if (entry.htmlUrl.isNotBlank()) {
+                            {
+                                callbacks.onOpenReleaseUrl(entry.htmlUrl)
+                            }
+                        } else null
                     )
                 }
+            }
+
+            if (catalogState.hasMorePages) {
+                PrismButton(
+                    text = if (catalogState.isLoadingMore) "Loading Older Releases..." else "Load Older Releases",
+                    icon = if (catalogState.isLoadingMore) null else Icons.Default.Refresh,
+                    style = PrismButtonStyle.OUTLINED,
+                    enabled = !catalogState.isLoadingMore && !catalogState.isLoading,
+                    onClick = callbacks.onLoadMoreReleases,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("whats_new_load_more_button")
+                )
             }
 
             PrismDivider()
@@ -673,17 +967,20 @@ private fun RecentUpdateAccordionRow(
     isExpanded: Boolean,
     onToggleExpand: () -> Unit,
     onRunAction: () -> Unit,
-    onCopyEntry: () -> Unit
+    onCopyEntry: () -> Unit,
+    onOpenReleasePage: (() -> Unit)? = null
 ) {
     val colors = PrismTheme.colors
     val badgeColor = when {
         isCurrent -> colors.accent
         entry.tagLabel == "FIX" -> colors.success
+        entry.tagLabel == "MAJOR" -> colors.warning
         else -> colors.secondaryAccent
     }
     val badgeBg = when {
         isCurrent -> colors.accentSoft
         entry.tagLabel == "FIX" -> colors.successSoft
+        entry.tagLabel == "MAJOR" -> colors.warningSoft
         else -> colors.secondaryAccent.copy(alpha = 0.16f)
     }
 
@@ -712,21 +1009,35 @@ private fun RecentUpdateAccordionRow(
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = "v${entry.version}",
-                            color = colors.textPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = JetBrainsMonoFontFamily
-                        )
-                        PrismBadge(
-                            text = if (isCurrent) "CURRENT" else entry.tagLabel,
-                            color = badgeColor,
-                            containerColor = badgeBg
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "v${entry.version}",
+                                color = colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = JetBrainsMonoFontFamily
+                            )
+                            PrismBadge(
+                                text = if (isCurrent) "CURRENT" else entry.tagLabel,
+                                color = badgeColor,
+                                containerColor = badgeBg
+                            )
+                        }
+                        if (entry.formattedDate.isNotBlank()) {
+                            Text(
+                                text = entry.formattedDate,
+                                color = colors.textMuted,
+                                fontSize = 10.sp,
+                                fontFamily = JetBrainsMonoFontFamily
+                            )
+                        }
                     }
                     Text(
                         text = entry.title,
@@ -819,6 +1130,26 @@ private fun RecentUpdateAccordionRow(
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
                             modifier = Modifier.testTag("whats_new_copy_${entry.version}")
                         )
+                        if (onOpenReleasePage != null) {
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(colors.surfaceElevated)
+                                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(10.dp))
+                                    .clickable(onClick = onOpenReleasePage)
+                                    .padding(horizontal = 10.dp, vertical = 9.dp)
+                                    .testTag("whats_new_open_url_${entry.version}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_open_in_new),
+                                    contentDescription = "Open v${entry.version} on GitHub",
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -830,13 +1161,21 @@ private fun RecentUpdateAccordionRow(
 internal fun WhatsNewDialog(
     installedVersionName: String,
     callbacks: WhatsNewCallbacks,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    updateState: AppUpdateUiState = AppUpdateUiState(installedVersionName = installedVersionName)
 ) {
     val colors = PrismTheme.colors
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
-    val current = remember(installedVersionName) {
-        RecentUpdatesCatalog.currentRelease(installedVersionName)
+    val releases = remember(updateState.whatsNewState.releases, updateState.latestRelease) {
+        RecentUpdatesCatalog.resolveReleases(updateState)
+    }
+    val current = remember(installedVersionName, releases) {
+        RecentUpdatesCatalog.currentRelease(installedVersionName, releases)
+    }
+
+    LaunchedEffect(Unit) {
+        callbacks.onEnsureCatalogLoaded()
     }
 
     PrismDialog(onDismissRequest = onDismiss) {
@@ -901,7 +1240,7 @@ internal fun WhatsNewDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    RecentUpdatesCatalog.entries.take(3).forEach { entry ->
+                    releases.take(5).forEach { entry ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -912,25 +1251,40 @@ internal fun WhatsNewDialog(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(
-                                    text = "v${entry.version}",
-                                    color = colors.accent,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = JetBrainsMonoFontFamily
-                                )
-                                Text(
-                                    text = "• ${entry.title}",
-                                    color = colors.textPrimary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = OutfitFontFamily,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "v${entry.version}",
+                                        color = colors.accent,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = JetBrainsMonoFontFamily
+                                    )
+                                    Text(
+                                        text = "• ${entry.title}",
+                                        color = colors.textPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = OutfitFontFamily,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (entry.formattedDate.isNotBlank()) {
+                                    Text(
+                                        text = entry.formattedDate,
+                                        color = colors.textMuted,
+                                        fontSize = 10.sp,
+                                        fontFamily = JetBrainsMonoFontFamily
+                                    )
+                                }
                             }
                             entry.highlights.forEach { bullet ->
                                 Text(
@@ -954,7 +1308,7 @@ internal fun WhatsNewDialog(
                         icon = ImageVector.vectorResource(R.drawable.ic_m_content_copy),
                         style = PrismButtonStyle.TONAL,
                         onClick = {
-                            val summary = RecentUpdatesCatalog.entries.take(3).joinToString("\n\n") {
+                            val summary = releases.take(5).joinToString("\n\n") {
                                 RecentUpdatesCatalog.formatReleaseNotesText(it)
                             }
                             clipboard.setText(AnnotatedString(summary))

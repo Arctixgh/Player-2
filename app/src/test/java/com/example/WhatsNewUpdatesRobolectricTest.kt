@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.ui.theme.ApexPlayerTheme
+import com.example.updater.AppUpdateConfig
 import com.example.updater.AppUpdateUiState
 import com.example.updater.RecentUpdatesCatalog
 import com.example.updater.SettingsUpdateSectionCard
@@ -142,5 +143,242 @@ class WhatsNewUpdatesRobolectricTest {
         composeRule.onNodeWithTag("whats_new_dialog_action_button", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
         assertEquals(1, actionClicks)
+    }
+
+    @Test
+    fun `dynamic catalog fetches releases newer than 3_77_0, caches with etag, paginates, and handles failures gracefully`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("whats_new_dynamic_test_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        var clockNow = 1_700_000_000_000L
+        val requestedUrls = mutableListOf<String>()
+        val sentEtags = mutableListOf<String?>()
+
+        fun releaseJson(tag: String, title: String, body: String, date: String = "2026-12-28T00:00:00Z", draft: Boolean = false, prerelease: Boolean = false): String {
+            return """
+                {
+                  "tag_name": "$tag",
+                  "name": "$title",
+                  "body": ${org.json.JSONObject.quote(body)},
+                  "published_at": "$date",
+                  "html_url": "https://github.com/Arctixgh/Player-2/releases/tag/$tag",
+                  "draft": $draft,
+                  "prerelease": $prerelease,
+                  "assets": []
+                }
+            """.trimIndent()
+        }
+
+        val page1Items = buildList {
+            add(releaseJson("v4.5.0", "PrismPlay v4.5.0 — Dynamic Live Hub", "- **Added** dynamic GitHub Releases What's New feed\n- Fixed audio-only gesture spacing"))
+            add(releaseJson("v4.4.0", "v4.4.0 - Notification Media Artwork", "- Replaced static app logo in notifications with bespoke cover art"))
+            add(releaseJson("v4.4.1-rc.1", "v4.4.1-rc.1 Pre-release", "- Should be filtered out", prerelease = true))
+            for (minor in 87 downTo 82) {
+                add(releaseJson("v3.$minor.0", "PrismPlay v3.$minor.0", "- Stream & playback improvements for 3.$minor.0"))
+            }
+        }
+        assertEquals(AppUpdateConfig.WHATS_NEW_PAGE_SIZE - 1, page1Items.size)
+        // Include a draft item so raw array length == WHATS_NEW_PAGE_SIZE (10) triggers hasMorePages = true
+        val page1FullJson = (page1Items + releaseJson("v3.80.0-draft", "Draft", "- Hidden draft", draft = true))
+            .joinToString(prefix = "[", postfix = "]", separator = ",")
+
+        val page2Json = listOf(
+            releaseJson("v3.79.0", "PrismPlay v3.79.0", "- Improved IPTV channel caching"),
+            releaseJson("v3.78.0", "PrismPlay v3.78.0", "- Enhanced HLS adaptive buffering")
+        ).joinToString(prefix = "[", postfix = "]", separator = ",")
+
+        var mode = "FAIL_OFFLINE"
+        val transport = object : com.example.updater.GitHubUpdateTransport {
+            override suspend fun fetchLatestReleaseJson(apiUrl: String, etag: String?): com.example.updater.UpdateHttpResponse {
+                requestedUrls.add(apiUrl)
+                sentEtags.add(etag)
+                return when (mode) {
+                    "FAIL_OFFLINE" -> com.example.updater.UpdateHttpResponse.NetworkError("No internet connection")
+                    "NOT_MODIFIED" -> com.example.updater.UpdateHttpResponse.NotModified
+                    "PUBLISHED_NEW_RELEASE" -> {
+                        val updatedJson = listOf(
+                            releaseJson("v4.6.0", "PrismPlay v4.6.0 — Instant Live Releases", "- Automatically published on GitHub\n- Zero manual catalog edits"),
+                            releaseJson("v4.5.0", "PrismPlay v4.5.0 — Dynamic Live Hub", "- Added dynamic GitHub Releases What's New feed")
+                        ).joinToString(prefix = "[", postfix = "]", separator = ",")
+                        com.example.updater.UpdateHttpResponse.Success(updatedJson, etag = "\"etag-v460\"")
+                    }
+                    else -> {
+                        if (apiUrl.contains("page=2")) {
+                            com.example.updater.UpdateHttpResponse.Success(page2Json, etag = "\"etag-p2\"")
+                        } else {
+                            com.example.updater.UpdateHttpResponse.Success(page1FullJson, etag = "\"etag-p1\"")
+                        }
+                    }
+                }
+            }
+
+            override suspend fun openApkDownloadStream(downloadUrl: String) =
+                com.example.updater.ApkStreamResponse.Failure("Unused in test")
+        }
+
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+        val manager = com.example.updater.AppUpdateManager(
+            context = context,
+            scope = scope,
+            transport = transport,
+            prefs = prefs,
+            installedVersionName = "4.4.0",
+            installedVersionCode = 150,
+            ioDispatcher = kotlinx.coroutines.Dispatchers.Main.immediate,
+            clockMs = { clockNow }
+        )
+
+        try {
+            // 1. Offline on initial launch -> graceful fallback + error message
+            manager.refreshWhatsNewCatalog(force = true)
+            val offlineState = manager.uiState.value.whatsNewState
+            assertEquals(com.example.updater.WhatsNewCatalogSource.LOCAL_FALLBACK, offlineState.source)
+            assertTrue(offlineState.releases.isEmpty())
+            assertTrue(offlineState.errorMessage?.contains("Offline") == true)
+            val fallbackResolved = RecentUpdatesCatalog.resolveReleases(manager.uiState.value)
+            assertEquals("3.77.0", fallbackResolved.first().version)
+
+            // 2. Recover online -> page 1 loads releases newer than 3.77.0 and excludes draft/prerelease
+            mode = "ONLINE"
+            manager.refreshWhatsNewCatalog(force = true)
+            val liveState = manager.uiState.value.whatsNewState
+            assertEquals(com.example.updater.WhatsNewCatalogSource.GITHUB_LIVE, liveState.source)
+            assertEquals("4.5.0", liveState.releases.first().version)
+            assertTrue(liveState.releases.any { it.version == "4.4.0" })
+            assertTrue(liveState.releases.any { it.version == "3.82.0" })
+            assertTrue(liveState.releases.none { it.version.contains("rc") || it.version.contains("draft") })
+            assertTrue(liveState.hasMorePages)
+            assertEquals(1, liveState.currentPage)
+
+            // 3. Pagination -> load page 2 appends older releases without duplicates and clears hasMorePages
+            manager.loadMoreWhatsNewReleases()
+            val page2State = manager.uiState.value.whatsNewState
+            assertEquals(2, page2State.currentPage)
+            assertTrue(page2State.releases.any { it.version == "3.79.0" })
+            assertTrue(page2State.releases.any { it.version == "3.78.0" })
+            assertEquals(false, page2State.hasMorePages)
+
+            // 4. Caching -> ensureWhatsNewLoaded within TTL makes zero extra network calls
+            val callsBeforeCacheHit = requestedUrls.size
+            manager.ensureWhatsNewLoaded()
+            assertEquals(callsBeforeCacheHit, requestedUrls.size)
+
+            // Advance clock beyond 15m TTL & test ETag 304 NotModified preserves cached list
+            clockNow += com.example.updater.AppUpdateConfig.AUTO_CHECK_MIN_INTERVAL_MS + 1_000L
+            mode = "NOT_MODIFIED"
+            manager.ensureWhatsNewLoaded()
+            assertEquals(callsBeforeCacheHit + 1, requestedUrls.size)
+            assertEquals("\"etag-p1\"", sentEtags.last())
+            assertTrue(manager.uiState.value.whatsNewState.releases.any { it.version == "4.5.0" })
+
+            // 5. Network failure when cache exists -> preserves cached releases rather than wiping them
+            mode = "FAIL_OFFLINE"
+            manager.refreshWhatsNewCatalog(force = true)
+            val cachedErrorState = manager.uiState.value.whatsNewState
+            assertEquals(com.example.updater.WhatsNewCatalogSource.CACHED, cachedErrorState.source)
+            assertTrue(cachedErrorState.releases.any { it.version == "4.5.0" })
+            assertTrue(cachedErrorState.errorMessage?.contains("cached") == true)
+
+            // 6. New GitHub release v4.6.0 published -> appears automatically at top on next sync
+            mode = "PUBLISHED_NEW_RELEASE"
+            manager.refreshWhatsNewCatalog(force = true)
+            assertEquals("4.6.0", manager.uiState.value.whatsNewState.releases.first().version)
+
+            // 7. Cold restart with same prefs restores cached catalog immediately
+            val coldManager = com.example.updater.AppUpdateManager(
+                context = context,
+                scope = scope,
+                transport = transport,
+                prefs = prefs,
+                installedVersionName = "4.4.0",
+                installedVersionCode = 150,
+                ioDispatcher = kotlinx.coroutines.Dispatchers.Main.immediate,
+                clockMs = { clockNow }
+            )
+            try {
+                assertEquals("4.6.0", coldManager.uiState.value.whatsNewState.releases.first().version)
+                assertEquals(com.example.updater.WhatsNewCatalogSource.CACHED, coldManager.uiState.value.whatsNewState.source)
+            } finally {
+                coldManager.shutdown()
+            }
+        } finally {
+            manager.shutdown()
+        }
+    }
+
+    @Test
+    fun `whats new UI renders live releases above 3_77_0, pagination button, and retry error banner`() {
+        var refreshCalls = 0
+        var loadMoreCalls = 0
+        val dynamicState = AppUpdateUiState(
+            installedVersionName = "4.4.0",
+            installedVersionCode = 150,
+            status = UpdateCheckStatus.UpToDate(),
+            whatsNewState = com.example.updater.WhatsNewCatalogState(
+                releases = listOf(
+                    com.example.updater.RecentUpdateRelease(
+                        version = "4.5.0",
+                        tagLabel = "FEATURE",
+                        title = "Dynamic GitHub Catalog",
+                        summary = "Releases stream straight from GitHub",
+                        highlights = listOf("Fetched live without manual catalog edits."),
+                        actionType = com.example.updater.RecentUpdateActionType.CHECK_UPDATES,
+                        formattedDate = "Dec 28, 2026",
+                        htmlUrl = "https://github.com/Arctixgh/Player-2/releases/tag/v4.5.0",
+                        isRemote = true
+                    ),
+                    com.example.updater.RecentUpdateRelease(
+                        version = "4.4.0",
+                        tagLabel = "IMPROVED",
+                        title = "Media Notification Artwork",
+                        summary = "Music, video & stream cover artwork",
+                        highlights = listOf("Extracted real media thumbnails for lockscreen and shade."),
+                        actionType = com.example.updater.RecentUpdateActionType.OPEN_PLAYER_SETTINGS,
+                        formattedDate = "Dec 27, 2026",
+                        htmlUrl = "https://github.com/Arctixgh/Player-2/releases/tag/v4.4.0",
+                        isRemote = true
+                    )
+                ),
+                hasLoadedRemoteOnce = true,
+                currentPage = 1,
+                hasMorePages = true,
+                source = com.example.updater.WhatsNewCatalogSource.GITHUB_LIVE,
+                errorMessage = "Cached snapshot — tap Retry to refresh"
+            )
+        )
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp)
+                ) {
+                    WhatsNewRecentUpdatesCard(
+                        updateState = dynamicState,
+                        callbacks = WhatsNewCallbacks(
+                            onRefreshCatalog = { refreshCalls++ },
+                            onLoadMoreReleases = { loadMoreCalls++ }
+                        )
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("whats_new_source_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("whats_new_release_4.5.0").assertIsDisplayed()
+        composeRule.onNodeWithTag("whats_new_release_4.4.0").assertIsDisplayed()
+        composeRule.onNodeWithTag("whats_new_error_banner").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("whats_new_retry_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, refreshCalls)
+
+        composeRule.onNodeWithTag("whats_new_load_more_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, loadMoreCalls)
     }
 }

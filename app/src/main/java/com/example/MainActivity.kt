@@ -448,6 +448,7 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(Unit) {
                 viewModel.updateManager.onApplicationLaunch(isFreshLaunch = isFreshLaunch)
+                viewModel.updateManager.ensureWhatsNewLoaded()
                 launch(Dispatchers.IO) {
                     preloadDeveloperAvatar()
                 }
@@ -1655,6 +1656,18 @@ fun MainContent(
                             },
                             onRestartFreshUpdateDownload = {
                                 viewModel.updateManager.restartUpdateDownloadFromScratch()
+                            },
+                            onEnsureWhatsNewLoaded = {
+                                viewModel.updateManager.ensureWhatsNewLoaded()
+                            },
+                            onRefreshWhatsNew = {
+                                viewModel.updateManager.refreshWhatsNewCatalog(force = true)
+                            },
+                            onLoadMoreWhatsNew = {
+                                viewModel.updateManager.loadMoreWhatsNewReleases()
+                            },
+                            onOpenWhatsNewReleaseUrl = { url ->
+                                viewModel.updateManager.openGitHubReleaseInBrowser(url)
                             },
                             remoteM3uPlaylistCount = remoteM3uPlaylistCount,
                             onExportSettings = { uri, callback ->

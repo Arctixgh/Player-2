@@ -243,8 +243,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 149)
-        assertEquals("4.3.1", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 150)
+        assertEquals("4.4.0", BuildConfig.VERSION_NAME)
         assertEquals("4K UHD", com.example.ui.screens.extractChannelQualityBadge("Cinema 4K Live"))
         assertEquals("FHD", com.example.ui.screens.extractChannelQualityBadge("Sports 1080p Stream"))
         assertEquals("HD", com.example.ui.screens.extractChannelQualityBadge("World News HD"))
@@ -492,19 +492,60 @@ class ExampleRobolectricTest {
         }
     }
 
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test
     fun `test media thumbnail provider generates stream poster and immediate artwork bytes`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val provider = com.example.player.MediaThumbnailProvider(context)
         val streamUri = "https://example.com/live/master.m3u8?token=xyz"
-        val bytes = provider.getImmediateArtworkBytes(
+        val streamBytes = provider.getImmediateArtworkBytes(
             uriString = streamUri,
             title = "Disney Adventure 1080p",
             isStream = true,
             isAudio = false
         )
-        assertNotNull(bytes)
-        assertTrue((bytes?.size ?: 0) > 100)
+        val musicBytes = provider.getImmediateArtworkBytes(
+            uriString = "content://media/external/audio/media/42",
+            title = "Midnight Jazz Session",
+            isStream = false,
+            isAudio = true
+        )
+        val musicAltBytes = provider.getImmediateArtworkBytes(
+            uriString = "content://media/external/audio/media/99",
+            title = "Sunrise Acoustics",
+            isStream = false,
+            isAudio = true
+        )
+        val videoBytes = provider.getImmediateArtworkBytes(
+            uriString = "content://media/external/video/media/77",
+            title = "Cinema Reel 4K",
+            isStream = false,
+            isAudio = false
+        )
+
+        assertNotNull(streamBytes)
+        assertNotNull(musicBytes)
+        assertNotNull(musicAltBytes)
+        assertNotNull(videoBytes)
+        assertTrue((streamBytes?.size ?: 0) > 100)
+        assertTrue((musicBytes?.size ?: 0) > 100)
+        assertTrue((videoBytes?.size ?: 0) > 100)
+
+        assertFalse(streamBytes!!.contentEquals(musicBytes!!))
+        assertFalse(musicBytes.contentEquals(videoBytes!!))
+        assertFalse(streamBytes.contentEquals(videoBytes))
+        assertFalse(musicBytes.contentEquals(musicAltBytes!!))
+
+        val asyncAudioBytes = kotlinx.coroutines.runBlocking {
+            provider.fetchArtwork(
+                uriString = "content://media/external/audio/media/42",
+                title = "Midnight Jazz Session",
+                isStream = false,
+                isAudio = true
+            )
+        }
+        assertNotNull(asyncAudioBytes)
+        assertTrue((asyncAudioBytes?.size ?: 0) > 100)
 
         val poster = com.example.ui.components.VideoThumbnailLoader.generateStreamFallbackThumbnail(
             title = "Disney Adventure",
@@ -513,6 +554,38 @@ class ExampleRobolectricTest {
         assertNotNull(poster)
         assertEquals(480, poster?.width)
         assertEquals(270, poster?.height)
+    }
+
+    @Test
+    fun `test toggling audio-only mode updates notification media metadata and subtitle`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = ApexPlayerManager(context)
+        try {
+            manager.playMedia(
+                uriString = "https://example.com/movie.mp4",
+                title = "Cinema Feature"
+            )
+            val videoMeta = com.example.player.PrismMediaSessionBridge.currentMediaMetadata()
+            assertNotNull(videoMeta)
+            assertEquals("Cinema Feature", videoMeta?.title?.toString())
+            assertEquals("PrismPlay • Network Stream", videoMeta?.artist?.toString())
+            assertTrue((videoMeta?.artworkData?.size ?: 0) > 100)
+
+            manager.setAudioOnlyMode(true)
+            val audioMeta = com.example.player.PrismMediaSessionBridge.currentMediaMetadata()
+            assertEquals("PrismPlay • Network Stream", audioMeta?.artist?.toString())
+            assertTrue((audioMeta?.artworkData?.size ?: 0) > 100)
+
+            manager.playMedia(
+                uriString = "content://media/external/audio/media/15.mp3",
+                title = "Lo-Fi Sunset"
+            )
+            val localMusicMeta = com.example.player.PrismMediaSessionBridge.currentMediaMetadata()
+            assertEquals("PrismPlay • Hi-Res Audio", localMusicMeta?.artist?.toString())
+            assertTrue((localMusicMeta?.artworkData?.size ?: 0) > 100)
+        } finally {
+            manager.release()
+        }
     }
 
     @Test

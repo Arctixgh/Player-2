@@ -1098,8 +1098,11 @@ fun SettingsUpdateSectionCard(
                 }
             }
 
-            val currentHighlights = remember(updateState.installedVersionName) {
-                RecentUpdatesCatalog.currentRelease(updateState.installedVersionName)
+            val resolvedReleases = remember(updateState.whatsNewState.releases, updateState.latestRelease) {
+                RecentUpdatesCatalog.resolveReleases(updateState)
+            }
+            val currentHighlights = remember(updateState.installedVersionName, resolvedReleases) {
+                RecentUpdatesCatalog.currentRelease(updateState.installedVersionName, resolvedReleases)
             }
             Row(
                 modifier = Modifier
@@ -1449,7 +1452,8 @@ fun SettingsUpdateSectionCard(
         WhatsNewDialog(
             installedVersionName = updateState.installedVersionName,
             callbacks = whatsNewCallbacks,
-            onDismiss = { showWhatsNewDialog = false }
+            onDismiss = { showWhatsNewDialog = false },
+            updateState = updateState
         )
     }
 }

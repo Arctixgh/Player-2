@@ -2327,6 +2327,16 @@ class ApexPlayerManager(private val context: Context) {
                 .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, enabled)
                 .build()
             _uiState.update { it.copy(isAudioOnlyMode = enabled) }
+            val currentState = _uiState.value
+            if (currentState.uri.isNotBlank()) {
+                refreshNotificationArtworkAsync(
+                    uriString = currentState.uri,
+                    title = currentState.title,
+                    isStream = currentState.isStream,
+                    isAudio = enabled,
+                    headers = activeHeaders
+                )
+            }
             if (!enabled) {
                 val currentTracks = player.currentTracks
                 if (currentTracks.groups.isNotEmpty()) {

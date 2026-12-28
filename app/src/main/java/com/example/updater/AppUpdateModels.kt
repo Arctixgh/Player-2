@@ -20,6 +20,14 @@ object AppUpdateConfig {
     const val REPO_URL = "https://github.com/Arctixgh/Player-2"
     const val RELEASES_PAGE_URL = "https://github.com/Arctixgh/Player-2/releases"
     const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/Arctixgh/Player-2/releases/latest"
+    const val RELEASES_LIST_API_URL = "https://api.github.com/repos/Arctixgh/Player-2/releases"
+    const val WHATS_NEW_PAGE_SIZE = 10
+
+    fun releasesPageApiUrl(page: Int, perPage: Int = WHATS_NEW_PAGE_SIZE): String {
+        val safePage = page.coerceAtLeast(1)
+        val safePerPage = perPage.coerceIn(1, 50)
+        return "$RELEASES_LIST_API_URL?per_page=$safePerPage&page=$safePage"
+    }
 
     /** Minimum interval between repeated in-session automatic checks (15 minutes) to avoid redundant API calls. */
     const val AUTO_CHECK_MIN_INTERVAL_MS = 15 * 60 * 1000L
@@ -173,6 +181,11 @@ data class GitHubReleaseInfo(
     val assets: List<GitHubReleaseAsset>
 )
 
+data class ParsedReleasesPage(
+    val releases: List<GitHubReleaseInfo>,
+    val rawItemCount: Int
+)
+
 object GitHubReleaseParser {
 
     fun parseReleaseJson(jsonString: String): GitHubReleaseInfo? {
@@ -200,6 +213,74 @@ object GitHubReleaseParser {
         } catch (_: Exception) {
             null
         }
+    }
+
+    fun parseReleasesArrayJson(
+        jsonString: String,
+        includePrereleases: Boolean = false
+    ): ParsedReleasesPage? {
+        if (jsonString.isBlank()) return null
+        return try {
+            val trimmed = jsonString.trim()
+            if (trimmed.startsWith("[")) {
+                val array = JSONArray(trimmed)
+                val parsedList = mutableListOf<GitHubReleaseInfo>()
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val release = parseReleaseObject(obj) ?: continue
+                    if (release.isDraft) continue
+                    if (!includePrereleases && release.isPrerelease) continue
+                    parsedList.add(release)
+                }
+                ParsedReleasesPage(
+                    releases = parsedList,
+                    rawItemCount = array.length()
+                )
+            } else {
+                val root = JSONObject(trimmed)
+                val single = parseReleaseObject(root) ?: return null
+                val list = if (single.isDraft || (!includePrereleases && single.isPrerelease)) {
+                    emptyList()
+                } else {
+                    listOf(single)
+                }
+                ParsedReleasesPage(releases = list, rawItemCount = 1)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun serializeReleasesToJson(releases: List<GitHubReleaseInfo>): String {
+        val array = JSONArray()
+        releases.forEach { release ->
+            val obj = JSONObject().apply {
+                put("tag_name", release.tagName)
+                put("name", release.title)
+                put("body", release.changelog)
+                put("published_at", release.publishedAtIso)
+                put("html_url", release.htmlUrl)
+                put("draft", release.isDraft)
+                put("prerelease", release.isPrerelease)
+                val assetsArray = JSONArray()
+                release.assets.forEach { asset ->
+                    assetsArray.put(
+                        JSONObject().apply {
+                            put("name", asset.name)
+                            put("browser_download_url", asset.downloadUrl)
+                            put("content_type", asset.contentType)
+                            put("size", asset.sizeBytes)
+                            if (!asset.sha256Digest.isNullOrBlank()) {
+                                put("digest", "sha256:${asset.sha256Digest}")
+                            }
+                        }
+                    )
+                }
+                put("assets", assetsArray)
+            }
+            array.put(obj)
+        }
+        return array.toString()
     }
 
     fun parseReleaseObject(root: JSONObject): GitHubReleaseInfo? {

@@ -312,7 +312,8 @@ data class AppUpdateUiState(
     val dismissedVersionInSession: String? = null,
     val updateNotificationsEnabled: Boolean = true,
     val lastNotifiedVersion: String? = null,
-    val notificationFeedbackMessage: String? = null
+    val notificationFeedbackMessage: String? = null,
+    val whatsNewState: WhatsNewCatalogState = WhatsNewCatalogState()
 ) {
     val isUpdateAvailable: Boolean
         get() = when (status) {
@@ -416,6 +417,11 @@ class AppUpdateManager(
         internal const val KEY_RATE_LIMIT_RESET_MS = "rate_limit_reset_epoch_ms"
         internal const val KEY_UPDATE_NOTIFICATIONS_ENABLED = "update_notifications_enabled"
         internal const val KEY_LAST_NOTIFIED_VERSION = "last_notified_version"
+        internal const val KEY_WHATS_NEW_CACHED_JSON = "whats_new_cached_releases_json"
+        internal const val KEY_WHATS_NEW_ETAG = "whats_new_releases_etag"
+        internal const val KEY_WHATS_NEW_LAST_SYNC_MS = "whats_new_last_sync_ms"
+        internal const val KEY_WHATS_NEW_CURRENT_PAGE = "whats_new_current_page"
+        internal const val KEY_WHATS_NEW_HAS_MORE = "whats_new_has_more"
     }
 
     private val _uiState = MutableStateFlow(
@@ -430,9 +436,11 @@ class AppUpdateManager(
     val uiState: StateFlow<AppUpdateUiState> = _uiState.asStateFlow()
 
     private var activeCheckJob: Job? = null
+    private var activeWhatsNewJob: Job? = null
     private var activeDownloadJob: Job? = null
     private var periodicCheckJob: Job? = null
     private var hasPerformedLaunchCheck = false
+    private var cachedGitHubReleases: List<GitHubReleaseInfo> = emptyList()
 
     init {
         cleanupStaleUpdatesCache()
@@ -472,9 +480,44 @@ class AppUpdateManager(
     }
 
     private fun restoreCachedReleaseStateOnInit() {
-        val cachedJson = prefs.getString(KEY_CACHED_RELEASE_JSON, null) ?: return
-        val release = GitHubReleaseParser.parseReleaseJson(cachedJson) ?: return
-        if (release.isDraft || release.isPrerelease) return
+        val cachedWhatsNewJson = prefs.getString(KEY_WHATS_NEW_CACHED_JSON, null)
+        val cachedPage = prefs.getInt(KEY_WHATS_NEW_CURRENT_PAGE, 0).coerceAtLeast(0)
+        val cachedHasMore = prefs.getBoolean(KEY_WHATS_NEW_HAS_MORE, false)
+        val cachedSyncMs = prefs.getLong(KEY_WHATS_NEW_LAST_SYNC_MS, 0L)
+        val parsedWhatsNew = cachedWhatsNewJson
+            ?.let { GitHubReleaseParser.parseReleasesArrayJson(it) }
+            ?.releases
+            .orEmpty()
+
+        val cachedJson = prefs.getString(KEY_CACHED_RELEASE_JSON, null)
+        val release = cachedJson?.let { GitHubReleaseParser.parseReleaseJson(it) }
+        val mergedInitialReleases = mergeReleaseLists(
+            incoming = if (release != null && !release.isDraft && !release.isPrerelease) listOf(release) else emptyList(),
+            existing = parsedWhatsNew,
+            prependIncoming = true
+        )
+        cachedGitHubReleases = mergedInitialReleases
+
+        if (mergedInitialReleases.isNotEmpty()) {
+            val mapped = mergedInitialReleases.map { WhatsNewReleaseMapper.fromGitHubRelease(it) }
+            _uiState.update {
+                it.copy(
+                    whatsNewState = WhatsNewCatalogState(
+                        releases = mapped,
+                        isLoading = false,
+                        isLoadingMore = false,
+                        hasLoadedRemoteOnce = parsedWhatsNew.isNotEmpty(),
+                        currentPage = if (parsedWhatsNew.isNotEmpty()) cachedPage.coerceAtLeast(1) else 0,
+                        hasMorePages = if (parsedWhatsNew.isNotEmpty()) cachedHasMore else true,
+                        lastSyncedEpochMs = cachedSyncMs,
+                        source = WhatsNewCatalogSource.CACHED,
+                        errorMessage = null
+                    )
+                )
+            }
+        }
+
+        if (release == null || release.isDraft || release.isPrerelease) return
         if (SemanticVersion.isNewerVersion(installedVersionName, release.versionName)) {
             val asset = ApkAssetSelector.selectBestApkAsset(release.assets, supportedAbis)
             val status = if (asset != null) {
@@ -692,6 +735,373 @@ class AppUpdateManager(
         }
     }
 
+    private fun mergeReleaseLists(
+        incoming: List<GitHubReleaseInfo>,
+        existing: List<GitHubReleaseInfo>,
+        prependIncoming: Boolean
+    ): List<GitHubReleaseInfo> {
+        val result = mutableListOf<GitHubReleaseInfo>()
+        val seenKeys = mutableSetOf<String>()
+
+        fun keyFor(r: GitHubReleaseInfo): String {
+            return SemanticVersion.parseOrNull(r.versionName)?.normalizedDisplay
+                ?: r.tagName.lowercase(Locale.US)
+        }
+
+        val ordered = if (prependIncoming) incoming + existing else existing + incoming
+        for (item in ordered) {
+            if (item.isDraft || item.isPrerelease) continue
+            val k = keyFor(item)
+            if (seenKeys.add(k)) {
+                result.add(item)
+            }
+        }
+        return result.sortedWith { a, b ->
+            val sa = SemanticVersion.parseOrNull(a.versionName)
+            val sb = SemanticVersion.parseOrNull(b.versionName)
+            when {
+                sa != null && sb != null && sa != sb -> sb.compareTo(sa)
+                else -> b.publishedAtIso.compareTo(a.publishedAtIso)
+            }
+        }
+    }
+
+    private fun mergeLatestReleaseIntoWhatsNew(release: GitHubReleaseInfo) {
+        if (release.isDraft || release.isPrerelease) return
+        val merged = mergeReleaseLists(
+            incoming = listOf(release),
+            existing = cachedGitHubReleases,
+            prependIncoming = true
+        )
+        cachedGitHubReleases = merged
+        val mapped = merged.map { WhatsNewReleaseMapper.fromGitHubRelease(it) }
+        _uiState.update { state ->
+            state.copy(
+                whatsNewState = state.whatsNewState.copy(
+                    releases = mapped,
+                    source = if (state.whatsNewState.source == WhatsNewCatalogSource.LOCAL_FALLBACK) {
+                        WhatsNewCatalogSource.GITHUB_LIVE
+                    } else {
+                        state.whatsNewState.source
+                    }
+                )
+            )
+        }
+    }
+
+    fun ensureWhatsNewLoaded() {
+        val ws = _uiState.value.whatsNewState
+        if (ws.isLoading) return
+        val now = clockMs()
+        val lastSync = prefs.getLong(KEY_WHATS_NEW_LAST_SYNC_MS, ws.lastSyncedEpochMs)
+        val isFreshCache = ws.hasLoadedRemoteOnce &&
+            cachedGitHubReleases.isNotEmpty() &&
+            lastSync > 0L &&
+            (now - lastSync) < AppUpdateConfig.AUTO_CHECK_MIN_INTERVAL_MS
+        if (!isFreshCache) {
+            refreshWhatsNewCatalog(force = false)
+        }
+    }
+
+    fun refreshWhatsNewCatalog(force: Boolean = true) {
+        val now = clockMs()
+        val lastSync = prefs.getLong(KEY_WHATS_NEW_LAST_SYNC_MS, 0L)
+        if (!force &&
+            cachedGitHubReleases.isNotEmpty() &&
+            _uiState.value.whatsNewState.hasLoadedRemoteOnce &&
+            lastSync > 0L &&
+            (now - lastSync) < AppUpdateConfig.AUTO_CHECK_MIN_INTERVAL_MS
+        ) {
+            _uiState.update { state ->
+                state.copy(
+                    whatsNewState = state.whatsNewState.copy(
+                        releases = cachedGitHubReleases.map { WhatsNewReleaseMapper.fromGitHubRelease(it) },
+                        isLoading = false,
+                        source = WhatsNewCatalogSource.CACHED,
+                        errorMessage = null
+                    )
+                )
+            }
+            return
+        }
+
+        activeWhatsNewJob?.cancel()
+        activeWhatsNewJob = scope.launch {
+            _uiState.update { state ->
+                state.copy(
+                    whatsNewState = state.whatsNewState.copy(
+                        isLoading = true,
+                        errorMessage = null
+                    )
+                )
+            }
+
+            val rateLimitResetMs = prefs.getLong(KEY_RATE_LIMIT_RESET_MS, 0L)
+            if (rateLimitResetMs > now) {
+                val msg = if (cachedGitHubReleases.isNotEmpty()) {
+                    "GitHub API rate limit active — showing cached release notes."
+                } else {
+                    "GitHub API rate limit active — showing offline archive until limit resets."
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        whatsNewState = state.whatsNewState.copy(
+                            releases = cachedGitHubReleases.map { WhatsNewReleaseMapper.fromGitHubRelease(it) },
+                            isLoading = false,
+                            source = if (cachedGitHubReleases.isNotEmpty()) {
+                                WhatsNewCatalogSource.CACHED
+                            } else {
+                                WhatsNewCatalogSource.LOCAL_FALLBACK
+                            },
+                            errorMessage = msg
+                        )
+                    )
+                }
+                return@launch
+            }
+
+            val cachedEtag = if (force || cachedGitHubReleases.isEmpty()) {
+                null
+            } else {
+                prefs.getString(KEY_WHATS_NEW_ETAG, null)
+            }
+
+            val response = transport.fetchLatestReleaseJson(
+                apiUrl = AppUpdateConfig.releasesPageApiUrl(
+                    page = 1,
+                    perPage = AppUpdateConfig.WHATS_NEW_PAGE_SIZE
+                ),
+                etag = cachedEtag
+            )
+            val finishedAt = clockMs()
+
+            when (response) {
+                is UpdateHttpResponse.Success -> {
+                    val parsedPage = GitHubReleaseParser.parseReleasesArrayJson(response.body)
+                    if (parsedPage == null) {
+                        _uiState.update { state ->
+                            state.copy(
+                                whatsNewState = state.whatsNewState.copy(
+                                    isLoading = false,
+                                    source = if (cachedGitHubReleases.isNotEmpty()) {
+                                        WhatsNewCatalogSource.CACHED
+                                    } else {
+                                        WhatsNewCatalogSource.LOCAL_FALLBACK
+                                    },
+                                    errorMessage = "Could not parse GitHub Releases catalog."
+                                )
+                            )
+                        }
+                        return@launch
+                    }
+
+                    val existingLatest = _uiState.value.latestRelease
+                    val incomingWithLatest = if (existingLatest != null && !existingLatest.isDraft && !existingLatest.isPrerelease) {
+                        mergeReleaseLists(
+                            incoming = listOf(existingLatest),
+                            existing = parsedPage.releases,
+                            prependIncoming = true
+                        )
+                    } else {
+                        mergeReleaseLists(
+                            incoming = parsedPage.releases,
+                            existing = emptyList(),
+                            prependIncoming = true
+                        )
+                    }
+
+                    val hasMore = parsedPage.rawItemCount >= AppUpdateConfig.WHATS_NEW_PAGE_SIZE
+                    cachedGitHubReleases = incomingWithLatest
+                    prefs.edit()
+                        .putString(KEY_WHATS_NEW_CACHED_JSON, GitHubReleaseParser.serializeReleasesToJson(incomingWithLatest))
+                        .putString(KEY_WHATS_NEW_ETAG, response.etag)
+                        .putLong(KEY_WHATS_NEW_LAST_SYNC_MS, finishedAt)
+                        .putInt(KEY_WHATS_NEW_CURRENT_PAGE, 1)
+                        .putBoolean(KEY_WHATS_NEW_HAS_MORE, hasMore)
+                        .remove(KEY_RATE_LIMIT_RESET_MS)
+                        .apply()
+
+                    val mapped = incomingWithLatest.map { WhatsNewReleaseMapper.fromGitHubRelease(it) }
+                    _uiState.update { state ->
+                        state.copy(
+                            whatsNewState = WhatsNewCatalogState(
+                                releases = mapped,
+                                isLoading = false,
+                                isLoadingMore = false,
+                                hasLoadedRemoteOnce = true,
+                                currentPage = 1,
+                                hasMorePages = hasMore,
+                                lastSyncedEpochMs = finishedAt,
+                                source = WhatsNewCatalogSource.GITHUB_LIVE,
+                                errorMessage = null
+                            )
+                        )
+                    }
+                }
+
+                is UpdateHttpResponse.NotModified -> {
+                    prefs.edit().putLong(KEY_WHATS_NEW_LAST_SYNC_MS, finishedAt).apply()
+                    val mapped = cachedGitHubReleases.map { WhatsNewReleaseMapper.fromGitHubRelease(it) }
+                    _uiState.update { state ->
+                        state.copy(
+                            whatsNewState = state.whatsNewState.copy(
+                                releases = mapped,
+                                isLoading = false,
+                                hasLoadedRemoteOnce = mapped.isNotEmpty(),
+                                lastSyncedEpochMs = finishedAt,
+                                source = if (mapped.isNotEmpty()) WhatsNewCatalogSource.GITHUB_LIVE else WhatsNewCatalogSource.LOCAL_FALLBACK,
+                                errorMessage = null
+                            )
+                        )
+                    }
+                }
+
+                is UpdateHttpResponse.HttpError -> {
+                    if (response.isRateLimited && response.rateLimitResetEpochMs != null) {
+                        prefs.edit().putLong(KEY_RATE_LIMIT_RESET_MS, response.rateLimitResetEpochMs).apply()
+                    }
+                    val mapped = cachedGitHubReleases.map { WhatsNewReleaseMapper.fromGitHubRelease(it) }
+                    _uiState.update { state ->
+                        state.copy(
+                            whatsNewState = state.whatsNewState.copy(
+                                releases = mapped,
+                                isLoading = false,
+                                source = if (mapped.isNotEmpty()) WhatsNewCatalogSource.CACHED else WhatsNewCatalogSource.LOCAL_FALLBACK,
+                                errorMessage = if (mapped.isNotEmpty()) {
+                                    "${response.message} Showing cached releases."
+                                } else {
+                                    "${response.message} Showing offline archive."
+                                }
+                            )
+                        )
+                    }
+                }
+
+                is UpdateHttpResponse.NetworkError -> {
+                    val mapped = cachedGitHubReleases.map { WhatsNewReleaseMapper.fromGitHubRelease(it) }
+                    _uiState.update { state ->
+                        state.copy(
+                            whatsNewState = state.whatsNewState.copy(
+                                releases = mapped,
+                                isLoading = false,
+                                source = if (mapped.isNotEmpty()) WhatsNewCatalogSource.CACHED else WhatsNewCatalogSource.LOCAL_FALLBACK,
+                                errorMessage = if (mapped.isNotEmpty()) {
+                                    "Offline — showing cached GitHub releases."
+                                } else {
+                                    "Offline — showing archived release notes until connected."
+                                }
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun loadMoreWhatsNewReleases() {
+        val currentState = _uiState.value.whatsNewState
+        if (currentState.isLoading || currentState.isLoadingMore || !currentState.hasMorePages) return
+        val nextPage = currentState.currentPage.coerceAtLeast(1) + 1
+
+        activeWhatsNewJob?.cancel()
+        activeWhatsNewJob = scope.launch {
+            _uiState.update { state ->
+                state.copy(
+                    whatsNewState = state.whatsNewState.copy(
+                        isLoadingMore = true,
+                        errorMessage = null
+                    )
+                )
+            }
+
+            val response = transport.fetchLatestReleaseJson(
+                apiUrl = AppUpdateConfig.releasesPageApiUrl(
+                    page = nextPage,
+                    perPage = AppUpdateConfig.WHATS_NEW_PAGE_SIZE
+                ),
+                etag = null
+            )
+
+            when (response) {
+                is UpdateHttpResponse.Success -> {
+                    val parsedPage = GitHubReleaseParser.parseReleasesArrayJson(response.body)
+                    if (parsedPage == null) {
+                        _uiState.update { state ->
+                            state.copy(
+                                whatsNewState = state.whatsNewState.copy(
+                                    isLoadingMore = false,
+                                    errorMessage = "Could not parse older releases page."
+                                )
+                            )
+                        }
+                        return@launch
+                    }
+
+                    val combined = mergeReleaseLists(
+                        incoming = parsedPage.releases,
+                        existing = cachedGitHubReleases,
+                        prependIncoming = false
+                    )
+                    val hasMore = parsedPage.rawItemCount >= AppUpdateConfig.WHATS_NEW_PAGE_SIZE
+                    cachedGitHubReleases = combined
+                    prefs.edit()
+                        .putString(KEY_WHATS_NEW_CACHED_JSON, GitHubReleaseParser.serializeReleasesToJson(combined))
+                        .putInt(KEY_WHATS_NEW_CURRENT_PAGE, nextPage)
+                        .putBoolean(KEY_WHATS_NEW_HAS_MORE, hasMore)
+                        .apply()
+
+                    val mapped = combined.map { WhatsNewReleaseMapper.fromGitHubRelease(it) }
+                    _uiState.update { state ->
+                        state.copy(
+                            whatsNewState = state.whatsNewState.copy(
+                                releases = mapped,
+                                isLoadingMore = false,
+                                hasLoadedRemoteOnce = true,
+                                currentPage = nextPage,
+                                hasMorePages = hasMore,
+                                source = WhatsNewCatalogSource.GITHUB_LIVE,
+                                errorMessage = null
+                            )
+                        )
+                    }
+                }
+
+                is UpdateHttpResponse.NotModified -> {
+                    _uiState.update { state ->
+                        state.copy(
+                            whatsNewState = state.whatsNewState.copy(
+                                isLoadingMore = false,
+                                hasMorePages = false
+                            )
+                        )
+                    }
+                }
+
+                is UpdateHttpResponse.HttpError -> {
+                    _uiState.update { state ->
+                        state.copy(
+                            whatsNewState = state.whatsNewState.copy(
+                                isLoadingMore = false,
+                                errorMessage = response.message
+                            )
+                        )
+                    }
+                }
+
+                is UpdateHttpResponse.NetworkError -> {
+                    _uiState.update { state ->
+                        state.copy(
+                            whatsNewState = state.whatsNewState.copy(
+                                isLoadingMore = false,
+                                errorMessage = "Unable to load older releases: ${response.message}"
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     private fun applyEvaluatedRelease(
         release: GitHubReleaseInfo,
         isManual: Boolean,
@@ -709,6 +1119,8 @@ class AppUpdateManager(
             }
             return
         }
+
+        mergeLatestReleaseIntoWhatsNew(release)
 
         val isNewer = SemanticVersion.isNewerVersion(
             installedVersion = installedVersionName,
@@ -1578,6 +1990,8 @@ class AppUpdateManager(
         periodicCheckJob = null
         activeCheckJob?.cancel()
         activeCheckJob = null
+        activeWhatsNewJob?.cancel()
+        activeWhatsNewJob = null
         activeDownloadJob?.cancel()
         activeDownloadJob = null
     }

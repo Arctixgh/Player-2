@@ -151,6 +151,10 @@ fun SettingsScreen(
     onNotifyLatestVersion: () -> Unit = {},
     onCancelUpdateDownload: () -> Unit = {},
     onRestartFreshUpdateDownload: () -> Unit = onStartUpdateDownload,
+    onEnsureWhatsNewLoaded: () -> Unit = {},
+    onRefreshWhatsNew: () -> Unit = {},
+    onLoadMoreWhatsNew: () -> Unit = {},
+    onOpenWhatsNewReleaseUrl: (String) -> Unit = {},
     remoteM3uPlaylistCount: Int = 0,
     onExportSettings: (Uri, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
     onImportSettings: (Uri, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
@@ -1366,7 +1370,11 @@ fun SettingsScreen(
                         },
                         onOpenIptv = onNavigateToIptv,
                         onCheckForUpdates = onCheckForUpdates,
-                        onOpenGitHubReleases = onOpenGitHubReleasePage
+                        onOpenGitHubReleases = onOpenGitHubReleasePage,
+                        onRefreshCatalog = onRefreshWhatsNew,
+                        onLoadMoreReleases = onLoadMoreWhatsNew,
+                        onEnsureCatalogLoaded = onEnsureWhatsNewLoaded,
+                        onOpenReleaseUrl = onOpenWhatsNewReleaseUrl
                     )
                 )
             }
