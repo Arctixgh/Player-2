@@ -18,8 +18,14 @@ import com.example.diagnostics.AppLogger
 import com.example.diagnostics.LogCategory
 import com.example.diagnostics.UriSanitizer
 import com.example.streaming.StreamingHttpClientFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -30,10 +36,20 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 sealed class IptvOperationResult<out T> {
     data class Success<T>(val data: T, val message: String? = null) : IptvOperationResult<T>()
     data class Failure(val errorMessage: String) : IptvOperationResult<Nothing>()
+}
+
+data class IptvBatchRefreshSummary(
+    val totalCount: Int,
+    val successCount: Int,
+    val failedNames: List<String> = emptyList(),
+    val firstErrorMessage: String? = null
+) {
+    val failedCount: Int get() = failedNames.size
 }
 
 sealed class IptvFetchResult {
@@ -48,7 +64,7 @@ interface IptvHttpFetcher {
 
 class OkHttpIptvFetcher(
     private val client: OkHttpClient = StreamingHttpClientFactory.baseClient.newBuilder()
-        .connectTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
@@ -221,6 +237,7 @@ class IptvRepository(
     }
 
     private val inFlightRefreshes = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    private val inFlightEpgRefreshes = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
     val playlists: Flow<List<IptvPlaylistEntity>> = iptvDao.getAllPlaylists()
     val favoritePlaylists: Flow<List<IptvPlaylistEntity>> = iptvDao.getFavoritePlaylists()
@@ -486,31 +503,116 @@ class IptvRepository(
 
     /**
      * Automatically checks and refreshes all saved remote M3U/M3U8 playlists when the application starts.
-     * Preserves previously cached playlists in Room if refreshing fails or the device is offline,
-     * avoids duplicate channels and unnecessary repeated downloads within [minIntervalMs].
+     * Runs with bounded concurrency so a single unresponsive URL never stalls or blocks other sources.
+     * Preserves previously cached playlists in Room if refreshing fails or the device is offline.
      */
-    suspend fun refreshRemotePlaylistsOnStartup(minIntervalMs: Long = 30_000L): Int = withContext(Dispatchers.IO) {
+    suspend fun refreshRemotePlaylistsOnStartup(
+        minIntervalMs: Long = 30_000L,
+        maxConcurrency: Int = 4
+    ): Int = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        val remotePlaylists = try {
-            iptvDao.getAllPlaylistsOnce().filter { it.sourceType == IptvSourceType.REMOTE_URL }
+        val duePlaylists = try {
+            iptvDao.getAllPlaylistsOnce().filter { playlist ->
+                if (playlist.sourceType != IptvSourceType.REMOTE_URL) return@filter false
+                val lastRefreshed = playlist.lastRefreshedAt ?: 0L
+                minIntervalMs <= 0L || lastRefreshed <= 0L || (now - lastRefreshed) >= minIntervalMs
+            }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: Exception) {
             emptyList()
         }
-        var refreshedCount = 0
-        for (playlist in remotePlaylists) {
-            val lastRefreshed = playlist.lastRefreshedAt ?: 0L
-            if (minIntervalMs > 0L && lastRefreshed > 0L && (now - lastRefreshed) < minIntervalMs) {
-                continue
-            }
-            val res = refreshPlaylist(
-                playlistId = playlist.id,
-                preserveErrorClearWhenCached = true
+        if (duePlaylists.isEmpty()) return@withContext 0
+
+        refreshPlaylistBatch(
+            targets = duePlaylists,
+            preserveErrorClearWhenCached = true,
+            maxConcurrency = maxConcurrency,
+            onProgress = null
+        ).successCount
+    }
+
+    /**
+     * Refreshes all saved playlists independently with bounded concurrency so one unresponsive
+     * or failing URL never blocks or stops the remaining playlists from updating.
+     */
+    suspend fun refreshAllPlaylists(
+        preserveErrorClearWhenCached: Boolean = false,
+        maxConcurrency: Int = 4,
+        onProgress: ((done: Int, total: Int, playlistName: String) -> Unit)? = null
+    ): IptvBatchRefreshSummary = withContext(Dispatchers.IO) {
+        val allPlaylists = try {
+            iptvDao.getAllPlaylistsOnce()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            return@withContext IptvBatchRefreshSummary(
+                totalCount = 0,
+                successCount = 0,
+                firstErrorMessage = e.message ?: "Unable to load playlists."
             )
-            if (res is IptvOperationResult.Success) {
-                refreshedCount++
-            }
         }
-        refreshedCount
+        refreshPlaylistBatch(
+            targets = allPlaylists,
+            preserveErrorClearWhenCached = preserveErrorClearWhenCached,
+            maxConcurrency = maxConcurrency,
+            onProgress = onProgress
+        )
+    }
+
+    private suspend fun refreshPlaylistBatch(
+        targets: List<IptvPlaylistEntity>,
+        preserveErrorClearWhenCached: Boolean,
+        maxConcurrency: Int,
+        onProgress: ((done: Int, total: Int, playlistName: String) -> Unit)?
+    ): IptvBatchRefreshSummary {
+        if (targets.isEmpty()) {
+            return IptvBatchRefreshSummary(totalCount = 0, successCount = 0)
+        }
+        val semaphore = Semaphore(maxConcurrency.coerceAtLeast(1))
+        val completed = AtomicInteger(0)
+        val total = targets.size
+
+        val outcomes = supervisorScope {
+            targets.map { playlist ->
+                async(Dispatchers.IO) {
+                    semaphore.withPermit {
+                        val res = try {
+                            refreshPlaylist(
+                                playlistId = playlist.id,
+                                preserveErrorClearWhenCached = preserveErrorClearWhenCached
+                            )
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (e: Exception) {
+                            val err = "Sync failed: ${e.message ?: "unexpected error"}"
+                            if (!preserveErrorClearWhenCached) {
+                                try {
+                                    iptvDao.markPlaylistError(playlist.id, err)
+                                } catch (_: Exception) {
+                                    // Ignore secondary DB error to keep remaining playlists syncing
+                                }
+                            }
+                            IptvOperationResult.Failure(err)
+                        }
+                        val done = completed.incrementAndGet()
+                        onProgress?.invoke(done, total, playlist.name)
+                        playlist.name to res
+                    }
+                }
+            }.awaitAll()
+        }
+
+        val successCount = outcomes.count { it.second is IptvOperationResult.Success }
+        val failures = outcomes.mapNotNull { (name, res) ->
+            if (res is IptvOperationResult.Failure) name to res.errorMessage else null
+        }
+        return IptvBatchRefreshSummary(
+            totalCount = total,
+            successCount = successCount,
+            failedNames = failures.map { it.first },
+            firstErrorMessage = failures.firstOrNull()?.second
+        )
     }
 
     /**
@@ -627,6 +729,18 @@ class IptvRepository(
                     )
                 }
             }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            val err = "Sync failed: ${e.message ?: "unexpected error"}"
+            if (!preserveErrorClearWhenCached) {
+                try {
+                    iptvDao.markPlaylistError(playlistId, err)
+                } catch (_: Exception) {
+                    // Best effort error marker
+                }
+            }
+            IptvOperationResult.Failure(err)
         } finally {
             inFlightRefreshes.remove(playlistId)
         }
@@ -838,6 +952,70 @@ class IptvRepository(
         }
 
     /**
+     * Refreshes all linked XMLTV EPG feeds independently with bounded concurrency so a single
+     * unresponsive or failing guide URL never prevents other sources' guides from updating.
+     */
+    suspend fun refreshAllEpgFeeds(
+        maxConcurrency: Int = 4,
+        onProgress: ((done: Int, total: Int, playlistName: String) -> Unit)? = null
+    ): IptvBatchRefreshSummary = withContext(Dispatchers.IO) {
+        val targets = try {
+            iptvDao.getAllPlaylistsOnce().filter { !it.epgUrl.isNullOrBlank() }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            return@withContext IptvBatchRefreshSummary(
+                totalCount = 0,
+                successCount = 0,
+                firstErrorMessage = e.message ?: "Unable to load EPG feeds."
+            )
+        }
+        if (targets.isEmpty()) {
+            return@withContext IptvBatchRefreshSummary(totalCount = 0, successCount = 0)
+        }
+
+        val semaphore = Semaphore(maxConcurrency.coerceAtLeast(1))
+        val completed = AtomicInteger(0)
+        val total = targets.size
+
+        val outcomes = supervisorScope {
+            targets.map { playlist ->
+                async(Dispatchers.IO) {
+                    semaphore.withPermit {
+                        val res = try {
+                            refreshEpg(playlist.id)
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (e: Exception) {
+                            val err = "EPG sync failed: ${e.message ?: "unexpected error"}"
+                            try {
+                                iptvDao.markEpgError(playlist.id, err)
+                            } catch (_: Exception) {
+                                // Ignore secondary DB error to keep remaining guides syncing
+                            }
+                            IptvOperationResult.Failure(err)
+                        }
+                        val done = completed.incrementAndGet()
+                        onProgress?.invoke(done, total, playlist.name)
+                        playlist.name to res
+                    }
+                }
+            }.awaitAll()
+        }
+
+        val successCount = outcomes.count { it.second is IptvOperationResult.Success }
+        val failures = outcomes.mapNotNull { (name, res) ->
+            if (res is IptvOperationResult.Failure) name to res.errorMessage else null
+        }
+        IptvBatchRefreshSummary(
+            totalCount = total,
+            successCount = successCount,
+            failedNames = failures.map { it.first },
+            firstErrorMessage = failures.firstOrNull()?.second
+        )
+    }
+
+    /**
      * Fetches and parses XMLTV EPG data for a playlist, matching channels via `tvg-id`.
      */
     suspend fun refreshEpg(playlistId: Long): IptvOperationResult<Int> = withContext(Dispatchers.IO) {
@@ -846,57 +1024,78 @@ class IptvRepository(
         val epgUrl = playlist.epgUrl?.trim()?.takeIf { it.isNotEmpty() }
             ?: return@withContext IptvOperationResult.Failure("No EPG URL configured for this playlist.")
 
-        val headers = buildRequestHeaders(
-            userAgent = playlist.userAgent,
-            referer = playlist.referer,
-            authHeader = playlist.authHeader,
-            customHeadersRaw = playlist.customHeadersRaw
-        )
-        AppLogger.info(
-            category = LogCategory.STREAMING,
-            component = "IPTV-EPG",
-            message = "Fetching XMLTV EPG guide",
-            details = "url=${UriSanitizer.sanitizeUrl(epgUrl)}, headers=${UriSanitizer.summarizeHeaderNames(headers)}"
-        )
+        if (!inFlightEpgRefreshes.add(playlistId)) {
+            return@withContext IptvOperationResult.Success(
+                data = 0,
+                message = "TV guide refresh already in progress"
+            )
+        }
 
-        val channels = iptvDao.getChannelsForPlaylistOnce(playlistId)
-        val tvgIds = channels.mapNotNull { it.tvgId?.trim()?.takeIf { id -> id.isNotEmpty() } }.toSet()
+        try {
+            val headers = buildRequestHeaders(
+                userAgent = playlist.userAgent,
+                referer = playlist.referer,
+                authHeader = playlist.authHeader,
+                customHeadersRaw = playlist.customHeadersRaw
+            )
+            AppLogger.info(
+                category = LogCategory.STREAMING,
+                component = "IPTV-EPG",
+                message = "Fetching XMLTV EPG guide",
+                details = "url=${UriSanitizer.sanitizeUrl(epgUrl)}, headers=${UriSanitizer.summarizeHeaderNames(headers)}"
+            )
 
-        val programs = when (val fetch = httpFetcher.openStream(epgUrl, headers, MAX_EPG_BYTES)) {
-            is IptvFetchResult.HttpError -> {
-                iptvDao.markEpgError(playlistId, fetch.message)
-                return@withContext IptvOperationResult.Failure(fetch.message)
-            }
-            is IptvFetchResult.NetworkError -> {
-                iptvDao.markEpgError(playlistId, fetch.message)
-                return@withContext IptvOperationResult.Failure(fetch.message)
-            }
-            is IptvFetchResult.Success -> {
-                try {
-                    fetch.closeable.use {
-                        IptvXmltvParser.parse(
-                            inputStream = fetch.stream,
-                            playlistId = playlistId,
-                            allowedTvgIds = tvgIds.takeIf { it.isNotEmpty() }
-                        )
+            val channels = iptvDao.getChannelsForPlaylistOnce(playlistId)
+            val tvgIds = channels.mapNotNull { it.tvgId?.trim()?.takeIf { id -> id.isNotEmpty() } }.toSet()
+
+            val programs = when (val fetch = httpFetcher.openStream(epgUrl, headers, MAX_EPG_BYTES)) {
+                is IptvFetchResult.HttpError -> {
+                    iptvDao.markEpgError(playlistId, fetch.message)
+                    return@withContext IptvOperationResult.Failure(fetch.message)
+                }
+                is IptvFetchResult.NetworkError -> {
+                    iptvDao.markEpgError(playlistId, fetch.message)
+                    return@withContext IptvOperationResult.Failure(fetch.message)
+                }
+                is IptvFetchResult.Success -> {
+                    try {
+                        fetch.closeable.use {
+                            IptvXmltvParser.parse(
+                                inputStream = fetch.stream,
+                                playlistId = playlistId,
+                                allowedTvgIds = tvgIds.takeIf { it.isNotEmpty() }
+                            )
+                        }
+                    } catch (e: Exception) {
+                        val err = "Invalid XMLTV EPG format: ${e.message ?: "parse error"}"
+                        iptvDao.markEpgError(playlistId, err)
+                        return@withContext IptvOperationResult.Failure(err)
                     }
-                } catch (e: Exception) {
-                    val err = "Invalid XMLTV EPG format: ${e.message ?: "parse error"}"
-                    iptvDao.markEpgError(playlistId, err)
-                    return@withContext IptvOperationResult.Failure(err)
                 }
             }
-        }
 
-        iptvDao.replaceEpgForPlaylist(playlistId, programs)
-        iptvDao.markEpgRefreshed(playlistId, System.currentTimeMillis())
+            iptvDao.replaceEpgForPlaylist(playlistId, programs)
+            iptvDao.markEpgRefreshed(playlistId, System.currentTimeMillis())
 
-        val message = if (programs.isEmpty()) {
-            "EPG loaded, but no current/upcoming programs matched your channels' TVG IDs."
-        } else {
-            "Loaded ${programs.size} TV guide programs"
+            val message = if (programs.isEmpty()) {
+                "EPG loaded, but no current/upcoming programs matched your channels' TVG IDs."
+            } else {
+                "Loaded ${programs.size} TV guide programs"
+            }
+            IptvOperationResult.Success(programs.size, message)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            val err = "EPG sync failed: ${e.message ?: "unexpected error"}"
+            try {
+                iptvDao.markEpgError(playlistId, err)
+            } catch (_: Exception) {
+                // Best effort error marker
+            }
+            IptvOperationResult.Failure(err)
+        } finally {
+            inFlightEpgRefreshes.remove(playlistId)
         }
-        IptvOperationResult.Success(programs.size, message)
     }
 
     suspend fun toggleFavorite(channel: IptvChannelEntity) {

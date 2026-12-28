@@ -674,4 +674,167 @@ class IptvFeatureTest {
         assertEquals("Channel A 0", allLoaded.first().name)
         assertEquals("Channel B 1499", allLoaded.last().name)
     }
+
+    @Test
+    fun `refreshAllPlaylists and startup refresh update healthy playlists even when one URL fails or throws`() = runBlocking {
+        val dao = database.iptvDao()
+        val deadId = dao.insertPlaylist(
+            com.example.data.model.IptvPlaylistEntity(
+                name = "playlist",
+                sourceType = IptvSourceType.REMOTE_URL,
+                sourceUri = "http://192.168.1.6:8080/playlist.m3u",
+                channelCount = 1,
+                lastRefreshedAt = 0L
+            )
+        )
+        dao.replaceChannelsForPlaylist(
+            deadId,
+            listOf(
+                com.example.data.model.IptvChannelEntity(
+                    playlistId = deadId,
+                    channelKey = "cached_1",
+                    name = "Cached Dead Source Channel",
+                    streamUrl = "http://192.168.1.6:8080/live/1.ts",
+                    orderIndex = 0
+                )
+            )
+        )
+        val crashingId = dao.insertPlaylist(
+            com.example.data.model.IptvPlaylistEntity(
+                name = "CrashFeed",
+                sourceType = IptvSourceType.REMOTE_URL,
+                sourceUri = "https://crash.example.com/list.m3u",
+                lastRefreshedAt = 0L
+            )
+        )
+        val healthyId = dao.insertPlaylist(
+            com.example.data.model.IptvPlaylistEntity(
+                name = "HealthyPack",
+                sourceType = IptvSourceType.REMOTE_URL,
+                sourceUri = "https://healthy.example.com/list.m3u",
+                lastRefreshedAt = 0L
+            )
+        )
+
+        fakeFetcher.respondError(
+            "http://192.168.1.6:8080/playlist.m3u",
+            IptvFetchResult.NetworkError("Network error: Failed to connect to /192.168.1.6:8080.")
+        )
+        fakeFetcher.responses["https://crash.example.com/list.m3u"] = {
+            throw RuntimeException("simulated unexpected failure")
+        }
+        fakeFetcher.respondText(
+            "https://healthy.example.com/list.m3u",
+            """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="news.1",Healthy News HD
+            https://cdn.example.com/healthy/news1.m3u8
+            #EXTINF:-1 tvg-id="sport.1",Healthy Sports HD
+            https://cdn.example.com/healthy/sport1.m3u8
+            """.trimIndent()
+        )
+
+        val summary = repository.refreshAllPlaylists(preserveErrorClearWhenCached = false)
+        assertEquals(3, summary.totalCount)
+        assertEquals(1, summary.successCount)
+        assertEquals(2, summary.failedCount)
+        assertTrue(summary.failedNames.contains("playlist"))
+        assertTrue(summary.failedNames.contains("CrashFeed"))
+
+        // Healthy playlist refreshed cleanly
+        val healthyAfter = dao.getPlaylistById(healthyId)!!
+        assertEquals(2, healthyAfter.channelCount)
+        assertNull(healthyAfter.lastError)
+        assertTrue(healthyAfter.lastRefreshedAt > 0L)
+
+        // Failing playlist kept its cached channel and recorded its own error
+        val deadAfter = dao.getPlaylistById(deadId)!!
+        assertNotNull(deadAfter.lastError)
+        assertEquals(1, dao.getChannelsForPlaylistOnce(deadId).size)
+
+        // Crashing playlist did not break batch and recorded its own error
+        val crashAfter = dao.getPlaylistById(crashingId)!!
+        assertNotNull(crashAfter.lastError)
+
+        // Startup refresh also skips/isolates failures and refreshes healthy playlists
+        val startupRefreshed = repository.refreshRemotePlaylistsOnStartup(minIntervalMs = 0L)
+        assertEquals(1, startupRefreshed)
+    }
+
+    @Test
+    fun `refreshAllEpgFeeds updates healthy XMLTV guides even when first playlist EPG URL is unreachable`() = runBlocking {
+        val dao = database.iptvDao()
+        val deadId = dao.insertPlaylist(
+            com.example.data.model.IptvPlaylistEntity(
+                name = "playlist",
+                sourceType = IptvSourceType.REMOTE_URL,
+                sourceUri = "http://192.168.1.6:8080/playlist.m3u",
+                epgUrl = "http://192.168.1.6:8080/epg.xml"
+            )
+        )
+        val healthyId = dao.insertPlaylist(
+            com.example.data.model.IptvPlaylistEntity(
+                name = "GoodGuide",
+                sourceType = IptvSourceType.REMOTE_URL,
+                sourceUri = "https://good.example.com/list.m3u",
+                epgUrl = "https://good.example.com/epg.xml"
+            )
+        )
+        dao.replaceChannelsForPlaylist(
+            healthyId,
+            listOf(
+                com.example.data.model.IptvChannelEntity(
+                    playlistId = healthyId,
+                    channelKey = "good_1",
+                    name = "Good Channel 1",
+                    streamUrl = "https://good.example.com/live/1.m3u8",
+                    tvgId = "good.ch1",
+                    orderIndex = 0
+                )
+            )
+        )
+        // Playlist with no EPG URL should be ignored
+        dao.insertPlaylist(
+            com.example.data.model.IptvPlaylistEntity(
+                name = "NoEpg",
+                sourceType = IptvSourceType.REMOTE_URL,
+                sourceUri = "https://noepg.example.com/list.m3u",
+                epgUrl = null
+            )
+        )
+
+        val fmt = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        val now = System.currentTimeMillis()
+        val startStr = fmt.format(Date(now - 10 * 60_000L))
+        val endStr = fmt.format(Date(now + 50 * 60_000L))
+        val sampleXmltv = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <tv>
+              <programme start="$startStr" stop="$endStr" channel="good.ch1">
+                <title>Live Match</title>
+              </programme>
+            </tv>
+        """.trimIndent()
+
+        fakeFetcher.respondError(
+            "http://192.168.1.6:8080/epg.xml",
+            IptvFetchResult.NetworkError("Network error: Failed to connect to /192.168.1.6:8080.")
+        )
+        fakeFetcher.respondText("https://good.example.com/epg.xml", sampleXmltv)
+
+        val summary = repository.refreshAllEpgFeeds()
+        assertEquals(2, summary.totalCount)
+        assertEquals(1, summary.successCount)
+        assertEquals(listOf("playlist"), summary.failedNames)
+
+        val deadAfter = dao.getPlaylistById(deadId)!!
+        assertNotNull(deadAfter.epgLastError)
+
+        val healthyAfter = dao.getPlaylistById(healthyId)!!
+        assertNull(healthyAfter.epgLastError)
+        assertTrue(healthyAfter.epgLastRefreshedAt > 0L)
+        assertEquals(1, dao.observeUpcomingEpgSafely(now - 60_000L).first().size)
+    }
 }

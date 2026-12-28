@@ -1598,13 +1598,16 @@ internal fun IptvFeedbackStrip(
 ) {
     val colors = PrismTheme.colors
     val isError = !errorMessage.isNullOrBlank() && !isBusy
+    val isPartialWarning = isError && !statusMessage.isNullOrBlank()
     val bgColor = when {
         isBusy -> colors.accentSoft
+        isPartialWarning -> colors.warningSoft
         isError -> colors.dangerSoft
         else -> colors.successSoft
     }
     val fgColor = when {
         isBusy -> colors.accent
+        isPartialWarning -> colors.warning
         isError -> colors.danger
         else -> colors.success
     }

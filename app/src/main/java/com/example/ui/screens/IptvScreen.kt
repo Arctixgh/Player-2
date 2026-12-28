@@ -489,8 +489,6 @@ fun IptvScreen(
     val epgByTvgId by controller.epgByTvgId.collectAsState()
     val nowMs = remember(epgPrograms, activeView) { System.currentTimeMillis() }
 
-    val refreshTargetPlaylist = activePlaylist ?: playlists.firstOrNull()
-
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -530,7 +528,11 @@ fun IptvScreen(
                     isBusy = isBusy,
                     onOpenPlaylistSwitcher = { showPlaylistSwitcher = true },
                     onRefresh = {
-                        refreshTargetPlaylist?.let { controller.refreshPlaylist(it.id) }
+                        if (activePlaylist != null) {
+                            controller.refreshPlaylist(activePlaylist.id)
+                        } else if (playlists.isNotEmpty()) {
+                            controller.refreshAllPlaylists()
+                        }
                     },
                     onManagePlaylists = { activeView = IptvPrimaryView.PLAYLISTS },
                     onToggleFavoritesFilter = {
@@ -799,7 +801,13 @@ fun IptvScreen(
                 }
 
                 IptvPrimaryView.GUIDE -> {
-                    val targetPlaylist = activePlaylist ?: playlists.firstOrNull()
+                    val isCombinedMode = activePlaylist == null
+                    val linkedEpgPlaylists = playlists.filter { !it.epgUrl.isNullOrBlank() }
+                    val failingEpgPlaylist = linkedEpgPlaylists.firstOrNull { !it.epgLastError.isNullOrBlank() }
+                    val targetPlaylist = activePlaylist
+                        ?: failingEpgPlaylist
+                        ?: linkedEpgPlaylists.firstOrNull()
+                        ?: playlists.firstOrNull()
                     if (targetPlaylist == null) {
                         item(key = "guide_no_playlist") {
                             PrismEmptyState(
@@ -822,14 +830,26 @@ fun IptvScreen(
                                 ch to nowNext
                             } else null
                         }
+                        val hasAnyEpgUrl = if (isCombinedMode) {
+                            linkedEpgPlaylists.isNotEmpty()
+                        } else {
+                            !targetPlaylist.epgUrl.isNullOrBlank()
+                        }
 
                         item(key = "guide_config_bar") {
                             IptvEpgCommandCard(
                                 targetPlaylist = targetPlaylist,
+                                combinedEpgPlaylists = if (isCombinedMode) linkedEpgPlaylists else null,
                                 matchedChannelCount = guideChannels.size,
                                 isBusy = isBusy,
                                 onConfigureEpg = { epgConfigPlaylist = targetPlaylist },
-                                onSyncEpg = { controller.refreshEpg(targetPlaylist.id) }
+                                onSyncEpg = {
+                                    if (isCombinedMode) {
+                                        controller.refreshAllEpgFeeds()
+                                    } else {
+                                        controller.refreshEpg(targetPlaylist.id)
+                                    }
+                                }
                             )
                         }
 
@@ -837,16 +857,18 @@ fun IptvScreen(
                             item(key = "guide_empty_matches") {
                                 PrismEmptyState(
                                     icon = ImageVector.vectorResource(R.drawable.ic_m_schedule),
-                                    title = if (targetPlaylist.epgUrl.isNullOrBlank()) "No XMLTV Guide Linked" else "No Active Program Schedules",
-                                    description = if (targetPlaylist.epgUrl.isNullOrBlank()) {
+                                    title = if (!hasAnyEpgUrl) "No XMLTV Guide Linked" else "No Active Program Schedules",
+                                    description = if (!hasAnyEpgUrl) {
                                         "Link an optional XMLTV URL matching your channels' tvg-id attributes to unlock live On-Air progress bars and Up-Next schedules."
                                     } else {
-                                        "Tap Sync Guide to fetch the latest XMLTV schedule or verify that your playlist channels include matching tvg-id tags."
+                                        "Tap Sync Guide to fetch the latest XMLTV schedules or verify that your playlist channels include matching tvg-id tags."
                                     },
-                                    actionLabel = if (targetPlaylist.epgUrl.isNullOrBlank()) "Link XMLTV URL" else "Sync Guide Now",
+                                    actionLabel = if (!hasAnyEpgUrl) "Link XMLTV URL" else "Sync Guide Now",
                                     onActionClick = {
-                                        if (targetPlaylist.epgUrl.isNullOrBlank()) {
+                                        if (!hasAnyEpgUrl) {
                                             epgConfigPlaylist = targetPlaylist
+                                        } else if (isCombinedMode) {
+                                            controller.refreshAllEpgFeeds()
                                         } else {
                                             controller.refreshEpg(targetPlaylist.id)
                                         }
@@ -1361,7 +1383,7 @@ internal fun IptvCommandDeckHeader(
                             LiveDeckActionPill(
                                 label = if (isBusy) "Syncing" else "Sync",
                                 icon = Icons.Default.Refresh,
-                                contentDescription = "Refresh active playlist",
+                                contentDescription = if (activePlaylist != null) "Refresh active playlist" else "Refresh all playlists",
                                 isLoading = isBusy,
                                 enabled = !isBusy,
                                 emphasized = false,
@@ -1451,7 +1473,7 @@ internal fun IptvCommandDeckHeader(
                                 } else {
                                     Icon(
                                         imageVector = Icons.Default.Refresh,
-                                        contentDescription = "Refresh active playlist",
+                                        contentDescription = if (activePlaylist != null) "Refresh active playlist" else "Refresh all playlists",
                                         tint = colors.textPrimary,
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -2159,14 +2181,51 @@ private fun IptvFilterAndSearchConsole(
 @Composable
 private fun IptvEpgCommandCard(
     targetPlaylist: IptvPlaylistEntity,
+    combinedEpgPlaylists: List<IptvPlaylistEntity>? = null,
     matchedChannelCount: Int,
     isBusy: Boolean,
     onConfigureEpg: () -> Unit,
     onSyncEpg: () -> Unit
 ) {
     val colors = PrismTheme.colors
-    val hasEpgUrl = !targetPlaylist.epgUrl.isNullOrBlank()
-    val hasError = !targetPlaylist.epgLastError.isNullOrBlank()
+    val isCombined = combinedEpgPlaylists != null
+    val linkedList = combinedEpgPlaylists.orEmpty()
+    val failedList = if (isCombined) linkedList.filter { !it.epgLastError.isNullOrBlank() } else emptyList()
+    val healthyCount = if (isCombined) linkedList.count { it.epgLastRefreshedAt > 0L && it.epgLastError.isNullOrBlank() } else 0
+    val latestRefresh = if (isCombined) linkedList.maxOfOrNull { it.epgLastRefreshedAt } ?: 0L else targetPlaylist.epgLastRefreshedAt
+    val hasEpgUrl = if (isCombined) linkedList.isNotEmpty() else !targetPlaylist.epgUrl.isNullOrBlank()
+    val hasAllErrors = if (isCombined) linkedList.isNotEmpty() && failedList.size == linkedList.size else !targetPlaylist.epgLastError.isNullOrBlank()
+    val hasPartialErrors = isCombined && failedList.isNotEmpty() && !hasAllErrors
+
+    val titleText = if (isCombined) {
+        if (linkedList.isNotEmpty()) "XMLTV Guide • All Sources (${linkedList.size})" else "XMLTV Guide • All Sources"
+    } else {
+        "XMLTV Guide • ${targetPlaylist.name}"
+    }
+
+    val subtitleText = when {
+        isCombined && hasPartialErrors -> {
+            val preview = failedList.take(2).joinToString(", ") { it.name }
+            val extra = if (failedList.size > 2) " +${failedList.size - 2}" else ""
+            "$healthyCount/${linkedList.size} synced • Unreachable: $preview$extra"
+        }
+        isCombined && hasAllErrors -> {
+            val preview = failedList.take(2).joinToString(", ") { it.name }
+            "${failedList.size} guide feed(s) unreachable ($preview): ${failedList.first().epgLastError.orEmpty()}"
+        }
+        isCombined && latestRefresh > 0L ->
+            "Last synced ${formatIptvTimestamp(latestRefresh)} • ${linkedList.size} linked feed(s)"
+        isCombined && hasEpgUrl ->
+            "${linkedList.size} XMLTV feed(s) linked • Tap Sync Guide to update all"
+        !isCombined && hasAllErrors ->
+            targetPlaylist.epgLastError!!
+        !isCombined && targetPlaylist.epgLastRefreshedAt > 0L ->
+            "Last synced ${formatIptvTimestamp(targetPlaylist.epgLastRefreshedAt)}"
+        hasEpgUrl ->
+            "XMLTV endpoint linked • Tap Sync Guide to update schedules"
+        else ->
+            "Connect an XMLTV (.xml or .xml.gz) feed to display live On-Air & Up-Next schedules"
+    }
 
     PrismCard(
         modifier = Modifier.fillMaxWidth(),
@@ -2205,7 +2264,7 @@ private fun IptvEpgCommandCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "XMLTV Guide • ${targetPlaylist.name}",
+                            text = titleText,
                             color = colors.textPrimary,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
@@ -2215,19 +2274,22 @@ private fun IptvEpgCommandCard(
                         )
                         PrismBadge(
                             text = when {
-                                hasError -> "ERROR"
+                                hasAllErrors -> "ERROR"
+                                hasPartialErrors -> "${failedList.size} WARN"
                                 matchedChannelCount > 0 -> "$matchedChannelCount LIVE"
                                 hasEpgUrl -> "LINKED"
                                 else -> "OPTIONAL"
                             },
                             color = when {
-                                hasError -> colors.danger
+                                hasAllErrors -> colors.danger
+                                hasPartialErrors -> colors.warning
                                 matchedChannelCount > 0 -> colors.success
                                 hasEpgUrl -> colors.accent
                                 else -> colors.textSecondary
                             },
                             containerColor = when {
-                                hasError -> colors.dangerSoft
+                                hasAllErrors -> colors.dangerSoft
+                                hasPartialErrors -> colors.warningSoft
                                 matchedChannelCount > 0 -> colors.successSoft
                                 hasEpgUrl -> colors.accentSoft
                                 else -> colors.surfaceContainer
@@ -2235,14 +2297,12 @@ private fun IptvEpgCommandCard(
                         )
                     }
                     Text(
-                        text = when {
-                            hasError -> targetPlaylist.epgLastError!!
-                            targetPlaylist.epgLastRefreshedAt > 0L ->
-                                "Last synced ${formatIptvTimestamp(targetPlaylist.epgLastRefreshedAt)}"
-                            hasEpgUrl -> "XMLTV endpoint linked • Tap Sync Guide to update schedules"
-                            else -> "Connect an XMLTV (.xml or .xml.gz) feed to display live On-Air & Up-Next schedules"
+                        text = subtitleText,
+                        color = when {
+                            hasAllErrors -> colors.danger
+                            hasPartialErrors -> colors.warning
+                            else -> colors.textSecondary
                         },
-                        color = if (hasError) colors.danger else colors.textSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -2253,7 +2313,11 @@ private fun IptvEpgCommandCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 PrismButton(
-                    text = if (!hasEpgUrl) "Link XMLTV Feed" else "Edit XMLTV URL",
+                    text = when {
+                        !hasEpgUrl -> "Link XMLTV Feed"
+                        isCombined && failedList.isNotEmpty() -> "Fix Failed URL"
+                        else -> "Edit XMLTV URL"
+                    },
                     icon = ImageVector.vectorResource(R.drawable.ic_m_schedule),
                     onClick = onConfigureEpg,
                     style = PrismButtonStyle.TONAL,
@@ -2263,7 +2327,7 @@ private fun IptvEpgCommandCard(
                 )
                 if (hasEpgUrl) {
                     PrismButton(
-                        text = "Sync Guide",
+                        text = if (isCombined && linkedList.size > 1) "Sync All Guides" else "Sync Guide",
                         icon = Icons.Default.Refresh,
                         onClick = onSyncEpg,
                         enabled = !isBusy,

@@ -12,6 +12,7 @@ import com.example.data.model.MediaItemModel
 import com.example.diagnostics.AppLogger
 import com.example.diagnostics.LogCategory
 import com.example.diagnostics.UriSanitizer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -237,12 +238,74 @@ class IptvController(
             _errorMessage.value = null
             _statusMessage.value = null
 
-            when (val result = repository.refreshPlaylist(playlistId)) {
-                is IptvOperationResult.Success -> _statusMessage.value = result.message
-                is IptvOperationResult.Failure -> _errorMessage.value = result.errorMessage
+            try {
+                when (val result = repository.refreshPlaylist(playlistId)) {
+                    is IptvOperationResult.Success -> _statusMessage.value = result.message
+                    is IptvOperationResult.Failure -> _errorMessage.value = result.errorMessage
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                _errorMessage.value = "Refresh failed: ${e.message ?: "unexpected error"}"
+            } finally {
+                _isBusy.value = false
+                _busyLabel.value = null
             }
-            _isBusy.value = false
-            _busyLabel.value = null
+        }
+    }
+
+    /**
+     * Refreshes all connected IPTV playlists independently so one unreachable URL
+     * never blocks or prevents the remaining sources from syncing.
+     */
+    fun refreshAllPlaylists() {
+        scope.launch {
+            _isBusy.value = true
+            _busyLabel.value = "Syncing all IPTV sources..."
+            _errorMessage.value = null
+            _statusMessage.value = null
+
+            try {
+                val summary = repository.refreshAllPlaylists { done, total, _ ->
+                    _busyLabel.value = "Syncing playlists ($done/$total)..."
+                }
+                val (status, error) = formatBatchRefreshFeedback(summary, "playlist", "playlists")
+                _statusMessage.value = status
+                _errorMessage.value = error
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                _errorMessage.value = "Sync failed: ${e.message ?: "unexpected error"}"
+            } finally {
+                _isBusy.value = false
+                _busyLabel.value = null
+            }
+        }
+    }
+
+    private fun formatBatchRefreshFeedback(
+        summary: IptvBatchRefreshSummary,
+        singular: String,
+        plural: String
+    ): Pair<String?, String?> {
+        if (summary.totalCount == 0) {
+            return "No linked $plural to sync" to null
+        }
+        val noun = if (summary.totalCount == 1) singular else plural
+        return when {
+            summary.failedCount == 0 ->
+                "Synced ${summary.successCount}/${summary.totalCount} $noun" to null
+            summary.successCount > 0 -> {
+                val preview = summary.failedNames.take(3).joinToString(", ")
+                val extra = if (summary.failedNames.size > 3) " +${summary.failedNames.size - 3} more" else ""
+                val okText = "Synced ${summary.successCount}/${summary.totalCount} $plural"
+                okText to "$okText • ${summary.failedCount} unreachable ($preview$extra)"
+            }
+            else -> {
+                val preview = summary.failedNames.take(2).joinToString(", ")
+                val errDetail = summary.firstErrorMessage ?: "Servers unreachable"
+                null to "Could not sync ${summary.failedCount} $noun ($preview): $errDetail"
+            }
         }
     }
 
@@ -477,12 +540,48 @@ class IptvController(
             _errorMessage.value = null
             _statusMessage.value = null
 
-            when (val result = repository.refreshEpg(playlistId)) {
-                is IptvOperationResult.Success -> _statusMessage.value = result.message
-                is IptvOperationResult.Failure -> _errorMessage.value = result.errorMessage
+            try {
+                when (val result = repository.refreshEpg(playlistId)) {
+                    is IptvOperationResult.Success -> _statusMessage.value = result.message
+                    is IptvOperationResult.Failure -> _errorMessage.value = result.errorMessage
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                _errorMessage.value = "EPG sync failed: ${e.message ?: "unexpected error"}"
+            } finally {
+                _isBusy.value = false
+                _busyLabel.value = null
             }
-            _isBusy.value = false
-            _busyLabel.value = null
+        }
+    }
+
+    /**
+     * Refreshes all linked XMLTV EPG feeds independently so a single unreachable guide URL
+     * never blocks or prevents other sources' TV guides from syncing.
+     */
+    fun refreshAllEpgFeeds() {
+        scope.launch {
+            _isBusy.value = true
+            _busyLabel.value = "Syncing all XMLTV guides..."
+            _errorMessage.value = null
+            _statusMessage.value = null
+
+            try {
+                val summary = repository.refreshAllEpgFeeds { done, total, _ ->
+                    _busyLabel.value = "Syncing TV guides ($done/$total)..."
+                }
+                val (status, error) = formatBatchRefreshFeedback(summary, "TV guide", "TV guides")
+                _statusMessage.value = status
+                _errorMessage.value = error
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                _errorMessage.value = "EPG sync failed: ${e.message ?: "unexpected error"}"
+            } finally {
+                _isBusy.value = false
+                _busyLabel.value = null
+            }
         }
     }
 
