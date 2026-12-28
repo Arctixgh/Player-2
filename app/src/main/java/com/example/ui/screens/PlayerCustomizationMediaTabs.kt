@@ -121,6 +121,7 @@ data class PlayerCustomizationCallbacks(
     val onUpdateDecoderPreference: (DecoderPreference) -> Unit = {},
     val onUpdateStreamBufferMode: (StreamBufferMode) -> Unit = {},
     val onUpdateStreamingQualityLimit: (StreamingQualityLimit) -> Unit = {},
+    val onUpdateEnableScrubThumbnails: (Boolean) -> Unit = {},
     val onResetCategory: (CustomizationCategory) -> Unit = {},
     val onResetAllDefaults: () -> Unit = {},
     val onOpenMainSubtitles: (() -> Unit)? = null,
@@ -622,6 +623,17 @@ internal fun PlaybackCustomizationTab(
                 onSelect = callbacks.onUpdateStreamingQualityLimit,
                 palette = palette,
                 tagPrefix = "custom_quality_cap"
+            )
+        }
+
+        CustomizationCard(title = "Timeline Scrubbing & Thumbnails", palette = palette) {
+            CustomizationSwitchRow(
+                title = "Timeline Scrub Thumbnails",
+                subtitle = "Display visual keyframe preview thumbnails when dragging the seekbar",
+                checked = settings.enableScrubThumbnails,
+                onCheckedChange = callbacks.onUpdateEnableScrubThumbnails,
+                palette = palette,
+                testTag = "custom_enable_scrub_thumbnails_switch"
             )
         }
 

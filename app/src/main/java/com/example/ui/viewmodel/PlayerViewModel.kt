@@ -2063,6 +2063,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         playerManager.setStreamingQualityLimit(limit)
     }
 
+    fun updateEnableScrubThumbnails(enabled: Boolean) = viewModelScope.launch {
+        repository.setEnableScrubThumbnails(enabled)
+    }
+
     fun toggleThemeQuick() {
         themeProvider.cycleQuickTheme()
     }

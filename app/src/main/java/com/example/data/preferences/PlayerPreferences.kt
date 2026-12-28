@@ -245,6 +245,7 @@ data class PlayerSettings(
     val autoResumeOnReopen: Boolean = true,
     val autoPlayNextEnabled: Boolean = true,
     val decoderPreference: String = DecoderPreference.AUTO.id,
+    val enableScrubThumbnails: Boolean = true,
     // In-Player IPTV Channel Zapper & Overlay Preferences
     val iptvSwipeChannelSwitch: Boolean = true,
     val iptvChannelInfoDurationSec: Int = 4,
@@ -508,6 +509,7 @@ class PlayerPreferences(private val context: Context) {
         private val KEY_AUTO_RESUME = booleanPreferencesKey("auto_resume_on_reopen")
         private val KEY_AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next_enabled")
         private val KEY_DECODER_PREF = stringPreferencesKey("decoder_preference")
+        private val KEY_ENABLE_SCRUB_THUMBNAILS = booleanPreferencesKey("enable_scrub_thumbnails")
         private val KEY_IPTV_SWIPE_CHANNEL_SWITCH = booleanPreferencesKey("iptv_swipe_channel_switch")
         private val KEY_IPTV_CHANNEL_INFO_DURATION = intPreferencesKey("iptv_channel_info_duration_sec")
         private val KEY_CAST_DISCOVERY_ENABLED = booleanPreferencesKey("cast_discovery_enabled")
@@ -601,6 +603,7 @@ class PlayerPreferences(private val context: Context) {
         private const val SNAP_AUTO_RESUME = "auto_resume_on_reopen"
         private const val SNAP_AUTO_PLAY_NEXT = "auto_play_next_enabled"
         private const val SNAP_DECODER_PREF = "decoder_preference"
+        private const val SNAP_ENABLE_SCRUB_THUMBNAILS = "enable_scrub_thumbnails"
         private const val SNAP_IPTV_SWIPE_CHANNEL_SWITCH = "iptv_swipe_channel_switch"
         private const val SNAP_IPTV_CHANNEL_INFO_DURATION = "iptv_channel_info_duration_sec"
         private const val SNAP_CAST_DISCOVERY_ENABLED = "cast_discovery_enabled"
@@ -735,6 +738,7 @@ class PlayerPreferences(private val context: Context) {
             .putBoolean(SNAP_AUTO_RESUME, settings.autoResumeOnReopen)
             .putBoolean(SNAP_AUTO_PLAY_NEXT, settings.autoPlayNextEnabled)
             .putString(SNAP_DECODER_PREF, DecoderPreference.fromId(settings.decoderPreference).id)
+            .putBoolean(SNAP_ENABLE_SCRUB_THUMBNAILS, settings.enableScrubThumbnails)
             .putBoolean(SNAP_IPTV_SWIPE_CHANNEL_SWITCH, settings.iptvSwipeChannelSwitch)
             .putInt(SNAP_IPTV_CHANNEL_INFO_DURATION, settings.iptvChannelInfoDurationSec.coerceIn(2, 10))
             .putBoolean(SNAP_CAST_DISCOVERY_ENABLED, settings.castDiscoveryEnabled)
@@ -958,6 +962,7 @@ class PlayerPreferences(private val context: Context) {
             autoResumeOnReopen = startupSnapshotPrefs.getBoolean(SNAP_AUTO_RESUME, true),
             autoPlayNextEnabled = startupSnapshotPrefs.getBoolean(SNAP_AUTO_PLAY_NEXT, true),
             decoderPreference = DecoderPreference.fromId(startupSnapshotPrefs.getString(SNAP_DECODER_PREF, null)).id,
+            enableScrubThumbnails = startupSnapshotPrefs.getBoolean(SNAP_ENABLE_SCRUB_THUMBNAILS, true),
             iptvSwipeChannelSwitch = startupSnapshotPrefs.getBoolean(SNAP_IPTV_SWIPE_CHANNEL_SWITCH, true),
             iptvChannelInfoDurationSec = startupSnapshotPrefs.getInt(SNAP_IPTV_CHANNEL_INFO_DURATION, 4).coerceIn(2, 10),
             castDiscoveryEnabled = startupSnapshotPrefs.getBoolean(SNAP_CAST_DISCOVERY_ENABLED, true),
@@ -1117,6 +1122,7 @@ class PlayerPreferences(private val context: Context) {
             autoResumeOnReopen = prefs[KEY_AUTO_RESUME] ?: true,
             autoPlayNextEnabled = prefs[KEY_AUTO_PLAY_NEXT] ?: true,
             decoderPreference = DecoderPreference.fromId(prefs[KEY_DECODER_PREF]).id,
+            enableScrubThumbnails = prefs[KEY_ENABLE_SCRUB_THUMBNAILS] ?: true,
             iptvSwipeChannelSwitch = prefs[KEY_IPTV_SWIPE_CHANNEL_SWITCH] ?: true,
             iptvChannelInfoDurationSec = (prefs[KEY_IPTV_CHANNEL_INFO_DURATION] ?: 4).coerceIn(2, 10),
             castDiscoveryEnabled = prefs[KEY_CAST_DISCOVERY_ENABLED] ?: true,
@@ -1914,6 +1920,11 @@ class PlayerPreferences(private val context: Context) {
         appContext.dataStore.edit { it[KEY_DECODER_PREF] = preference.id }
     }
 
+    suspend fun updateEnableScrubThumbnails(enabled: Boolean) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_ENABLE_SCRUB_THUMBNAILS, enabled).apply()
+        appContext.dataStore.edit { it[KEY_ENABLE_SCRUB_THUMBNAILS] = enabled }
+    }
+
     suspend fun updateIptvSwipeChannelSwitch(enabled: Boolean) {
         startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putBoolean(SNAP_IPTV_SWIPE_CHANNEL_SWITCH, enabled).apply()
         appContext.dataStore.edit { it[KEY_IPTV_SWIPE_CHANNEL_SWITCH] = enabled }
@@ -2034,7 +2045,8 @@ class PlayerPreferences(private val context: Context) {
                 keepScreenAwake = defaults.keepScreenAwake,
                 decoderPreference = defaults.decoderPreference,
                 streamBufferMode = defaults.streamBufferMode,
-                streamingQualityLimit = defaults.streamingQualityLimit
+                streamingQualityLimit = defaults.streamingQualityLimit,
+                enableScrubThumbnails = defaults.enableScrubThumbnails
             )
             CustomizationCategory.BACKUP -> defaults.copy(
                 themeMode = current.themeMode,

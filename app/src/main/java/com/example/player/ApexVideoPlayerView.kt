@@ -1475,6 +1475,8 @@ fun ApexVideoPlayerView(
                 state = state,
                 isLandscape = isLandscape,
                 seekStepSec = settings.seekDurationSec,
+                playerManager = playerManager,
+                enableScrubThumbnails = settings.enableScrubThumbnails,
                 onBack = {
                     if (isWalkthroughActive) {
                         endWalkthroughAndRestore()

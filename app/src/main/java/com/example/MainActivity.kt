@@ -2236,6 +2236,7 @@ private fun buildPlayerCustomizationCallbacks(
     onUpdateDecoderPreference = { viewModel.updateDecoderPreference(it) },
     onUpdateStreamBufferMode = { viewModel.updateStreamBufferMode(it) },
     onUpdateStreamingQualityLimit = { viewModel.updateStreamingQualityLimit(it) },
+    onUpdateEnableScrubThumbnails = { viewModel.updateEnableScrubThumbnails(it) },
     onResetCategory = { viewModel.resetCustomizationCategory(it) },
     onResetAllDefaults = { viewModel.resetAllCustomizationDefaults() },
     onOpenMainSubtitles = { viewModel.navigateTo(AppDestination.MAIN_SUBTITLE_SETTINGS) },

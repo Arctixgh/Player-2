@@ -230,6 +230,7 @@ class PlayerRepository(
     suspend fun setColorTheme(theme: PrismColorTheme) = preferences.updateColorTheme(theme)
     suspend fun setStreamBufferMode(mode: StreamBufferMode) = preferences.updateStreamBufferMode(mode)
     suspend fun setStreamingQualityLimit(limit: StreamingQualityLimit) = preferences.updateStreamingQualityLimit(limit)
+    suspend fun setEnableScrubThumbnails(enabled: Boolean) = preferences.updateEnableScrubThumbnails(enabled)
 
     // Navigation setting delegates
     suspend fun setNavStyle(style: NavigationStyle) = preferences.updateNavStyle(style)

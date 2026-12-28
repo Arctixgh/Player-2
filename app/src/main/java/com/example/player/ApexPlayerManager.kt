@@ -193,6 +193,7 @@ class ApexPlayerManager(private val context: Context) {
     private var preferredSubtitleLanguageCode: String = ""
     private var forceDecoderStepDown480p: Boolean = false
     private var activeHeaders: Map<String, String> = emptyMap()
+    val activeHeadersMap: Map<String, String> get() = activeHeaders
     private var activeDrmLicenseType: String? = null
     private var activeDrmLicenseKey: String? = null
     private var activeDrmLicenseHeaders: Map<String, String> = emptyMap()
@@ -2034,6 +2035,62 @@ class ApexPlayerManager(private val context: Context) {
         }
         val validExoDur = if (exoDur > 0L && exoDur != C.TIME_UNSET) exoDur else 0L
         return maxOf(validExoDur, _uiState.value.durationMs)
+    }
+
+    private val _scrubPreviewBitmap = MutableStateFlow<Bitmap?>(null)
+    val scrubPreviewBitmap: StateFlow<Bitmap?> = _scrubPreviewBitmap.asStateFlow()
+
+    private val _scrubPreviewTimestamp = MutableStateFlow<Long>(0L)
+    val scrubPreviewTimestamp: StateFlow<Long> = _scrubPreviewTimestamp.asStateFlow()
+
+    private val _isScrubPreviewActive = MutableStateFlow(false)
+    val isScrubPreviewActive: StateFlow<Boolean> = _isScrubPreviewActive.asStateFlow()
+
+    private var scrubExtractionJob: Job? = null
+
+    fun requestScrubPreview(positionMs: Long, durationMs: Long, enableThumbnails: Boolean) {
+        _scrubPreviewTimestamp.value = positionMs
+        _isScrubPreviewActive.value = true
+        if (!enableThumbnails) {
+            _scrubPreviewBitmap.value = null
+            return
+        }
+        val state = _uiState.value
+        val uri = state.uri
+        val eligibility = TimelineScrubThumbnailProvider.evaluateEligibility(
+            uriString = uri,
+            isStream = state.isStream,
+            isLiveStream = state.isLiveStream,
+            isSeekable = durationMs > 0L && !state.isLiveStream,
+            hasVideoTrack = state.hasVideoTrack,
+            isAudioOnly = state.isAudioOnlyMode,
+            durationMs = durationMs,
+            drmStatus = state.stats.drmStatus
+        )
+        if (!eligibility.isEligible) {
+            _scrubPreviewBitmap.value = null
+            return
+        }
+        scrubExtractionJob?.cancel()
+        scrubExtractionJob = scope.launch {
+            delay(35L)
+            val bmp = TimelineScrubThumbnailProvider.extractScrubThumbnail(
+                context = context,
+                uriString = uri,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                headers = activeHeaders
+            )
+            if (_isScrubPreviewActive.value && _scrubPreviewTimestamp.value == positionMs) {
+                _scrubPreviewBitmap.value = bmp
+            }
+        }
+    }
+
+    fun clearScrubPreview() {
+        scrubExtractionJob?.cancel()
+        _isScrubPreviewActive.value = false
+        _scrubPreviewBitmap.value = null
     }
 
     fun seekTo(positionMs: Long) {

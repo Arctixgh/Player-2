@@ -159,6 +159,7 @@ object PrismBackupSerializer {
             put("autoResumeOnReopen", settings.autoResumeOnReopen)
             put("autoPlayNextEnabled", settings.autoPlayNextEnabled)
             put("decoderPreference", DecoderPreference.fromId(settings.decoderPreference).id)
+            put("enableScrubThumbnails", settings.enableScrubThumbnails)
             put("iptvSwipeChannelSwitch", settings.iptvSwipeChannelSwitch)
             put("iptvChannelInfoDurationSec", settings.iptvChannelInfoDurationSec.coerceIn(2, 10))
             put("castDiscoveryEnabled", settings.castDiscoveryEnabled)
@@ -429,6 +430,7 @@ object PrismBackupSerializer {
                 autoPlayNextEnabled = s.optBoolean("autoPlayNextEnabled", fallback.autoPlayNextEnabled),
                 decoderPreference = s.optString("decoderPreference", "").takeIf { it.isNotBlank() }
                     ?.let { DecoderPreference.fromId(it).id } ?: fallback.decoderPreference,
+                enableScrubThumbnails = s.optBoolean("enableScrubThumbnails", fallback.enableScrubThumbnails),
                 iptvSwipeChannelSwitch = s.optBoolean("iptvSwipeChannelSwitch", fallback.iptvSwipeChannelSwitch),
                 iptvChannelInfoDurationSec = s.optInt("iptvChannelInfoDurationSec", fallback.iptvChannelInfoDurationSec).coerceIn(2, 10),
                 castDiscoveryEnabled = s.optBoolean("castDiscoveryEnabled", fallback.castDiscoveryEnabled),
