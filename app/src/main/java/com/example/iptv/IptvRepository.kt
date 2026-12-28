@@ -159,7 +159,8 @@ private class BoundedInputStream(
 class IptvRepository(
     private val context: Context,
     private val iptvDao: IptvDao = ApexPlayerDatabase.getDatabase(context).iptvDao(),
-    private val httpFetcher: IptvHttpFetcher = OkHttpIptvFetcher()
+    private val httpFetcher: IptvHttpFetcher = OkHttpIptvFetcher(),
+    private val streamProber: IptvStreamProber = OkHttpIptvStreamProber()
 ) {
     companion object {
         private const val MAX_M3U_BYTES = 35L * 1024L * 1024L // 35 MB
@@ -1151,6 +1152,137 @@ class IptvRepository(
 
     suspend fun clearRecentChannels() {
         iptvDao.clearRecentChannels()
+    }
+
+    /**
+     * Runs a fault-tolerant verification scan across playlists and channels:
+     * 1. Refreshes target playlist(s) independently so one unreachable URL never blocks others.
+     * 2. Probes channels concurrently with a per-host circuit breaker so dead hosts fail fast.
+     * 3. Automatically ejects unresponsive channels from `iptv_channels` (when [autoEject] is true)
+     *    while keeping favorites and watch history intact and resyncing each playlist's channelCount.
+     */
+    suspend fun verifyAndEjectStreams(
+        playlistId: Long? = null,
+        refreshSourcesFirst: Boolean = true,
+        timeoutMs: Long = IptvPlaylistScanEngine.DEFAULT_TIMEOUT_MS,
+        maxConcurrency: Int = IptvPlaylistScanEngine.DEFAULT_CONCURRENCY,
+        autoEject: Boolean = true,
+        maxChannelsPerScan: Int = 400,
+        hostFailureThreshold: Int = IptvPlaylistScanEngine.DEFAULT_HOST_FAILURE_THRESHOLD,
+        onProgress: ((IptvScanProgress) -> Unit)? = null
+    ): IptvScanReport = withContext(Dispatchers.IO) {
+        val allPlaylists = try {
+            iptvDao.getAllPlaylistsOnce()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+        val targetPlaylists = if (playlistId != null) {
+            allPlaylists.filter { it.id == playlistId }
+        } else {
+            allPlaylists
+        }
+        val scopeLabel = if (playlistId != null) {
+            targetPlaylists.firstOrNull()?.name ?: "Selected Playlist"
+        } else {
+            "All Sources (${targetPlaylists.size})"
+        }
+
+        if (targetPlaylists.isEmpty()) {
+            return@withContext IptvScanReport(
+                scopeLabel = scopeLabel,
+                scannedCount = 0,
+                aliveCount = 0,
+                autoEjected = autoEject
+            )
+        }
+
+        val failedPlaylistNames = mutableListOf<String>()
+        if (refreshSourcesFirst) {
+            onProgress?.invoke(
+                IptvScanProgress(
+                    phase = "Checking playlist sources",
+                    scanned = 0,
+                    total = targetPlaylists.size,
+                    aliveCount = 0,
+                    ejectedCount = 0
+                )
+            )
+            if (playlistId != null) {
+                val res = refreshPlaylist(playlistId, preserveErrorClearWhenCached = false)
+                if (res is IptvOperationResult.Failure) {
+                    failedPlaylistNames.add(scopeLabel)
+                }
+            } else {
+                val batch = refreshAllPlaylists(preserveErrorClearWhenCached = false) { done, total, name ->
+                    onProgress?.invoke(
+                        IptvScanProgress(
+                            phase = "Checking playlist sources",
+                            scanned = done,
+                            total = total,
+                            aliveCount = done,
+                            ejectedCount = 0,
+                            currentItem = name
+                        )
+                    )
+                }
+                failedPlaylistNames.addAll(batch.failedNames)
+            }
+        }
+
+        val playlistsById = targetPlaylists.associateBy { it.id }
+        val playlistNames = playlistsById.mapValues { it.value.name }
+
+        val allTargetChannels = if (playlistId != null) {
+            iptvDao.getChannelsForPlaylistOnce(playlistId)
+        } else {
+            targetPlaylists.flatMap { iptvDao.getChannelsForPlaylistOnce(it.id) }
+        }
+        val limit = maxChannelsPerScan.takeIf { it > 0 } ?: allTargetChannels.size
+        val channelsToScan = allTargetChannels.take(limit)
+        val skippedCount = (allTargetChannels.size - channelsToScan.size).coerceAtLeast(0)
+
+        val scanEngine = IptvPlaylistScanEngine(
+            prober = streamProber,
+            hostFailureThreshold = hostFailureThreshold
+        )
+        val outcome = scanEngine.scanChannels(
+            channels = channelsToScan,
+            playlistNames = playlistNames,
+            headersForChannel = { channel ->
+                buildPlaybackHeaders(playlistsById[channel.playlistId], channel)
+            },
+            timeoutMs = timeoutMs,
+            maxConcurrency = maxConcurrency,
+            onProgress = onProgress
+        )
+
+        if (autoEject && outcome.ejectedStreams.isNotEmpty()) {
+            val groupedIds = outcome.ejectedStreams.groupBy(
+                keySelector = { it.playlistId },
+                valueTransform = { it.channelId }
+            )
+            iptvDao.ejectChannels(groupedIds)
+            AppLogger.info(
+                category = LogCategory.STREAMING,
+                component = "IPTV-SCAN",
+                message = "Auto-ejected ${outcome.ejectedStreams.size} unresponsive stream(s)",
+                details = "scope=$scopeLabel, alive=${outcome.aliveCount}, scanned=${outcome.scannedCount}"
+            )
+        }
+
+        IptvScanReport(
+            scopeLabel = scopeLabel,
+            scannedCount = outcome.scannedCount,
+            aliveCount = outcome.aliveCount,
+            ejectedStreams = outcome.ejectedStreams,
+            failedPlaylistNames = failedPlaylistNames,
+            skippedCount = skippedCount,
+            autoEjected = autoEject,
+            wasCancelled = outcome.wasCancelled
+        )
     }
 
     suspend fun mergePlaylistsAndDeduplicate(targetPlaylistId: Long, sourcePlaylistIds: List<Long>): IptvOperationResult<Int> = withContext(Dispatchers.IO) {

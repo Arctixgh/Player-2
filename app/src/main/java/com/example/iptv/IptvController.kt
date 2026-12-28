@@ -112,6 +112,14 @@ class IptvController(
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
+    private val _scanProgress = MutableStateFlow<IptvScanProgress?>(null)
+    val scanProgress: StateFlow<IptvScanProgress?> = _scanProgress.asStateFlow()
+
+    private val _lastScanReport = MutableStateFlow<IptvScanReport?>(null)
+    val lastScanReport: StateFlow<IptvScanReport?> = _lastScanReport.asStateFlow()
+
+    private var activeScanJob: Job? = null
+
     init {
         refreshAllRemotePlaylistsOnStart()
     }
@@ -137,6 +145,72 @@ class IptvController(
     fun clearFeedback() {
         _statusMessage.value = null
         _errorMessage.value = null
+    }
+
+    fun dismissScanReport() {
+        _lastScanReport.value = null
+    }
+
+    fun cancelActiveScan() {
+        activeScanJob?.cancel()
+        activeScanJob = null
+        _scanProgress.value = null
+        _isBusy.value = false
+        _busyLabel.value = null
+        _statusMessage.value = "Stream scan stopped"
+    }
+
+    /**
+     * Runs fault-tolerant IPTV & playlist verification with automatic ejection of unresponsive streams.
+     */
+    fun scanAndCleanSources(
+        playlistId: Long? = _selectedPlaylistId.value,
+        autoEject: Boolean = true,
+        maxChannelsPerScan: Int = 400
+    ) {
+        activeScanJob?.cancel()
+        activeScanJob = scope.launch {
+            _isBusy.value = true
+            _busyLabel.value = "Starting fault-tolerant scan..."
+            _errorMessage.value = null
+            _statusMessage.value = null
+            _lastScanReport.value = null
+
+            try {
+                val report = repository.verifyAndEjectStreams(
+                    playlistId = playlistId,
+                    refreshSourcesFirst = true,
+                    autoEject = autoEject,
+                    maxChannelsPerScan = maxChannelsPerScan,
+                    onProgress = { progress ->
+                        _scanProgress.value = progress
+                        _busyLabel.value = if (progress.phase == "Checking playlist sources") {
+                            "Checking sources (${progress.scanned}/${progress.total})..."
+                        } else {
+                            "Scanning ${progress.scanned}/${progress.total} • ${progress.ejectedCount} ejected"
+                        }
+                    }
+                )
+                _lastScanReport.value = report
+                val summary = report.summaryMessage()
+                if (report.hasIssues) {
+                    _statusMessage.value = summary
+                    _errorMessage.value = summary
+                } else {
+                    _statusMessage.value = summary
+                    _errorMessage.value = null
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                _errorMessage.value = "Scan failed: ${e.message ?: "unexpected error"}"
+            } finally {
+                _scanProgress.value = null
+                _isBusy.value = false
+                _busyLabel.value = null
+                activeScanJob = null
+            }
+        }
     }
 
     fun addRemotePlaylist(

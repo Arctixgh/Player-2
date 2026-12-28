@@ -344,6 +344,8 @@ fun IptvScreen(
     val busyLabel by controller.busyLabel.collectAsState()
     val statusMessage by controller.statusMessage.collectAsState()
     val errorMessage by controller.errorMessage.collectAsState()
+    val scanProgress by controller.scanProgress.collectAsState()
+    val lastScanReport by controller.lastScanReport.collectAsState()
     val showColdStartShimmer = isInitialDataLoading &&
         playlists.isEmpty() &&
         allChannels.isEmpty() &&
@@ -560,13 +562,33 @@ fun IptvScreen(
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically()
                 ) {
+                    val progressFraction = scanProgress?.let { p ->
+                        if (p.total > 0) p.scanned.toFloat() / p.total.toFloat() else null
+                    }
                     IptvFeedbackStrip(
                         isBusy = isBusy,
                         busyLabel = busyLabel,
                         statusMessage = statusMessage,
                         errorMessage = errorMessage,
-                        onDismiss = { controller.clearFeedback() }
+                        onDismiss = { controller.clearFeedback() },
+                        progressFraction = progressFraction,
+                        onCancel = if (scanProgress != null) {
+                            { controller.cancelActiveScan() }
+                        } else {
+                            null
+                        }
                     )
+                }
+            }
+
+            if (lastScanReport != null) {
+                item(key = "iptv_scan_report") {
+                    lastScanReport?.let { report ->
+                        IptvScanReportCard(
+                            report = report,
+                            onDismiss = { controller.dismissScanReport() }
+                        )
+                    }
                 }
             }
 
@@ -992,6 +1014,26 @@ fun IptvScreen(
                                             .testTag("iptv_import_links_button")
                                     )
                                 }
+
+                                PrismButton(
+                                    text = if (activePlaylist != null) {
+                                        "Verify & Auto-Clean \"${activePlaylist.name}\""
+                                    } else {
+                                        "Verify All & Auto-Eject Dead Streams"
+                                    },
+                                    icon = Icons.Default.Refresh,
+                                    style = PrismButtonStyle.TONAL,
+                                    enabled = !isBusy && allChannels.isNotEmpty(),
+                                    onClick = {
+                                        controller.scanAndCleanSources(
+                                            playlistId = activePlaylist?.id,
+                                            autoEject = true
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("iptv_verify_and_clean_button")
+                                )
                             }
                         }
 

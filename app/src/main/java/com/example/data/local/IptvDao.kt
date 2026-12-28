@@ -200,6 +200,28 @@ interface IptvDao {
         }
     }
 
+    @Query("DELETE FROM iptv_channels WHERE id IN (:channelIds)")
+    suspend fun deleteChannelsByIds(channelIds: List<Long>)
+
+    @Query(
+        "UPDATE iptv_playlists SET channelCount = " +
+            "(SELECT COUNT(*) FROM iptv_channels WHERE playlistId = :playlistId) " +
+            "WHERE id = :playlistId"
+    )
+    suspend fun syncPlaylistChannelCount(playlistId: Long)
+
+    @Transaction
+    suspend fun ejectChannels(channelIdsByPlaylist: Map<Long, List<Long>>) {
+        channelIdsByPlaylist.forEach { (playlistId, ids) ->
+            if (ids.isNotEmpty()) {
+                ids.chunked(500).forEach { chunk ->
+                    deleteChannelsByIds(chunk)
+                }
+                syncPlaylistChannelCount(playlistId)
+            }
+        }
+    }
+
     // ==========================================
     // Favorites (independent of channel cache refresh)
     // ==========================================

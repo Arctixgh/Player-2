@@ -534,6 +534,8 @@ private class PendingEmissionIptvDao(
     override fun getCategoriesForPlaylist(playlistId: Long): Flow<List<IptvCategoryCount>> = emptyFlow()
     override suspend fun deleteChannelsForPlaylist(playlistId: Long) {}
     override suspend fun insertChannels(channels: List<IptvChannelEntity>) {}
+    override suspend fun deleteChannelsByIds(channelIds: List<Long>) {}
+    override suspend fun syncPlaylistChannelCount(playlistId: Long) {}
     override fun getAllFavorites(): Flow<List<IptvFavoriteEntity>> = emptyFlow()
     override suspend fun isFavorite(streamUrl: String): Boolean = false
     override suspend fun upsertFavorite(favorite: IptvFavoriteEntity) {}

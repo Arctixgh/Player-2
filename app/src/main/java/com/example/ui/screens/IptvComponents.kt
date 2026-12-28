@@ -1594,7 +1594,9 @@ internal fun IptvFeedbackStrip(
     busyLabel: String?,
     statusMessage: String?,
     errorMessage: String?,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    progressFraction: Float? = null,
+    onCancel: (() -> Unit)? = null
 ) {
     val colors = PrismTheme.colors
     val isError = !errorMessage.isNullOrBlank() && !isBusy
@@ -1649,9 +1651,28 @@ internal fun IptvFeedbackStrip(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
                 )
-                if (!isBusy) {
+                if (isBusy && onCancel != null) {
+                    Surface(
+                        onClick = onCancel,
+                        shape = RoundedCornerShape(8.dp),
+                        color = colors.dangerSoft,
+                        border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("iptv_scan_cancel_btn")
+                    ) {
+                        Text(
+                            text = "Stop",
+                            color = colors.danger,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                } else if (!isBusy) {
                     Box(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(28.dp)
                             .clip(CircleShape)
                             .clickable(onClick = onDismiss),
@@ -1667,12 +1688,154 @@ internal fun IptvFeedbackStrip(
                 }
             }
             if (isBusy) {
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp),
-                    color = colors.accent,
-                    trackColor = colors.accent.copy(alpha = 0.18f)
+                if (progressFraction != null) {
+                    LinearProgressIndicator(
+                        progress = { progressFraction.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp),
+                        color = colors.accent,
+                        trackColor = colors.accent.copy(alpha = 0.18f)
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp),
+                        color = colors.accent,
+                        trackColor = colors.accent.copy(alpha = 0.18f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Dismissible report card summarizing the latest fault-tolerant IPTV & playlist scan
+ * including alive counts, unreachable playlist sources, and auto-ejected unresponsive streams.
+ */
+@Composable
+internal fun IptvScanReportCard(
+    report: com.example.iptv.IptvScanReport,
+    onDismiss: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    val hasIssues = report.hasIssues
+
+    PrismCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("iptv_scan_report_card"),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = if (hasIssues) {
+                        ImageVector.vectorResource(R.drawable.ic_m_error_outline)
+                    } else {
+                        Icons.Default.CheckCircle
+                    },
+                    contentDescription = null,
+                    tint = if (hasIssues) colors.warning else colors.success,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (report.wasCancelled) "Scan Stopped • ${report.scopeLabel}" else "Verification Report • ${report.scopeLabel}",
+                        color = colors.textPrimary,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = report.summaryMessage(),
+                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("iptv_scan_report_dismiss_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Dismiss scan report",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                PrismBadge(
+                    text = "${report.aliveCount} ALIVE",
+                    color = colors.success,
+                    containerColor = colors.successSoft
+                )
+                if (report.ejectedCount > 0) {
+                    PrismBadge(
+                        text = if (report.autoEjected) "${report.ejectedCount} EJECTED" else "${report.ejectedCount} DEAD",
+                        color = colors.danger,
+                        containerColor = colors.dangerSoft
+                    )
+                }
+                if (report.failedPlaylistNames.isNotEmpty()) {
+                    PrismBadge(
+                        text = "${report.failedPlaylistNames.size} SKIPPED",
+                        color = colors.warning,
+                        containerColor = colors.warningSoft
+                    )
+                }
+            }
+
+            if (report.ejectedStreams.isNotEmpty()) {
+                HorizontalDivider(color = colors.borderSubtle)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = if (report.autoEjected) "Auto-ejected unresponsive streams" else "Unresponsive streams detected",
+                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    report.ejectedStreams.take(5).forEach { record ->
+                        Text(
+                            text = "• ${record.channelName} (${record.playlistName}) — ${record.reason}",
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (report.ejectedStreams.size > 5) {
+                        Text(
+                            text = "+${report.ejectedStreams.size - 5} more unresponsive stream(s) ejected",
+                            color = colors.textMuted,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
+
+            if (report.skippedCount > 0) {
+                Text(
+                    text = "Scanned batch limit reached; ${report.skippedCount} remaining channel(s) queued for next scan.",
+                    color = colors.textMuted,
+                    style = MaterialTheme.typography.labelSmall
                 )
             }
         }
