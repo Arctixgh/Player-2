@@ -43,6 +43,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -76,7 +77,7 @@ class StartupConsistencyRobolectricTest {
             navPosition = NavigationPosition.TOP,
             navCompactMode = true,
             navShowLabels = false,
-            navOrder = listOf("IPTV", "LIBRARY", "ONLINE", "HOME"),
+            navOrder = listOf("IPTV", "LIBRARY", "ONLINE", "HOME", "DISCOVER", "PLAYLISTS"),
             navHiddenItems = setOf("ONLINE")
         )
         writerPrefs.applySettings(customSettings)
@@ -90,7 +91,7 @@ class StartupConsistencyRobolectricTest {
         assertEquals(NavigationPosition.TOP, syncSettings.navPosition)
         assertEquals(true, syncSettings.navCompactMode)
         assertEquals(false, syncSettings.navShowLabels)
-        assertEquals(listOf("IPTV", "LIBRARY", "ONLINE", "HOME"), syncSettings.navOrder)
+        assertEquals(listOf("IPTV", "LIBRARY", "ONLINE", "HOME", "DISCOVER", "PLAYLISTS"), syncSettings.navOrder)
         assertEquals(setOf("ONLINE"), syncSettings.navHiddenItems)
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -400,9 +401,10 @@ class StartupConsistencyRobolectricTest {
     fun `quick theme switch cycles through Light, Classic Dark, and user chosen Theme Store theme`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = PlayerPreferences(context)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val warmScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val coldScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
-            val provider = ThemeProvider(prefs, scope)
+            val provider = ThemeProvider(prefs, warmScope)
             // User picks Dracula from the Theme Store
             provider.selectTheme(PrismColorTheme.Dracula)
             assertEquals(PrismColorTheme.Dracula, provider.selectedTheme.value)
@@ -425,14 +427,21 @@ class StartupConsistencyRobolectricTest {
             // Tap 4: Back to Light
             assertEquals(PrismColorTheme.MinimalWhite, provider.cycleQuickTheme())
 
+            // Wait for async DataStore write to flush before simulating process restart
+            kotlinx.coroutines.withTimeout(3_000L) {
+                prefs.selectedColorTheme.first { it == PrismColorTheme.MinimalWhite }
+            }
+            warmScope.cancel()
+
             // Cold restart while on MinimalWhite still remembers Dracula as the Theme Store choice
-            val coldProvider = ThemeProvider(PlayerPreferences(context), scope)
+            val coldProvider = ThemeProvider(PlayerPreferences(context), coldScope)
             assertEquals(PrismColorTheme.MinimalWhite, coldProvider.selectedTheme.value)
             assertEquals(PrismColorTheme.Dracula, coldProvider.userStoreTheme.value)
             assertEquals(PrismColorTheme.ClassicDark, coldProvider.cycleQuickTheme())
             assertEquals(PrismColorTheme.Dracula, coldProvider.cycleQuickTheme())
         } finally {
-            scope.cancel()
+            warmScope.cancel()
+            coldScope.cancel()
         }
     }
 

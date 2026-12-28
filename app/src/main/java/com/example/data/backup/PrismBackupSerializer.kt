@@ -103,6 +103,7 @@ object PrismBackupSerializer {
             put("subtitleFontWeight", settings.subtitleFontWeight)
             put("subtitleBackgroundOpacity", settings.subtitleBackgroundOpacity)
             put("navStyle", settings.navStyle.name)
+            put("swipeScreenStyle", settings.swipeScreenStyle.name)
             put("navPosition", settings.navPosition.name)
             put("navCompactMode", settings.navCompactMode)
             put("navShowLabels", settings.navShowLabels)
@@ -245,6 +246,10 @@ object PrismBackupSerializer {
                 NavigationStyle.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
             } ?: fallback.navStyle
 
+            val swipeScreenStyle = s.optString("swipeScreenStyle", "").takeIf { it.isNotBlank() }?.let { name ->
+                com.example.data.preferences.SwipeScreenStyle.fromNameOrNull(name)
+            } ?: fallback.swipeScreenStyle
+
             val navPosition = s.optString("navPosition", "").takeIf { it.isNotBlank() }?.let { name ->
                 NavigationPosition.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
             } ?: fallback.navPosition
@@ -322,6 +327,7 @@ object PrismBackupSerializer {
                 subtitleFontWeight = subtitleFontWeight,
                 subtitleBackgroundOpacity = subtitleBackgroundOpacity,
                 navStyle = navStyle,
+                swipeScreenStyle = swipeScreenStyle,
                 navPosition = navPosition,
                 navCompactMode = s.optBoolean("navCompactMode", fallback.navCompactMode),
                 navShowLabels = s.optBoolean("navShowLabels", fallback.navShowLabels),

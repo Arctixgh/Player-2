@@ -65,6 +65,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -99,6 +100,7 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.example.data.preferences.NavigationPosition
 import com.example.data.preferences.PlayerSettings
+import com.example.data.preferences.SwipeScreenStyle
 import com.example.diagnostics.AppLogger
 import com.example.diagnostics.LogCategory
 import com.example.diagnostics.LogViewerFilter
@@ -112,6 +114,8 @@ import com.example.ui.components.PrismNavigationBar
 import com.example.ui.components.PrismSplashOverlay
 import com.example.ui.components.VideoThumbnailLoader
 import com.example.ui.components.prismNavClearance
+import com.example.ui.components.resolveVisibleNavItems
+import com.example.ui.components.swipeScreenPageEffect
 import com.example.ui.theme.PrismTheme
 import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.CloudSyncHubScreen
@@ -119,6 +123,7 @@ import com.example.ui.screens.ColorThemeScreen
 import com.example.ui.screens.CustomThemeBuilderScreen
 import com.example.ui.screens.DEVELOPER_AVATAR_URL
 import com.example.ui.screens.DiagnosticsScreen
+import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.GestureTutorialWalkthroughScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.IptvScreen
@@ -965,6 +970,7 @@ fun MainContent(
     val castState by viewModel.castState.collectAsState()
     val hasCompletedWalkthrough by viewModel.hasCompletedWalkthrough.collectAsState()
     val iptvPlaylists by viewModel.iptv.playlists.collectAsState()
+    val iptvChannels by viewModel.iptv.allChannels.collectAsState()
     val sessionVideoEnhancement by viewModel.sessionVideoEnhancement.collectAsState()
     val effectiveEnhancementConfig = if (settings.rememberVideoAdjustments) {
         settings.toVideoEnhancementConfig()
@@ -1015,10 +1021,17 @@ fun MainContent(
         return
     }
 
+    val primaryTabs = remember(settings.navOrder, settings.navHiddenItems) {
+        resolveVisibleNavItems(settings.navOrder, settings.navHiddenItems)
+            .map { it.destination }
+            .ifEmpty { listOf(AppDestination.HOME) }
+    }
+    val isPrimaryTab = currentDestination in primaryTabs
+
     val showFloatingNav =
         currentDestination != AppDestination.PLAYER &&
             currentDestination != AppDestination.SETTINGS &&
-            currentDestination != AppDestination.PLAYLISTS &&
+            (currentDestination != AppDestination.PLAYLISTS || isPrimaryTab) &&
             currentDestination != AppDestination.ABOUT &&
             currentDestination != AppDestination.DIAGNOSTICS &&
             currentDestination != AppDestination.COLOR_THEME &&
@@ -1099,26 +1112,17 @@ fun MainContent(
     ) {
         val isLandscapeCompact = maxHeight < 480.dp && maxWidth > maxHeight
 
-        val primaryTabs = remember(settings.navOrder) {
-            val orderedIds = settings.navOrder.ifEmpty { listOf("home", "library", "online", "iptv") }
-            orderedIds.mapNotNull { id ->
-                when (id) {
-                    "home" -> AppDestination.HOME
-                    "library" -> AppDestination.LIBRARY
-                    "online" -> AppDestination.ONLINE
-                    "iptv" -> AppDestination.IPTV
-                    else -> null
-                }
-            }.ifEmpty { listOf(AppDestination.HOME, AppDestination.LIBRARY, AppDestination.ONLINE, AppDestination.IPTV) }
-        }
-        val isPrimaryTab = currentDestination in primaryTabs
         val pagerState = rememberPagerState(
             initialPage = maxOf(0, primaryTabs.indexOf(currentDestination))
         ) {
             primaryTabs.size
         }
 
-        LaunchedEffect(currentDestination) {
+        val latestPrimaryTabs by rememberUpdatedState(primaryTabs)
+        val latestIsPrimaryTab by rememberUpdatedState(isPrimaryTab)
+        val latestDestination by rememberUpdatedState(currentDestination)
+
+        LaunchedEffect(currentDestination, primaryTabs) {
             if (isPrimaryTab) {
                 val targetPageIndex = primaryTabs.indexOf(currentDestination)
                 if (targetPageIndex >= 0 && targetPageIndex != pagerState.currentPage) {
@@ -1135,9 +1139,9 @@ fun MainContent(
 
         LaunchedEffect(pagerState) {
             snapshotFlow { pagerState.settledPage }.collect { settledPage ->
-                if (isPrimaryTab) {
-                    val targetDest = primaryTabs.getOrNull(settledPage)
-                    if (targetDest != null && targetDest != currentDestination) {
+                if (latestIsPrimaryTab) {
+                    val targetDest = latestPrimaryTabs.getOrNull(settledPage)
+                    if (targetDest != null && targetDest != latestDestination) {
                         viewModel.navigateTo(targetDest)
                     }
                 }
@@ -1245,6 +1249,61 @@ fun MainContent(
                             onDismissContinueWatching = { uri ->
                                 viewModel.dismissContinueWatching(uri)
                             }
+                        )
+                    }
+
+                    AppDestination.DISCOVER -> {
+                        DiscoverScreen(
+                            localVideos = localVideos,
+                            localAudio = localAudio,
+                            favorites = favorites,
+                            playlists = playlists,
+                            history = history,
+                            bookmarks = bookmarks,
+                            curatedStreams = viewModel.repository.getCuratedStreams(),
+                            iptvChannels = iptvChannels,
+                            topNavClearance = topNavClearance,
+                            bottomNavClearance = contentBottomClearance,
+                            onPlayQueue = { queue, idx, sourceType, sourceLabel, startPos ->
+                                val target = queue.getOrNull(idx) ?: return@DiscoverScreen
+                                viewModel.playMedia(
+                                    uri = target.uri,
+                                    title = target.title,
+                                    startPosMs = startPos,
+                                    isStream = target.isStream,
+                                    queue = queue,
+                                    queueIndex = idx,
+                                    knownDurationMs = target.durationMs,
+                                    queueSourceType = sourceType,
+                                    queueSourceLabel = sourceLabel,
+                                    allowSavedResume = startPos > 0L
+                                )
+                            },
+                            onPlayStream = { url, title, headers, drmType, drmKey ->
+                                viewModel.resolveAndPlayStream(
+                                    url = url,
+                                    title = title,
+                                    headers = headers,
+                                    drmLicenseType = drmType,
+                                    drmLicenseKey = drmKey
+                                )
+                            },
+                            onPlayIptvChannel = { channel ->
+                                viewModel.iptv.playChannel(channel)
+                            },
+                            onToggleFavorite = { uri, title, dur, res, isStream ->
+                                viewModel.toggleFavorite(uri, title, dur, res, isStream)
+                            },
+                            onAddToPlaylist = { playlistId, uri, title, dur ->
+                                viewModel.addToPlaylist(playlistId, uri, title, dur)
+                            },
+                            onCreatePlaylist = { name ->
+                                viewModel.createPlaylist(name)
+                            },
+                            onNavigateToLibrary = { viewModel.navigateTo(AppDestination.LIBRARY) },
+                            onNavigateToVault = { viewModel.openVaultTab(0) },
+                            onNavigateToOnline = { viewModel.navigateTo(AppDestination.ONLINE) },
+                            onNavigateToIptv = { viewModel.navigateTo(AppDestination.IPTV) }
                         )
                     }
 
@@ -1449,6 +1508,11 @@ fun MainContent(
                             onClearAllHistory = {
                                 viewModel.clearAllHistory()
                             },
+                            bookmarks = bookmarks,
+                            onDeleteBookmark = { id ->
+                                viewModel.deleteBookmark(id)
+                            },
+                            showBackButton = !isPrimaryTab,
                             requestedTabIndex = vaultTabRequest,
                             onTabRequestConsumed = {
                                 viewModel.consumeVaultTabRequest()
@@ -1492,6 +1556,9 @@ fun MainContent(
                             },
                             onUpdateNavStyle = {
                                 viewModel.updateNavStyle(it)
+                            },
+                            onUpdateSwipeScreenStyle = {
+                                viewModel.updateSwipeScreenStyle(it)
                             },
                             onUpdateNavCompactMode = {
                                 viewModel.updateNavCompactMode(it)
@@ -1696,6 +1763,9 @@ fun MainContent(
                             onUpdateSettings = {
                                 // settings updates if needed
                             },
+                            onSelectSwipeScreenStyle = {
+                                viewModel.updateSwipeScreenStyle(it)
+                            },
                             onBack = {
                                 viewModel.navigateBack()
                             }
@@ -1804,18 +1874,18 @@ fun MainContent(
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-                beyondViewportPageCount = 1
+                beyondViewportPageCount = 1,
+                userScrollEnabled = settings.swipeScreenStyle != SwipeScreenStyle.TAP_ONLY
             ) { page ->
-                val pageOffset = abs((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer {
-                            val progress = 1f - pageOffset.coerceIn(0f, 1f)
-                            scaleX = 0.96f + (0.04f * progress)
-                            scaleY = 0.96f + (0.04f * progress)
-                            alpha = 0.65f + (0.35f * progress)
-                        }
+                        .swipeScreenPageEffect(
+                            style = settings.swipeScreenStyle,
+                            pageOffsetProvider = {
+                                (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                            }
+                        )
                 ) {
                     renderDestination(primaryTabs[page])
                 }
@@ -2184,10 +2254,11 @@ internal fun navigationTransitionOrder(
     if (tabIndex >= 0) return tabIndex
     return when (destination) {
         AppDestination.HOME -> 0
-        AppDestination.LIBRARY -> 1
-        AppDestination.ONLINE -> 2
-        AppDestination.IPTV -> 3
-        AppDestination.PLAYLISTS -> 10
+        AppDestination.DISCOVER -> 1
+        AppDestination.LIBRARY -> 2
+        AppDestination.PLAYLISTS -> 3
+        AppDestination.ONLINE -> 4
+        AppDestination.IPTV -> 5
         AppDestination.SETTINGS -> 20
         AppDestination.NAV_BAR_STYLE -> 21
         AppDestination.COLOR_THEME -> 22

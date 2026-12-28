@@ -82,8 +82,10 @@ class ExampleRobolectricTest {
         assertEquals(AppThemeMode.SYSTEM, defaults.themeMode)
         assertEquals(StreamBufferMode.BALANCED, defaults.streamBufferMode)
         assertEquals(SubtitleFontOption.ARCHIVO_BLACK.id, defaults.subtitleFont)
-        assertEquals(listOf("HOME", "LIBRARY", "ONLINE", "IPTV"), DEFAULT_NAV_ORDER)
+        assertEquals(listOf("HOME", "DISCOVER", "LIBRARY", "PLAYLISTS", "ONLINE", "IPTV"), DEFAULT_NAV_ORDER)
         assertEquals(18, NavigationStyle.entries.size)
+        assertEquals(14, com.example.data.preferences.SwipeScreenStyle.entries.size)
+        assertEquals(com.example.data.preferences.SwipeScreenStyle.DEPTH_ZOOM, defaults.swipeScreenStyle)
         NavigationStyle.entries.forEach { style ->
             assertTrue(com.example.ui.components.prismNavClearance(style, false, true).value >= 56f)
         }
@@ -241,8 +243,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 145)
-        assertEquals("4.0.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 147)
+        assertEquals("4.2.0", BuildConfig.VERSION_NAME)
         assertEquals("4K UHD", com.example.ui.screens.extractChannelQualityBadge("Cinema 4K Live"))
         assertEquals("FHD", com.example.ui.screens.extractChannelQualityBadge("Sports 1080p Stream"))
         assertEquals("HD", com.example.ui.screens.extractChannelQualityBadge("World News HD"))

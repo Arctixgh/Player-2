@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,6 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.preferences.PlayerSettings
+import com.example.data.preferences.SwipeScreenStyle
 import com.example.ui.components.PrismBadge
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
@@ -58,13 +61,13 @@ fun CustomThemeBuilderScreen(
     settings: PlayerSettings,
     onSelectTheme: (PrismColorTheme) -> Unit,
     onUpdateSettings: (PlayerSettings) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSelectSwipeScreenStyle: (SwipeScreenStyle) -> Unit = {}
 ) {
     BackHandler { onBack() }
 
     val colors = PrismTheme.colors
     var selectedPresetId by rememberSaveable { mutableStateOf(selectedTheme.id) }
-    var customBouncySpring by rememberSaveable { mutableStateOf(true) }
 
     val presets = listOf(
         PrismColorTheme.PrismPlayBrand,
@@ -340,27 +343,25 @@ fun CustomThemeBuilderScreen(
                         }
 
                         Text(
-                            text = "Customize touch responsiveness, spring bounce physics, and edge swipe resistance across primary tabs.",
+                            text = "Active mode: ${settings.swipeScreenStyle.label} — ${settings.swipeScreenStyle.description}",
                             color = colors.textSecondary,
                             style = MaterialTheme.typography.bodySmall
                         )
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            PrismChip(
-                                label = "Bouncy Spring",
-                                selected = customBouncySpring,
-                                onClick = { customBouncySpring = true },
-                                modifier = Modifier.testTag("chip_bouncy_spring")
-                            )
-                            PrismChip(
-                                label = "Smooth Damped",
-                                selected = !customBouncySpring,
-                                onClick = { customBouncySpring = false },
-                                modifier = Modifier.testTag("chip_smooth_damped")
-                            )
+                            SwipeScreenStyle.entries.forEach { style ->
+                                PrismChip(
+                                    label = style.label,
+                                    selected = settings.swipeScreenStyle == style,
+                                    onClick = { onSelectSwipeScreenStyle(style) },
+                                    modifier = Modifier.testTag("studio_swipe_style_${style.name.lowercase()}")
+                                )
+                            }
                         }
                     }
                 }

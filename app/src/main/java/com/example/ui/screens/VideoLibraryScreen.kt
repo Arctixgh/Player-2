@@ -21,6 +21,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +43,8 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -71,6 +74,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -80,6 +85,7 @@ import androidx.compose.ui.res.vectorResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -91,6 +97,8 @@ import com.example.data.model.MediaItemModel
 import com.example.data.model.PlaylistEntity
 import com.example.data.model.WatchHistoryEntity
 import com.example.player.QueueSourceType
+import com.example.player.formatDuration
+import com.example.ui.components.PrismBadge
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
 import com.example.ui.components.PrismCard
@@ -103,6 +111,7 @@ import com.example.ui.components.PrismPopupMenu
 import com.example.ui.components.PrismSearchField
 import com.example.ui.components.PrismSegmentedControl
 import com.example.ui.components.PrismTopBar
+import com.example.ui.components.VideoThumbnailPreview
 import com.example.ui.components.rememberPrismShimmerBrush
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
@@ -1069,6 +1078,321 @@ fun VideoLibraryScreen(
                                             },
                                             modifier = Modifier.testTag("library_list_item_${index}")
                                         )
+                                    }
+                                }
+
+                                LibraryViewMode.CAROUSEL -> {
+                                    item(
+                                        key = "library_carousel_deck",
+                                        span = { GridItemSpan(maxLineSpan) },
+                                        contentType = { "library_carousel_deck" }
+                                    ) {
+                                        val deckPagerState = rememberPagerState(
+                                            initialPage = 0
+                                        ) { filteredItems.size }
+
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("library_carousel_deck"),
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            HorizontalPager(
+                                                state = deckPagerState,
+                                                contentPadding = PaddingValues(horizontal = 24.dp),
+                                                pageSpacing = 14.dp,
+                                                beyondViewportPageCount = 1,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) { pageIndex ->
+                                                val item = filteredItems[pageIndex]
+                                                val isFav = item.uri in favoriteUris
+                                                val entry = historyByUri[item.uri]
+                                                val effectiveDur = maxOf(item.durationMs, entry?.durationMs ?: 0L)
+                                                val progress = when {
+                                                    entry == null -> null
+                                                    entry.isCompleted -> 1f
+                                                    effectiveDur > 0L -> (entry.lastPositionMs.toFloat() / effectiveDur.toFloat()).coerceIn(0f, 1f)
+                                                    else -> entry.progressPercent
+                                                }
+                                                PrismCard(
+                                                    shape = RoundedCornerShape(20.dp),
+                                                    borderColor = colors.accent.copy(alpha = 0.35f),
+                                                    onClick = {
+                                                        val (srcType, srcLabel) = resolveSourceContext()
+                                                        launchPlayback(filteredItems, pageIndex, srcType, srcLabel)
+                                                    },
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .graphicsLayer {
+                                                            val offset = abs(
+                                                                (deckPagerState.currentPage - pageIndex) +
+                                                                    deckPagerState.currentPageOffsetFraction
+                                                            ).coerceIn(0f, 1f)
+                                                            val scale = 0.93f + (0.07f * (1f - offset))
+                                                            scaleX = scale
+                                                            scaleY = scale
+                                                            alpha = 0.72f + (0.28f * (1f - offset))
+                                                        }
+                                                        .testTag("library_carousel_item_${pageIndex}")
+                                                ) {
+                                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .height(210.dp)
+                                                                .background(colors.surfaceSubtle)
+                                                        ) {
+                                                            VideoThumbnailPreview(
+                                                                uriString = item.uri,
+                                                                isStream = false,
+                                                                isAudio = item.isAudio,
+                                                                modifier = Modifier.fillMaxSize()
+                                                            )
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .fillMaxSize()
+                                                                    .background(
+                                                                        Brush.verticalGradient(
+                                                                            colors = listOf(
+                                                                                colors.background.copy(alpha = 0.08f),
+                                                                                colors.background.copy(alpha = 0.88f)
+                                                                            )
+                                                                        )
+                                                                    )
+                                                            )
+                                                            Row(
+                                                                modifier = Modifier
+                                                                    .align(Alignment.TopStart)
+                                                                    .padding(12.dp),
+                                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                            ) {
+                                                                PrismBadge(
+                                                                    text = "${pageIndex + 1} / ${filteredItems.size}",
+                                                                    color = colors.accent,
+                                                                    containerColor = colors.background.copy(alpha = 0.82f)
+                                                                )
+                                                                if (item.format.isNotBlank()) {
+                                                                    PrismBadge(
+                                                                        text = item.format,
+                                                                        color = colors.textPrimary,
+                                                                        containerColor = colors.background.copy(alpha = 0.82f)
+                                                                    )
+                                                                }
+                                                            }
+                                                            if (item.durationMs > 0L) {
+                                                                PrismBadge(
+                                                                    text = formatDuration(item.durationMs),
+                                                                    color = colors.textPrimary,
+                                                                    containerColor = colors.background.copy(alpha = 0.82f),
+                                                                    modifier = Modifier
+                                                                        .align(Alignment.BottomEnd)
+                                                                        .padding(12.dp)
+                                                                )
+                                                            }
+                                                            Column(
+                                                                modifier = Modifier
+                                                                    .align(Alignment.BottomStart)
+                                                                    .padding(start = 14.dp, end = 86.dp, bottom = 12.dp)
+                                                            ) {
+                                                                Text(
+                                                                    text = item.title,
+                                                                    color = colors.textPrimary,
+                                                                    fontFamily = OutfitFontFamily,
+                                                                    fontSize = 17.sp,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    maxLines = 2,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                                val folderLine = listOfNotNull(
+                                                                    item.folderName?.takeIf { it.isNotBlank() },
+                                                                    item.resolution?.takeIf { it.isNotBlank() },
+                                                                    formatLibraryFileSize(item.sizeBytes).takeIf { it.isNotBlank() }
+                                                                ).joinToString(" · ")
+                                                                if (folderLine.isNotBlank()) {
+                                                                    Text(
+                                                                        text = folderLine,
+                                                                        color = colors.textSecondary,
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                        if (progress != null) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .height(3.dp)
+                                                                    .background(colors.surfaceSubtle)
+                                                            ) {
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth(progress)
+                                                                        .height(3.dp)
+                                                                        .background(colors.accent)
+                                                                )
+                                                            }
+                                                        }
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                        ) {
+                                                            PrismButton(
+                                                                text = if (entry != null && !entry.isCompleted && entry.lastPositionMs > 0L) "Resume" else "Play",
+                                                                icon = Icons.Default.PlayArrow,
+                                                                onClick = {
+                                                                    val (srcType, srcLabel) = resolveSourceContext()
+                                                                    launchPlayback(filteredItems, pageIndex, srcType, srcLabel)
+                                                                },
+                                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                                                            )
+                                                            Spacer(modifier = Modifier.weight(1f))
+                                                            PrismIconButton(
+                                                                icon = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                                                contentDescription = if (isFav) "Remove favorite" else "Add favorite",
+                                                                onClick = { onToggleFavorite(item) },
+                                                                size = 48.dp,
+                                                                contentColor = if (isFav) colors.danger else colors.textSecondary
+                                                            )
+                                                            PrismIconButton(
+                                                                icon = ImageVector.vectorResource(R.drawable.ic_m_playlist_add),
+                                                                contentDescription = "Add to playlist",
+                                                                size = 48.dp,
+                                                                onClick = { playlistTargetMedia = item }
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = "Swipe deck cards horizontally to browse queue (${deckPagerState.currentPage + 1} of ${filteredItems.size})",
+                                                color = colors.textSecondary,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                LibraryViewMode.TIMELINE -> {
+                                    val timelineGroups = buildLibraryTimelineGroups(filteredItems)
+                                    val indexByUri = filteredItems.withIndex().associate { it.value.uri to it.index }
+                                    timelineGroups.forEach { group ->
+                                        item(
+                                            key = "timeline_header_${group.title}",
+                                            span = { GridItemSpan(maxLineSpan) },
+                                            contentType = { "timeline_header" }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 6.dp, bottom = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    text = group.title,
+                                                    color = colors.textPrimary,
+                                                    fontFamily = OutfitFontFamily,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 15.sp
+                                                )
+                                                PrismBadge(
+                                                    text = "${group.items.size}",
+                                                    color = colors.accent,
+                                                    containerColor = colors.accentSoft
+                                                )
+                                            }
+                                        }
+
+                                        itemsIndexed(
+                                            items = group.items,
+                                            key = { _, item -> "timeline_${group.title}_${item.uri}" },
+                                            contentType = { _, item -> if (item.isAudio) "timeline_audio" else "timeline_video" }
+                                        ) { _, item ->
+                                            val index = indexByUri[item.uri] ?: 0
+                                            val isFav = item.uri in favoriteUris
+                                            val entry = historyByUri[item.uri]
+                                            val effectiveDur = maxOf(item.durationMs, entry?.durationMs ?: 0L)
+                                            val progress = when {
+                                                entry == null -> null
+                                                entry.isCompleted -> 1f
+                                                effectiveDur > 0L -> (entry.lastPositionMs.toFloat() / effectiveDur.toFloat()).coerceIn(0f, 1f)
+                                                else -> entry.progressPercent
+                                            }
+                                            var menuOpen by remember(item.uri) { mutableStateOf(false) }
+                                            val metaParts = listOfNotNull(
+                                                item.folderName?.takeIf { it.isNotBlank() },
+                                                item.format.takeIf { it.isNotBlank() },
+                                                formatLibraryFileSize(item.sizeBytes).takeIf { it.isNotBlank() }
+                                            )
+                                            PrismMediaListRow(
+                                                title = item.title,
+                                                subtitle = metaParts.joinToString(" • "),
+                                                uriString = item.uri,
+                                                durationMs = item.durationMs,
+                                                isStream = false,
+                                                isAudio = item.isAudio,
+                                                progressFraction = progress,
+                                                isFavorite = isFav,
+                                                isSelectionMode = isSelectionMode,
+                                                isSelected = item.uri in selectedUris,
+                                                onLongClick = { enterSelectionWith(item.uri) },
+                                                onFavoriteClick = { onToggleFavorite(item) },
+                                                onMoreClick = { menuOpen = true },
+                                                trailing = {
+                                                    MediaItemOverflowMenu(
+                                                        expanded = menuOpen,
+                                                        onDismiss = { menuOpen = false },
+                                                        isFavorite = isFav,
+                                                        canResume = entry != null && !entry.isCompleted && entry.lastPositionMs > 0L,
+                                                        onPlayNow = {
+                                                            menuOpen = false
+                                                            val (srcType, srcLabel) = resolveSourceContext()
+                                                            launchPlayback(filteredItems, index, srcType, srcLabel, explicitStartPosMs = 0L)
+                                                        },
+                                                        onResume = {
+                                                            menuOpen = false
+                                                            val (srcType, srcLabel) = resolveSourceContext()
+                                                            launchPlayback(filteredItems, index, srcType, srcLabel)
+                                                        },
+                                                        onAddToPlaylist = {
+                                                            menuOpen = false
+                                                            playlistTargetMedia = item
+                                                        },
+                                                        onToggleFavorite = {
+                                                            menuOpen = false
+                                                            onToggleFavorite(item)
+                                                        },
+                                                        onShare = {
+                                                            menuOpen = false
+                                                            launchShareMediaChooser(context, listOf(item))
+                                                        },
+                                                        onSelect = {
+                                                            menuOpen = false
+                                                            enterSelectionWith(item.uri)
+                                                        },
+                                                        onDelete = {
+                                                            menuOpen = false
+                                                            requestDeleteItems(listOf(item))
+                                                        }
+                                                    )
+                                                },
+                                                onClick = {
+                                                    if (isSelectionMode) {
+                                                        toggleSelection(item.uri)
+                                                    } else {
+                                                        val (srcType, srcLabel) = resolveSourceContext()
+                                                        launchPlayback(filteredItems, index, srcType, srcLabel)
+                                                    }
+                                                },
+                                                modifier = Modifier.testTag("library_timeline_item_${index}")
+                                            )
+                                        }
                                     }
                                 }
                             }

@@ -64,6 +64,35 @@ enum class NavigationPosition(val label: String) {
     TOP("Top")
 }
 
+enum class SwipeScreenStyle(val label: String, val description: String) {
+    DEPTH_ZOOM("Depth Zoom", "Subtle scale-down and smooth alpha crossfade"),
+    SMOOTH_SLIDE("Clean Slide", "Crisp 1:1 edge-to-edge slide with zero distortion"),
+    CUBE_3D("3D Cube", "Perspective 3D cube rotation along the shared screen edge"),
+    CARD_STACK("Card Stack", "Incoming screen glides over a gently dimmed receding card"),
+    PARALLAX_FADE("Cinema Parallax", "Soft horizontal parallax drift with deep focus fade"),
+    TILT_CAROUSEL("Tilt Carousel", "Curved cover-flow tilt with radial perspective depth"),
+    VERTICAL_LIFT("Vertical Lift", "Graceful upward lift arc as you swipe across tabs"),
+    ACCORDION_FOLD("Accordion Fold", "Hinged horizontal fold compressing along the border"),
+    FLIP_3D("3D Flip", "Dynamic mid-axis perspective flip with clean fade"),
+    ROTATING_WHEEL("Dial Wheel", "Curved rotary wheel arc with smooth radial tilt"),
+    BOOK_PAGE_CURL("Page Turn", "Book-like edge-hinged page flip with ambient depth"),
+    GLIDE_CROSSFADE("Cinema Dissolve", "Seamless optical dissolve with subtle zoom focus"),
+    ZOOM_OUT_DECK("Gallery Deck", "Pull-back gallery card framing during horizontal drag"),
+    TAP_ONLY("Tap Only (Locked)", "Disable horizontal swiping; switch tabs via navigation bar");
+
+    companion object {
+        val default: SwipeScreenStyle = DEPTH_ZOOM
+
+        fun fromNameOrNull(name: String?): SwipeScreenStyle? {
+            val normalized = name?.trim()
+            if (normalized.isNullOrEmpty()) return null
+            return entries.firstOrNull { it.name.equals(normalized, ignoreCase = true) }
+        }
+
+        fun fromName(name: String?): SwipeScreenStyle = fromNameOrNull(name) ?: default
+    }
+}
+
 enum class StreamBufferMode(
     val label: String,
     val shortLabel: String,
@@ -151,7 +180,7 @@ enum class StreamingQualityLimit(
     )
 }
 
-val DEFAULT_NAV_ORDER = listOf("HOME", "LIBRARY", "ONLINE", "IPTV")
+val DEFAULT_NAV_ORDER = listOf("HOME", "DISCOVER", "LIBRARY", "PLAYLISTS", "ONLINE", "IPTV")
 
 data class PlayerSettings(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
@@ -181,6 +210,7 @@ data class PlayerSettings(
     val subtitleBackgroundOpacity: Int = -1,
     // Customizable Floating Navigation Preferences
     val navStyle: NavigationStyle = NavigationStyle.FLOATING_PILL,
+    val swipeScreenStyle: SwipeScreenStyle = SwipeScreenStyle.DEPTH_ZOOM,
     val navPosition: NavigationPosition = NavigationPosition.BOTTOM,
     val navCompactMode: Boolean = false,
     val navShowLabels: Boolean = true,
@@ -450,6 +480,7 @@ class PlayerPreferences(private val context: Context) {
         private val KEY_SUB_BG_OPACITY = intPreferencesKey("subtitle_bg_opacity")
 
         private val KEY_NAV_STYLE = stringPreferencesKey("nav_style")
+        private val KEY_SWIPE_SCREEN_STYLE = stringPreferencesKey("swipe_screen_style")
         private val KEY_NAV_POSITION = stringPreferencesKey("nav_position")
         private val KEY_NAV_COMPACT = booleanPreferencesKey("nav_compact_mode")
         private val KEY_NAV_SHOW_LABELS = booleanPreferencesKey("nav_show_labels")
@@ -546,6 +577,7 @@ class PlayerPreferences(private val context: Context) {
         private const val SNAP_SUB_WEIGHT = "subtitle_font_weight"
         private const val SNAP_SUB_BG_OPACITY = "subtitle_bg_opacity"
         private const val SNAP_NAV_STYLE = "nav_style"
+        private const val SNAP_SWIPE_SCREEN_STYLE = "swipe_screen_style"
         private const val SNAP_NAV_POSITION = "nav_position"
         private const val SNAP_NAV_COMPACT = "nav_compact_mode"
         private const val SNAP_NAV_SHOW_LABELS = "nav_show_labels"
@@ -682,6 +714,7 @@ class PlayerPreferences(private val context: Context) {
             .putString(SNAP_SUB_WEIGHT, settings.subtitleFontWeight)
             .putInt(SNAP_SUB_BG_OPACITY, settings.subtitleBackgroundOpacity)
             .putString(SNAP_NAV_STYLE, settings.navStyle.name)
+            .putString(SNAP_SWIPE_SCREEN_STYLE, settings.swipeScreenStyle.name)
             .putString(SNAP_NAV_POSITION, settings.navPosition.name)
             .putBoolean(SNAP_NAV_COMPACT, settings.navCompactMode)
             .putBoolean(SNAP_NAV_SHOW_LABELS, settings.navShowLabels)
@@ -837,6 +870,7 @@ class PlayerPreferences(private val context: Context) {
             ?: StreamingQualityLimit.CAP_480P
         val styleName = startupSnapshotPrefs.getString(SNAP_NAV_STYLE, null)
         val navStyle = NavigationStyle.entries.firstOrNull { it.name == styleName } ?: NavigationStyle.FLOATING_PILL
+        val swipeScreenStyle = SwipeScreenStyle.fromName(startupSnapshotPrefs.getString(SNAP_SWIPE_SCREEN_STYLE, null))
         val posName = startupSnapshotPrefs.getString(SNAP_NAV_POSITION, null)
         val navPos = NavigationPosition.entries.firstOrNull { it.name == posName } ?: NavigationPosition.BOTTOM
 
@@ -867,6 +901,7 @@ class PlayerPreferences(private val context: Context) {
             subtitleFontWeight = startupSnapshotPrefs.getString(SNAP_SUB_WEIGHT, null) ?: "DEFAULT",
             subtitleBackgroundOpacity = startupSnapshotPrefs.getInt(SNAP_SUB_BG_OPACITY, -1),
             navStyle = navStyle,
+            swipeScreenStyle = swipeScreenStyle,
             navPosition = navPos,
             navCompactMode = startupSnapshotPrefs.getBoolean(SNAP_NAV_COMPACT, false),
             navShowLabels = startupSnapshotPrefs.getBoolean(SNAP_NAV_SHOW_LABELS, true),
@@ -979,6 +1014,7 @@ class PlayerPreferences(private val context: Context) {
 
         val styleName = prefs[KEY_NAV_STYLE]
         val navStyle = NavigationStyle.entries.firstOrNull { it.name == styleName } ?: NavigationStyle.FLOATING_PILL
+        val swipeScreenStyle = SwipeScreenStyle.fromName(prefs[KEY_SWIPE_SCREEN_STYLE])
 
         val posName = prefs[KEY_NAV_POSITION]
         val navPos = NavigationPosition.entries.firstOrNull { it.name == posName } ?: NavigationPosition.BOTTOM
@@ -1029,6 +1065,7 @@ class PlayerPreferences(private val context: Context) {
             subtitleFontWeight = prefs[KEY_SUB_WEIGHT] ?: "DEFAULT",
             subtitleBackgroundOpacity = prefs[KEY_SUB_BG_OPACITY] ?: -1,
             navStyle = navStyle,
+            swipeScreenStyle = swipeScreenStyle,
             navPosition = navPos,
             navCompactMode = prefs[KEY_NAV_COMPACT] ?: false,
             navShowLabels = prefs[KEY_NAV_SHOW_LABELS] ?: true,
@@ -1470,6 +1507,11 @@ class PlayerPreferences(private val context: Context) {
         appContext.dataStore.edit { it[KEY_NAV_STYLE] = style.name }
     }
 
+    suspend fun updateSwipeScreenStyle(style: SwipeScreenStyle) {
+        startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_SWIPE_SCREEN_STYLE, style.name).apply()
+        appContext.dataStore.edit { it[KEY_SWIPE_SCREEN_STYLE] = style.name }
+    }
+
     suspend fun updateNavPosition(position: NavigationPosition) {
         startupSnapshotPrefs.edit().putBoolean(SNAP_HAS_SNAPSHOT, true).putString(SNAP_NAV_POSITION, position.name).apply()
         appContext.dataStore.edit { it[KEY_NAV_POSITION] = position.name }
@@ -1594,6 +1636,7 @@ class PlayerPreferences(private val context: Context) {
             prefs[KEY_SUB_WEIGHT] = safeSubWeight
             prefs[KEY_SUB_BG_OPACITY] = safeSubOpacity
             prefs[KEY_NAV_STYLE] = imported.navStyle.name
+            prefs[KEY_SWIPE_SCREEN_STYLE] = imported.swipeScreenStyle.name
             prefs[KEY_NAV_POSITION] = imported.navPosition.name
             prefs[KEY_NAV_COMPACT] = imported.navCompactMode
             prefs[KEY_NAV_SHOW_LABELS] = imported.navShowLabels
@@ -2053,6 +2096,7 @@ class PlayerPreferences(private val context: Context) {
                 colorTheme = current.colorTheme,
                 visualStyle = current.visualStyle,
                 navStyle = current.navStyle,
+                swipeScreenStyle = current.swipeScreenStyle,
                 navPosition = current.navPosition,
                 navCompactMode = current.navCompactMode,
                 navShowLabels = current.navShowLabels,

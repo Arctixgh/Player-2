@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,12 +45,15 @@ import com.example.cast.CastDisconnectBehavior
 import com.example.cast.CastPlaybackUiState
 import com.example.cast.CastProtocolPreference
 import com.example.data.preferences.PlayerSettings
+import com.example.data.preferences.SwipeScreenStyle
 import com.example.diagnostics.DiagnosticsShareHelper
 import com.example.ui.components.ALL_PRISM_NAV_ITEMS
 import com.example.ui.components.PrismBadge
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
+import com.example.ui.components.PrismCard
 import com.example.ui.components.PrismDivider
+import com.example.ui.components.SwipeScreenMiniPreviewGraphic
 import com.example.ui.components.settingJumpHighlight
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.PrismTheme
@@ -70,7 +75,7 @@ internal enum class SettingsPage(
     APPEARANCE_NAV(
         id = "appearance_nav",
         title = "Navigation Bar & Tabs",
-        subtitle = "Bar style, compact density & tab sequence"
+        subtitle = "Bar style, swappable screen motion & tab sequence"
     ),
     CASTING(
         id = "casting",
@@ -97,7 +102,8 @@ internal fun LazyListScope.settingsNavigationSubPage(
     onUpdateNavCompactMode: (Boolean) -> Unit,
     onUpdateNavShowLabels: (Boolean) -> Unit,
     onMoveNavItem: (String, Int) -> Unit,
-    onToggleNavItemVisibility: (String) -> Unit
+    onToggleNavItemVisibility: (String) -> Unit,
+    onUpdateSwipeScreenStyle: (SwipeScreenStyle) -> Unit = {}
 ) {
     item(key = "subpage_nav_bar") {
         val colors = PrismTheme.colors
@@ -273,6 +279,121 @@ internal fun LazyListScope.settingsNavigationSubPage(
                                         onClick = { onToggleNavItemVisibility(id) }
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    item(key = "subpage_swipe_screen_styles") {
+        val colors = PrismTheme.colors
+        val styleRows = remember { SwipeScreenStyle.entries.chunked(2) }
+        Spacer(modifier = Modifier.height(6.dp))
+        SettingsGroup(title = "Swappable Screen Transitions") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .settingJumpHighlight(
+                        targetId = "settings_swipe_screen_style_section",
+                        accentColor = colors.accent,
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                    .padding(14.dp)
+                    .testTag("settings_swipe_screen_style_section"),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Swipe Screen Mode: ${settings.swipeScreenStyle.label}",
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = settings.swipeScreenStyle.description,
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    PrismBadge(text = "${SwipeScreenStyle.entries.size} TYPES")
+                }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    styleRows.forEach { rowStyles ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowStyles.forEach { style ->
+                                val selected = settings.swipeScreenStyle == style
+                                PrismCard(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 96.dp)
+                                        .testTag("swipe_screen_card_${style.name.lowercase()}"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    containerColor = if (selected) colors.accentSoft else colors.surfaceSubtle,
+                                    borderColor = if (selected) colors.accent else colors.borderSubtle,
+                                    onClick = { onUpdateSwipeScreenStyle(style) }
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        SwipeScreenMiniPreviewGraphic(
+                                            style = style,
+                                            selected = selected
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = style.label,
+                                                    color = if (selected) colors.accent else colors.textPrimary,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = style.description,
+                                                    color = colors.textSecondary,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            if (selected) {
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Icon(
+                                                    imageVector = Icons.Default.CheckCircle,
+                                                    contentDescription = "Selected",
+                                                    tint = colors.accent,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (rowStyles.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }

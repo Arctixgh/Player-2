@@ -93,7 +93,9 @@ data class PrismNavItem(
 
 val ALL_PRISM_NAV_ITEMS = listOf(
     PrismNavItem("HOME", AppDestination.HOME, "Home", com.example.R.drawable.ic_m_home, com.example.R.drawable.ic_m_home_outlined, canHide = false),
+    PrismNavItem("DISCOVER", AppDestination.DISCOVER, "Discover", com.example.R.drawable.ic_m_explore, com.example.R.drawable.ic_m_explore_outlined),
     PrismNavItem("LIBRARY", AppDestination.LIBRARY, "Library", com.example.R.drawable.ic_m_video_library, com.example.R.drawable.ic_m_video_library_outlined),
+    PrismNavItem("PLAYLISTS", AppDestination.PLAYLISTS, "Vault", com.example.R.drawable.ic_m_queue_music, com.example.R.drawable.ic_m_queue_music_outlined),
     PrismNavItem("ONLINE", AppDestination.ONLINE, "Stream", com.example.R.drawable.ic_m_public, com.example.R.drawable.ic_m_public_outlined),
     PrismNavItem("IPTV", AppDestination.IPTV, "IPTV", com.example.R.drawable.ic_m_live_tv, com.example.R.drawable.ic_m_live_tv_outlined)
 )

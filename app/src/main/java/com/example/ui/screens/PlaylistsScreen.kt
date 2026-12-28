@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,11 +36,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +57,7 @@ import com.example.data.model.FavoriteVideoEntity
 import com.example.data.model.MediaItemModel
 import com.example.data.model.PlaylistEntity
 import com.example.data.model.PlaylistItemEntity
+import com.example.data.model.StreamBookmarkEntity
 import com.example.data.model.WatchHistoryEntity
 import com.example.player.QueueSourceType
 import com.example.player.formatDuration
@@ -73,11 +79,13 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PrismTheme
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 
 private enum class VaultTab(val label: String) {
     PLAYLISTS("Playlists"),
     FAVORITES("Favorites"),
-    HISTORY("History")
+    HISTORY("History"),
+    BOOKMARKS("Bookmarks")
 }
 
 @Composable
@@ -98,6 +106,9 @@ fun PlaylistsScreen(
     onToggleFavorite: (String, String, Long, String, Boolean) -> Unit,
     onDeleteHistoryItem: (String) -> Unit,
     onClearAllHistory: () -> Unit,
+    bookmarks: List<StreamBookmarkEntity> = emptyList(),
+    onDeleteBookmark: (Long) -> Unit = {},
+    showBackButton: Boolean = true,
     requestedTabIndex: Int? = null,
     onTabRequestConsumed: () -> Unit = {},
     onBack: () -> Unit = {},
@@ -105,6 +116,7 @@ fun PlaylistsScreen(
     onPlayMediaWithSource: ((String, String, Long, Boolean, List<MediaItemModel>, Int, QueueSourceType, String) -> Unit)? = null
 ) {
     val colors = PrismTheme.colors
+    val scope = rememberCoroutineScope()
     var activeTab by remember {
         mutableStateOf(
             requestedTabIndex?.let { VaultTab.entries.getOrNull(it) } ?: VaultTab.PLAYLISTS
@@ -113,13 +125,33 @@ fun PlaylistsScreen(
     var selectedPlaylist by remember { mutableStateOf<PlaylistEntity?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }
+    val vaultPagerState = rememberPagerState(
+        initialPage = VaultTab.entries.indexOf(activeTab).coerceAtLeast(0)
+    ) {
+        VaultTab.entries.size
+    }
 
-    androidx.compose.runtime.LaunchedEffect(requestedTabIndex) {
+    LaunchedEffect(requestedTabIndex) {
         val idx = requestedTabIndex
         if (idx != null && idx in VaultTab.entries.indices) {
             selectedPlaylist = null
             activeTab = VaultTab.entries[idx]
             onTabRequestConsumed()
+        }
+    }
+
+    LaunchedEffect(activeTab) {
+        val idx = VaultTab.entries.indexOf(activeTab)
+        if (idx >= 0 && idx != vaultPagerState.currentPage) {
+            vaultPagerState.animateScrollToPage(idx)
+        }
+    }
+
+    LaunchedEffect(vaultPagerState) {
+        snapshotFlow { vaultPagerState.settledPage }.collect { page ->
+            VaultTab.entries.getOrNull(page)?.let { tab ->
+                if (tab != activeTab) activeTab = tab
+            }
         }
     }
 
@@ -180,20 +212,22 @@ fun PlaylistsScreen(
         val vaultSubtitle = if (isLoadingData && playlists.isEmpty() && favorites.isEmpty() && history.isEmpty()) {
             "Syncing media vault..."
         } else {
-            "${playlists.size} playlists • ${favorites.size} favorites"
+            "${playlists.size} playlists • ${favorites.size} favorites • ${bookmarks.size} bookmarks"
         }
         PrismTopBar(
             title = "Media Vault",
             subtitle = vaultSubtitle,
             applyStatusBarPadding = false,
-            leading = {
-                PrismIconButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    onClick = onBack,
-                    modifier = Modifier.testTag("vault_back_button")
-                )
-            },
+            leading = if (showBackButton) {
+                {
+                    PrismIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        onClick = onBack,
+                        modifier = Modifier.testTag("vault_back_button")
+                    )
+                }
+            } else null,
             actions = {
                 when (activeTab) {
                     VaultTab.PLAYLISTS -> {
@@ -222,7 +256,8 @@ fun PlaylistsScreen(
                         }
                     }
 
-                    VaultTab.FAVORITES -> Unit
+                    VaultTab.FAVORITES,
+                    VaultTab.BOOKMARKS -> Unit
                 }
             }
         )
@@ -232,24 +267,38 @@ fun PlaylistsScreen(
                 items = VaultTab.entries,
                 selectedItem = activeTab,
                 labelProvider = { it.label },
-                onSelect = { activeTab = it },
+                onSelect = { tab ->
+                    activeTab = tab
+                    val idx = VaultTab.entries.indexOf(tab)
+                    if (idx >= 0) {
+                        scope.launch { vaultPagerState.animateScrollToPage(idx) }
+                    }
+                },
                 testTagPrefix = "vault_tab"
             )
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 2.dp,
-                bottom = bottomNavClearance + 24.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            when (activeTab) {
+        HorizontalPager(
+            state = vaultPagerState,
+            beyondViewportPageCount = 1,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("vault_tab_pager")
+        ) { page ->
+            val tabForPage = VaultTab.entries[page]
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 2.dp,
+                    bottom = bottomNavClearance + 24.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                when (tabForPage) {
                 VaultTab.PLAYLISTS -> {
                     if (playlists.isEmpty() && isLoadingData) {
                         items(count = 4, key = { "vault_pl_shimmer_$it" }) { idx ->
@@ -484,7 +533,94 @@ fun PlaylistsScreen(
                         }
                     }
                 }
+
+                VaultTab.BOOKMARKS -> {
+                    if (bookmarks.isEmpty()) {
+                        item {
+                            PrismEmptyState(
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_bookmark),
+                                title = "No Saved Stream Bookmarks",
+                                description = "Bookmark stream URLs in the Stream tab to organize and launch them quickly here."
+                            )
+                        }
+                    } else {
+                        items(
+                            items = bookmarks,
+                            key = { "vault_bookmark_${it.id}" },
+                            contentType = { "vault_bookmark_row" }
+                        ) { bookmark ->
+                            PrismCard(
+                                shape = RoundedCornerShape(14.dp),
+                                onClick = {
+                                    onPlayMedia(
+                                        bookmark.url,
+                                        bookmark.title.ifBlank { bookmark.url },
+                                        0L,
+                                        true,
+                                        emptyList(),
+                                        0
+                                    )
+                                }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(colors.accentSoft),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_bookmark),
+                                            contentDescription = null,
+                                            tint = colors.accent,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = bookmark.title.ifBlank { "Saved Stream" },
+                                            color = colors.textPrimary,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = bookmark.url,
+                                            color = colors.textSecondary,
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .clickable { onDeleteBookmark(bookmark.id) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_delete_outline),
+                                            contentDescription = "Delete bookmark",
+                                            tint = colors.danger,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
+        }
         }
     }
 

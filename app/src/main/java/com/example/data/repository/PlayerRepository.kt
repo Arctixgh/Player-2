@@ -18,6 +18,7 @@ import com.example.data.preferences.PlayerPreferences
 import com.example.data.preferences.PlayerSettings
 import com.example.data.preferences.StreamBufferMode
 import com.example.data.preferences.StreamingQualityLimit
+import com.example.data.preferences.SwipeScreenStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -234,6 +235,7 @@ class PlayerRepository(
 
     // Navigation setting delegates
     suspend fun setNavStyle(style: NavigationStyle) = preferences.updateNavStyle(style)
+    suspend fun setSwipeScreenStyle(style: SwipeScreenStyle) = preferences.updateSwipeScreenStyle(style)
     suspend fun setNavPosition(position: NavigationPosition) = preferences.updateNavPosition(position)
     suspend fun setNavCompactMode(compact: Boolean) = preferences.updateNavCompactMode(compact)
     suspend fun setNavShowLabels(showLabels: Boolean) = preferences.updateNavShowLabels(showLabels)

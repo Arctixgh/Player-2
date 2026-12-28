@@ -68,7 +68,7 @@ class BackupAndIptvLinkRobolectricTest {
             navPosition = NavigationPosition.BOTTOM,
             navCompactMode = true,
             navShowLabels = false,
-            navOrder = listOf("IPTV", "HOME", "LIBRARY", "ONLINE"),
+            navOrder = listOf("IPTV", "HOME", "LIBRARY", "ONLINE", "DISCOVER", "PLAYLISTS"),
             navHiddenItems = setOf("ONLINE")
         )
 
@@ -95,7 +95,7 @@ class BackupAndIptvLinkRobolectricTest {
         assertEquals(NavigationStyle.MINIMAL_UNDERLINE, persisted.navStyle)
         assertTrue(persisted.navCompactMode)
         assertFalse(persisted.navShowLabels)
-        assertEquals(listOf("IPTV", "HOME", "LIBRARY", "ONLINE"), persisted.navOrder)
+        assertEquals(listOf("IPTV", "HOME", "LIBRARY", "ONLINE", "DISCOVER", "PLAYLISTS"), persisted.navOrder)
         assertEquals(setOf("ONLINE"), persisted.navHiddenItems)
         assertEquals(SubtitleFontOption.ANTON.id, persisted.subtitleFont)
 

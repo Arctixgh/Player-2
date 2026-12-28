@@ -39,6 +39,7 @@ import com.example.data.preferences.PlayerSettings
 import com.example.data.preferences.StartupUiHints
 import com.example.data.preferences.StreamBufferMode
 import com.example.data.preferences.StreamingQualityLimit
+import com.example.data.preferences.SwipeScreenStyle
 import com.example.data.repository.PlayerRepository
 import com.example.hasAnyMediaReadPermission
 import com.example.diagnostics.AppLogger
@@ -104,10 +105,11 @@ import com.example.updater.AppUpdateUiState
 
 enum class AppDestination(val id: String, val label: String) {
     HOME("HOME", "Home"),
+    DISCOVER("DISCOVER", "Discover"),
     LIBRARY("LIBRARY", "Library"),
     ONLINE("ONLINE", "Online"),
     IPTV("IPTV", "IPTV"),
-    PLAYLISTS("PLAYLISTS", "Playlists"),
+    PLAYLISTS("PLAYLISTS", "Vault"),
     SETTINGS("SETTINGS", "Settings"),
     COLOR_THEME("COLOR_THEME", "Color Theme"),
     NAV_BAR_STYLE("NAV_BAR_STYLE", "Bar Style"),
@@ -2093,6 +2095,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     // Navigation Customization Settings
     fun updateNavStyle(style: NavigationStyle) = viewModelScope.launch { repository.setNavStyle(style) }
+    fun updateSwipeScreenStyle(style: SwipeScreenStyle) = viewModelScope.launch { repository.setSwipeScreenStyle(style) }
     fun updateNavPosition(pos: NavigationPosition) = viewModelScope.launch { repository.setNavPosition(pos) }
     fun updateNavCompactMode(compact: Boolean) = viewModelScope.launch { repository.setNavCompactMode(compact) }
     fun updateNavShowLabels(showLabels: Boolean) = viewModelScope.launch { repository.setNavShowLabels(showLabels) }

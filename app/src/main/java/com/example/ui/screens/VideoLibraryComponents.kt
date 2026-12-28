@@ -8,7 +8,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -88,8 +90,47 @@ import com.example.ui.theme.PrismTheme
 
 internal enum class LibraryViewMode(val label: String) {
     GRID("Grid"),
+    CAROUSEL("Deck"),
     FOLDERS("Folders"),
-    LIST("List")
+    LIST("List"),
+    TIMELINE("Timeline")
+}
+
+internal data class LibraryTimelineGroup(
+    val title: String,
+    val items: List<MediaItemModel>
+)
+
+internal fun buildLibraryTimelineGroups(
+    items: List<MediaItemModel>,
+    nowEpochSec: Long = System.currentTimeMillis() / 1000L
+): List<LibraryTimelineGroup> {
+    if (items.isEmpty()) return emptyList()
+    val daySec = 86_400L
+    val weekSec = 7L * daySec
+    val monthSec = 30L * daySec
+
+    val today = mutableListOf<MediaItemModel>()
+    val thisWeek = mutableListOf<MediaItemModel>()
+    val thisMonth = mutableListOf<MediaItemModel>()
+    val earlier = mutableListOf<MediaItemModel>()
+
+    items.forEach { item ->
+        val age = (nowEpochSec - item.dateAddedSec).coerceAtLeast(0L)
+        when {
+            item.dateAddedSec > 0L && age <= daySec -> today += item
+            item.dateAddedSec > 0L && age <= weekSec -> thisWeek += item
+            item.dateAddedSec > 0L && age <= monthSec -> thisMonth += item
+            else -> earlier += item
+        }
+    }
+
+    return buildList {
+        if (today.isNotEmpty()) add(LibraryTimelineGroup("Today", today))
+        if (thisWeek.isNotEmpty()) add(LibraryTimelineGroup("This Week", thisWeek))
+        if (thisMonth.isNotEmpty()) add(LibraryTimelineGroup("This Month", thisMonth))
+        if (earlier.isNotEmpty()) add(LibraryTimelineGroup("Earlier", earlier))
+    }
 }
 
 internal enum class LibrarySortOption(val label: String) {
@@ -139,6 +180,7 @@ internal data class LibraryContinueSuggestion(
 )
 
 internal fun computeLibraryGridColumns(widthDp: Dp, viewMode: LibraryViewMode): Int = when (viewMode) {
+    LibraryViewMode.CAROUSEL, LibraryViewMode.TIMELINE -> 1
     LibraryViewMode.LIST -> if (widthDp >= 600.dp) 2 else 1
     LibraryViewMode.FOLDERS -> when {
         widthDp >= 960.dp -> 4
@@ -310,7 +352,9 @@ internal fun LibraryViewModeToggle(
         border = androidx.compose.foundation.BorderStroke(1.dp, colors.borderSubtle)
     ) {
         Row(
-            modifier = Modifier.padding(3.dp),
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -318,13 +362,17 @@ internal fun LibraryViewModeToggle(
                 val selected = mode == selectedMode
                 val iconRes = when (mode) {
                     LibraryViewMode.GRID -> R.drawable.ic_m_grid_view
+                    LibraryViewMode.CAROUSEL -> R.drawable.ic_m_view_carousel
                     LibraryViewMode.FOLDERS -> R.drawable.ic_m_folder
                     LibraryViewMode.LIST -> R.drawable.ic_m_view_list
+                    LibraryViewMode.TIMELINE -> R.drawable.ic_m_view_timeline
                 }
                 val tag = when (mode) {
                     LibraryViewMode.GRID -> "library_view_grid"
+                    LibraryViewMode.CAROUSEL -> "library_view_carousel"
                     LibraryViewMode.FOLDERS -> "library_view_folders"
                     LibraryViewMode.LIST -> "library_view_list"
+                    LibraryViewMode.TIMELINE -> "library_view_timeline"
                 }
                 Surface(
                     onClick = { onSelectMode(mode) },

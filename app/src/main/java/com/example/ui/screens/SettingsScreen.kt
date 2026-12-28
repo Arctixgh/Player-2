@@ -75,6 +75,7 @@ import com.example.data.preferences.NavigationStyle
 import com.example.data.preferences.PlayerSettings
 import com.example.data.preferences.StreamBufferMode
 import com.example.data.preferences.StreamingQualityLimit
+import com.example.data.preferences.SwipeScreenStyle
 import com.example.diagnostics.DiagnosticsShareHelper
 import com.example.player.AspectRatioMode
 import com.example.player.CustomizationCategory
@@ -115,6 +116,7 @@ fun SettingsScreen(
     onOpenNavBarStyles: () -> Unit = {},
     onOpenPlayerCustomization: () -> Unit = {},
     onUpdateNavStyle: (NavigationStyle) -> Unit,
+    onUpdateSwipeScreenStyle: (SwipeScreenStyle) -> Unit = {},
     onUpdateNavCompactMode: (Boolean) -> Unit,
     onUpdateNavShowLabels: (Boolean) -> Unit,
     onMoveNavItem: (String, Int) -> Unit,
@@ -510,6 +512,13 @@ fun SettingsScreen(
                 categoryLabel = "Appearance",
                 keywords = listOf("nav", "navigation", "bar", "style", "pill", "dock", "appearance"),
                 onClick = onOpenNavBarStyles
+            ),
+            SearchableSettingItem(
+                title = "Swappable Screen Transitions",
+                subtitle = "Choose from 14 swipe screen views & effects: Cube, Stack, Dial Wheel, Page Turn, Dissolve, Deck, or Lock",
+                categoryLabel = "Navigation",
+                keywords = listOf("swipe", "swappable", "screen", "pager", "transition", "cube", "3d", "stack", "card", "parallax", "carousel", "lift", "accordion", "fold", "flip", "wheel", "dial", "curl", "page", "dissolve", "deck", "gallery", "lock", "tab", "discover", "vault"),
+                onClick = { openSettingsSubPage(SettingsPage.APPEARANCE_NAV, "settings_swipe_screen_style_section", false) }
             ),
             SearchableSettingItem(
                 title = "Compact Navigation Bar",
@@ -1085,7 +1094,7 @@ fun SettingsScreen(
                             PrismDivider()
                             SettingsActionRow(
                                 title = "Navigation Bar & Tabs",
-                                subtitle = "${settings.navStyle.label} · ${if (settings.navCompactMode) "Compact" else "Standard"} · $visibleTabCount tabs",
+                                subtitle = "${settings.navStyle.label} · ${settings.swipeScreenStyle.label} · $visibleTabCount tabs",
                                 icon = ImageVector.vectorResource(R.drawable.ic_m_dns),
                                 accent = colors.secondaryAccent,
                                 accentSoft = colors.secondaryAccent.copy(alpha = 0.16f),
@@ -1291,7 +1300,8 @@ fun SettingsScreen(
                     onUpdateNavCompactMode = onUpdateNavCompactMode,
                     onUpdateNavShowLabels = onUpdateNavShowLabels,
                     onMoveNavItem = onMoveNavItem,
-                    onToggleNavItemVisibility = onToggleNavItemVisibility
+                    onToggleNavItemVisibility = onToggleNavItemVisibility,
+                    onUpdateSwipeScreenStyle = onUpdateSwipeScreenStyle
                 )
 
                 SettingsPage.CASTING -> settingsCastingSubPage(
