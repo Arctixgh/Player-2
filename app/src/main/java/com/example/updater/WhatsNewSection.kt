@@ -86,6 +86,18 @@ data class RecentUpdateRelease(
 object RecentUpdatesCatalog {
     val entries: List<RecentUpdateRelease> = listOf(
         RecentUpdateRelease(
+            version = "3.77.0",
+            tagLabel = "ENHANCEMENT",
+            title = "Free-Position Floating Video PiP Window",
+            summary = "Freely position the in-app floating video PiP window anywhere on screen without automatic corner snapping",
+            highlights = listOf(
+                "Removed automatic four-corner snapping so the floating video stays exactly where dropped.",
+                "Added smooth zero-lag dragging with strict screen-boundary clamping across all usable screen areas.",
+                "Preserved dropped PiP position across in-app navigation, window resizing, and device rotation."
+            ),
+            actionType = RecentUpdateActionType.OPEN_PLAYER_SETTINGS
+        ),
+        RecentUpdateRelease(
             version = "3.76.0",
             tagLabel = "FEATURE",
             title = "Multi-Source Playlist Merging & Customizable Category Favorites",

@@ -2360,6 +2360,7 @@ private fun InAppFloatingPipHost(
     onVideoBoundsChanged: (Rect) -> Unit
 ) {
     val playerState by viewModel.playerState.collectAsState()
+    val pipFloatingPosition by viewModel.pipFloatingPosition.collectAsState()
     if (playerState.uri.isNotBlank()) {
         InAppFloatingPipWindow(
             playerManager = viewModel.playerManager,
@@ -2370,6 +2371,8 @@ private fun InAppFloatingPipHost(
             onOpenQueueHub = onOpenQueueHub,
             pipSubtitleStyle = pipSubtitleStyle,
             nightModeDimAlpha = nightModeDimAlpha,
+            initialPosition = pipFloatingPosition,
+            onPositionChanged = { viewModel.updatePipFloatingPosition(it) },
             onVideoBoundsChanged = onVideoBoundsChanged
         )
     }

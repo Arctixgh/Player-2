@@ -54,6 +54,7 @@ import com.example.player.DefaultAudioTrackMode
 import com.example.player.DefaultOrientationMode
 import com.example.player.EqualizerPreset
 import com.example.player.EqualizerState
+import com.example.ui.components.PipFloatingPosition
 import com.example.player.GestureAction
 import com.example.player.GestureSlot
 import com.example.player.HudControlId
@@ -275,6 +276,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _isInAppPip = MutableStateFlow(false)
     val isInAppPip: StateFlow<Boolean> = _isInAppPip.asStateFlow()
+
+    private val _pipFloatingPosition = MutableStateFlow(PipFloatingPosition())
+    val pipFloatingPosition: StateFlow<PipFloatingPosition> = _pipFloatingPosition.asStateFlow()
 
     private val _isMiniAudioPlayerActive = MutableStateFlow(false)
     val isMiniAudioPlayerActive: StateFlow<Boolean> = _isMiniAudioPlayerActive.asStateFlow()
@@ -699,6 +703,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _isInAppPip.value = false
         _isMiniAudioPlayerActive.value = false
         _currentDestination.value = AppDestination.PLAYER
+    }
+
+    fun updatePipFloatingPosition(position: PipFloatingPosition) {
+        _pipFloatingPosition.value = position
     }
 
     fun closeInAppPip() {

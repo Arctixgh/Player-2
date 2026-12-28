@@ -6,16 +6,19 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.player.ApexPlayerManager
 import com.example.player.PlayerUiState
 import com.example.ui.components.InAppFloatingPipWindow
-import com.example.ui.components.PipCorner
+import com.example.ui.components.PipCoordinateBounds
+import com.example.ui.components.PipFloatingPosition
 import com.example.ui.components.PipWindowSizePreset
 import com.example.ui.components.calculatePipWindowDimensions
-import com.example.ui.components.cornerCoordinates
-import com.example.ui.components.resolveNearestPipCorner
+import com.example.ui.components.resolvePipPositionAfterBoundsChange
 import com.example.ui.theme.ApexPlayerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,48 +37,131 @@ class InAppPipControlsAndGesturesRobolectricTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `corner snapping resolves nearest quadrant with drag flick momentum`() {
-        assertEquals(
-            PipCorner.TOP_START,
-            resolveNearestPipCorner(
-                currentX = 40f,
-                currentY = 60f,
-                dragDeltaX = -20f,
-                dragDeltaY = -20f,
-                minX = 14f,
-                maxX = 200f,
-                minY = 36f,
-                maxY = 600f
-            )
+    fun `free position bounds clamping and orientation remapping preserve dropped location without corner snapping`() {
+        val portraitBounds = PipCoordinateBounds(
+            minX = 8f,
+            maxX = 208f,
+            minY = 24f,
+            maxY = 624f
+        )
+        // Clamping keeps arbitrary mid-screen positions intact and restricts out-of-bounds coordinates
+        assertEquals(108f to 324f, portraitBounds.clamp(108f, 324f))
+        assertEquals(8f to 24f, portraitBounds.clamp(-50f, -10f))
+        assertEquals(208f to 624f, portraitBounds.clamp(500f, 999f))
+
+        // Mid-screen position converts cleanly to relative coordinates (0.5, 0.5)
+        val (relX, relY) = portraitBounds.toRelative(108f, 324f)
+        assertEquals(0.5f, relX, 0.001f)
+        assertEquals(0.5f, relY, 0.001f)
+
+        // Same-screen bounds change (e.g. nav bar change / compact->expanded) keeps exact position inside bounds
+        val expandedSameScreenBounds = PipCoordinateBounds(
+            minX = 8f,
+            maxX = 150f,
+            minY = 24f,
+            maxY = 580f
         )
         assertEquals(
-            PipCorner.TOP_END,
-            resolveNearestPipCorner(
-                currentX = 100f,
-                currentY = 260f,
-                dragDeltaX = 160f,
-                dragDeltaY = -80f,
-                minX = 14f,
-                maxX = 200f,
-                minY = 36f,
-                maxY = 600f
+            108f to 324f,
+            resolvePipPositionAfterBoundsChange(
+                currentX = 108f,
+                currentY = 324f,
+                savedRelX = relX,
+                savedRelY = relY,
+                hasCustomPosition = true,
+                containerSizeChanged = false,
+                bounds = expandedSameScreenBounds
             )
+        )
+
+        // Rotation/container size change remaps saved relative location smoothly within new bounds
+        val landscapeBounds = PipCoordinateBounds(
+            minX = 8f,
+            maxX = 608f,
+            minY = 12f,
+            maxY = 212f
         )
         assertEquals(
-            PipCorner.BOTTOM_START,
-            resolveNearestPipCorner(
-                currentX = 35f,
-                currentY = 520f,
-                dragDeltaX = -10f,
-                dragDeltaY = 40f,
-                minX = 14f,
-                maxX = 200f,
-                minY = 36f,
-                maxY = 600f
+            308f to 112f,
+            resolvePipPositionAfterBoundsChange(
+                currentX = 108f,
+                currentY = 324f,
+                savedRelX = relX,
+                savedRelY = relY,
+                hasCustomPosition = true,
+                containerSizeChanged = true,
+                bounds = landscapeBounds
             )
         )
-        assertEquals(14f to 36f, cornerCoordinates(PipCorner.TOP_START, 14f, 200f, 36f, 600f))
-        assertEquals(200f to 600f, cornerCoordinates(PipCorner.BOTTOM_END, 14f, 200f, 36f, 600f))
+    }
+
+    @Test
+    fun `dragging floating pip stays at exact dropped position and respects screen bounds`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = ApexPlayerManager(context)
+        try {
+            var latestSavedPos: PipFloatingPosition? = null
+            composeRule.setContent {
+                ApexPlayerTheme {
+                    InAppFloatingPipWindow(
+                        playerManager = manager,
+                        state = PlayerUiState(
+                            uri = "content://media/external/video/42",
+                            title = "Free Drag Test",
+                            isPlaying = false,
+                            durationMs = 120_000L,
+                            videoWidthPx = 1920,
+                            videoHeightPx = 1080
+                        ),
+                        bottomClearance = 80.dp,
+                        onExpand = {},
+                        onClose = {},
+                        onPositionChanged = { latestSavedPos = it },
+                        renderVideoSurface = false
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val pipNode = composeRule.onNodeWithTag("in_app_pip_window", useUnmergedTree = true)
+            val initialBounds = pipNode.fetchSemanticsNode().boundsInRoot
+
+            // Drag window toward upper-left / center area (up and left by 120px, 320px)
+            pipNode.performTouchInput {
+                swipe(
+                    start = center,
+                    end = Offset(center.x - 120f, center.y - 320f),
+                    durationMillis = 200L
+                )
+            }
+            composeRule.mainClock.advanceTimeBy(500L)
+            composeRule.waitForIdle()
+
+            val droppedBounds = pipNode.fetchSemanticsNode().boundsInRoot
+            assertTrue("Expected PiP to move left after drag", droppedBounds.left < initialBounds.left - 50f)
+            assertTrue("Expected PiP to move up after drag", droppedBounds.top < initialBounds.top - 150f)
+            // Confirm it stayed mid-screen rather than snapping back to any corner
+            assertTrue("Expected PiP not snapped to left edge (${droppedBounds.left})", droppedBounds.left > 20f)
+            assertTrue("Expected PiP not snapped to top edge (${droppedBounds.top})", droppedBounds.top > 100f)
+            assertTrue("Expected custom position callback to be saved", latestSavedPos?.hasCustomPosition == true)
+
+            // Drag far past the top-left boundary to verify strict clamping inside screen bounds
+            pipNode.performTouchInput {
+                swipe(
+                    start = center,
+                    end = Offset(center.x - 2000f, center.y - 2000f),
+                    durationMillis = 150L
+                )
+            }
+            composeRule.mainClock.advanceTimeBy(300L)
+            composeRule.waitForIdle()
+
+            val clampedBounds = pipNode.fetchSemanticsNode().boundsInRoot
+            assertTrue("Clamped left (${clampedBounds.left}) must remain >= 0", clampedBounds.left >= 0f)
+            assertTrue("Clamped top (${clampedBounds.top}) must remain >= 0", clampedBounds.top >= 0f)
+        } finally {
+            manager.release()
+        }
     }
 
     @Test

@@ -6,8 +6,8 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -25,10 +25,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,7 +49,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +63,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
@@ -86,13 +90,57 @@ import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlayerPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
-enum class PipCorner {
-    TOP_START,
-    TOP_END,
-    BOTTOM_START,
-    BOTTOM_END
+data class PipFloatingPosition(
+    val relativeX: Float = 1f,
+    val relativeY: Float = 1f,
+    val hasCustomPosition: Boolean = false
+)
+
+internal data class PipCoordinateBounds(
+    val minX: Float,
+    val maxX: Float,
+    val minY: Float,
+    val maxY: Float
+) {
+    fun clamp(x: Float, y: Float): Pair<Float, Float> {
+        val safeMaxX = maxX.coerceAtLeast(minX)
+        val safeMaxY = maxY.coerceAtLeast(minY)
+        return x.coerceIn(minX, safeMaxX) to y.coerceIn(minY, safeMaxY)
+    }
+
+    fun toRelative(x: Float, y: Float): Pair<Float, Float> {
+        val (clampedX, clampedY) = clamp(x, y)
+        val spanX = maxX - minX
+        val spanY = maxY - minY
+        val relX = if (spanX > 0.5f) ((clampedX - minX) / spanX).coerceIn(0f, 1f) else 1f
+        val relY = if (spanY > 0.5f) ((clampedY - minY) / spanY).coerceIn(0f, 1f) else 1f
+        return relX to relY
+    }
+
+    fun fromRelative(relX: Float, relY: Float): Pair<Float, Float> {
+        val safeMaxX = maxX.coerceAtLeast(minX)
+        val safeMaxY = maxY.coerceAtLeast(minY)
+        val x = minX + relX.coerceIn(0f, 1f) * (safeMaxX - minX)
+        val y = minY + relY.coerceIn(0f, 1f) * (safeMaxY - minY)
+        return clamp(x, y)
+    }
+}
+
+internal fun resolvePipPositionAfterBoundsChange(
+    currentX: Float,
+    currentY: Float,
+    savedRelX: Float,
+    savedRelY: Float,
+    hasCustomPosition: Boolean,
+    containerSizeChanged: Boolean,
+    bounds: PipCoordinateBounds
+): Pair<Float, Float> = when {
+    !hasCustomPosition -> bounds.fromRelative(1f, 1f)
+    containerSizeChanged -> bounds.fromRelative(savedRelX, savedRelY)
+    else -> bounds.clamp(currentX, currentY)
 }
 
 enum class PipWindowSizePreset {
@@ -142,47 +190,11 @@ internal fun calculatePipWindowDimensions(
     }
 }
 
-internal fun resolveNearestPipCorner(
-    currentX: Float,
-    currentY: Float,
-    dragDeltaX: Float,
-    dragDeltaY: Float,
-    minX: Float,
-    maxX: Float,
-    minY: Float,
-    maxY: Float
-): PipCorner {
-    val projectedX = currentX + dragDeltaX * 0.22f
-    val projectedY = currentY + dragDeltaY * 0.22f
-    val midX = (minX + maxX) * 0.5f
-    val midY = (minY + maxY) * 0.5f
-    val isEnd = projectedX >= midX
-    val isBottom = projectedY >= midY
-    return when {
-        !isBottom && !isEnd -> PipCorner.TOP_START
-        !isBottom && isEnd -> PipCorner.TOP_END
-        isBottom && !isEnd -> PipCorner.BOTTOM_START
-        else -> PipCorner.BOTTOM_END
-    }
-}
-
-internal fun cornerCoordinates(
-    corner: PipCorner,
-    minX: Float,
-    maxX: Float,
-    minY: Float,
-    maxY: Float
-): Pair<Float, Float> = when (corner) {
-    PipCorner.TOP_START -> minX to minY
-    PipCorner.TOP_END -> maxX to minY
-    PipCorner.BOTTOM_START -> minX to maxY
-    PipCorner.BOTTOM_END -> maxX to maxY
-}
-
 /**
- * Interactive, corner-snapping in-app floating Picture-in-Picture window.
- * Supports free drag with magnetic corner snap, compact/expanded size toggle,
- * 10-second seek back/forward controls & double-tap seeking, and tidy landscape bounds.
+ * Interactive, free-position in-app floating Picture-in-Picture window.
+ * Supports smooth boundary-clamped dragging across the entire usable screen area without corner
+ * snapping, compact/expanded size toggle, 10-second seek controls & double-tap seeking,
+ * and automatic position preservation across navigation and orientation changes.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -195,6 +207,8 @@ fun InAppFloatingPipWindow(
     modifier: Modifier = Modifier,
     pipSubtitleStyle: PipSubtitleStyle = PipSubtitleStyle.DEFAULT,
     nightModeDimAlpha: Float = 0f,
+    initialPosition: PipFloatingPosition = PipFloatingPosition(),
+    onPositionChanged: ((PipFloatingPosition) -> Unit)? = null,
     onVideoBoundsChanged: ((Rect) -> Unit)? = null,
     onSeekBy: ((Long) -> Unit)? = null,
     onPlayPause: (() -> Unit)? = null,
@@ -203,13 +217,13 @@ fun InAppFloatingPipWindow(
 ) {
     var showControls by remember { mutableStateOf(true) }
     var userInteractedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var activeCorner by rememberSaveable { mutableStateOf(PipCorner.BOTTOM_END) }
+    var savedRelX by rememberSaveable { mutableFloatStateOf(initialPosition.relativeX) }
+    var savedRelY by rememberSaveable { mutableFloatStateOf(initialPosition.relativeY) }
+    var hasCustomPosition by rememberSaveable { mutableStateOf(initialPosition.hasCustomPosition) }
     var sizePreset by rememberSaveable { mutableStateOf(PipWindowSizePreset.COMPACT) }
     var seekFeedbackLabel by remember { mutableStateOf<String?>(null) }
     var seekFeedbackToken by remember { mutableLongStateOf(0L) }
     var isDragging by remember { mutableStateOf(false) }
-
-    val coroutineScope = rememberCoroutineScope()
 
     val performPlayPause: () -> Unit = {
         if (onPlayPause != null) {
@@ -287,115 +301,184 @@ fun InAppFloatingPipWindow(
         val targetWidthPx = with(density) { targetWidthDp.toPx() }
         val targetHeightPx = with(density) { targetHeightDp.toPx() }
 
-        val minPaddingPx = with(density) { 14.dp.toPx() }
-        val minXPx = minPaddingPx
-        val maxXPx = (screenWidthPx - targetWidthPx - minPaddingPx).coerceAtLeast(minXPx)
-        val minYPx = with(density) { if (maxWidth > maxHeight) 16.dp.toPx() else 36.dp.toPx() }
-        val maxYPx = (screenHeightPx - targetHeightPx - bottomClearancePx - minPaddingPx).coerceAtLeast(minYPx)
+        val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
+        val layoutDirection = LocalLayoutDirection.current
+        val edgeMarginDp = 8.dp
+        val leftInsetPx = with(density) { maxOf(edgeMarginDp, safeInsets.calculateLeftPadding(layoutDirection)).toPx() }
+        val rightInsetPx = with(density) { maxOf(edgeMarginDp, safeInsets.calculateRightPadding(layoutDirection)).toPx() }
+        val topInsetPx = with(density) {
+            val fallbackTop = if (maxWidth > maxHeight) 12.dp else 24.dp
+            maxOf(fallbackTop, safeInsets.calculateTopPadding() + 6.dp).toPx()
+        }
+        val bottomInsetPx = with(density) {
+            maxOf(bottomClearance + edgeMarginDp, safeInsets.calculateBottomPadding() + edgeMarginDp).toPx()
+        }
 
-        val initialCoords = remember { cornerCoordinates(activeCorner, minXPx, maxXPx, minYPx, maxYPx) }
-        val offsetXAnim = remember { Animatable(initialCoords.first) }
-        val offsetYAnim = remember { Animatable(initialCoords.second) }
+        val minXPx = leftInsetPx
+        val maxXPx = (screenWidthPx - targetWidthPx - rightInsetPx).coerceAtLeast(minXPx)
+        val minYPx = topInsetPx
+        val maxYPx = (screenHeightPx - targetHeightPx - bottomInsetPx).coerceAtLeast(minYPx)
+        val coordinateBounds = PipCoordinateBounds(
+            minX = minXPx,
+            maxX = maxXPx,
+            minY = minYPx,
+            maxY = maxYPx
+        )
+
+        val initialCoords = remember { coordinateBounds.fromRelative(savedRelX, savedRelY) }
+        var offsetXPx by remember { mutableFloatStateOf(initialCoords.first) }
+        var offsetYPx by remember { mutableFloatStateOf(initialCoords.second) }
+        var lastLayoutWidthPx by remember { mutableFloatStateOf(screenWidthPx) }
+        var lastLayoutHeightPx by remember { mutableFloatStateOf(screenHeightPx) }
         var hasInitializedOffset by remember { mutableStateOf(false) }
 
-        LaunchedEffect(activeCorner, minXPx, maxXPx, minYPx, maxYPx) {
+        LaunchedEffect(isDragging, coordinateBounds, screenWidthPx, screenHeightPx) {
             if (isDragging) return@LaunchedEffect
-            val (goalX, goalY) = cornerCoordinates(activeCorner, minXPx, maxXPx, minYPx, maxYPx)
             if (!hasInitializedOffset) {
-                offsetXAnim.snapTo(goalX)
-                offsetYAnim.snapTo(goalY)
+                val (initX, initY) = coordinateBounds.fromRelative(savedRelX, savedRelY)
+                offsetXPx = initX
+                offsetYPx = initY
+                lastLayoutWidthPx = screenWidthPx
+                lastLayoutHeightPx = screenHeightPx
                 hasInitializedOffset = true
+                return@LaunchedEffect
+            }
+
+            val containerSizeChanged =
+                abs(lastLayoutWidthPx - screenWidthPx) > 1f ||
+                    abs(lastLayoutHeightPx - screenHeightPx) > 1f
+
+            val (goalX, goalY) = resolvePipPositionAfterBoundsChange(
+                currentX = offsetXPx,
+                currentY = offsetYPx,
+                savedRelX = savedRelX,
+                savedRelY = savedRelY,
+                hasCustomPosition = hasCustomPosition,
+                containerSizeChanged = containerSizeChanged,
+                bounds = coordinateBounds
+            )
+
+            if (containerSizeChanged) {
+                lastLayoutWidthPx = screenWidthPx
+                lastLayoutHeightPx = screenHeightPx
+                offsetXPx = goalX
+                offsetYPx = goalY
             } else {
-                val snapSpec = spring<Float>(
+                val settleSpec = spring<Float>(
                     dampingRatio = Spring.DampingRatioNoBouncy,
                     stiffness = Spring.StiffnessMedium
                 )
-                launch { offsetXAnim.animateTo(goalX, snapSpec) }
-                launch { offsetYAnim.animateTo(goalY, snapSpec) }
+                val deltaX = abs(goalX - offsetXPx)
+                val deltaY = abs(goalY - offsetYPx)
+                if (deltaX > 0.5f) {
+                    launch {
+                        animate(
+                            initialValue = offsetXPx,
+                            targetValue = goalX,
+                            animationSpec = settleSpec
+                        ) { value, _ ->
+                            if (!isDragging) offsetXPx = value
+                        }
+                    }
+                } else {
+                    offsetXPx = goalX
+                }
+                if (deltaY > 0.5f) {
+                    launch {
+                        animate(
+                            initialValue = offsetYPx,
+                            targetValue = goalY,
+                            animationSpec = settleSpec
+                        ) { value, _ ->
+                            if (!isDragging) offsetYPx = value
+                        }
+                    }
+                } else {
+                    offsetYPx = goalY
+                }
             }
         }
 
-        val liveWindowWidthPx = with(density) { windowWidthDp.toPx() }
-        var totalDragX by remember { mutableFloatStateOf(0f) }
-        var totalDragY by remember { mutableFloatStateOf(0f) }
+        val latestBounds by rememberUpdatedState(coordinateBounds)
+        val latestOnPositionChanged by rememberUpdatedState(onPositionChanged)
 
         Box(
             modifier = Modifier
                 .offset {
                     IntOffset(
-                        x = offsetXAnim.value.roundToInt(),
-                        y = offsetYAnim.value.roundToInt()
+                        x = offsetXPx.roundToInt(),
+                        y = offsetYPx.roundToInt()
                     )
                 }
                 .size(width = windowWidthDp, height = windowHeightDp)
                 .shadow(elevation = 16.dp, shape = RoundedCornerShape(16.dp))
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color.Black)
-                .pointerInput(minXPx, maxXPx, minYPx, maxYPx) {
+                .pointerInput(Unit) {
                     detectDragGestures(
                         onDragStart = {
                             isDragging = true
-                            totalDragX = 0f
-                            totalDragY = 0f
                             showControls = true
                             userInteractedAt = System.currentTimeMillis()
                         },
                         onDrag = { change, dragAmount ->
                             change.consume()
-                            totalDragX += dragAmount.x
-                            totalDragY += dragAmount.y
-                            coroutineScope.launch {
-                                offsetXAnim.snapTo((offsetXAnim.value + dragAmount.x).coerceIn(minXPx, maxXPx))
-                                offsetYAnim.snapTo((offsetYAnim.value + dragAmount.y).coerceIn(minYPx, maxYPx))
-                            }
+                            val (clampedX, clampedY) = latestBounds.clamp(
+                                x = offsetXPx + dragAmount.x,
+                                y = offsetYPx + dragAmount.y
+                            )
+                            offsetXPx = clampedX
+                            offsetYPx = clampedY
                             userInteractedAt = System.currentTimeMillis()
                         },
                         onDragEnd = {
+                            val bounds = latestBounds
+                            val (clampedX, clampedY) = bounds.clamp(offsetXPx, offsetYPx)
+                            offsetXPx = clampedX
+                            offsetYPx = clampedY
+                            val (relX, relY) = bounds.toRelative(clampedX, clampedY)
+                            savedRelX = relX
+                            savedRelY = relY
+                            hasCustomPosition = true
                             isDragging = false
-                            activeCorner = resolveNearestPipCorner(
-                                currentX = offsetXAnim.value,
-                                currentY = offsetYAnim.value,
-                                dragDeltaX = totalDragX,
-                                dragDeltaY = totalDragY,
-                                minX = minXPx,
-                                maxX = maxXPx,
-                                minY = minYPx,
-                                maxY = maxYPx
-                            )
-                            val (goalX, goalY) = cornerCoordinates(activeCorner, minXPx, maxXPx, minYPx, maxYPx)
-                            coroutineScope.launch {
-                                val snapSpec = spring<Float>(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessMedium
+                            latestOnPositionChanged?.invoke(
+                                PipFloatingPosition(
+                                    relativeX = relX,
+                                    relativeY = relY,
+                                    hasCustomPosition = true
                                 )
-                                launch { offsetXAnim.animateTo(goalX, snapSpec) }
-                                launch { offsetYAnim.animateTo(goalY, snapSpec) }
-                            }
+                            )
                         },
                         onDragCancel = {
+                            val bounds = latestBounds
+                            val (clampedX, clampedY) = bounds.clamp(offsetXPx, offsetYPx)
+                            offsetXPx = clampedX
+                            offsetYPx = clampedY
+                            val (relX, relY) = bounds.toRelative(clampedX, clampedY)
+                            savedRelX = relX
+                            savedRelY = relY
+                            hasCustomPosition = true
                             isDragging = false
-                            activeCorner = resolveNearestPipCorner(
-                                currentX = offsetXAnim.value,
-                                currentY = offsetYAnim.value,
-                                dragDeltaX = 0f,
-                                dragDeltaY = 0f,
-                                minX = minXPx,
-                                maxX = maxXPx,
-                                minY = minYPx,
-                                maxY = maxYPx
+                            latestOnPositionChanged?.invoke(
+                                PipFloatingPosition(
+                                    relativeX = relX,
+                                    relativeY = relY,
+                                    hasCustomPosition = true
+                                )
                             )
                         }
                     )
                 }
-                .pointerInput(state.isLiveStream, liveWindowWidthPx) {
+                .pointerInput(state.isLiveStream) {
                     detectTapGestures(
                         onTap = {
                             showControls = !showControls
                             userInteractedAt = System.currentTimeMillis()
                         },
                         onDoubleTap = { tapOffset ->
+                            val currentWidthPx = size.width.toFloat()
                             if (!state.isLiveStream) {
-                                val deltaMs = if (tapOffset.x < liveWindowWidthPx * 0.5f) -10_000L else 10_000L
+                                val deltaMs = if (tapOffset.x < currentWidthPx * 0.5f) -10_000L else 10_000L
                                 performSeekBy(deltaMs)
                                 showControls = true
                             } else {
@@ -430,6 +513,8 @@ fun InAppFloatingPipWindow(
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
                             useController = false
+                            isClickable = false
+                            isFocusable = false
                             setShutterBackgroundColor(AndroidColor.TRANSPARENT)
                             player = playerManager.player
                             configurePlayerViewSubtitles(
