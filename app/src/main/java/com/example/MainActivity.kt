@@ -73,6 +73,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import com.example.ui.components.prismGlassBackdropBlur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1082,35 +1083,46 @@ fun MainContent(
         modifier = Modifier
             .fillMaxSize()
             .background(rootBackground)
-            .then(
-                if (showGlassBackdrop) {
-                    val primaryGlow = themeColors.accent.copy(alpha = if (themeColors.isDark) 0.16f else 0.14f)
-                    val secondaryGlow = themeColors.secondaryAccent.copy(alpha = if (themeColors.isDark) 0.11f else 0.10f)
-                    Modifier.drawBehind {
+    ) {
+        if (showGlassBackdrop) {
+            val primaryGlow = themeColors.accent.copy(alpha = if (themeColors.isDark) 0.13f else 0.11f)
+            val secondaryGlow = themeColors.secondaryAccent.copy(alpha = if (themeColors.isDark) 0.09f else 0.08f)
+            val tertiaryGlow = themeColors.accent.copy(alpha = if (themeColors.isDark) 0.055f else 0.045f)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .prismGlassBackdropBlur(radius = 64.dp)
+                    .drawBehind {
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(primaryGlow, Color.Transparent),
-                                center = Offset(size.width * 0.18f, size.height * 0.12f),
-                                radius = size.maxDimension * 0.55f
+                                center = Offset(size.width * 0.14f, size.height * 0.10f),
+                                radius = size.maxDimension * 0.56f
                             ),
-                            radius = size.maxDimension * 0.55f,
-                            center = Offset(size.width * 0.18f, size.height * 0.12f)
+                            radius = size.maxDimension * 0.56f,
+                            center = Offset(size.width * 0.14f, size.height * 0.10f)
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(tertiaryGlow, Color.Transparent),
+                                center = Offset(size.width * 0.88f, size.height * 0.36f),
+                                radius = size.maxDimension * 0.44f
+                            ),
+                            radius = size.maxDimension * 0.44f,
+                            center = Offset(size.width * 0.88f, size.height * 0.36f)
                         )
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(secondaryGlow, Color.Transparent),
-                                center = Offset(size.width * 0.86f, size.height * 0.82f),
-                                radius = size.maxDimension * 0.52f
+                                center = Offset(size.width * 0.80f, size.height * 0.86f),
+                                radius = size.maxDimension * 0.54f
                             ),
-                            radius = size.maxDimension * 0.52f,
-                            center = Offset(size.width * 0.86f, size.height * 0.82f)
+                            radius = size.maxDimension * 0.54f,
+                            center = Offset(size.width * 0.80f, size.height * 0.86f)
                         )
                     }
-                } else {
-                    Modifier
-                }
             )
-    ) {
+        }
         val isLandscapeCompact = maxHeight < 480.dp && maxWidth > maxHeight
 
         val pagerState = rememberPagerState(

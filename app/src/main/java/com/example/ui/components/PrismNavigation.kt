@@ -696,12 +696,13 @@ private fun DockedNavBar(
                     val beamHeight = 3.dp.toPx()
                     val beamY = if (position == NavigationPosition.BOTTOM) 0f else size.height - beamHeight
 
-                    val glowRadius = 56.dp.toPx()
-                    val glowCenterY = if (position == NavigationPosition.BOTTOM) 6.dp.toPx() else size.height - 6.dp.toPx()
+                    val glowRadius = 68.dp.toPx()
+                    val glowCenterY = if (position == NavigationPosition.BOTTOM) 4.dp.toPx() else size.height - 4.dp.toPx()
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                colors.accent.copy(alpha = if (colors.isDark) 0.22f else 0.14f),
+                                colors.accent.copy(alpha = if (colors.isDark) 0.19f else 0.12f),
+                                colors.accent.copy(alpha = if (colors.isDark) 0.06f else 0.04f),
                                 Color.Transparent
                             ),
                             center = Offset(centerX, glowCenterY),
@@ -2333,14 +2334,24 @@ private fun AnimatedGlassCapsuleNav(
             .height(height)
             .testTag("prism_nav_animated_glass_capsule"),
         shape = CircleShape,
-        color = styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark).copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.28f)),
-        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 10.dp
+        color = styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark),
+        border = BorderStroke(
+            0.85.dp,
+            Brush.linearGradient(
+                colors = listOf(
+                    colors.accent.copy(alpha = if (colors.isDark) 0.42f else 0.34f),
+                    Color.White.copy(alpha = if (colors.isDark) 0.14f else 0.65f),
+                    colors.accent.copy(alpha = if (colors.isDark) 0.22f else 0.18f)
+                )
+            )
+        ),
+        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 12.dp
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(height)
+                .prismGlassSheen(visualStyle, colors.isDark)
         ) {
             if (items.isNotEmpty()) {
                 Canvas(
@@ -2355,8 +2366,8 @@ private fun AnimatedGlassCapsuleNav(
                     drawRoundRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                colors.accent.copy(alpha = if (colors.isDark) 0.34f else 0.24f),
-                                colors.accentSoft.copy(alpha = 0.72f)
+                                colors.accent.copy(alpha = if (colors.isDark) 0.28f else 0.20f),
+                                colors.accentSoft.copy(alpha = if (colors.isDark) 0.56f else 0.62f)
                             )
                         ),
                         topLeft = Offset(pillLeft + 2.dp.toPx(), 0f),
@@ -2364,11 +2375,16 @@ private fun AnimatedGlassCapsuleNav(
                         cornerRadius = CornerRadius(corner, corner)
                     )
                     drawRoundRect(
-                        color = colors.accent.copy(alpha = 0.65f),
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (colors.isDark) 0.35f else 0.72f),
+                                colors.accent.copy(alpha = 0.45f)
+                            )
+                        ),
                         topLeft = Offset(pillLeft + 2.dp.toPx(), 0f),
                         size = Size((slotWidth - 4.dp.toPx()).coerceAtLeast(1f), size.height),
                         cornerRadius = CornerRadius(corner, corner),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2.dp.toPx())
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.9.dp.toPx())
                     )
                 }
             }
@@ -2898,8 +2914,17 @@ private fun ModernFrostNav(
             .testTag("prism_nav_modern_frost"),
         shape = shape,
         color = styledSurfaceColor(colors.surfaceElevated, PrismVisualStyle.GLASSY, colors.isDark),
-        border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.35f)),
-        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 10.dp
+        border = BorderStroke(
+            0.85.dp,
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = if (colors.isDark) 0.28f else 0.82f),
+                    colors.accent.copy(alpha = if (colors.isDark) 0.28f else 0.24f),
+                    Color.White.copy(alpha = if (colors.isDark) 0.14f else 0.56f)
+                )
+            )
+        ),
+        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 12.dp
     ) {
         Box(
             modifier = Modifier
@@ -2921,8 +2946,8 @@ private fun ModernFrostNav(
                     drawRoundRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = if (colors.isDark) 0.14f else 0.30f),
-                                colors.accentSoft.copy(alpha = 0.65f)
+                                Color.White.copy(alpha = if (colors.isDark) 0.16f else 0.38f),
+                                colors.accentSoft.copy(alpha = if (colors.isDark) 0.54f else 0.62f)
                             )
                         ),
                         topLeft = Offset(left, 0f),
@@ -2930,11 +2955,16 @@ private fun ModernFrostNav(
                         cornerRadius = CornerRadius(corner, corner)
                     )
                     drawRoundRect(
-                        color = colors.accent.copy(alpha = 0.55f),
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (colors.isDark) 0.34f else 0.72f),
+                                colors.accent.copy(alpha = 0.42f)
+                            )
+                        ),
                         topLeft = Offset(left, 0f),
                         size = Size(lensW, size.height),
                         cornerRadius = CornerRadius(corner, corner),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.1.dp.toPx())
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.9.dp.toPx())
                     )
                 }
             }

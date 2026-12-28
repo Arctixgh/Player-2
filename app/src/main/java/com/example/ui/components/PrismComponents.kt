@@ -102,6 +102,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -186,7 +188,7 @@ internal fun styledSurfaceColor(
     PrismVisualStyle.GLASSY -> if (baseColor == Color.Transparent) {
         Color.Transparent
     } else {
-        baseColor.copy(alpha = (baseColor.alpha * if (isDark) 0.66f else 0.74f).coerceIn(0.18f, 0.92f))
+        baseColor.copy(alpha = (baseColor.alpha * if (isDark) 0.58f else 0.68f).coerceIn(0.16f, 0.88f))
     }
     PrismVisualStyle.NEO_BRUTALISM -> baseColor
 }
@@ -203,14 +205,32 @@ internal fun styledBorderStroke(
     return when (visualStyle) {
         PrismVisualStyle.DEFAULT -> BorderStroke(1.dp, baseBorderColor)
         PrismVisualStyle.GLASSY -> {
-            val glassEdge = if (emphasizeBorder) {
-                baseBorderColor.copy(alpha = 0.92f)
+            val brush = if (emphasizeBorder) {
+                Brush.linearGradient(
+                    colors = listOf(
+                        baseBorderColor.copy(alpha = if (isDark) 0.78f else 0.86f),
+                        Color.White.copy(alpha = if (isDark) 0.24f else 0.72f),
+                        baseBorderColor.copy(alpha = if (isDark) 0.36f else 0.42f)
+                    )
+                )
             } else if (isDark) {
-                Color.White.copy(alpha = 0.16f)
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.24f),
+                        Color.White.copy(alpha = 0.08f),
+                        Color.White.copy(alpha = 0.14f)
+                    )
+                )
             } else {
-                Color.White.copy(alpha = 0.80f)
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.90f),
+                        baseBorderColor.copy(alpha = 0.32f),
+                        Color.White.copy(alpha = 0.62f)
+                    )
+                )
             }
-            BorderStroke(1.dp, glassEdge)
+            BorderStroke(0.85.dp, brush)
         }
         PrismVisualStyle.NEO_BRUTALISM -> {
             val ink = if (emphasizeBorder) {
@@ -229,18 +249,41 @@ internal fun styledBrutalShadowColor(
     inkColor: Color = PrismTheme.colors.textPrimary
 ): Color = inkColor.copy(alpha = if (isDark) 0.34f else 0.85f)
 
+internal fun Modifier.prismGlassBackdropBlur(
+    radius: Dp = 64.dp
+): Modifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    this.blur(radius = radius, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+} else {
+    this
+}
+
 internal fun Modifier.prismGlassSheen(
     visualStyle: PrismVisualStyle,
     isDark: Boolean
 ): Modifier = if (visualStyle == PrismVisualStyle.GLASSY) {
-    this.background(
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = if (isDark) 0.08f else 0.38f),
-                Color.Transparent
+    this
+        .background(
+            Brush.verticalGradient(
+                0f to Color.White.copy(alpha = if (isDark) 0.10f else 0.42f),
+                0.28f to Color.White.copy(alpha = if (isDark) 0.03f else 0.16f),
+                0.62f to Color.Transparent,
+                1f to Color.Black.copy(alpha = if (isDark) 0.08f else 0.02f)
             )
         )
-    )
+        .drawBehind {
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = if (isDark) 0.18f else 0.58f),
+                        Color.Transparent
+                    )
+                ),
+                start = Offset(size.width * 0.10f, 0.5.dp.toPx()),
+                end = Offset(size.width * 0.90f, 0.5.dp.toPx()),
+                strokeWidth = 0.85.dp.toPx()
+            )
+        }
 } else {
     this
 }
@@ -486,8 +529,13 @@ fun PrismButton(
                         colors.textPrimary.copy(alpha = if (colors.isDark) 0.85f else 0.92f)
                     )
                     PrismVisualStyle.GLASSY -> BorderStroke(
-                        1.dp,
-                        Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.55f)
+                        0.85.dp,
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (colors.isDark) 0.28f else 0.72f),
+                                Color.White.copy(alpha = if (colors.isDark) 0.10f else 0.36f)
+                            )
+                        )
                     )
                     PrismVisualStyle.DEFAULT -> null
                 },
@@ -1977,7 +2025,7 @@ fun rememberPrismShimmerBrush(spanPx: Float = 960f): Brush {
     )
 
     val baseColor = when (visualStyle) {
-        PrismVisualStyle.GLASSY -> colors.surfaceContainer.copy(alpha = if (colors.isDark) 0.72f else 0.78f)
+        PrismVisualStyle.GLASSY -> colors.surfaceContainer.copy(alpha = if (colors.isDark) 0.58f else 0.68f)
         else -> colors.surfaceContainer
     }
     val highlightColor = if (colors.isDark) {
