@@ -31,7 +31,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.text.style.TextAlign
+import com.example.ui.components.PrismTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -172,6 +176,154 @@ fun SettingsScreen(
     var showClearLogsConfirm by remember { mutableStateOf(false) }
     var showGuideSheet by remember { mutableStateOf(false) }
     var backupBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val searchableItems = remember(settings) {
+        listOf(
+            SearchableSettingItem(
+                title = "Timeline Scrub Thumbnails",
+                subtitle = "Display visual keyframe preview thumbnails when dragging the seekbar",
+                categoryLabel = "Playback",
+                keywords = listOf("scrub", "thumbnail", "preview", "seek", "timeline", "playback"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) }
+            ),
+            SearchableSettingItem(
+                title = "Remember Last Position",
+                subtitle = "Resume videos and streams from where you left off",
+                categoryLabel = "Playback",
+                keywords = listOf("resume", "position", "remember", "history", "playback"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) }
+            ),
+            SearchableSettingItem(
+                title = "Auto-Resume on Reopen",
+                subtitle = "Start playing immediately when opening media",
+                categoryLabel = "Playback",
+                keywords = listOf("auto", "resume", "reopen", "play", "playback"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) }
+            ),
+            SearchableSettingItem(
+                title = "Auto-Play Next Video",
+                subtitle = "Show a 10s Up Next countdown and play next queued item",
+                categoryLabel = "Playback",
+                keywords = listOf("auto", "play", "next", "queue", "countdown", "playback"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) }
+            ),
+            SearchableSettingItem(
+                title = "Keep Screen Awake",
+                subtitle = "Prevent display timeout during active playback",
+                categoryLabel = "Playback",
+                keywords = listOf("screen", "awake", "timeout", "display", "playback"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) }
+            ),
+            SearchableSettingItem(
+                title = "Video Decoder Preference",
+                subtitle = "Choose hardware or software video decoding engine",
+                categoryLabel = "Decoder",
+                keywords = listOf("decoder", "hardware", "software", "codec", "stream"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) }
+            ),
+            SearchableSettingItem(
+                title = "Stream Buffer Profile",
+                subtitle = "Configure anti-buffer and buffering memory parameters",
+                categoryLabel = "Decoder",
+                keywords = listOf("buffer", "stream", "network", "anti-buffer", "connection"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) }
+            ),
+            SearchableSettingItem(
+                title = "Adaptive Quality Cap",
+                subtitle = "Cap maximum streaming resolution for stability",
+                categoryLabel = "Decoder",
+                keywords = listOf("quality", "cap", "resolution", "stream", "data", "limit"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) }
+            ),
+            SearchableSettingItem(
+                title = "Brightness Gesture",
+                subtitle = "Swipe vertically on left side to adjust brightness",
+                categoryLabel = "Gestures",
+                keywords = listOf("brightness", "gesture", "swipe", "vertical"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES) }
+            ),
+            SearchableSettingItem(
+                title = "Volume Gesture",
+                subtitle = "Swipe vertically on right side to adjust volume",
+                categoryLabel = "Gestures",
+                keywords = listOf("volume", "gesture", "swipe", "audio"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES) }
+            ),
+            SearchableSettingItem(
+                title = "Seek Gesture",
+                subtitle = "Swipe horizontally to seek through timeline",
+                categoryLabel = "Gestures",
+                keywords = listOf("seek", "gesture", "swipe", "horizontal", "timeline"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES) }
+            ),
+            SearchableSettingItem(
+                title = "Color Themes & Palettes",
+                subtitle = "Customize app color theme and visual style",
+                categoryLabel = "Appearance",
+                keywords = listOf("theme", "color", "palette", "appearance", "style", "glass"),
+                onClick = onOpenColorThemes
+            ),
+            SearchableSettingItem(
+                title = "Navigation Bar Style",
+                subtitle = "Customize floating navigation bar design and position",
+                categoryLabel = "Appearance",
+                keywords = listOf("nav", "navigation", "bar", "style", "pill", "dock", "appearance"),
+                onClick = onOpenNavBarStyles
+            ),
+            SearchableSettingItem(
+                title = "Main Video Subtitles",
+                subtitle = "Configure font, size, color, background, and delay",
+                categoryLabel = "Subtitles",
+                keywords = listOf("subtitle", "subtitles", "caption", "captions", "font", "size", "color"),
+                onClick = onOpenMainSubtitleSettings
+            ),
+            SearchableSettingItem(
+                title = "PiP Subtitles",
+                subtitle = "Customize independent Picture-in-Picture subtitle appearance",
+                categoryLabel = "Subtitles",
+                keywords = listOf("pip", "picture", "subtitle", "subtitles", "caption"),
+                onClick = onOpenPipSubtitleSettings
+            ),
+            SearchableSettingItem(
+                title = "Chromecast & DLNA Casting",
+                subtitle = "Configure network discovery and casting preferences",
+                categoryLabel = "Casting",
+                keywords = listOf("cast", "chromecast", "dlna", "tv", "stream", "discovery"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.BACKUP) }
+            ),
+            SearchableSettingItem(
+                title = "Backup & Restore Settings",
+                subtitle = "Export or import your complete player configuration and settings",
+                categoryLabel = "Backup",
+                keywords = listOf("backup", "restore", "export", "import", "config", "settings"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.BACKUP) }
+            ),
+            SearchableSettingItem(
+                title = "Check for Updates",
+                subtitle = "Check GitHub releases for the latest PrismPlay version",
+                categoryLabel = "Updates",
+                keywords = listOf("update", "updates", "version", "github", "release", "check"),
+                onClick = onCheckForUpdates
+            ),
+            SearchableSettingItem(
+                title = "Diagnostic Logs & Crash Reports",
+                subtitle = "View technical logs, app diagnostics, and crash records",
+                categoryLabel = "Diagnostics",
+                keywords = listOf("diagnostic", "diagnostics", "log", "logs", "crash", "bug", "troubleshoot"),
+                onClick = onOpenDiagnostics
+            )
+        )
+    }
+    val filteredSettings = remember(searchQuery, searchableItems) {
+        val q = searchQuery.trim().lowercase(java.util.Locale.US)
+        if (q.isBlank()) emptyList()
+        else searchableItems.filter { item ->
+            item.title.lowercase(java.util.Locale.US).contains(q) ||
+            item.subtitle.lowercase(java.util.Locale.US).contains(q) ||
+            item.categoryLabel.lowercase(java.util.Locale.US).contains(q) ||
+            item.keywords.any { it.contains(q) }
+        }
+    }
 
     val listState = rememberLazyListState()
     LaunchedEffect(activePage) {
@@ -276,10 +428,95 @@ fun SettingsScreen(
                 )
             }
 
+            item(key = "settings_search_bar") {
+                if (activePage == SettingsPage.HUB) {
+                    PrismTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = "Search settings (e.g. scrub, thumbnail, subtitle)...",
+                        leadingIcon = Icons.Default.Search,
+                        trailing = if (searchQuery.isNotBlank()) {
+                            {
+                                PrismIconButton(
+                                    icon = Icons.Default.Close,
+                                    contentDescription = "Clear search",
+                                    onClick = { searchQuery = "" }
+                                )
+                            }
+                        } else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_search_input")
+                    )
+                }
+            }
             when (activePage) {
                 SettingsPage.HUB -> {
-                    item(key = "hub_overview") {
-                        val hudPreset = settings.resolvedHudPreset()
+                    if (searchQuery.isNotBlank()) {
+                        item(key = "search_results_header") {
+                            Text(
+                                text = "Search Results (${filteredSettings.size})",
+                                color = colors.textMuted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                letterSpacing = 0.8.sp,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                        }
+                        if (filteredSettings.isEmpty()) {
+                            item(key = "search_empty") {
+                                PrismCard(modifier = Modifier.fillMaxWidth()) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "No settings found matching \"$searchQuery\"",
+                                            color = colors.textPrimary,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Text(
+                                            text = "Try searching for keywords like 'scrub', 'thumbnail', 'subtitle', 'gesture', 'buffer', or 'update'",
+                                            color = colors.textSecondary,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            item(key = "search_results_card") {
+                                PrismCard(modifier = Modifier.fillMaxWidth()) {
+                                    Column {
+                                        filteredSettings.forEachIndexed { idx, item ->
+                                            SettingsActionRow(
+                                                title = item.title,
+                                                subtitle = "${item.categoryLabel} • ${item.subtitle}",
+                                                icon = Icons.Default.Search,
+                                                accent = colors.accent,
+                                                accentSoft = colors.accentSoft,
+                                                onClick = {
+                                                    searchQuery = ""
+                                                    item.onClick()
+                                                },
+                                                testTag = "search_result_$idx"
+                                            )
+                                            if (idx < filteredSettings.lastIndex) {
+                                                PrismDivider()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        item(key = "hub_overview") {
+                            val hudPreset = settings.resolvedHudPreset()
                         PrismCard(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -600,8 +837,9 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
 
-                SettingsPage.APPEARANCE_NAV -> settingsNavigationSubPage(
+            SettingsPage.APPEARANCE_NAV -> settingsNavigationSubPage(
                     settings = settings,
                     showNavOrderEditor = showNavOrderEditor,
                     onToggleNavOrderEditor = { showNavOrderEditor = !showNavOrderEditor },
@@ -924,3 +1162,11 @@ internal fun SmallSquareIconAction(
         )
     }
 }
+
+data class SearchableSettingItem(
+    val title: String,
+    val subtitle: String,
+    val categoryLabel: String,
+    val keywords: List<String>,
+    val onClick: () -> Unit
+)
