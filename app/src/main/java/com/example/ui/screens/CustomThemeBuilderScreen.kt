@@ -67,6 +67,7 @@ fun CustomThemeBuilderScreen(
     var customBouncySpring by rememberSaveable { mutableStateOf(true) }
 
     val presets = listOf(
+        PrismColorTheme.PrismPlayBrand,
         PrismColorTheme.AmoledMidnight,
         PrismColorTheme.Dracula,
         PrismColorTheme.Nord,

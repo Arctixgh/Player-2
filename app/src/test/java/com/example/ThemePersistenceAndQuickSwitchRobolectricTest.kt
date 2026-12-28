@@ -2,16 +2,20 @@ package com.example
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.backup.PrismBackupSerializer
 import com.example.data.preferences.PlayerPreferences
 import com.example.data.preferences.PlayerSettings
+import com.example.ui.components.PrismSplashOverlay
 import com.example.ui.screens.ColorThemeScreen
 import com.example.ui.theme.ApexPlayerTheme
 import com.example.ui.theme.PrismColorTheme
@@ -264,5 +268,107 @@ class ThemePersistenceAndQuickSwitchRobolectricTest {
 
         composeRule.onNodeWithTag("color_theme_dracula").performClick()
         assertEquals(PrismColorTheme.Dracula, selected)
+    }
+
+    @Test
+    fun `ColorThemeScreen highlights PrismPlay Brand theme with BRAND badge and selects it`() {
+        var selected: PrismColorTheme? = null
+
+        composeRule.setContent {
+            ApexPlayerTheme(
+                colorTheme = PrismColorTheme.PrismPlayBrand,
+                visualStyle = PrismVisualStyle.DEFAULT
+            ) {
+                ColorThemeScreen(
+                    selectedTheme = PrismColorTheme.PrismPlayBrand,
+                    selectedVisualStyle = PrismVisualStyle.DEFAULT,
+                    userStoreTheme = PrismColorTheme.PrismPlayBrand,
+                    onSelectTheme = { selected = it },
+                    onSelectVisualStyle = {},
+                    onBack = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("color_theme_screen").performScrollToNode(hasTestTag("color_theme_prism_brand"))
+        composeRule.onNodeWithTag("color_theme_prism_brand").assertIsDisplayed()
+        composeRule.onNodeWithText("PrismPlay Brand", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("BRAND", useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("color_theme_prism_brand").performClick()
+        assertEquals(PrismColorTheme.PrismPlayBrand, selected)
+    }
+
+    @Test
+    fun `PrismSplashOverlay animates logo startup pulse and calls onFinished cleanly`() {
+        var finished = false
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ApexPlayerTheme(colorTheme = PrismColorTheme.PrismPlayBrand) {
+                PrismSplashOverlay(onFinished = { finished = true })
+            }
+        }
+
+        composeRule.mainClock.advanceTimeBy(350L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("prism_splash_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("prism_splash_logo").assertIsDisplayed()
+        composeRule.onNodeWithTag("prism_splash_title").assertIsDisplayed()
+        org.junit.Assert.assertFalse(finished)
+
+        composeRule.mainClock.advanceTimeBy(1_600L)
+        composeRule.waitForIdle()
+        assertTrue(finished)
+    }
+
+    @Test
+    fun `ColorThemeScreen search bar filters themes handles empty matches and resets cleanly`() {
+        var selected: PrismColorTheme? = null
+
+        composeRule.setContent {
+            ApexPlayerTheme(
+                colorTheme = PrismColorTheme.AmoledMidnight,
+                visualStyle = PrismVisualStyle.DEFAULT
+            ) {
+                ColorThemeScreen(
+                    selectedTheme = PrismColorTheme.AmoledMidnight,
+                    selectedVisualStyle = PrismVisualStyle.DEFAULT,
+                    userStoreTheme = PrismColorTheme.AmoledMidnight,
+                    onSelectTheme = { selected = it },
+                    onSelectVisualStyle = {},
+                    onBack = {}
+                )
+            }
+        }
+
+        val searchInput = composeRule.onNode(
+            hasSetTextAction() and hasAnyAncestor(hasTestTag("color_theme_search_input"))
+        )
+        searchInput.assertIsDisplayed()
+        searchInput.performTextInput("prism")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("color_theme_screen").performScrollToNode(hasTestTag("color_theme_prism_brand"))
+        composeRule.onNodeWithTag("color_theme_prism_brand").assertIsDisplayed()
+        composeRule.onNodeWithTag("color_theme_dracula").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("color_theme_prism_brand").performClick()
+        assertEquals(PrismColorTheme.PrismPlayBrand, selected)
+
+        composeRule.onNodeWithTag("color_theme_search_clear").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("color_theme_screen").performScrollToNode(hasTestTag("color_theme_dracula"))
+        composeRule.onNodeWithTag("color_theme_dracula").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("color_theme_screen").performScrollToNode(hasTestTag("color_theme_search_input"))
+        searchInput.performTextInput("nonexistent_theme_xyz")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("color_theme_screen").performScrollToNode(hasTestTag("color_theme_search_empty"))
+        composeRule.onNodeWithTag("color_theme_search_empty").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("color_theme_search_reset_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("color_theme_search_empty").assertDoesNotExist()
     }
 }

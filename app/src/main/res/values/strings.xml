@@ -2,5 +2,7 @@
     <string name="app_name">PrismPlay</string>
     <string name="notification_channel_playback">Media Playback</string>
     <string name="notification_action_close">Close</string>
+    <string name="splash_logo_description">PrismPlay Logo</string>
+    <string name="splash_tagline">CINEMA · STREAMS · PRECISION</string>
 </resources>
 

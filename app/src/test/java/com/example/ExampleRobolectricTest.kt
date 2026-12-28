@@ -95,14 +95,14 @@ class ExampleRobolectricTest {
         assertEquals(listOf("System", "Dark", "Light"), AppThemeMode.entries.map { it.label })
 
         val allThemes = com.example.ui.theme.PrismColorTheme.all
-        assertEquals(54, allThemes.size)
-        assertEquals(54, allThemes.map { it.id }.distinct().size)
-        assertEquals(54, allThemes.map { it.label }.distinct().size)
+        assertEquals(55, allThemes.size)
+        assertEquals(55, allThemes.map { it.id }.distinct().size)
+        assertEquals(55, allThemes.map { it.label }.distinct().size)
 
         val darkAmoled = com.example.ui.theme.PrismColorTheme.byCategory(com.example.ui.theme.ThemeCategory.DARK_AMOLED)
         val deepSoftDark = com.example.ui.theme.PrismColorTheme.byCategory(com.example.ui.theme.ThemeCategory.DEEP_SOFT_DARK)
         val lightSoftLight = com.example.ui.theme.PrismColorTheme.byCategory(com.example.ui.theme.ThemeCategory.LIGHT_SOFT_LIGHT)
-        assertEquals(17, darkAmoled.size)
+        assertEquals(18, darkAmoled.size)
         assertEquals(22, deepSoftDark.size)
         assertEquals(15, lightSoftLight.size)
 
@@ -110,8 +110,15 @@ class ExampleRobolectricTest {
         assertTrue(deepSoftDark.all { it.palette.isDark })
         assertTrue(lightSoftLight.all { !it.palette.isDark })
 
-        // Verify unique visual identity across all 54 themes (no duplicate background+accent pairs)
-        assertEquals(54, allThemes.map { it.palette.background to it.palette.accent }.distinct().size)
+        // Verify unique visual identity across all 55 themes (no duplicate background+accent pairs)
+        assertEquals(55, allThemes.map { it.palette.background to it.palette.accent }.distinct().size)
+
+        assertEquals(com.example.ui.theme.PrismColorTheme.PrismPlayBrand, allThemes.first())
+        assertEquals(com.example.ui.theme.PrismColorTheme.PrismPlayBrand, com.example.ui.theme.PrismColorTheme.fromId("PRISM_BRAND"))
+        assertEquals(com.example.ui.theme.PrismColorTheme.PrismPlayBrand, com.example.ui.theme.PrismColorTheme.fromId("prismplay"))
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF08101D), com.example.ui.theme.PrismColorTheme.PrismPlayBrand.palette.background)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF00C8E8), com.example.ui.theme.PrismColorTheme.PrismPlayBrand.palette.accent)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF7655E8), com.example.ui.theme.PrismColorTheme.PrismPlayBrand.palette.secondaryAccent)
 
         assertEquals(com.example.ui.theme.PrismColorTheme.AmoledMidnight, com.example.ui.theme.PrismColorTheme.default)
         assertEquals(com.example.ui.theme.PrismColorTheme.ClassicDark, com.example.ui.theme.PrismColorTheme.fromId("CLASSIC_DARK"))
@@ -234,8 +241,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 143)
-        assertEquals("3.82.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 145)
+        assertEquals("4.0.0", BuildConfig.VERSION_NAME)
         assertEquals("4K UHD", com.example.ui.screens.extractChannelQualityBadge("Cinema 4K Live"))
         assertEquals("FHD", com.example.ui.screens.extractChannelQualityBadge("Sports 1080p Stream"))
         assertEquals("HD", com.example.ui.screens.extractChannelQualityBadge("World News HD"))

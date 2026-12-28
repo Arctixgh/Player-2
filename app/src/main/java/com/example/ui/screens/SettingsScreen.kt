@@ -499,9 +499,9 @@ fun SettingsScreen(
             // Appearance & Navigation
             SearchableSettingItem(
                 title = "Color Themes & Palettes",
-                subtitle = "Customize app color theme and visual style",
+                subtitle = "Customize app color theme including PrismPlay Brand & visual style",
                 categoryLabel = "Appearance",
-                keywords = listOf("theme", "color", "palette", "appearance", "style", "glass", "dark", "light"),
+                keywords = listOf("theme", "color", "palette", "appearance", "style", "glass", "dark", "light", "brand", "logo", "prismplay", "cyan", "violet"),
                 onClick = onOpenColorThemes
             ),
             SearchableSettingItem(

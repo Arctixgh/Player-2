@@ -109,6 +109,7 @@ import com.example.ui.components.InAppFloatingPipWindow
 import com.example.ui.components.MINI_AUDIO_BAR_CLEARANCE_DP
 import com.example.ui.components.MiniAudioPlayerBar
 import com.example.ui.components.PrismNavigationBar
+import com.example.ui.components.PrismSplashOverlay
 import com.example.ui.components.VideoThumbnailLoader
 import com.example.ui.components.prismNavClearance
 import com.example.ui.theme.PrismTheme
@@ -348,9 +349,20 @@ class MainActivity : ComponentActivity() {
             val selectedColorTheme by viewModel.selectedColorTheme.collectAsState()
             val selectedVisualStyle by viewModel.selectedVisualStyle.collectAsState()
             val isDarkTheme = selectedColorTheme.palette.isDark
+            var showSplashOverlay by rememberSaveable {
+                mutableStateOf(
+                    isFreshLaunch && viewModel.currentDestination.value != AppDestination.PLAYER
+                )
+            }
             val useLightSystemBarIcons =
-                isDarkTheme || currentDest == AppDestination.PLAYER
+                showSplashOverlay || isDarkTheme || currentDest == AppDestination.PLAYER
             val view = LocalView.current
+
+            LaunchedEffect(currentDest, isInPiPMode) {
+                if (showSplashOverlay && (currentDest == AppDestination.PLAYER || isInPiPMode)) {
+                    showSplashOverlay = false
+                }
+            }
 
             if (!view.isInEditMode) {
                 SideEffect {
@@ -480,24 +492,31 @@ class MainActivity : ComponentActivity() {
                 colorTheme = selectedColorTheme,
                 visualStyle = selectedVisualStyle,
                 themeProvider = viewModel.themeProvider,
-                forceDarkSystemBars = currentDest == AppDestination.PLAYER
+                forceDarkSystemBars = showSplashOverlay || currentDest == AppDestination.PLAYER
             ) {
-                MainContent(
-                    viewModel = viewModel,
-                    isDarkTheme = isDarkTheme,
-                    isInPiP = isInPiPMode,
-                    hasMediaPermission = hasMediaPermission,
-                    onRequestMediaPermission = {
-                        permissionLauncher.launch(requiredMediaPermissions())
-                    },
-                    onEnterPiP = { viewModel.enterInAppPip() },
-                    onVideoBoundsChanged = { rect ->
-                        pipSourceRect = rect
-                        updatePiPParamsIfNeeded(
-                            viewModel.playerState.value.isPlaying
+                Box(modifier = Modifier.fillMaxSize()) {
+                    MainContent(
+                        viewModel = viewModel,
+                        isDarkTheme = isDarkTheme,
+                        isInPiP = isInPiPMode,
+                        hasMediaPermission = hasMediaPermission,
+                        onRequestMediaPermission = {
+                            permissionLauncher.launch(requiredMediaPermissions())
+                        },
+                        onEnterPiP = { viewModel.enterInAppPip() },
+                        onVideoBoundsChanged = { rect ->
+                            pipSourceRect = rect
+                            updatePiPParamsIfNeeded(
+                                viewModel.playerState.value.isPlaying
+                            )
+                        }
+                    )
+                    if (showSplashOverlay) {
+                        PrismSplashOverlay(
+                            onFinished = { showSplashOverlay = false }
                         )
                     }
-                )
+                }
             }
         }
     }

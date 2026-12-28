@@ -3,8 +3,34 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // ============================================================
-// 1. DARK / AMOLED PALETTES (17 Distinct Themes)
+// 1. DARK / AMOLED PALETTES (18 Distinct Themes)
 // ============================================================
+
+val PrismPlayBrandPalette = ThemeColorPalette(
+    isDark = true,
+    background = Color(0xFF08101D),
+    secondaryBackground = Color(0xFF0B1424),
+    surface = Color(0xFF0F192D),
+    surfaceElevated = Color(0xFF15223D),
+    surfaceContainer = Color(0xFF1C2C4E),
+    surfaceSubtle = Color(0xFF121E35),
+    border = Color(0xFF284270),
+    borderSubtle = Color(0xFF1A2B4C),
+    accent = Color(0xFF00C8E8),
+    secondaryAccent = Color(0xFF7655E8),
+    accentSoft = Color(0xFF0B2E42),
+    onAccent = Color(0xFF04121B),
+    success = Color(0xFF22D3AA),
+    successSoft = Color(0xFF0D2E2A),
+    warning = Color(0xFFFBBF24),
+    warningSoft = Color(0xFF2F250D),
+    danger = Color(0xFFFB7185),
+    dangerSoft = Color(0xFF361420),
+    textPrimary = Color(0xFFF2F7FF),
+    textSecondary = Color(0xFF9CB5D6),
+    textMuted = Color(0xFF647D9E),
+    scrim = Color(0xCC040812)
+)
 
 val ClassicDarkPalette = ThemeColorPalette(
     isDark = true,
