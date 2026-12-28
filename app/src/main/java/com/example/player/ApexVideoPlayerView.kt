@@ -1686,7 +1686,16 @@ fun ApexVideoPlayerView(
                 onOpenQueueHub = {
                     onOpenBackgroundQueueHub()
                     resetAutoHideTimer()
-                }
+                },
+                audioDetails = AudioTrackQuickDetails(
+                    audioFormat = state.stats.audioFormat,
+                    audioCodec = state.stats.audioCodec,
+                    audioBitrateKbps = state.stats.audioBitrateKbps,
+                    audioSampleRateHz = state.stats.audioSampleRateHz,
+                    audioChannelConfig = state.stats.audioChannelConfig,
+                    isStream = state.isStream,
+                    durationMs = state.durationMs
+                )
             )
 
             // Temporary TV-style Channel Information Overlay (shown during immersive viewing/zapping so it never overlaps open controls)

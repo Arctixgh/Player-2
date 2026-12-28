@@ -358,4 +358,95 @@ class MiniAudioPlayerRobolectricTest {
             miniBounds.overlaps(volumeBounds)
         )
     }
+
+    @Test
+    fun `MiniAudioPlayerBar toggles inline frosted details strip on thumbnail tap`() {
+        var expanded = false
+        val state = PlayerUiState(
+            uri = "https://example.com/audio/session.flac",
+            title = "Midnight Vinyl",
+            isStream = true,
+            isAudioOnlyMode = true,
+            isPlaying = true,
+            playbackSpeed = 1.25f,
+            repeatOption = RepeatOption.ONE,
+            currentPositionMs = 42_000L,
+            durationMs = 240_000L,
+            stats = PlaybackStats(audioFormat = "FLAC")
+        )
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    MiniAudioPlayerBar(
+                        visible = true,
+                        playerState = state,
+                        hasNext = true,
+                        isLandscapeCompact = false,
+                        bottomClearance = 80.dp,
+                        onExpand = { expanded = true },
+                        onPlayPause = {},
+                        onSkipNext = {},
+                        onClose = {},
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("mini_audio_details_panel", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("mini_audio_details_toggle").performClick()
+        composeRule.mainClock.advanceTimeBy(300L)
+        composeRule.onNodeWithTag("mini_audio_details_panel", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("FLAC", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("1.25x", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("STREAM", useUnmergedTree = true).assertIsDisplayed()
+        assertFalse(expanded)
+
+        composeRule.onNodeWithTag("mini_audio_expand_button").performClick()
+        assertTrue(expanded)
+    }
+
+    @Test
+    fun `AudioOnlyQuickControlsOverlay reveals audio specs panel on Info chip tap`() {
+        composeRule.setContent {
+            ApexPlayerTheme {
+                AudioOnlyQuickControlsOverlay(
+                    visible = true,
+                    rootTopLeftInWindow = Offset.Zero,
+                    slotTopLeftInWindow = Offset(24f, 120f),
+                    playbackSpeed = 1.5f,
+                    sleepTimerRemainingSec = 30L * 60L,
+                    repeatOption = RepeatOption.ALL,
+                    onMeasuredSize = {},
+                    onCycleSpeed = {},
+                    onCycleSleepTimer = {},
+                    onCycleRepeat = {},
+                    onMinimizeToMiniBar = {},
+                    audioDetails = com.example.player.AudioTrackQuickDetails(
+                        audioFormat = "FLAC",
+                        audioCodec = "flac",
+                        audioBitrateKbps = 920,
+                        audioSampleRateHz = 48000,
+                        audioChannelConfig = "Stereo",
+                        isStream = true,
+                        durationMs = 215_000L
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("audio_quick_details_panel").assertDoesNotExist()
+        composeRule.onNodeWithTag("audio_quick_details_toggle").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("audio_quick_details_panel").assertIsDisplayed()
+        composeRule.onNodeWithText("920 kbps").assertIsDisplayed()
+        composeRule.onNodeWithText("48 kHz").assertIsDisplayed()
+        composeRule.onNodeWithText("Stereo").assertIsDisplayed()
+        composeRule.onNodeWithText("Stream").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("audio_quick_details_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("audio_quick_details_panel").assertDoesNotExist()
+    }
 }

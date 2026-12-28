@@ -3,15 +3,22 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
@@ -20,32 +27,46 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -54,10 +75,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.player.PlayerUiState
+import com.example.player.RepeatOption
 import com.example.player.formatDuration
+import com.example.player.formatQuickSleepLabel
+import com.example.player.formatQuickSpeedLabel
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PrismTheme
+import com.example.ui.theme.PrismVisualStyle
 
 /**
  * Height reserved above bottom navigation when [MiniAudioPlayerBar] is visible
@@ -120,11 +145,14 @@ internal fun miniAudioExitTransition(): ExitTransition {
 }
 
 /**
- * Docked mini audio player bar displayed above the bottom navigation bar in portrait,
+ * Docked frosted-glass mini audio player bar displayed above the bottom navigation bar in portrait,
  * or as a compact centered bottom pill clearing navigation bars in landscape.
  *
- * Exposes one-tap Play/Pause, Skip Next, Close, a live progress indicator, and tap-to-expand.
+ * Keeps the resting state sleek and uncluttered with one-tap Play/Pause, Queue Hub, Skip Next,
+ * Close, and tap-to-expand. Tapping the thumbnail toggles an inline frosted-glass details strip
+ * revealing codec, playback speed, repeat/sleep state, and a quick Fullscreen button.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MiniAudioPlayerBar(
     visible: Boolean,
@@ -140,6 +168,9 @@ internal fun MiniAudioPlayerBar(
     onOpenQueueHub: (() -> Unit)? = null
 ) {
     val colors = PrismTheme.colors
+    val isDark = colors.isDark
+    var showDetails by rememberSaveable { mutableStateOf(false) }
+
     val progressTarget = if (playerState.durationMs > 0L) {
         (playerState.currentPositionMs.toFloat() / playerState.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
@@ -158,7 +189,29 @@ internal fun MiniAudioPlayerBar(
         label = "miniAudioBottomPadding"
     )
 
-    val timeLine = remember(playerState.currentPositionMs, playerState.durationMs, playerState.stats.audioFormat) {
+    val pulseTransition = rememberInfiniteTransition(label = "miniAudioGlow")
+    val glowPulse by pulseTransition.animateFloat(
+        initialValue = 0.7f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "miniAudioGlowPulse"
+    )
+    val activeGlow = if (playerState.isPlaying) glowPulse else 0.35f
+
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (showDetails) 180f else 0f,
+        animationSpec = tween(durationMillis = 200),
+        label = "miniAudioDetailsChevron"
+    )
+
+    val timeLine = remember(
+        playerState.currentPositionMs,
+        playerState.durationMs,
+        playerState.stats.audioFormat
+    ) {
         val pos = formatDuration(playerState.currentPositionMs)
         when {
             playerState.durationMs > 0L -> "$pos / ${formatDuration(playerState.durationMs)}"
@@ -169,6 +222,18 @@ internal fun MiniAudioPlayerBar(
 
     val enterTransition = remember { miniAudioEnterTransition() }
     val exitTransition = remember { miniAudioExitTransition() }
+
+    val glassSurfaceColor = styledSurfaceColor(
+        baseColor = colors.surfaceElevated.copy(alpha = if (isDark) 0.88f else 0.92f),
+        visualStyle = PrismVisualStyle.GLASSY,
+        isDark = isDark
+    )
+    val glassBorder = styledBorderStroke(
+        baseBorderColor = colors.accent.copy(alpha = if (playerState.isPlaying) 0.50f else 0.30f),
+        visualStyle = PrismVisualStyle.GLASSY,
+        isDark = isDark,
+        emphasizeBorder = false
+    )
 
     AnimatedVisibility(
         visible = visible,
@@ -181,7 +246,7 @@ internal fun MiniAudioPlayerBar(
                 bottom = animatedBottomPadding
             )
     ) {
-        val barShape = RoundedCornerShape(if (isLandscapeCompact) 18.dp else 16.dp)
+        val barShape = RoundedCornerShape(if (isLandscapeCompact) 20.dp else 18.dp)
 
         Surface(
             modifier = Modifier
@@ -191,143 +256,353 @@ internal fun MiniAudioPlayerBar(
                 .clickable(onClick = onExpand)
                 .testTag("mini_audio_player_bar"),
             shape = barShape,
-            color = colors.surfaceElevated.copy(alpha = 0.96f),
-            border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.35f)),
-            shadowElevation = 10.dp
+            color = glassSurfaceColor,
+            border = glassBorder,
+            shadowElevation = if (isDark) 12.dp else 8.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .prismGlassSheen(visualStyle = PrismVisualStyle.GLASSY, isDark = isDark)
+            ) {
+                // Soft blurred aurora glow behind the thumbnail (decorative layer only; text stays sharp)
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = 10.dp,
-                            end = 2.dp,
-                            top = if (isLandscapeCompact) 6.dp else 8.dp,
-                            bottom = if (isLandscapeCompact) 5.dp else 7.dp
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
+                        .matchParentSize()
+                        .prismGlassBackdropBlur(radius = 36.dp)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    colors.accent.copy(alpha = (if (isDark) 0.22f else 0.14f) * activeGlow),
+                                    Color.Transparent
+                                ),
+                                center = Offset(64f, 48f),
+                                radius = 260f
+                            )
+                        )
+                )
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
                         modifier = Modifier
-                            .size(if (isLandscapeCompact) 38.dp else 44.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(colors.accentSoft)
+                            .fillMaxWidth()
+                            .padding(
+                                start = 8.dp,
+                                end = 2.dp,
+                                top = if (isLandscapeCompact) 5.dp else 7.dp,
+                                bottom = if (isLandscapeCompact) 4.dp else 6.dp
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        VideoThumbnailPreview(
-                            uriString = playerState.uri,
-                            isStream = playerState.isStream,
-                            isAudio = true,
-                            title = playerState.title,
-                            contentDescription = playerState.title,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                        // Thumbnail acts as a clean tap-to-reveal details trigger without crowding the row
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(if (isLandscapeCompact) 38.dp else 44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = if (showDetails) "Hide audio details" else "Show audio details"
+                                ) { showDetails = !showDetails }
+                                .testTag("mini_audio_details_toggle"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                modifier = Modifier.fillMaxSize(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.accentSoft.copy(alpha = if (isDark) 0.55f else 0.72f),
+                                border = BorderStroke(
+                                    0.85.dp,
+                                    colors.accent.copy(alpha = if (showDetails) 0.70f else 0.28f)
+                                )
+                            ) {
+                                VideoThumbnailPreview(
+                                    uriString = playerState.uri,
+                                    isStream = playerState.isStream,
+                                    isAudio = true,
+                                    title = playerState.title,
+                                    contentDescription = if (showDetails) "Hide audio details" else "Show audio details",
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
 
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(1.dp)
-                    ) {
-                        Text(
-                            text = playerState.title.ifBlank { "Audio Track" },
-                            color = colors.textPrimary,
-                            fontSize = if (isLandscapeCompact) 13.sp else 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = OutfitFontFamily,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = timeLine,
-                            color = colors.textSecondary,
-                            fontSize = 11.sp,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                            // Subtle corner disclosure pill signaling tap-for-details
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(2.dp)
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.surfaceElevated.copy(alpha = 0.88f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_expand_more),
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier
+                                        .size(11.dp)
+                                        .rotate(chevronRotation)
+                                )
+                            }
+                        }
 
-                    IconButton(
-                        onClick = onPlayPause,
-                        modifier = Modifier.testTag("mini_audio_play_pause")
-                    ) {
-                        Icon(
-                            imageVector = if (playerState.isPlaying) {
-                                ImageVector.vectorResource(R.drawable.ic_m_pause)
-                            } else {
-                                Icons.Default.PlayArrow
-                            },
-                            contentDescription = if (playerState.isPlaying) "Pause" else "Play",
-                            tint = colors.accent,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
+                        Spacer(modifier = Modifier.width(6.dp))
 
-                    if (onOpenQueueHub != null) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = playerState.title.ifBlank { "Audio Track" },
+                                color = colors.textPrimary,
+                                fontSize = if (isLandscapeCompact) 13.sp else 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = OutfitFontFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(5.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (playerState.isPlaying) {
+                                                colors.accent.copy(alpha = activeGlow.coerceIn(0.6f, 1f))
+                                            } else {
+                                                colors.textMuted.copy(alpha = 0.6f)
+                                            }
+                                        )
+                                )
+                                Text(
+                                    text = timeLine,
+                                    color = colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
                         IconButton(
-                            onClick = onOpenQueueHub,
-                            modifier = Modifier.testTag("mini_audio_queue_hub_button")
+                            onClick = onPlayPause,
+                            modifier = Modifier.testTag("mini_audio_play_pause")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.accent.copy(alpha = if (isDark) 0.18f else 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (playerState.isPlaying) {
+                                        ImageVector.vectorResource(R.drawable.ic_m_pause)
+                                    } else {
+                                        Icons.Default.PlayArrow
+                                    },
+                                    contentDescription = if (playerState.isPlaying) "Pause" else "Play",
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
+
+                        if (onOpenQueueHub != null) {
+                            IconButton(
+                                onClick = onOpenQueueHub,
+                                modifier = Modifier.testTag("mini_audio_queue_hub_button")
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_queue_music),
+                                    contentDescription = "Background queue and PiP hub",
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = onSkipNext,
+                            enabled = hasNext,
+                            modifier = Modifier.testTag("mini_audio_next")
                         ) {
                             Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_queue_music),
-                                contentDescription = "Background queue and PiP hub",
-                                tint = colors.textPrimary,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_skip_next),
+                                contentDescription = "Skip to next track",
+                                tint = if (hasNext) colors.textPrimary else colors.textMuted.copy(alpha = 0.42f),
                                 modifier = Modifier.size(21.dp)
                             )
                         }
-                    }
 
-                    IconButton(
-                        onClick = onSkipNext,
-                        enabled = hasNext,
-                        modifier = Modifier.testTag("mini_audio_next")
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_m_skip_next),
-                            contentDescription = "Skip to next track",
-                            tint = if (hasNext) colors.textPrimary else colors.textMuted.copy(alpha = 0.45f),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.testTag("mini_audio_close")
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(colors.surfaceContainer),
-                            contentAlignment = Alignment.Center
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.testTag("mini_audio_close")
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close mini audio player",
-                                tint = colors.textSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.surfaceContainer.copy(alpha = if (isDark) 0.65f else 0.78f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Close mini audio player",
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                         }
                     }
-                }
 
-                // Slim live progress bar along the bottom edge
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .background(colors.accent.copy(alpha = 0.14f))
-                ) {
-                    if (animatedProgress > 0.002f) {
-                        Box(
+                    // Progressive-disclosure details strip revealed on tap
+                    AnimatedVisibility(
+                        visible = showDetails,
+                        enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                        exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+                    ) {
+                        Column(
                             modifier = Modifier
-                                .fillMaxWidth(animatedProgress)
-                                .height(3.dp)
-                                .background(colors.accent)
-                        )
+                                .fillMaxWidth()
+                                .testTag("mini_audio_details_panel")
+                        ) {
+                            HorizontalDivider(
+                                thickness = 0.75.dp,
+                                color = colors.borderSubtle.copy(alpha = if (isDark) 0.42f else 0.62f)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                FlowRow(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    MiniAudioMetaChip(
+                                        label = if (playerState.isPlaying) "PLAYING" else "PAUSED",
+                                        accent = playerState.isPlaying
+                                    )
+                                    if (playerState.stats.audioFormat != "--") {
+                                        MiniAudioMetaChip(label = playerState.stats.audioFormat)
+                                    }
+                                    MiniAudioMetaChip(
+                                        label = formatQuickSpeedLabel(playerState.playbackSpeed),
+                                        accent = kotlin.math.abs(playerState.playbackSpeed - 1.0f) >= 0.05f
+                                    )
+                                    if (playerState.repeatOption != RepeatOption.OFF) {
+                                        MiniAudioMetaChip(
+                                            label = playerState.repeatOption.shortLabel,
+                                            accent = true
+                                        )
+                                    }
+                                    val sleepSec = playerState.sleepTimerRemainingSec
+                                    if (sleepSec != null && sleepSec > 0L) {
+                                        MiniAudioMetaChip(
+                                            label = "Sleep ${formatQuickSleepLabel(sleepSec)}",
+                                            accent = true
+                                        )
+                                    }
+                                    MiniAudioMetaChip(
+                                        label = if (playerState.isStream) "STREAM" else "LOCAL"
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                Surface(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable(onClick = onExpand)
+                                        .testTag("mini_audio_expand_button"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = colors.accent.copy(alpha = if (isDark) 0.18f else 0.14f),
+                                    border = BorderStroke(0.85.dp, colors.accent.copy(alpha = 0.45f))
+                                ) {
+                                    Text(
+                                        text = "Open",
+                                        color = colors.accent,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Slim frosted progress hairline along the bottom edge
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.5.dp)
+                            .background(colors.accent.copy(alpha = 0.12f))
+                    ) {
+                        if (animatedProgress > 0.002f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(animatedProgress)
+                                    .height(2.5.dp)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(
+                                                colors.accent.copy(alpha = 0.80f),
+                                                colors.accent
+                                            )
+                                        )
+                                    )
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MiniAudioMetaChip(
+    label: String,
+    accent: Boolean = false
+) {
+    val colors = PrismTheme.colors
+    val isDark = colors.isDark
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (accent) {
+            colors.accent.copy(alpha = if (isDark) 0.18f else 0.14f)
+        } else {
+            colors.surfaceContainer.copy(alpha = if (isDark) 0.56f else 0.72f)
+        },
+        border = BorderStroke(
+            0.75.dp,
+            if (accent) {
+                colors.accent.copy(alpha = 0.45f)
+            } else {
+                colors.borderSubtle.copy(alpha = if (isDark) 0.48f else 0.72f)
+            }
+        )
+    ) {
+        Text(
+            text = label,
+            color = if (accent) colors.accent else colors.textSecondary,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = JetBrainsMonoFontFamily,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+        )
     }
 }
