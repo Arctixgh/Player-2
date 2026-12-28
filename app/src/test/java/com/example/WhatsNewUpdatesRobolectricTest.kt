@@ -162,7 +162,7 @@ class WhatsNewUpdatesRobolectricTest {
                   "name": "$title",
                   "body": ${org.json.JSONObject.quote(body)},
                   "published_at": "$date",
-                  "html_url": "https://github.com/Arctixgh/Player-2/releases/tag/$tag",
+                  "html_url": "https://github.com/Arctixgh/PrismPlay/releases/tag/$tag",
                   "draft": $draft,
                   "prerelease": $prerelease,
                   "assets": []
@@ -325,7 +325,7 @@ class WhatsNewUpdatesRobolectricTest {
                         highlights = listOf("Fetched live without manual catalog edits."),
                         actionType = com.example.updater.RecentUpdateActionType.CHECK_UPDATES,
                         formattedDate = "Dec 28, 2026",
-                        htmlUrl = "https://github.com/Arctixgh/Player-2/releases/tag/v4.5.0",
+                        htmlUrl = "https://github.com/Arctixgh/PrismPlay/releases/tag/v4.5.0",
                         isRemote = true
                     ),
                     com.example.updater.RecentUpdateRelease(
@@ -336,7 +336,7 @@ class WhatsNewUpdatesRobolectricTest {
                         highlights = listOf("Extracted real media thumbnails for lockscreen and shade."),
                         actionType = com.example.updater.RecentUpdateActionType.OPEN_PLAYER_SETTINGS,
                         formattedDate = "Dec 27, 2026",
-                        htmlUrl = "https://github.com/Arctixgh/Player-2/releases/tag/v4.4.0",
+                        htmlUrl = "https://github.com/Arctixgh/PrismPlay/releases/tag/v4.4.0",
                         isRemote = true
                     )
                 ),

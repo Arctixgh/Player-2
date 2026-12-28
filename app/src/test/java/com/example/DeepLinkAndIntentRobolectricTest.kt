@@ -413,6 +413,8 @@ class DeepLinkAndIntentRobolectricTest {
         assertTrue(manifestText.contains("""android:autoVerify="true""""))
         assertTrue(manifestText.contains("""android:host="prismplay.arctixapis.workers.dev""""))
         assertTrue(manifestText.contains("""android:pathPrefix="/open""""))
+        assertTrue(manifestText.contains("""android:pathPrefix="/PrismPlay/open""""))
+        assertTrue(manifestText.contains("""android:pathPrefix="/prismplay/open""""))
         assertTrue(manifestText.contains("""android:pathPrefix="/Player-2/open""""))
         assertTrue(manifestText.contains("""android:pathPrefix="/player-2/open""""))
         assertFalse("Obsolete github.io host must be removed from manifest", manifestText.contains("arctixgh.github.io"))
@@ -429,7 +431,7 @@ class DeepLinkAndIntentRobolectricTest {
             DeepLinkConfig.ASSET_LINKS_URL
         )
 
-        // Verify canonical /open/play and backward-compatible /player-2/open/play App Link routes
+        // Verify canonical /open/play, renamed /prismplay/open/stream, and backward-compatible /player-2/open/queue App Link routes
         val canonicalAppLink = DeepLinkParser.parseIntent(
             Intent(
                 Intent.ACTION_VIEW,
@@ -439,6 +441,14 @@ class DeepLinkAndIntentRobolectricTest {
         assertEquals("https://cdn.example.com/clip.mp4", canonicalAppLink.items.first().uri)
         assertEquals(45_000L, canonicalAppLink.items.first().startPositionMs)
         assertEquals("Cloud Clip", canonicalAppLink.items.first().title)
+
+        val prismPlayRepoAppLink = DeepLinkParser.parseIntent(
+            Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://prismplay.arctixapis.workers.dev/prismplay/open/stream?url=https%3A%2F%2Fcdn.example.com%2Flive.m3u8")
+            )
+        ) as ParsedDeepLinkAction.PlayMedia
+        assertEquals("https://cdn.example.com/live.m3u8", prismPlayRepoAppLink.items.first().uri)
 
         val legacyLowerAppLink = DeepLinkParser.parseIntent(
             Intent(

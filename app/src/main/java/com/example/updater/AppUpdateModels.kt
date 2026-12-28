@@ -16,11 +16,12 @@ import java.util.TimeZone
 
 object AppUpdateConfig {
     const val REPO_OWNER = "Arctixgh"
-    const val REPO_NAME = "Player-2"
-    const val REPO_URL = "https://github.com/Arctixgh/Player-2"
-    const val RELEASES_PAGE_URL = "https://github.com/Arctixgh/Player-2/releases"
-    const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/Arctixgh/Player-2/releases/latest"
-    const val RELEASES_LIST_API_URL = "https://api.github.com/repos/Arctixgh/Player-2/releases"
+    const val REPO_NAME = "PrismPlay"
+    const val REPO_PATH = "$REPO_OWNER/$REPO_NAME"
+    const val REPO_URL = "https://github.com/$REPO_PATH"
+    const val RELEASES_PAGE_URL = "$REPO_URL/releases"
+    const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/$REPO_PATH/releases/latest"
+    const val RELEASES_LIST_API_URL = "https://api.github.com/repos/$REPO_PATH/releases"
     const val WHATS_NEW_PAGE_SIZE = 10
 
     fun releasesPageApiUrl(page: Int, perPage: Int = WHATS_NEW_PAGE_SIZE): String {

@@ -68,7 +68,7 @@ android {
   - **Supported Media Formats**: Video (`MP4`, `MKV`, `WebM`, `AVI`, `MOV`, `M4V`, `3GP`, `TS`, `FLV`), Audio (`MP3`, `M4A`, `AAC`, `FLAC`, `WAV`, `OGG`, `OPUS`), Streaming (`HLS / .m3u8`, `MPEG-DASH / .mpd`, `SmoothStreaming / .ism`, `RTSP`, `MPEG-TS`, progressive HTTP/HTTPS, and shortened/redirected URLs), Playlists (`.m3u`, `.m3u8`), and Subtitles (`.srt`, `.vtt`, `.ttml`, `.dfxp`, `.ass`, `.ssa`).
   - **Limitations**: Does not support Apple FairPlay DRM, RTMP/RTMPS (native RTMP library intentionally omitted), FTP, or Telegram channel/message links (`tg://`, `t.me`).
   - **Verified Android App Links (`https://prismplay.arctixapis.workers.dev/open/<route>`)**:
-    - Configured with `android:autoVerify="true"` for host `prismplay.arctixapis.workers.dev` and path prefixes `/open`, `/Player-2/open`, and `/player-2/open`.
+    - Configured with `android:autoVerify="true"` for host `prismplay.arctixapis.workers.dev` and path prefixes `/open`, `/PrismPlay/open`, `/prismplay/open` (plus backward-compatible `/Player-2/open` and `/player-2/open`).
     - Live Digital Asset Links endpoint (served via Cloudflare Workers Static Assets from `wrangler.jsonc` + `docs/`): `https://prismplay.arctixapis.workers.dev/.well-known/assetlinks.json` (HTTP `200 OK`, `application/json; charset=utf-8`, package `com.aistudio.apexplayer.vqxlyt`, SHA-256 `71:A7:5C:FE:E3:C5:5A:B3:E1:53:7D:C4:BD:76:63:09:E0:A0:2D:7E:08:09:C6:55:23:62:E5:E5:63:04:6F:10`).
     - On-device verification commands after installing the updated APK:
       - `adb shell pm verify-app-links --re-verify com.aistudio.apexplayer.vqxlyt`

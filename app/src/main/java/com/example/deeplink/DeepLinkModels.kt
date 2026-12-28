@@ -14,7 +14,7 @@ object DeepLinkConfig {
     /** Verified HTTPS domain for Android App Links (Cloudflare Workers static assets). */
     const val APP_LINK_HOST = "prismplay.arctixapis.workers.dev"
     const val APP_LINK_PATH_PREFIX = "/open"
-    val APP_LINK_SUPPORTED_PATH_PREFIXES = listOf("/open", "/Player-2/open")
+    val APP_LINK_SUPPORTED_PATH_PREFIXES = listOf("/open", "/PrismPlay/open", "/Player-2/open")
     const val ASSET_LINKS_URL = "https://prismplay.arctixapis.workers.dev/.well-known/assetlinks.json"
 
     fun buildAppLinkUrl(route: String, query: String? = null): String {

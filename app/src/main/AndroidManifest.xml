@@ -65,6 +65,14 @@
                 <data
                     android:scheme="https"
                     android:host="prismplay.arctixapis.workers.dev"
+                    android:pathPrefix="/PrismPlay/open" />
+                <data
+                    android:scheme="https"
+                    android:host="prismplay.arctixapis.workers.dev"
+                    android:pathPrefix="/prismplay/open" />
+                <data
+                    android:scheme="https"
+                    android:host="prismplay.arctixapis.workers.dev"
                     android:pathPrefix="/Player-2/open" />
                 <data
                     android:scheme="https"

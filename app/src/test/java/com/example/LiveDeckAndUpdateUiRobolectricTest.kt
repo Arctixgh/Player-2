@@ -188,7 +188,7 @@ class LiveDeckAndUpdateUiRobolectricTest {
     private fun verifySettingsUpdateCard(screenLabel: String) {
         val sampleAsset = GitHubReleaseAsset(
             name = "PrismPlay-v3.17.0-universal.apk",
-            downloadUrl = "https://github.com/Arctixgh/Player-2/releases/download/v3.17.0/PrismPlay-v3.17.0-universal.apk",
+            downloadUrl = "https://github.com/Arctixgh/PrismPlay/releases/download/v3.17.0/PrismPlay-v3.17.0-universal.apk",
             contentType = "application/vnd.android.package-archive",
             sizeBytes = 28_500_000L
         )
@@ -199,7 +199,7 @@ class LiveDeckAndUpdateUiRobolectricTest {
             changelog = "- Automatic update notifications\n- Responsive Live Deck header",
             publishedAtIso = "2026-12-10T12:00:00Z",
             formattedReleaseDate = "Dec 10, 2026",
-            htmlUrl = "https://github.com/Arctixgh/Player-2/releases/tag/v3.17.0",
+            htmlUrl = "https://github.com/Arctixgh/PrismPlay/releases/tag/v3.17.0",
             isDraft = false,
             isPrerelease = false,
             assets = listOf(sampleAsset)
@@ -351,7 +351,7 @@ class LiveDeckAndUpdateUiRobolectricTest {
     fun `update notification dialog displays device ABI badge and full action buttons on 320dp phone`() {
         val asset = GitHubReleaseAsset(
             name = "PrismPlay-v3.41.2-armeabi-v7a-release-build-95.apk",
-            downloadUrl = "https://github.com/Arctixgh/Player-2/releases/download/v3.41.2/PrismPlay-v3.41.2-armeabi-v7a-release-build-95.apk",
+            downloadUrl = "https://github.com/Arctixgh/PrismPlay/releases/download/v3.41.2/PrismPlay-v3.41.2-armeabi-v7a-release-build-95.apk",
             contentType = "application/vnd.android.package-archive",
             sizeBytes = 6_180_000L
         )
@@ -362,7 +362,7 @@ class LiveDeckAndUpdateUiRobolectricTest {
             changelog = "- Fixed release signing key consistency\n- Improved updater dialog layout",
             publishedAtIso = "2026-12-16T05:00:00Z",
             formattedReleaseDate = "Dec 16, 2026",
-            htmlUrl = "https://github.com/Arctixgh/Player-2/releases/tag/v3.41.2",
+            htmlUrl = "https://github.com/Arctixgh/PrismPlay/releases/tag/v3.41.2",
             isDraft = false,
             isPrerelease = false,
             assets = listOf(asset)
@@ -404,7 +404,7 @@ class LiveDeckAndUpdateUiRobolectricTest {
     fun `update notification dialog keeps compact status card and Resume button visible on landscape phone`() {
         val asset = GitHubReleaseAsset(
             name = "PrismPlay-v3.49.0-arm64-v8a-release.apk",
-            downloadUrl = "https://github.com/Arctixgh/Player-2/releases/download/v3.49.0/PrismPlay-v3.49.0-arm64-v8a-release.apk",
+            downloadUrl = "https://github.com/Arctixgh/PrismPlay/releases/download/v3.49.0/PrismPlay-v3.49.0-arm64-v8a-release.apk",
             contentType = "application/vnd.android.package-archive",
             sizeBytes = 12_000_000L,
             sha256Digest = "a".repeat(64)
@@ -416,7 +416,7 @@ class LiveDeckAndUpdateUiRobolectricTest {
             changelog = "- Resumable downloads\n- Automatic retry\n- Storage checks\n- SHA-256 verification",
             publishedAtIso = "2026-12-22T10:00:00Z",
             formattedReleaseDate = "Dec 22, 2026",
-            htmlUrl = "https://github.com/Arctixgh/Player-2/releases/tag/v3.49.0",
+            htmlUrl = "https://github.com/Arctixgh/PrismPlay/releases/tag/v3.49.0",
             isDraft = false,
             isPrerelease = false,
             assets = listOf(asset)

@@ -93,7 +93,7 @@ class AppUpdateRobolectricTest {
             [
               {
                 "name": "PrismPlay-v4.2.0-universal-release.apk",
-                "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v4.2.0/PrismPlay-v4.2.0-universal-release.apk",
+                "browser_download_url": "https://github.com/Arctixgh/PrismPlay/releases/download/v4.2.0/PrismPlay-v4.2.0-universal-release.apk",
                 "content_type": "application/vnd.android.package-archive",
                 "size": 1024
               }
@@ -106,7 +106,7 @@ class AppUpdateRobolectricTest {
               "name": "$title",
               "body": ${org.json.JSONObject.quote(body)},
               "published_at": "$publishedAt",
-              "html_url": "https://github.com/Arctixgh/Player-2/releases/tag/$tagName",
+              "html_url": "https://github.com/Arctixgh/PrismPlay/releases/tag/$tagName",
               "draft": $draft,
               "prerelease": $prerelease,
               "assets": $assetsJson
@@ -127,11 +127,16 @@ class AppUpdateRobolectricTest {
     @Test
     fun `test github repository configuration and semantic version comparison`() {
         assertEquals("Arctixgh", AppUpdateConfig.REPO_OWNER)
-        assertEquals("Player-2", AppUpdateConfig.REPO_NAME)
-        assertEquals("https://github.com/Arctixgh/Player-2", AppUpdateConfig.REPO_URL)
+        assertEquals("PrismPlay", AppUpdateConfig.REPO_NAME)
+        assertEquals("https://github.com/Arctixgh/PrismPlay", AppUpdateConfig.REPO_URL)
+        assertEquals("https://github.com/Arctixgh/PrismPlay/releases", AppUpdateConfig.RELEASES_PAGE_URL)
         assertEquals(
-            "https://api.github.com/repos/Arctixgh/Player-2/releases/latest",
+            "https://api.github.com/repos/Arctixgh/PrismPlay/releases/latest",
             AppUpdateConfig.LATEST_RELEASE_API_URL
+        )
+        assertEquals(
+            "https://api.github.com/repos/Arctixgh/PrismPlay/releases",
+            AppUpdateConfig.RELEASES_LIST_API_URL
         )
 
         // Numeric semantic comparison (NOT alphabetical: 3.10.0 > 3.9.0 and 1.2.10 > 1.2.2)
@@ -399,7 +404,7 @@ class AppUpdateRobolectricTest {
                 [
                   {
                     "name": "PrismPlay-v4.4.0-x86_64.apk",
-                    "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v4.4.0/PrismPlay-v4.4.0-x86_64.apk",
+                    "browser_download_url": "https://github.com/Arctixgh/PrismPlay/releases/download/v4.4.0/PrismPlay-v4.4.0-x86_64.apk",
                     "content_type": "application/vnd.android.package-archive",
                     "size": 1024
                   }
@@ -431,7 +436,7 @@ class AppUpdateRobolectricTest {
                   "name": "player-2-debug-build-18.apk",
                   "content_type": "application/vnd.android.package-archive",
                   "size": 31838932,
-                  "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/debug-apk-build-18-1/player-2-debug-build-18.apk"
+                  "browser_download_url": "https://github.com/Arctixgh/PrismPlay/releases/download/debug-apk-build-18-1/player-2-debug-build-18.apk"
                 }
               ]
             }
@@ -483,7 +488,7 @@ class AppUpdateRobolectricTest {
                 [
                   {
                     "name": "PrismPlay-v3.10.2-universal-build-20.apk",
-                    "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v3.10.2-build.20.1/PrismPlay-v3.10.2-universal-build-20.apk",
+                    "browser_download_url": "https://github.com/Arctixgh/PrismPlay/releases/download/v3.10.2-build.20.1/PrismPlay-v3.10.2-universal-build-20.apk",
                     "content_type": "application/vnd.android.package-archive",
                     "size": 31838932
                   }
@@ -824,19 +829,19 @@ class AppUpdateRobolectricTest {
                 [
                   {
                     "name": "PrismPlay-v3.41.2-universal-release-build-95.apk",
-                    "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v3.41.2/PrismPlay-v3.41.2-universal-release-build-95.apk",
+                    "browser_download_url": "https://github.com/Arctixgh/PrismPlay/releases/download/v3.41.2/PrismPlay-v3.41.2-universal-release-build-95.apk",
                     "content_type": "application/vnd.android.package-archive",
                     "size": 8700000
                   },
                   {
                     "name": "PrismPlay-v3.41.2-arm64-v8a-release-build-95.apk",
-                    "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v3.41.2/PrismPlay-v3.41.2-arm64-v8a-release-build-95.apk",
+                    "browser_download_url": "https://github.com/Arctixgh/PrismPlay/releases/download/v3.41.2/PrismPlay-v3.41.2-arm64-v8a-release-build-95.apk",
                     "content_type": "application/vnd.android.package-archive",
                     "size": 6000000
                   },
                   {
                     "name": "PrismPlay-v3.41.2-armeabi-v7a-release-build-95.apk",
-                    "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v3.41.2/PrismPlay-v3.41.2-armeabi-v7a-release-build-95.apk",
+                    "browser_download_url": "https://github.com/Arctixgh/PrismPlay/releases/download/v3.41.2/PrismPlay-v3.41.2-armeabi-v7a-release-build-95.apk",
                     "content_type": "application/vnd.android.package-archive",
                     "size": 5900000
                   }
@@ -870,7 +875,7 @@ class AppUpdateRobolectricTest {
                 [
                   {
                     "name": "PrismPlay-v4.2.0-universal-release.apk",
-                    "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v4.2.0/PrismPlay-v4.2.0-universal-release.apk",
+                    "browser_download_url": "https://github.com/Arctixgh/PrismPlay/releases/download/v4.2.0/PrismPlay-v4.2.0-universal-release.apk",
                     "content_type": "application/vnd.android.package-archive",
                     "size": ${payload.size},
                     "digest": "sha256:$expectedDigest"
@@ -912,7 +917,7 @@ class AppUpdateRobolectricTest {
                             [
                               {
                                 "name": "PrismPlay-v4.2.0-resume-test.apk",
-                                "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v4.2.0/PrismPlay-v4.2.0-resume-test.apk",
+                                "browser_download_url": "https://github.com/Arctixgh/PrismPlay/releases/download/v4.2.0/PrismPlay-v4.2.0-resume-test.apk",
                                 "content_type": "application/vnd.android.package-archive",
                                 "size": ${fullPayload.size}
                               }
@@ -1015,7 +1020,7 @@ class AppUpdateRobolectricTest {
                             [
                               {
                                 "name": "$assetName",
-                                "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v4.2.0/$assetName",
+                                "browser_download_url": "https://github.com/Arctixgh/PrismPlay/releases/download/v4.2.0/$assetName",
                                 "content_type": "application/vnd.android.package-archive",
                                 "size": ${fullPayload.size}
                               }
@@ -1101,7 +1106,7 @@ class AppUpdateRobolectricTest {
                             [
                               {
                                 "name": "$assetName",
-                                "browser_download_url": "https://github.com/Arctixgh/Player-2/releases/download/v4.2.0/$assetName",
+                                "browser_download_url": "https://github.com/Arctixgh/PrismPlay/releases/download/v4.2.0/$assetName",
                                 "content_type": "application/vnd.android.package-archive",
                                 "size": ${fullPayload.size}
                               }
