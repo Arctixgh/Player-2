@@ -13,6 +13,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -84,6 +85,8 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 internal data class SafeBufferConfig(
@@ -248,10 +251,19 @@ class ApexPlayerManager(private val context: Context) {
     private var hasExplicitBrightnessOverride: Boolean = false
 
     var onMediaCompleted: (() -> Unit)? = null
+    var onSleepTimerExpired: (() -> Unit)? = null
     var onExternalPlaybackClosed: (() -> Unit)? = null
     var onUserPlaybackInteraction: (() -> Unit)? = null
+    var onSeekCommitted: ((Long) -> Unit)? = null
     var onEqualizerStateChanged: ((EqualizerState) -> Unit)? = null
     var onAudioLanguageSelected: ((String) -> Unit)? = null
+
+    internal var elapsedRealtimeMsProvider: () -> Long = { SystemClock.elapsedRealtime() }
+    private val sleepTimerGeneration = AtomicLong(0L)
+    private var lastExpiredSleepTimerGen: Long = -1L
+    private var sleepTimerDeadlineElapsedMs: Long = 0L
+    private var sleepTimerPausedRemainingMs: Long = 0L
+    private var sleepTimerSavedRepeatOption: RepeatOption? = null
 
     @Volatile
     private var isManualStopRequested: Boolean = false
@@ -575,21 +587,32 @@ class ApexPlayerManager(private val context: Context) {
                     )
                 }
 
-                if (isEnded && exoPlayer.repeatMode == Player.REPEAT_MODE_OFF) {
-                    if (!completionDispatchedForCurrentRun &&
+                if (isEnded) {
+                    if (_uiState.value.sleepTimerMode == SleepTimerMode.END_OF_TRACK &&
                         !isManualStopRequested &&
-                        exoPlayer.playWhenReady &&
                         _uiState.value.errorMessage == null &&
                         !_uiState.value.isLiveStream
                     ) {
-                        completionDispatchedForCurrentRun = true
-                        AppLogger.info(
-                            category = LogCategory.PLAYER,
-                            component = "ExoPlayer",
-                            message = "Media playback completed",
-                            positionMs = syncedPos
-                        )
-                        onMediaCompleted?.invoke()
+                        expireSleepTimer(sleepTimerGeneration.get())
+                        syncDiagnosticSnapshot()
+                        return
+                    }
+                    if (exoPlayer.repeatMode == Player.REPEAT_MODE_OFF) {
+                        if (!completionDispatchedForCurrentRun &&
+                            !isManualStopRequested &&
+                            exoPlayer.playWhenReady &&
+                            _uiState.value.errorMessage == null &&
+                            !_uiState.value.isLiveStream
+                        ) {
+                            completionDispatchedForCurrentRun = true
+                            AppLogger.info(
+                                category = LogCategory.PLAYER,
+                                component = "ExoPlayer",
+                                message = "Media playback completed",
+                                positionMs = syncedPos
+                            )
+                            onMediaCompleted?.invoke()
+                        }
                     }
                 }
                 syncDiagnosticSnapshot()
@@ -601,6 +624,12 @@ class ApexPlayerManager(private val context: Context) {
                 reason: Int
             ) {
                 if (isReleased) return
+                if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
+                    _uiState.value.sleepTimerMode == SleepTimerMode.END_OF_TRACK
+                ) {
+                    expireSleepTimer(sleepTimerGeneration.get())
+                    return
+                }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK ||
                     reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT
                 ) {
@@ -608,6 +637,16 @@ class ApexPlayerManager(private val context: Context) {
                     lastSeekTimestampMs = System.currentTimeMillis()
                     _uiState.update { it.copy(currentPositionMs = pos) }
                     syncDiagnosticSnapshot()
+                }
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (isReleased) return
+                if ((reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                        reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) &&
+                    _uiState.value.sleepTimerMode == SleepTimerMode.END_OF_TRACK
+                ) {
+                    expireSleepTimer(sleepTimerGeneration.get())
                 }
             }
 
@@ -1112,11 +1151,22 @@ class ApexPlayerManager(private val context: Context) {
             positionMs = resumePos
         )
 
+        val cancelledEndOfTrackOnError = _uiState.value.sleepTimerMode == SleepTimerMode.END_OF_TRACK
+        if (cancelledEndOfTrackOnError) {
+            clearSleepTimerInternals(restoreRepeatMode = true)
+        }
         _uiState.update {
             it.copy(
                 errorMessage = effectiveClassified.userMessage,
                 classifiedError = effectiveClassified,
-                isBuffering = false
+                isBuffering = false,
+                sleepTimerMode = if (cancelledEndOfTrackOnError) SleepTimerMode.OFF else it.sleepTimerMode,
+                sleepTimerEndOfTrackUri = if (cancelledEndOfTrackOnError) null else it.sleepTimerEndOfTrackUri,
+                nonFatalNotice = if (cancelledEndOfTrackOnError) {
+                    "End of Track timer cancelled — playback failed."
+                } else {
+                    it.nonFatalNotice
+                }
             )
         }
         syncDiagnosticSnapshot()
@@ -1414,6 +1464,7 @@ class ApexPlayerManager(private val context: Context) {
             drmLicenseHeaders = drmLicenseHeaders,
             originUrl = originUrl
         )
+        applyEndOfTrackPlayerFlagsIfArmed()
     }
 
     fun setStreamingQualityLimit(limit: StreamingQualityLimit) {
@@ -1746,6 +1797,15 @@ class ApexPlayerManager(private val context: Context) {
         )
 
         val isNewMediaUri = effectiveUri != _uiState.value.uri
+        val previousState = _uiState.value
+        val cancelEndOfTrackForTrackChange = isNewMediaUri &&
+            previousState.sleepTimerMode == SleepTimerMode.END_OF_TRACK &&
+            previousState.sleepTimerEndOfTrackUri != null &&
+            previousState.sleepTimerEndOfTrackUri != effectiveUri
+        val clearExpiredForNewMedia = isNewMediaUri && previousState.sleepTimerExpired
+        if (cancelEndOfTrackForTrackChange) {
+            clearSleepTimerInternals(restoreRepeatMode = true)
+        }
 
         _uiState.update {
             it.copy(
@@ -1758,7 +1818,14 @@ class ApexPlayerManager(private val context: Context) {
                 liveOffsetMs = 0L,
                 errorMessage = null,
                 classifiedError = null,
-                nonFatalNotice = resolvedPlan?.warnings?.firstOrNull(),
+                nonFatalNotice = when {
+                    cancelEndOfTrackForTrackChange -> "End of Track timer cancelled (track changed)"
+                    else -> resolvedPlan?.warnings?.firstOrNull()
+                },
+                sleepTimerMode = if (cancelEndOfTrackForTrackChange) SleepTimerMode.OFF else it.sleepTimerMode,
+                sleepTimerEndOfTrackUri = if (cancelEndOfTrackForTrackChange) null else it.sleepTimerEndOfTrackUri,
+                sleepTimerDimFactor = if (clearExpiredForNewMedia || cancelEndOfTrackForTrackChange) 0f else it.sleepTimerDimFactor,
+                sleepTimerExpired = if (clearExpiredForNewMedia) false else it.sleepTimerExpired,
                 isBuffering = true,
                 currentPositionMs = safeStartPos,
                 durationMs = effectiveDuration,
@@ -1928,6 +1995,11 @@ class ApexPlayerManager(private val context: Context) {
         if (isReleased) return
         isManualStopRequested = false
         completionDispatchedForCurrentRun = false
+        if (_uiState.value.sleepTimerExpired ||
+            (_uiState.value.sleepTimerMode == SleepTimerMode.OFF && _uiState.value.sleepTimerDimFactor > 0f)
+        ) {
+            dismissSleepTimerExpiredState()
+        }
         onUserPlaybackInteraction?.invoke()
         if (_uiState.value.uri.isNotBlank()) {
             PrismMediaSessionBridge.startPlaybackService(context)
@@ -2008,7 +2080,7 @@ class ApexPlayerManager(private val context: Context) {
         pendingResumePositionMs = 0L
         activeArtworkUrl = null
         notificationArtworkJob?.cancel()
-        sleepTimerJob?.cancel()
+        clearSleepTimerInternals(restoreRepeatMode = true)
         try {
             player.playWhenReady = false
             player.pause()
@@ -2025,7 +2097,13 @@ class ApexPlayerManager(private val context: Context) {
                 isBuffering = false,
                 hasVideoTrack = false,
                 isTemporarySpeedActive = false,
-                sleepTimerRemainingSec = null
+                sleepTimerMode = SleepTimerMode.OFF,
+                sleepTimerRemainingSec = null,
+                sleepTimerTotalSec = 0L,
+                sleepTimerIsPaused = false,
+                sleepTimerEndOfTrackUri = null,
+                sleepTimerDimFactor = 0f,
+                sleepTimerExpired = false
             )
         }
         PrismMediaSessionBridge.stopPlaybackService(context)
@@ -2134,6 +2212,7 @@ class ApexPlayerManager(private val context: Context) {
                 durationMs = if (knownDuration > 0L) knownDuration else current.durationMs
             )
         }
+        onSeekCommitted?.invoke(safePos)
     }
 
     fun seekBy(deltaMs: Long) {
@@ -2316,10 +2395,22 @@ class ApexPlayerManager(private val context: Context) {
     }
 
     fun setRepeatOption(option: RepeatOption) {
-        if (!isReleased) {
-            player.repeatMode = option.exoMode
-        }
         _uiState.update { it.copy(repeatOption = option) }
+        if (!isReleased) {
+            if (_uiState.value.sleepTimerMode == SleepTimerMode.END_OF_TRACK) {
+                sleepTimerSavedRepeatOption = option
+                try {
+                    player.repeatMode = Player.REPEAT_MODE_OFF
+                    player.pauseAtEndOfMediaItems = true
+                } catch (_: Throwable) {
+                }
+            } else {
+                try {
+                    player.repeatMode = option.exoMode
+                } catch (_: Throwable) {
+                }
+            }
+        }
     }
 
     fun setLocked(locked: Boolean) {
@@ -2880,76 +2971,269 @@ class ApexPlayerManager(private val context: Context) {
     }
 
     fun startSleepTimerSeconds(totalSeconds: Long) {
-        sleepTimerJob?.cancel()
-        sleepTimerJob = null
         if (totalSeconds <= 0L) {
-            _uiState.update {
-                it.copy(
-                    sleepTimerRemainingSec = null,
-                    sleepTimerTotalSec = 0L,
-                    sleepTimerIsPaused = false
-                )
-            }
+            cancelSleepTimer()
             return
         }
 
+        val gen = clearSleepTimerInternals(restoreRepeatMode = true)
         val clampedTotal = totalSeconds.coerceIn(1L, 24L * 3600L)
+        val totalMs = clampedTotal * 1000L
+        sleepTimerDeadlineElapsedMs = elapsedRealtimeMsProvider() + totalMs
+        sleepTimerPausedRemainingMs = 0L
+        val initialDim = computeSleepTimerDimFactor(totalMs)
+
         _uiState.update {
             it.copy(
+                sleepTimerMode = SleepTimerMode.COUNTDOWN,
                 sleepTimerRemainingSec = clampedTotal,
                 sleepTimerTotalSec = clampedTotal,
-                sleepTimerIsPaused = false
+                sleepTimerIsPaused = false,
+                sleepTimerEndOfTrackUri = null,
+                sleepTimerDimFactor = initialDim,
+                sleepTimerExpired = false
             )
         }
-        launchSleepTimerTicker()
+        AppLogger.info(
+            category = LogCategory.PLAYER,
+            component = "SleepTimer",
+            message = "Started countdown sleep timer (${clampedTotal}s, gen=$gen)"
+        )
+        launchSleepTimerTicker(gen)
     }
 
-    private fun launchSleepTimerTicker() {
+    fun setSleepTimerEndOfTrack() {
+        val currentState = _uiState.value
+        if (currentState.uri.isBlank()) {
+            _uiState.update {
+                it.copy(nonFatalNotice = "Start playback before enabling End of Track sleep timer.")
+            }
+            return
+        }
+        if (currentState.isLiveStream) {
+            _uiState.update {
+                it.copy(nonFatalNotice = "End of Track is unavailable for live streams — pick a countdown instead.")
+            }
+            return
+        }
+        val alreadySavedRepeat = sleepTimerSavedRepeatOption
+        val gen = clearSleepTimerInternals(restoreRepeatMode = false)
+        sleepTimerSavedRepeatOption = alreadySavedRepeat ?: currentState.repeatOption
+        applyEndOfTrackPlayerFlagsIfArmed(forceEnable = true)
+
+        _uiState.update {
+            it.copy(
+                sleepTimerMode = SleepTimerMode.END_OF_TRACK,
+                sleepTimerRemainingSec = null,
+                sleepTimerTotalSec = 0L,
+                sleepTimerIsPaused = false,
+                sleepTimerEndOfTrackUri = currentState.uri,
+                sleepTimerDimFactor = 0f,
+                sleepTimerExpired = false
+            )
+        }
+        AppLogger.info(
+            category = LogCategory.PLAYER,
+            component = "SleepTimer",
+            message = "Armed End of Track sleep timer (gen=$gen, savedRepeat=${sleepTimerSavedRepeatOption?.name})"
+        )
+    }
+
+    private fun applyEndOfTrackPlayerFlagsIfArmed(forceEnable: Boolean = false) {
+        if (isReleased) return
+        val shouldArm = forceEnable || _uiState.value.sleepTimerMode == SleepTimerMode.END_OF_TRACK
+        if (!shouldArm) return
+        try {
+            player.pauseAtEndOfMediaItems = true
+            player.repeatMode = Player.REPEAT_MODE_OFF
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun clearSleepTimerInternals(restoreRepeatMode: Boolean): Long {
+        val nextGen = sleepTimerGeneration.incrementAndGet()
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        sleepTimerDeadlineElapsedMs = 0L
+        sleepTimerPausedRemainingMs = 0L
+        if (restoreRepeatMode) {
+            val savedRepeat = sleepTimerSavedRepeatOption
+            sleepTimerSavedRepeatOption = null
+            if (!isReleased) {
+                try {
+                    player.pauseAtEndOfMediaItems = false
+                    player.repeatMode = (savedRepeat ?: _uiState.value.repeatOption).exoMode
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        return nextGen
+    }
+
+    private fun launchSleepTimerTicker(expectedGen: Long) {
         sleepTimerJob?.cancel()
         sleepTimerJob = scope.launch {
-            while (isActive) {
-                val currentRemaining = _uiState.value.sleepTimerRemainingSec ?: break
-                if (currentRemaining <= 0L) break
-                delay(1000L)
-                val latestState = _uiState.value
-                val rem = latestState.sleepTimerRemainingSec ?: break
-                if (!latestState.sleepTimerIsPaused) {
-                    val nextRem = rem - 1L
-                    if (nextRem <= 0L) {
-                        _uiState.update {
-                            it.copy(
-                                sleepTimerRemainingSec = null,
-                                sleepTimerTotalSec = 0L,
-                                sleepTimerIsPaused = false
-                            )
-                        }
-                        pause()
-                        return@launch
-                    } else {
-                        _uiState.update { it.copy(sleepTimerRemainingSec = nextRem) }
-                    }
+            while (isActive && sleepTimerGeneration.get() == expectedGen) {
+                val state = _uiState.value
+                if (state.sleepTimerMode != SleepTimerMode.COUNTDOWN || state.sleepTimerIsPaused) {
+                    break
+                }
+                val remainingMs = sleepTimerDeadlineElapsedMs - elapsedRealtimeMsProvider()
+                if (remainingMs <= 0L) {
+                    expireSleepTimer(expectedGen)
+                    return@launch
+                }
+                val delayMs = when {
+                    remainingMs <= SLEEP_TIMER_DIM_LEAD_MS -> remainingMs.coerceIn(50L, 250L)
+                    else -> remainingMs.coerceIn(100L, 500L)
+                }
+                delay(delayMs)
+                if (!isActive || sleepTimerGeneration.get() != expectedGen) break
+                syncSleepTimerFromClock(expectedGen)
+            }
+        }
+    }
+
+    internal fun syncSleepTimerFromClock(expectedGen: Long = sleepTimerGeneration.get()) {
+        if (isReleased) return
+        if (expectedGen != sleepTimerGeneration.get()) return
+        val state = _uiState.value
+        if (state.sleepTimerMode != SleepTimerMode.COUNTDOWN || state.sleepTimerIsPaused) return
+        if (sleepTimerDeadlineElapsedMs <= 0L) return
+
+        val remainingMs = sleepTimerDeadlineElapsedMs - elapsedRealtimeMsProvider()
+        if (remainingMs <= 0L) {
+            expireSleepTimer(expectedGen)
+            return
+        }
+        val nextSec = ceil(remainingMs / 1000.0).toLong().coerceAtLeast(1L)
+        val nextDim = computeSleepTimerDimFactor(remainingMs)
+        if (nextSec != state.sleepTimerRemainingSec ||
+            kotlin.math.abs(nextDim - state.sleepTimerDimFactor) >= 0.01f
+        ) {
+            _uiState.update {
+                if (sleepTimerGeneration.get() != expectedGen ||
+                    it.sleepTimerMode != SleepTimerMode.COUNTDOWN ||
+                    it.sleepTimerIsPaused
+                ) {
+                    it
+                } else {
+                    it.copy(
+                        sleepTimerRemainingSec = nextSec,
+                        sleepTimerDimFactor = nextDim
+                    )
                 }
             }
         }
     }
 
+    internal fun triggerSleepTimerExpirationForTest() {
+        expireSleepTimer(sleepTimerGeneration.get())
+    }
+
+    private fun expireSleepTimer(expectedGen: Long) {
+        if (isReleased) return
+        if (expectedGen != sleepTimerGeneration.get()) return
+        if (expectedGen == lastExpiredSleepTimerGen) return
+        lastExpiredSleepTimerGen = expectedGen
+
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        sleepTimerDeadlineElapsedMs = 0L
+        sleepTimerPausedRemainingMs = 0L
+        val savedRepeat = sleepTimerSavedRepeatOption
+        sleepTimerSavedRepeatOption = null
+        completionDispatchedForCurrentRun = true
+
+        try {
+            player.pauseAtEndOfMediaItems = false
+            player.repeatMode = (savedRepeat ?: _uiState.value.repeatOption).exoMode
+        } catch (_: Throwable) {
+        }
+
+        _uiState.update {
+            it.copy(
+                sleepTimerMode = SleepTimerMode.OFF,
+                sleepTimerRemainingSec = null,
+                sleepTimerTotalSec = 0L,
+                sleepTimerIsPaused = false,
+                sleepTimerEndOfTrackUri = null,
+                sleepTimerDimFactor = SLEEP_TIMER_EXPIRED_DIM,
+                sleepTimerExpired = true,
+                nonFatalNotice = "Sleep timer ended — playback paused"
+            )
+        }
+
+        AppLogger.info(
+            category = LogCategory.PLAYER,
+            component = "SleepTimer",
+            message = "Sleep timer expired (gen=$expectedGen) — pausing playback and dimming screen"
+        )
+        onSleepTimerExpired?.invoke()
+        try {
+            player.playWhenReady = false
+            player.pause()
+        } catch (t: Throwable) {
+            AppLogger.warn(
+                category = LogCategory.PLAYER,
+                component = "SleepTimer",
+                message = "pause() on sleep expiration failed",
+                details = t.message.orEmpty()
+            )
+        }
+    }
+
     fun pauseSleepTimer() {
-        if (_uiState.value.sleepTimerRemainingSec != null) {
-            _uiState.update { it.copy(sleepTimerIsPaused = true) }
+        val state = _uiState.value
+        if (state.sleepTimerMode != SleepTimerMode.COUNTDOWN || state.sleepTimerRemainingSec == null) return
+        if (state.sleepTimerIsPaused) return
+
+        val now = elapsedRealtimeMsProvider()
+        sleepTimerPausedRemainingMs = if (sleepTimerDeadlineElapsedMs > 0L) {
+            (sleepTimerDeadlineElapsedMs - now).coerceAtLeast(1_000L)
+        } else {
+            (state.sleepTimerRemainingSec * 1_000L).coerceAtLeast(1_000L)
+        }
+        sleepTimerGeneration.incrementAndGet()
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        val displaySec = ceil(sleepTimerPausedRemainingMs / 1000.0).toLong().coerceAtLeast(1L)
+        _uiState.update {
+            it.copy(
+                sleepTimerRemainingSec = displaySec,
+                sleepTimerIsPaused = true,
+                sleepTimerDimFactor = 0f
+            )
         }
     }
 
     fun resumeSleepTimer() {
-        if (_uiState.value.sleepTimerRemainingSec != null) {
-            _uiState.update { it.copy(sleepTimerIsPaused = false) }
-            if (sleepTimerJob?.isActive != true) {
-                launchSleepTimerTicker()
-            }
+        val state = _uiState.value
+        if (state.sleepTimerMode != SleepTimerMode.COUNTDOWN || state.sleepTimerRemainingSec == null) return
+        if (!state.sleepTimerIsPaused) return
+
+        val remMs = if (sleepTimerPausedRemainingMs > 0L) {
+            sleepTimerPausedRemainingMs
+        } else {
+            (state.sleepTimerRemainingSec * 1_000L).coerceAtLeast(1_000L)
         }
+        val gen = sleepTimerGeneration.incrementAndGet()
+        sleepTimerDeadlineElapsedMs = elapsedRealtimeMsProvider() + remMs
+        sleepTimerPausedRemainingMs = 0L
+        _uiState.update {
+            it.copy(
+                sleepTimerIsPaused = false,
+                sleepTimerRemainingSec = ceil(remMs / 1000.0).toLong().coerceAtLeast(1L),
+                sleepTimerDimFactor = computeSleepTimerDimFactor(remMs)
+            )
+        }
+        launchSleepTimerTicker(gen)
     }
 
     fun togglePauseSleepTimer() {
-        if (_uiState.value.sleepTimerRemainingSec == null) return
+        if (_uiState.value.sleepTimerMode != SleepTimerMode.COUNTDOWN || _uiState.value.sleepTimerRemainingSec == null) {
+            return
+        }
         if (_uiState.value.sleepTimerIsPaused) {
             resumeSleepTimer()
         } else {
@@ -2958,34 +3242,56 @@ class ApexPlayerManager(private val context: Context) {
     }
 
     fun resetSleepTimer() {
-        val total = _uiState.value.sleepTimerTotalSec
-        if (total > 0L) {
-            startSleepTimerSeconds(total)
+        val state = _uiState.value
+        when (state.sleepTimerMode) {
+            SleepTimerMode.COUNTDOWN -> {
+                if (state.sleepTimerTotalSec > 0L) {
+                    startSleepTimerSeconds(state.sleepTimerTotalSec)
+                }
+            }
+            SleepTimerMode.END_OF_TRACK -> setSleepTimerEndOfTrack()
+            SleepTimerMode.OFF -> {
+                if (state.sleepTimerTotalSec > 0L) {
+                    startSleepTimerSeconds(state.sleepTimerTotalSec)
+                }
+            }
+        }
+    }
+
+    fun dismissSleepTimerExpiredState() {
+        _uiState.update {
+            if (!it.sleepTimerExpired && it.sleepTimerDimFactor <= 0f) {
+                it
+            } else {
+                it.copy(
+                    sleepTimerExpired = false,
+                    sleepTimerDimFactor = 0f
+                )
+            }
         }
     }
 
     fun cancelSleepTimer() {
-        sleepTimerJob?.cancel()
-        sleepTimerJob = null
+        clearSleepTimerInternals(restoreRepeatMode = true)
         _uiState.update {
             it.copy(
+                sleepTimerMode = SleepTimerMode.OFF,
                 sleepTimerRemainingSec = null,
                 sleepTimerTotalSec = 0L,
-                sleepTimerIsPaused = false
+                sleepTimerIsPaused = false,
+                sleepTimerEndOfTrackUri = null,
+                sleepTimerDimFactor = 0f,
+                sleepTimerExpired = false
             )
         }
     }
 
     internal fun advanceSleepTimerBySeconds(seconds: Long) {
-        val current = _uiState.value.sleepTimerRemainingSec ?: return
-        if (_uiState.value.sleepTimerIsPaused || seconds <= 0L) return
-        val next = current - seconds
-        if (next <= 0L) {
-            cancelSleepTimer()
-            pause()
-        } else {
-            _uiState.update { it.copy(sleepTimerRemainingSec = next) }
-        }
+        val state = _uiState.value
+        if (state.sleepTimerMode != SleepTimerMode.COUNTDOWN || state.sleepTimerRemainingSec == null) return
+        if (state.sleepTimerIsPaused || seconds <= 0L) return
+        sleepTimerDeadlineElapsedMs -= seconds * 1000L
+        syncSleepTimerFromClock()
     }
 
     fun clearErrorMessage() {
@@ -3062,6 +3368,7 @@ class ApexPlayerManager(private val context: Context) {
         if (state.uri.isNotBlank() && !isLikelyAudioMedia(state.uri, state.title) && state.isAudioOnlyMode) {
             setAudioOnlyMode(false)
         }
+        syncSleepTimerFromClock()
         if (!isReleased && (_uiState.value.isPlaying || _uiState.value.isBuffering)) {
             startProgressPolling()
         }
@@ -3453,7 +3760,7 @@ class ApexPlayerManager(private val context: Context) {
         unregisterNetworkCallback()
         notificationArtworkJob?.cancel()
         stopProgressPolling()
-        sleepTimerJob?.cancel()
+        clearSleepTimerInternals(restoreRepeatMode = true)
         releaseLoudnessEnhancer()
         equalizerDspController.release()
         PrismMediaSessionBridge.detachPlayer(player)

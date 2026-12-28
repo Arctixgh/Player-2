@@ -101,11 +101,19 @@ fun HomeScreen(
     isLoadingLibraryData: Boolean = false,
     startupHints: StartupUiHints = StartupUiHints(),
     onPlayFromQueue: ((List<MediaItemModel>, Int, QueueSourceType, String, Long) -> Unit)? = null,
-    onDismissContinueWatching: (String) -> Unit = {}
+    onDismissContinueWatching: (String) -> Unit = {},
+    onRestartContinueWatching: ((WatchHistoryEntity) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val colors = PrismTheme.colors
     val favoriteUris = remember(favorites) { favorites.map { it.uri }.toSet() }
+    val localVideoUriSet = remember(localVideos, hasMediaPermission, isLoadingMedia) {
+        if (hasMediaPermission && !isLoadingMedia && localVideos.isNotEmpty()) {
+            localVideos.mapTo(HashSet(localVideos.size)) { it.uri }
+        } else {
+            emptySet()
+        }
+    }
 
     val openDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -219,19 +227,26 @@ fun HomeScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PrismSectionHeader(
                         title = "Continue Watching",
+                        subtitle = if (continueWatching.isNotEmpty()) {
+                            if (continueWatching.size == 1) "1 in progress" else "${continueWatching.size} in progress"
+                        } else null,
                         actionLabel = if (continueWatching.isNotEmpty()) "History" else null,
                         onActionClick = if (continueWatching.isNotEmpty()) onNavigateToHistory else null,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                     if (showContinueWatchingShimmer) {
                         PrismMediaSectionShimmerRow(
-                            cardWidth = 232.dp,
+                            cardWidth = 228.dp,
                             count = startupHints.continueWatchingCount.coerceIn(1, 3),
                             keyPrefix = "home_cw_shimmer",
                             modifier = Modifier.testTag("home_loading_continue_watching")
                         )
                     } else {
                         val heroEntry = continueWatching.first()
+                        val heroMissing = !heroEntry.isStream &&
+                            localVideoUriSet.isNotEmpty() &&
+                            heroEntry.uri.startsWith("content://media/external/video/") &&
+                            heroEntry.uri !in localVideoUriSet
                         val remainingEntries = remember(continueWatching) {
                             continueWatching.drop(1).take(9)
                         }
@@ -239,6 +254,7 @@ fun HomeScreen(
                             ResumeLastHeroCard(
                                 entry = heroEntry,
                                 isFavorite = heroEntry.uri in favoriteUris,
+                                isMissing = heroMissing,
                                 onResume = {
                                     launchContinueWatchingEntry(
                                         entry = heroEntry,
@@ -248,12 +264,16 @@ fun HomeScreen(
                                     )
                                 },
                                 onRestart = {
-                                    launchContinueWatchingEntry(
-                                        entry = heroEntry,
-                                        startPositionMs = 0L,
-                                        onPlayMedia = onPlayMedia,
-                                        onPlayFromQueue = onPlayFromQueue
-                                    )
+                                    if (onRestartContinueWatching != null) {
+                                        onRestartContinueWatching(heroEntry)
+                                    } else {
+                                        launchContinueWatchingEntry(
+                                            entry = heroEntry,
+                                            startPositionMs = 0L,
+                                            onPlayMedia = onPlayMedia,
+                                            onPlayFromQueue = onPlayFromQueue
+                                        )
+                                    }
                                 },
                                 onDismiss = { onDismissContinueWatching(heroEntry.uri) },
                                 onToggleFavorite = {
@@ -279,10 +299,15 @@ fun HomeScreen(
                                         key = { _, entry -> entry.uri },
                                         contentType = { _, _ -> "home_resume_card" }
                                     ) { idx, entry ->
+                                        val entryMissing = !entry.isStream &&
+                                            localVideoUriSet.isNotEmpty() &&
+                                            entry.uri.startsWith("content://media/external/video/") &&
+                                            entry.uri !in localVideoUriSet
                                         ContinueWatchingQueueCard(
                                             entry = entry,
                                             index = idx,
                                             isFavorite = entry.uri in favoriteUris,
+                                            isMissing = entryMissing,
                                             onResume = {
                                                 launchContinueWatchingEntry(
                                                     entry = entry,
@@ -292,12 +317,16 @@ fun HomeScreen(
                                                 )
                                             },
                                             onRestart = {
-                                                launchContinueWatchingEntry(
-                                                    entry = entry,
-                                                    startPositionMs = 0L,
-                                                    onPlayMedia = onPlayMedia,
-                                                    onPlayFromQueue = onPlayFromQueue
-                                                )
+                                                if (onRestartContinueWatching != null) {
+                                                    onRestartContinueWatching(entry)
+                                                } else {
+                                                    launchContinueWatchingEntry(
+                                                        entry = entry,
+                                                        startPositionMs = 0L,
+                                                        onPlayMedia = onPlayMedia,
+                                                        onPlayFromQueue = onPlayFromQueue
+                                                    )
+                                                }
                                             },
                                             onDismiss = { onDismissContinueWatching(entry.uri) },
                                             onToggleFavorite = {

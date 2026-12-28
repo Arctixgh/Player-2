@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,11 +55,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.MediaItemModel
 import com.example.data.model.WatchHistoryEntity
+import com.example.player.PlaybackResumePolicy
 import com.example.player.QueueSourceType
 import com.example.player.formatDuration
 import com.example.ui.components.PrismBadge
@@ -105,21 +108,94 @@ internal fun launchContinueWatchingEntry(
     }
 }
 
+private fun formatRelativeWatchTime(updatedAtMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+    if (updatedAtMs <= 0L) return ""
+    val diffSec = ((nowMs - updatedAtMs) / 1000L).coerceAtLeast(0L)
+    return when {
+        diffSec < 60L -> "Just now"
+        diffSec < 3600L -> "${diffSec / 60L}m ago"
+        diffSec < 86_400L -> "${diffSec / 3600L}h ago"
+        diffSec < 604_800L -> "${diffSec / 86_400L}d ago"
+        else -> "${diffSec / 604_800L}w ago"
+    }
+}
+
+private fun detectFormatHint(entry: WatchHistoryEntity): String {
+    val lower = entry.uri.lowercase(java.util.Locale.US)
+    return when {
+        lower.contains(".m3u8") -> "HLS"
+        lower.contains(".mpd") -> "DASH"
+        lower.contains(".mkv") -> "MKV"
+        lower.contains(".mp4") -> "MP4"
+        lower.contains(".webm") -> "WebM"
+        lower.contains(".avi") -> "AVI"
+        entry.isStream -> "Stream"
+        else -> "Local"
+    }
+}
+
 private data class ContinueWatchingMetrics(
+    val displayTitle: String,
+    val episodeBadge: String?,
+    val formatHint: String,
     val progress: Float,
+    val visualProgress: Float,
     val progressPercent: Int,
-    val compactStatus: String,
+    val inlineSummary: String,
     val pausedAtLabel: String,
     val totalLabel: String,
     val remainingLabel: String,
     val resumeLabel: String,
-    val durationBadge: String
+    val durationBadge: String,
+    val relativeTime: String
 )
 
+private fun buildContinueWatchingMetrics(
+    entry: WatchHistoryEntity,
+    isMissing: Boolean
+): ContinueWatchingMetrics {
+    val (cleanTitle, episodeBadge) = PlaybackResumePolicy.parseEpisodeLabel(entry.title)
+    val formatHint = detectFormatHint(entry)
+    val progress = if (entry.durationMs > 0L) {
+        (entry.lastPositionMs.toFloat() / entry.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    // Ensure tiny progress (e.g. 00:04 / 10:34) still shows a crisp visible bar sliver
+    val visualProgress = if (entry.lastPositionMs > 0L && entry.durationMs > 0L) {
+        progress.coerceAtLeast(0.04f)
+    } else progress
+    val progressPercent = (progress * 100f).roundToInt().coerceIn(0, 100)
+    val remainingMs = (entry.durationMs - entry.lastPositionMs).coerceAtLeast(0L)
+    val pausedAt = formatDuration(entry.lastPositionMs)
+    val total = if (entry.durationMs > 0L) formatDuration(entry.durationMs) else "Unknown"
+    val remaining = if (entry.durationMs > 0L) formatDuration(remainingMs) else "—"
+    val inlineSummary = when {
+        isMissing -> "File unavailable · remove or locate"
+        entry.durationMs > 0L -> "$pausedAt / $total · $progressPercent% · ${formatDuration(remainingMs)} left"
+        entry.lastPositionMs > 0L -> "Paused at $pausedAt · $formatHint"
+        else -> "Ready to play · $formatHint"
+    }
+    val resumeLabel = "Resume"
+    return ContinueWatchingMetrics(
+        displayTitle = cleanTitle,
+        episodeBadge = episodeBadge,
+        formatHint = formatHint,
+        progress = progress,
+        visualProgress = visualProgress,
+        progressPercent = progressPercent,
+        inlineSummary = inlineSummary,
+        pausedAtLabel = pausedAt,
+        totalLabel = total,
+        remainingLabel = remaining,
+        resumeLabel = resumeLabel,
+        durationBadge = if (entry.durationMs > 0L) total else "",
+        relativeTime = formatRelativeWatchTime(entry.updatedAt)
+    )
+}
+
 /**
- * Adaptive hero card for the most recent item in Continue Watching.
- * Renders a compact single-row horizontal layout in phone landscape / tablets (`maxWidth >= 500.dp`)
- * and a balanced stacked card in phone portrait (`maxWidth < 500.dp`).
+ * Compact, data-rich adaptive hero card for the most recent item in Continue Watching.
+ * Eliminates dead vertical gaps, keeps key playback metadata visible at a glance, and switches
+ * cleanly between a tight single-band landscape layout and a streamlined portrait layout.
  */
 @Composable
 internal fun ResumeLastHeroCard(
@@ -129,37 +205,14 @@ internal fun ResumeLastHeroCard(
     onRestart: () -> Unit,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isMissing: Boolean = false
 ) {
     val colors = PrismTheme.colors
     var showDetails by remember(entry.uri) { mutableStateOf(false) }
-    val metrics = remember(entry.lastPositionMs, entry.durationMs, entry.isStream) {
-        val progress = if (entry.durationMs > 0L) {
-            (entry.lastPositionMs.toFloat() / entry.durationMs.toFloat()).coerceIn(0f, 1f)
-        } else 0f
-        val progressPercent = (progress * 100f).roundToInt().coerceIn(0, 100)
-        val remainingMs = (entry.durationMs - entry.lastPositionMs).coerceAtLeast(0L)
-        val compactStatus = when {
-            entry.durationMs > 0L -> "$progressPercent% · ${formatDuration(remainingMs)} left"
-            entry.lastPositionMs > 0L -> "Paused · ${formatDuration(entry.lastPositionMs)}"
-            else -> "Ready to play"
-        }
-        val resumedAt = formatDuration(entry.lastPositionMs)
-        val total = if (entry.durationMs > 0L) formatDuration(entry.durationMs) else "Unknown"
-        val remaining = if (entry.durationMs > 0L) formatDuration(remainingMs) else "—"
-        val resumeLabel = if (entry.lastPositionMs > 1000L) "Resume · $resumedAt" else "Resume"
-        ContinueWatchingMetrics(
-            progress = progress,
-            progressPercent = progressPercent,
-            compactStatus = compactStatus,
-            pausedAtLabel = resumedAt,
-            totalLabel = total,
-            remainingLabel = remaining,
-            resumeLabel = resumeLabel,
-            durationBadge = if (entry.durationMs > 0L) total else ""
-        )
+    val metrics = remember(entry.title, entry.lastPositionMs, entry.durationMs, entry.isStream, entry.updatedAt, isMissing) {
+        buildContinueWatchingMetrics(entry, isMissing)
     }
-    val progress = metrics.progress
     val restartIcon = ImageVector.vectorResource(R.drawable.ic_m_restart_alt)
 
     PrismCard(
@@ -168,7 +221,7 @@ internal fun ResumeLastHeroCard(
             .testTag("home_resume_last_card"),
         shape = RoundedCornerShape(18.dp),
         containerColor = colors.surfaceElevated,
-        borderColor = colors.accent.copy(alpha = 0.42f),
+        borderColor = if (isMissing) colors.danger.copy(alpha = 0.45f) else colors.accent.copy(alpha = 0.36f),
         onClick = onResume
     ) {
         BoxWithConstraints(
@@ -179,7 +232,6 @@ internal fun ResumeLastHeroCard(
             val isLandscapeOrWide = maxWidth >= 500.dp
 
             if (isLandscapeOrWide) {
-                // Compact tidy landscape band: thumbnail + metadata/progress + quick action buttons
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -191,11 +243,11 @@ internal fun ResumeLastHeroCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        ResumeThumbnailBadge(
+                        ResumeThumbnailPoster(
                             entry = entry,
-                            progress = progress,
+                            visualProgress = metrics.visualProgress,
                             durationBadge = metrics.durationBadge,
-                            width = 112.dp
+                            width = 128.dp
                         )
 
                         Column(
@@ -207,23 +259,9 @@ internal fun ResumeLastHeroCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                PrismBadge(
-                                    text = "RESUME LAST",
-                                    color = colors.accent,
-                                    containerColor = colors.accentSoft
-                                )
-                                PrismBadge(
-                                    text = if (entry.isStream) "STREAM" else "LOCAL",
-                                    color = if (entry.isStream) colors.secondaryAccent else colors.success,
-                                    containerColor = if (entry.isStream) {
-                                        colors.secondaryAccent.copy(alpha = 0.14f)
-                                    } else {
-                                        colors.successSoft
-                                    }
-                                )
+                                ResumeBadgesRow(entry = entry, metrics = metrics, isMissing = isMissing)
                                 Spacer(modifier = Modifier.weight(1f))
-                                ResumeDetailsToggleRow(
-                                    label = metrics.compactStatus,
+                                CompactDetailsChevronButton(
                                     expanded = showDetails,
                                     onToggle = { showDetails = !showDetails },
                                     testTag = "home_resume_details_toggle"
@@ -231,7 +269,7 @@ internal fun ResumeLastHeroCard(
                             }
 
                             Text(
-                                text = entry.title,
+                                text = metrics.displayTitle,
                                 color = colors.textPrimary,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
@@ -239,9 +277,35 @@ internal fun ResumeLastHeroCard(
                                 overflow = TextOverflow.Ellipsis
                             )
 
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = metrics.inlineSummary,
+                                    color = colors.textSecondary,
+                                    fontSize = 11.5.sp,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (metrics.relativeTime.isNotEmpty()) {
+                                    Text(
+                                        text = metrics.relativeTime,
+                                        color = colors.textMuted,
+                                        fontSize = 10.5.sp,
+                                        fontFamily = PlusJakartaFontFamily,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(start = 8.dp)
+                                    )
+                                }
+                            }
+
                             ResumeProgressTrack(
-                                progress = progress,
-                                accentColor = colors.accent,
+                                progress = metrics.visualProgress,
+                                accentColor = if (isMissing) colors.danger else colors.accent,
                                 trackColor = colors.borderSubtle
                             )
                         }
@@ -267,7 +331,7 @@ internal fun ResumeLastHeroCard(
                                 onClick = onRestart,
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                 modifier = Modifier
-                                    .widthIn(min = 90.dp)
+                                    .widthIn(min = 88.dp)
                                     .testTag("home_restart_last_button")
                             )
                             CompactActionCircleButton(
@@ -302,23 +366,23 @@ internal fun ResumeLastHeroCard(
                     }
                 }
             } else {
-                // Portrait phone layout: crisp header row + progress bar + full-width Resume/Restart controls
+                // Tight, zero-dead-space portrait card: generous 16:9 poster + full-width metadata + single action bar
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("home_resume_last_portrait_layout"),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        ResumeThumbnailBadge(
+                        ResumeThumbnailPoster(
                             entry = entry,
-                            progress = progress,
+                            visualProgress = metrics.visualProgress,
                             durationBadge = metrics.durationBadge,
-                            width = 104.dp
+                            width = 128.dp
                         )
 
                         Column(
@@ -326,71 +390,91 @@ internal fun ResumeLastHeroCard(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                PrismBadge(
-                                    text = "RESUME LAST",
-                                    color = colors.accent,
-                                    containerColor = colors.accentSoft
-                                )
-                                PrismBadge(
-                                    text = if (entry.isStream) "STREAM" else "LOCAL",
-                                    color = if (entry.isStream) colors.secondaryAccent else colors.success,
-                                    containerColor = if (entry.isStream) {
-                                        colors.secondaryAccent.copy(alpha = 0.14f)
-                                    } else {
-                                        colors.successSoft
-                                    }
+                                ResumeBadgesRow(
+                                    entry = entry,
+                                    metrics = metrics,
+                                    isMissing = isMissing,
+                                    showFormatBadge = false
                                 )
                             }
 
                             Text(
-                                text = entry.title,
+                                text = metrics.displayTitle,
                                 color = colors.textPrimary,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
+                                lineHeight = 20.sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
-                        }
 
-                        Column(
-                            horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            CompactActionCircleButton(
-                                icon = Icons.Default.Close,
-                                contentDescription = "Dismiss from Continue Watching",
-                                tint = colors.textSecondary,
-                                containerColor = colors.surfaceContainer,
-                                onClick = onDismiss,
-                                testTag = "home_dismiss_last_button"
-                            )
-                            CompactActionCircleButton(
-                                icon = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
-                                tint = if (isFavorite) colors.danger else colors.textSecondary,
-                                containerColor = colors.surfaceContainer,
-                                onClick = onToggleFavorite,
-                                testTag = "home_favorite_last_button"
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = metrics.formatHint,
+                                    color = if (entry.isStream) colors.secondaryAccent else colors.success,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    maxLines = 1
+                                )
+                                if (metrics.relativeTime.isNotEmpty()) {
+                                    Text(
+                                        text = "· ${metrics.relativeTime}",
+                                        color = colors.textMuted,
+                                        fontSize = 10.5.sp,
+                                        fontFamily = PlusJakartaFontFamily,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
 
+                    // Always-visible progress data strip + compact chevron trigger (zero dead vertical gap)
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        ResumeDetailsToggleRow(
-                            label = metrics.compactStatus,
-                            expanded = showDetails,
-                            onToggle = { showDetails = !showDetails },
-                            testTag = "home_resume_details_toggle",
-                            fillWidth = true
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showDetails = !showDetails }
+                                .padding(horizontal = 2.dp, vertical = 4.dp)
+                                .testTag("home_resume_details_toggle"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = metrics.inlineSummary,
+                                color = colors.textSecondary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = if (showDetails) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = if (showDetails) "Hide details" else "Show details",
+                                tint = colors.textMuted,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+
                         ResumeProgressTrack(
-                            progress = progress,
-                            accentColor = colors.accent,
+                            progress = metrics.visualProgress,
+                            accentColor = if (isMissing) colors.danger else colors.accent,
                             trackColor = colors.borderSubtle
                         )
+
                         AnimatedVisibility(
                             visible = showDetails,
                             enter = expandVertically() + fadeIn(),
@@ -404,9 +488,10 @@ internal fun ResumeLastHeroCard(
                         }
                     }
 
+                    // Single compact action bar: Resume + Restart + Favorite + Dismiss inline
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         PrismButton(
@@ -414,9 +499,9 @@ internal fun ResumeLastHeroCard(
                             icon = Icons.Default.PlayArrow,
                             style = PrismButtonStyle.PRIMARY,
                             onClick = onResume,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                             modifier = Modifier
-                                .weight(1.35f)
+                                .weight(1.1f)
                                 .testTag("home_resume_last_button")
                         )
                         PrismButton(
@@ -424,10 +509,26 @@ internal fun ResumeLastHeroCard(
                             icon = restartIcon,
                             style = PrismButtonStyle.TONAL,
                             onClick = onRestart,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(1.0f)
                                 .testTag("home_restart_last_button")
+                        )
+                        CompactActionCircleButton(
+                            icon = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
+                            tint = if (isFavorite) colors.danger else colors.textSecondary,
+                            containerColor = colors.surfaceContainer,
+                            onClick = onToggleFavorite,
+                            testTag = "home_favorite_last_button"
+                        )
+                        CompactActionCircleButton(
+                            icon = Icons.Default.Close,
+                            contentDescription = "Dismiss from Continue Watching",
+                            tint = colors.textSecondary,
+                            containerColor = colors.surfaceContainer,
+                            onClick = onDismiss,
+                            testTag = "home_dismiss_last_button"
                         )
                     }
                 }
@@ -445,42 +546,22 @@ internal fun ContinueWatchingQueueCard(
     onRestart: () -> Unit,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isMissing: Boolean = false
 ) {
     val colors = PrismTheme.colors
     var showDetails by remember(entry.uri) { mutableStateOf(false) }
-    val metrics = remember(entry.lastPositionMs, entry.durationMs, entry.isStream) {
-        val progress = if (entry.durationMs > 0L) {
-            (entry.lastPositionMs.toFloat() / entry.durationMs.toFloat()).coerceIn(0f, 1f)
-        } else 0f
-        val progressPercent = (progress * 100f).roundToInt().coerceIn(0, 100)
-        val remaining = (entry.durationMs - entry.lastPositionMs).coerceAtLeast(0L)
-        val pausedAt = formatDuration(entry.lastPositionMs)
-        val total = if (entry.durationMs > 0L) formatDuration(entry.durationMs) else ""
-        val subtitle = when {
-            remaining > 0L -> "${formatDuration(remaining)} left"
-            entry.lastPositionMs > 0L -> "Paused at $pausedAt"
-            else -> "Resume"
-        }
-        ContinueWatchingMetrics(
-            progress = progress,
-            progressPercent = progressPercent,
-            compactStatus = subtitle,
-            pausedAtLabel = pausedAt,
-            totalLabel = total.ifBlank { "Unknown" },
-            remainingLabel = if (remaining > 0L) formatDuration(remaining) else "—",
-            resumeLabel = "Resume",
-            durationBadge = total
-        )
+    val metrics = remember(entry.title, entry.lastPositionMs, entry.durationMs, entry.isStream, entry.updatedAt, isMissing) {
+        buildContinueWatchingMetrics(entry, isMissing)
     }
-    val progress = metrics.progress
     val restartIcon = ImageVector.vectorResource(R.drawable.ic_m_restart_alt)
 
     PrismCard(
         modifier = modifier
-            .width(236.dp)
+            .width(248.dp)
             .testTag("home_cw_card_$index"),
         shape = RoundedCornerShape(16.dp),
+        borderColor = if (isMissing) colors.danger.copy(alpha = 0.38f) else colors.borderSubtle,
         onClick = onResume
     ) {
         Box(
@@ -493,7 +574,7 @@ internal fun ContinueWatchingQueueCard(
                 uriString = entry.uri,
                 isStream = entry.isStream,
                 isAudio = false,
-                title = entry.title,
+                title = metrics.displayTitle,
                 contentDescription = entry.title,
                 modifier = Modifier.fillMaxSize()
             )
@@ -502,8 +583,8 @@ internal fun ContinueWatchingQueueCard(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, PlayerPalette.scrimBottom.copy(alpha = 0.72f)),
-                            startY = 80f
+                            colors = listOf(Color.Transparent, PlayerPalette.scrimBottom.copy(alpha = 0.52f)),
+                            startY = 60f
                         )
                     )
             )
@@ -521,11 +602,52 @@ internal fun ContinueWatchingQueueCard(
                     testTag = "home_cw_favorite_$index"
                 )
             }
+            val topBadge = when {
+                isMissing -> "MISSING" to colors.danger
+                metrics.episodeBadge != null -> metrics.episodeBadge to colors.accent
+                entry.isStream -> metrics.formatHint to colors.secondaryAccent
+                else -> "LOCAL" to colors.success
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(PlayerPalette.overlayPill)
+                    .padding(horizontal = 6.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = topBadge.first,
+                    color = topBadge.second,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    maxLines = 1
+                )
+            }
+            if (metrics.relativeTime.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 8.dp, bottom = 8.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(PlayerPalette.overlayPill)
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = metrics.relativeTime,
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = PlusJakartaFontFamily
+                    )
+                }
+            }
             if (metrics.durationBadge.isNotEmpty()) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(8.dp)
+                        .padding(end = 8.dp, bottom = 8.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(PlayerPalette.overlayPill)
                         .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -539,19 +661,19 @@ internal fun ContinueWatchingQueueCard(
                     )
                 }
             }
-            if (progress > 0.01f) {
+            if (metrics.visualProgress > 0.01f) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .height(3.dp)
+                        .height(4.dp)
                         .background(PlayerPalette.trackInactive)
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(progress)
-                            .height(3.dp)
-                            .background(colors.accent)
+                            .fillMaxWidth(metrics.visualProgress)
+                            .height(4.dp)
+                            .background(if (isMissing) colors.danger else colors.accent)
                     )
                 }
             }
@@ -560,33 +682,53 @@ internal fun ContinueWatchingQueueCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = entry.title,
+                    text = metrics.displayTitle,
                     color = colors.textPrimary,
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                ResumeDetailsToggleRow(
-                    label = metrics.compactStatus,
-                    expanded = showDetails,
-                    onToggle = { showDetails = !showDetails },
-                    testTag = "home_cw_details_toggle_$index",
-                    fillWidth = true
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { showDetails = !showDetails }
+                        .padding(vertical = 3.dp)
+                        .testTag("home_cw_details_toggle_$index"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = metrics.inlineSummary,
+                        color = colors.textSecondary,
+                        fontSize = 10.5.sp,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = if (showDetails) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (showDetails) "Hide details" else "Show details",
+                        tint = colors.textMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
                 AnimatedVisibility(
                     visible = showDetails,
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut()
                 ) {
                     Text(
-                        text = "${metrics.pausedAtLabel} / ${metrics.totalLabel} · ${metrics.progressPercent}% · ${if (entry.isStream) "Stream" else "Local"}",
+                        text = "${metrics.pausedAtLabel} / ${metrics.totalLabel} · ${metrics.progressPercent}% · ${metrics.formatHint}",
                         color = colors.textMuted,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontFamily = JetBrainsMonoFontFamily,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -657,11 +799,59 @@ internal fun ContinueWatchingQueueCard(
 }
 
 @Composable
-private fun ResumeThumbnailBadge(
+private fun ResumeBadgesRow(
     entry: WatchHistoryEntity,
-    progress: Float,
+    metrics: ContinueWatchingMetrics,
+    isMissing: Boolean,
+    showFormatBadge: Boolean = true
+) {
+    val colors = PrismTheme.colors
+    PrismBadge(
+        text = "RESUME LAST",
+        color = colors.accent,
+        containerColor = colors.accentSoft
+    )
+    if (isMissing) {
+        PrismBadge(
+            text = "MISSING",
+            color = colors.danger,
+            containerColor = colors.danger.copy(alpha = 0.14f)
+        )
+    } else if (metrics.episodeBadge != null) {
+        PrismBadge(
+            text = metrics.episodeBadge,
+            color = colors.secondaryAccent,
+            containerColor = colors.secondaryAccent.copy(alpha = 0.14f)
+        )
+    } else if (showFormatBadge) {
+        PrismBadge(
+            text = if (entry.isStream) metrics.formatHint else "LOCAL",
+            color = if (entry.isStream) colors.secondaryAccent else colors.success,
+            containerColor = if (entry.isStream) {
+                colors.secondaryAccent.copy(alpha = 0.14f)
+            } else {
+                colors.successSoft
+            }
+        )
+    } else {
+        PrismBadge(
+            text = if (entry.isStream) "STREAM" else "LOCAL",
+            color = if (entry.isStream) colors.secondaryAccent else colors.success,
+            containerColor = if (entry.isStream) {
+                colors.secondaryAccent.copy(alpha = 0.14f)
+            } else {
+                colors.successSoft
+            }
+        )
+    }
+}
+
+@Composable
+private fun ResumeThumbnailPoster(
+    entry: WatchHistoryEntity,
+    visualProgress: Float,
     durationBadge: String,
-    width: androidx.compose.ui.unit.Dp
+    width: Dp
 ) {
     val colors = PrismTheme.colors
     Box(
@@ -669,6 +859,11 @@ private fun ResumeThumbnailBadge(
             .width(width)
             .aspectRatio(16f / 9f)
             .clip(RoundedCornerShape(12.dp))
+            .border(
+                width = 1.dp,
+                color = colors.borderSubtle.copy(alpha = 0.7f),
+                shape = RoundedCornerShape(12.dp)
+            )
     ) {
         VideoThumbnailPreview(
             uriString = entry.uri,
@@ -678,60 +873,68 @@ private fun ResumeThumbnailBadge(
             contentDescription = entry.title,
             modifier = Modifier.fillMaxSize()
         )
+        // Subtle gradient only at the bottom edge so poster art/frames stay bright and vibrant
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, PlayerPalette.scrimBottom.copy(alpha = 0.65f))
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.Transparent,
+                            PlayerPalette.scrimBottom.copy(alpha = 0.55f)
+                        )
                     )
                 )
         )
+        // Center-slightly-up play badge so it never overlaps the bottom-right duration pill
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
-                .size(30.dp)
+                .padding(bottom = 8.dp)
+                .size(28.dp)
                 .clip(CircleShape)
-                .background(PlayerPalette.overlayPill),
+                .background(PlayerPalette.overlayPill)
+                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Default.PlayArrow,
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
         if (durationBadge.isNotEmpty()) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(4.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .padding(end = 5.dp, bottom = 6.dp)
+                    .clip(RoundedCornerShape(5.dp))
                     .background(PlayerPalette.overlayPill)
-                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                    .padding(horizontal = 5.dp, vertical = 1.5.dp)
             ) {
                 Text(
                     text = durationBadge,
                     color = Color.White,
-                    fontSize = 9.sp,
+                    fontSize = 9.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = JetBrainsMonoFontFamily
                 )
             }
         }
-        if (progress > 0.01f) {
+        if (visualProgress > 0.01f) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .height(3.dp)
+                    .height(3.5.dp)
                     .background(PlayerPalette.trackInactive)
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(progress)
-                        .height(3.dp)
+                        .fillMaxWidth(visualProgress.coerceIn(0f, 1f))
+                        .height(3.5.dp)
                         .background(colors.accent)
                 )
             }
@@ -798,40 +1001,27 @@ private fun CompactActionCircleButton(
 }
 
 @Composable
-private fun ResumeDetailsToggleRow(
-    label: String,
+private fun CompactDetailsChevronButton(
     expanded: Boolean,
     onToggle: () -> Unit,
-    testTag: String,
-    fillWidth: Boolean = false
+    testTag: String
 ) {
     val colors = PrismTheme.colors
-    Row(
+    Box(
         modifier = Modifier
-            .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(8.dp))
+            .size(28.dp)
+            .clip(CircleShape)
+            .semantics { this.contentDescription = if (expanded) "Hide details" else "Show details" }
             .clickable(onClick = onToggle)
-            .padding(vertical = 2.dp)
             .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (fillWidth) Arrangement.SpaceBetween else Arrangement.spacedBy(4.dp)
+        contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = label,
-            color = colors.textSecondary,
-            fontSize = 11.5.sp,
-            fontFamily = JetBrainsMonoFontFamily,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = if (fillWidth) Modifier.weight(1f) else Modifier
-        )
-        Spacer(modifier = Modifier.width(4.dp))
         Icon(
             imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-            contentDescription = if (expanded) "Hide details" else "Show details",
+            contentDescription = null,
             tint = colors.textMuted,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(18.dp)
         )
     }
 }
@@ -861,7 +1051,7 @@ private fun ResumeDetailsStrip(
             ResumeDetailStat(label = "Paused", value = metrics.pausedAtLabel)
             ResumeDetailStat(label = "Total", value = metrics.totalLabel)
             ResumeDetailStat(label = "Left", value = metrics.remainingLabel)
-            ResumeDetailStat(label = "Source", value = if (isStream) "Stream" else "Local")
+            ResumeDetailStat(label = "Format", value = if (isStream) metrics.formatHint else "Local")
         }
     }
 }

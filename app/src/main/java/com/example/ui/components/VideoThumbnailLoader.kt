@@ -356,7 +356,7 @@ object VideoThumbnailLoader {
     }
 
     private fun extractScaledFrame(retriever: MediaMetadataRetriever): Bitmap? {
-        val timestampsUs = longArrayOf(1_500_000L, 500_000L, 0L)
+        val timestampsUs = longArrayOf(4_500_000L, 1_500_000L, 500_000L, 0L)
         for (timeUs in timestampsUs) {
             try {
                 val bmp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -372,7 +372,7 @@ object VideoThumbnailLoader {
                         MediaMetadataRetriever.OPTION_CLOSEST_SYNC
                     )
                 }
-                if (bmp != null) return bmp
+                if (bmp != null && !isMostlyBlackFrame(bmp)) return bmp
             } catch (_: Throwable) {
             }
         }
@@ -380,14 +380,40 @@ object VideoThumbnailLoader {
         for (timeUs in timestampsUs) {
             try {
                 val bmp = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                if (bmp != null) return bmp
+                if (bmp != null && !isMostlyBlackFrame(bmp)) return bmp
             } catch (_: Throwable) {
             }
         }
         return try {
-            retriever.frameAtTime
+            val bmp = retriever.frameAtTime
+            if (bmp != null && !isMostlyBlackFrame(bmp)) bmp else null
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    private fun isMostlyBlackFrame(bitmap: Bitmap): Boolean {
+        return try {
+            val w = bitmap.width
+            val h = bitmap.height
+            if (w <= 0 || h <= 0) return true
+            var totalLuma = 0.0
+            var sampleCount = 0
+            for (row in 1..4) {
+                val y = (h * row) / 5
+                for (col in 1..4) {
+                    val x = (w * col) / 5
+                    val pixel = bitmap.getPixel(x, y)
+                    val r = (pixel shr 16) and 0xFF
+                    val g = (pixel shr 8) and 0xFF
+                    val b = pixel and 0xFF
+                    totalLuma += 0.299 * r + 0.587 * g + 0.114 * b
+                    sampleCount++
+                }
+            }
+            sampleCount > 0 && (totalLuma / sampleCount) < 16.0
+        } catch (_: Throwable) {
+            false
         }
     }
 

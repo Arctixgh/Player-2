@@ -845,10 +845,37 @@ fun ApexVideoPlayerView(
         }
     }
 
-    LaunchedEffect(state.brightnessPercent, state.isNightMode) {
+    var preSleepWindowBrightness by remember { mutableFloatStateOf(-1f) }
+    var isSleepBrightnessApplied by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.brightnessPercent, state.isNightMode, state.sleepTimerDimFactor) {
         if (!initializedBrightnessAnchor) {
             initializedBrightnessAnchor = true
             lastSystemBrightness = state.brightnessPercent
+        }
+        val dimFactor = state.sleepTimerDimFactor.coerceIn(0f, 1f)
+        if (dimFactor > 0.01f) {
+            if (!isSleepBrightnessApplied) {
+                val currentWin = activity?.window?.attributes?.screenBrightness ?: -1f
+                preSleepWindowBrightness = if (currentWin > 0f) currentWin else state.brightnessPercent.coerceIn(0.01f, 1f)
+                isSleepBrightnessApplied = true
+            }
+            val baseBrightness = preSleepWindowBrightness.takeIf { it > 0f } ?: state.brightnessPercent.coerceIn(0.05f, 1f)
+            val dimmedBrightness = (baseBrightness * (1f - dimFactor)).coerceIn(0.01f, 1f)
+            activity?.window?.attributes = activity?.window?.attributes?.apply {
+                screenBrightness = dimmedBrightness
+            }
+        } else if (isSleepBrightnessApplied) {
+            isSleepBrightnessApplied = false
+            val restoreBrightness = if (!state.isNightMode) {
+                state.brightnessPercent.coerceIn(0.01f, 1f)
+            } else {
+                preSleepWindowBrightness.takeIf { it > 0f } ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
+            lastSystemBrightness = state.brightnessPercent
+            activity?.window?.attributes = activity?.window?.attributes?.apply {
+                screenBrightness = restoreBrightness
+            }
         } else if (!state.isNightMode && state.brightnessPercent != lastSystemBrightness) {
             lastSystemBrightness = state.brightnessPercent
             activity?.window?.attributes = activity?.window?.attributes?.apply {
@@ -1089,6 +1116,21 @@ fun ApexVideoPlayerView(
                         .background(Color(0xFFFF8F24).copy(alpha = (nightDimAlpha * 0.12f).coerceIn(0f, 0.09f)))
                 )
             }
+        }
+
+        // SLEEP TIMER DIMMING: Soft window-scoped overlay fade during final 30s and after expiration
+        val sleepDimAlpha by animateFloatAsState(
+            targetValue = state.sleepTimerDimFactor.coerceIn(0f, 0.82f),
+            animationSpec = tween(durationMillis = 350),
+            label = "sleepTimerScreenDim"
+        )
+        if (sleepDimAlpha > 0.01f && !isInPiP) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = sleepDimAlpha))
+                    .testTag("player_sleep_timer_dim_overlay")
+            )
         }
 
         // PLAY AS AUDIO (AUDIO-ONLY) VISUALIZER SURFACE
@@ -1662,6 +1704,7 @@ fun ApexVideoPlayerView(
                 slotTopLeftInWindow = quickControlsSlotInWindow,
                 playbackSpeed = state.playbackSpeed,
                 sleepTimerRemainingSec = state.sleepTimerRemainingSec,
+                sleepTimerMode = state.sleepTimerMode,
                 repeatOption = state.repeatOption,
                 onMeasuredSize = { size ->
                     if (size != quickControlsSize) {
@@ -1673,7 +1716,18 @@ fun ApexVideoPlayerView(
                     resetAutoHideTimer()
                 },
                 onCycleSleepTimer = {
-                    playerManager.setSleepTimer(nextQuickSleepMinutes(state.sleepTimerRemainingSec))
+                    when (state.sleepTimerMode) {
+                        SleepTimerMode.END_OF_TRACK -> playerManager.cancelSleepTimer()
+                        SleepTimerMode.COUNTDOWN -> {
+                            val nextMins = nextQuickSleepMinutes(state.sleepTimerRemainingSec)
+                            if (nextMins == 0 && !state.isLiveStream) {
+                                playerManager.setSleepTimerEndOfTrack()
+                            } else {
+                                playerManager.setSleepTimer(nextMins)
+                            }
+                        }
+                        SleepTimerMode.OFF -> playerManager.setSleepTimer(15)
+                    }
                     resetAutoHideTimer()
                 },
                 onCycleRepeat = {
@@ -2126,6 +2180,7 @@ fun ApexVideoPlayerView(
                         onTogglePauseSleepTimer = { playerManager.togglePauseSleepTimer() },
                         onResetSleepTimer = { playerManager.resetSleepTimer() },
                         onCancelSleepTimer = { playerManager.cancelSleepTimer() },
+                        onSetSleepTimerEndOfTrack = { playerManager.setSleepTimerEndOfTrack() },
                         onJumpToTimestamp = { playerManager.seekTo(it) },
                         onOpenBackgroundQueueHub = {
                             onOpenBackgroundQueueHub()

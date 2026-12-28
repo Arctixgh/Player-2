@@ -772,11 +772,11 @@ object PlayerFeatureRegistry {
 
         // 15. Playback Tools (Sleep Timer, A-B Repeat, Night Mode, Video Enhancement & Stats)
         PlayerFeatureDetector { ctx ->
-            val remSec = ctx.playerState.sleepTimerRemainingSec
             val reason = buildString {
                 append("Video Enhancement, Compact Stats, Sleep Timer, A-B Loop & Night Mode ready")
-                if (remSec != null && remSec > 0L) {
-                    append(" • Timer ${formatSleepTimerCountdown(remSec)}")
+                val sleepLabel = formatSleepTimerPillLabel(ctx.playerState)
+                if (sleepLabel != null) {
+                    append(" • Sleep: $sleepLabel")
                 }
             }
             RegisteredPlayerFeature(

@@ -1026,6 +1026,7 @@ fun PlaybackToolsSheet(
     onTogglePauseSleepTimer: () -> Unit = {},
     onResetSleepTimer: () -> Unit = {},
     onCancelSleepTimer: () -> Unit = { onSetSleepTimer(0) },
+    onSetSleepTimerEndOfTrack: () -> Unit = {},
     onJumpToTimestamp: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1265,158 +1266,18 @@ fun PlaybackToolsSheet(
                 }
             },
             secondary = {
-                // Sleep Timer (Presets + Custom Hours/Minutes Input + Start / Pause / Resume / Reset / Cancel)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val activeRemSec = state.sleepTimerRemainingSec
-                    val isTimerActive = activeRemSec != null && activeRemSec > 0L
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        PlayerSheetSectionLabel("Sleep Timer")
-                        if (isTimerActive) {
-                            Text(
-                                text = if (state.sleepTimerIsPaused) {
-                                    "PAUSED • ${formatSleepTimerCountdown(activeRemSec ?: 0L)}"
-                                } else {
-                                    "ACTIVE • ${formatSleepTimerCountdown(activeRemSec ?: 0L)}"
-                                },
-                                color = if (state.sleepTimerIsPaused) PlayerPalette.warning else PlayerPalette.accent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                modifier = Modifier.testTag("sleep_timer_countdown_label")
-                            )
-                        }
-                    }
-
-                    PlayerSheetCard {
-                        // Quick preset chips
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            listOf(15 to "15m", 30 to "30m", 45 to "45m", 60 to "1h", 90 to "1.5h").forEach { (min, label) ->
-                                val presetSec = min * 60L
-                                PlayerOptionChip(
-                                    label = label,
-                                    selected = isTimerActive && state.sleepTimerTotalSec == presetSec,
-                                    onClick = {
-                                        customHoursInput = (min / 60).toString()
-                                        customMinutesInput = (min % 60).toString()
-                                        onStartCustomSleepTimer(min / 60, min % 60)
-                                    },
-                                    useMonospace = true,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("sleep_timer_preset_${min}m")
-                                )
-                            }
-                        }
-
-                        // Custom Hours & Minutes Input Row
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = "HOURS (0–24)",
-                                    color = PlayerPalette.textMuted,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = JetBrainsMonoFontFamily
-                                )
-                                PrismTextField(
-                                    value = customHoursInput,
-                                    onValueChange = { raw ->
-                                        val digits = raw.filter { it.isDigit() }.take(2)
-                                        customHoursInput = digits
-                                    },
-                                    placeholder = "0",
-                                    useMonospace = true,
-                                    darkSurface = true,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("sleep_timer_hours_input")
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = "MINUTES (0–59)",
-                                    color = PlayerPalette.textMuted,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = JetBrainsMonoFontFamily
-                                )
-                                PrismTextField(
-                                    value = customMinutesInput,
-                                    onValueChange = { raw ->
-                                        val digits = raw.filter { it.isDigit() }.take(2)
-                                        customMinutesInput = digits
-                                    },
-                                    placeholder = "25",
-                                    useMonospace = true,
-                                    darkSurface = true,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("sleep_timer_minutes_input")
-                                )
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = " ",
-                                    fontSize = 10.sp
-                                )
-                                PrismButton(
-                                    text = if (isTimerActive) "Update" else "Start",
-                                    onClick = {
-                                        val h = (customHoursInput.toIntOrNull() ?: 0).coerceIn(0, 24)
-                                        val m = (customMinutesInput.toIntOrNull() ?: 0).coerceIn(0, 59)
-                                        if (h > 0 || m > 0) {
-                                            onStartCustomSleepTimer(h, m)
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("sleep_timer_start_button")
-                                )
-                            }
-                        }
-
-                        if (isTimerActive) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                PrismButton(
-                                    text = if (state.sleepTimerIsPaused) "Resume" else "Pause",
-                                    style = PrismButtonStyle.TONAL,
-                                    onClick = onTogglePauseSleepTimer,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("sleep_timer_pause_resume_button")
-                                )
-                                PrismButton(
-                                    text = "Reset",
-                                    style = PrismButtonStyle.TONAL,
-                                    onClick = onResetSleepTimer,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("sleep_timer_reset_button")
-                                )
-                                PrismButton(
-                                    text = "Cancel",
-                                    style = PrismButtonStyle.DESTRUCTIVE,
-                                    onClick = onCancelSleepTimer,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("sleep_timer_cancel_button")
-                                )
-                            }
-                        }
-                    }
-                }
+                SleepTimerControlSection(
+                    state = state,
+                    customHoursInput = customHoursInput,
+                    customMinutesInput = customMinutesInput,
+                    onCustomHoursChange = { customHoursInput = it },
+                    onCustomMinutesChange = { customMinutesInput = it },
+                    onStartCustomSleepTimer = onStartCustomSleepTimer,
+                    onSetSleepTimerEndOfTrack = onSetSleepTimerEndOfTrack,
+                    onTogglePauseSleepTimer = onTogglePauseSleepTimer,
+                    onResetSleepTimer = onResetSleepTimer,
+                    onCancelSleepTimer = onCancelSleepTimer
+                )
 
                 // Jump to Timestamp
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

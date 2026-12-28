@@ -27,6 +27,15 @@ enum class RepeatOption(val label: String, val shortLabel: String, val exoMode: 
 }
 
 /**
+ * Active mode for the player Sleep Timer.
+ */
+enum class SleepTimerMode {
+    OFF,
+    COUNTDOWN,
+    END_OF_TRACK
+}
+
+/**
  * Audio track representation.
  */
 data class AudioTrackItem(
@@ -165,9 +174,13 @@ data class PlayerUiState(
     val subtitleDelayMs: Long = 0L,
     val abRepeat: ABRepeatState = ABRepeatState(),
     val stats: PlaybackStats = PlaybackStats(),
+    val sleepTimerMode: SleepTimerMode = SleepTimerMode.OFF,
     val sleepTimerRemainingSec: Long? = null,
     val sleepTimerTotalSec: Long = 0L,
     val sleepTimerIsPaused: Boolean = false,
+    val sleepTimerEndOfTrackUri: String? = null,
+    val sleepTimerDimFactor: Float = 0f,
+    val sleepTimerExpired: Boolean = false,
     val errorMessage: String? = null,
     val classifiedError: ClassifiedPlaybackError? = null,
     val nonFatalNotice: String? = null,
@@ -193,6 +206,24 @@ data class PlayerUiState(
      */
     val isIptvLiveSession: Boolean
         get() = queueSourceType == QueueSourceType.IPTV && uri.isNotBlank()
+
+    val isSleepTimerActive: Boolean
+        get() = sleepTimerMode != SleepTimerMode.OFF
+
+    val isSleepTimerDimming: Boolean
+        get() = sleepTimerDimFactor > 0.01f
+}
+
+const val SLEEP_TIMER_DIM_LEAD_MS = 30_000L
+const val SLEEP_TIMER_MAX_FADE_DIM = 0.72f
+const val SLEEP_TIMER_EXPIRED_DIM = 0.78f
+
+fun computeSleepTimerDimFactor(remainingMs: Long): Float {
+    if (remainingMs <= 0L) return SLEEP_TIMER_EXPIRED_DIM
+    if (remainingMs > SLEEP_TIMER_DIM_LEAD_MS) return 0f
+    val progress = ((SLEEP_TIMER_DIM_LEAD_MS - remainingMs).toFloat() / SLEEP_TIMER_DIM_LEAD_MS.toFloat())
+        .coerceIn(0f, 1f)
+    return progress * SLEEP_TIMER_MAX_FADE_DIM
 }
 
 fun formatSleepTimerCountdown(remainingSec: Long): String {
@@ -204,6 +235,22 @@ fun formatSleepTimerCountdown(remainingSec: Long): String {
         String.format(java.util.Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
     } else {
         String.format(java.util.Locale.US, "%02d:%02d", minutes, seconds)
+    }
+}
+
+fun formatSleepTimerPillLabel(state: PlayerUiState): String? {
+    return when {
+        state.sleepTimerMode == SleepTimerMode.END_OF_TRACK -> "End of Track"
+        state.sleepTimerMode == SleepTimerMode.COUNTDOWN && (state.sleepTimerRemainingSec ?: 0L) > 0L -> {
+            val formatted = formatSleepTimerCountdown(state.sleepTimerRemainingSec ?: 0L)
+            if (state.sleepTimerIsPaused) "$formatted • Paused" else formatted
+        }
+        (state.sleepTimerRemainingSec ?: 0L) > 0L -> {
+            val formatted = formatSleepTimerCountdown(state.sleepTimerRemainingSec ?: 0L)
+            if (state.sleepTimerIsPaused) "$formatted • Paused" else formatted
+        }
+        state.sleepTimerExpired -> "Sleep Ended"
+        else -> null
     }
 }
 

@@ -91,15 +91,20 @@ object PlaybackResumePolicy {
 
     /**
      * Resolves the `(lastPositionMs, isCompleted)` pair to persist in watch history,
-     * preventing a 0ms error/early-buffer close from wiping a previously saved mid-video position.
+     * preventing a 0ms error/early-buffer close from wiping a previously saved mid-video position
+     * unless [allowResetToZero] is true (explicit user Restart action).
      */
     fun resolvePersistedPosition(
         incomingPositionMs: Long,
         incomingDurationMs: Long,
         existingLastPositionMs: Long?,
-        existingCompleted: Boolean
+        existingCompleted: Boolean,
+        allowResetToZero: Boolean = false
     ): Pair<Long, Boolean> {
         val safePos = incomingPositionMs.coerceAtLeast(0L)
+        if (allowResetToZero && safePos == 0L) {
+            return 0L to false
+        }
         val completed = isPlaybackCompleted(safePos, incomingDurationMs)
         if (completed) {
             return 0L to true
@@ -108,6 +113,83 @@ object PlaybackResumePolicy {
             return existingLastPositionMs to false
         }
         return safePos to false
+    }
+
+    /**
+     * Returns `true` if a periodic progress write can be skipped to avoid redundant Room/disk churn.
+     */
+    fun shouldThrottleProgressWrite(
+        lastWrittenUri: String?,
+        lastWrittenPosMs: Long,
+        lastWrittenDurationMs: Long,
+        newUri: String,
+        newPosMs: Long,
+        newDurationMs: Long,
+        isCompleted: Boolean,
+        force: Boolean = false,
+        minDeltaMs: Long = 1_500L
+    ): Boolean {
+        if (force || isCompleted) return false
+        if (lastWrittenUri != newUri) return false
+        if (lastWrittenDurationMs != newDurationMs) return false
+        return abs(newPosMs - lastWrittenPosMs) < minDeltaMs
+    }
+
+    /**
+     * Extracts a clean display title and optional episode badge (e.g., "S1 • E3" or "Ep 4")
+     * from common video/series filenames without requiring extra database columns.
+     */
+    fun parseEpisodeLabel(rawTitle: String): Pair<String, String?> {
+        val trimmed = rawTitle.trim()
+        if (trimmed.isEmpty()) return "Media" to null
+
+        val seasonEpRegex = Regex("""(?i)[\s._\-\[]*(S(\d{1,2})[\s._\-]*E(\d{1,3}))[\s._\-\]]*""")
+        seasonEpRegex.find(trimmed)?.let { match ->
+            val season = match.groupValues[2].toIntOrNull()
+            val episode = match.groupValues[3].toIntOrNull()
+            val badge = if (season != null && episode != null) "S$season • E$episode" else match.groupValues[1].uppercase()
+            val cleaned = trimmed.replaceRange(match.range, " ")
+                .replace(Regex("""\s{2,}"""), " ")
+                .trim(' ', '-', '_', '.', '•')
+            return cleaned.ifBlank { trimmed } to badge
+        }
+
+        val epOnlyRegex = Regex("""(?i)[\s._\-\[]*(?:episode|ep)[\s._\-]*(\d{1,3})\b[\s._\-\]]*""")
+        epOnlyRegex.find(trimmed)?.let { match ->
+            val ep = match.groupValues[1].toIntOrNull()
+            if (ep != null) {
+                val badge = "Ep $ep"
+                val cleaned = trimmed.replaceRange(match.range, " ")
+                    .replace(Regex("""\s{2,}"""), " ")
+                    .trim(' ', '-', '_', '.', '•')
+                return cleaned.ifBlank { trimmed } to badge
+            }
+        }
+
+        return trimmed to null
+    }
+
+    /**
+     * Deduplicates Continue Watching entries by normalized URI, drops completed/too-short entries,
+     * and preserves most-recently-updated order.
+     */
+    fun deduplicateContinueWatching(
+        entries: List<com.example.data.model.WatchHistoryEntity>,
+        minPositionMs: Long = 1_000L,
+        limit: Int = 10
+    ): List<com.example.data.model.WatchHistoryEntity> {
+        if (entries.isEmpty()) return emptyList()
+        val seenKeys = HashSet<String>()
+        return entries
+            .asSequence()
+            .filter { !it.isCompleted && it.lastPositionMs > minPositionMs && it.uri.isNotBlank() }
+            .sortedByDescending { it.updatedAt }
+            .filter { entry ->
+                val canonicalKey = entry.uri.trim().trimEnd('/').lowercase(java.util.Locale.US)
+                seenKeys.add(canonicalKey)
+            }
+            .take(limit)
+            .toList()
     }
 
     /**

@@ -71,6 +71,7 @@ import com.example.player.PrismMediaSessionBridge
 import com.example.player.PrismQueueNavigator
 import com.example.player.QueueSourceType
 import com.example.player.RepeatOption
+import com.example.player.SleepTimerMode
 import com.example.player.VideoEnhancementConfig
 import com.example.player.VideoEnhancementPreset
 import kotlinx.coroutines.Dispatchers
@@ -225,6 +226,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val continueWatching: StateFlow<List<WatchHistoryEntity>> = repository.continueWatching
+        .map { list -> com.example.player.PlaybackResumePolicy.deduplicateContinueWatching(list) }
+        .distinctUntilChanged()
         .onEach { list ->
             _isContinueWatchingLoading.value = false
             repository.preferences.updateStartupUiHints(continueWatchingCount = list.size)
@@ -351,6 +354,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         kotlinx.coroutines.SupervisorJob() + Dispatchers.IO
     )
     private val recentSavedPositions = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Long>>()
+    @Volatile
+    private var lastPersistedProgressUri: String? = null
+    @Volatile
+    private var lastPersistedProgressPosMs: Long = -1L
+    @Volatile
+    private var lastPersistedProgressDurationMs: Long = -1L
 
     private var activeQueue: List<MediaItemModel> = emptyList()
     private var activeQueueIndex: Int = -1
@@ -551,11 +560,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         playerManager.onMediaCompleted = {
-            recordCurrentProgress()
+            recordCurrentProgress(force = true)
             handleNaturalPlaybackCompletion()
+        }
+        playerManager.onSleepTimerExpired = {
+            cancelAutoPlayCountdown("sleep_timer_expired")
+            recordCurrentProgress(force = true)
         }
         playerManager.onUserPlaybackInteraction = {
             cancelAutoPlayCountdown("playback_interaction")
+        }
+        playerManager.onSeekCommitted = {
+            recordCurrentProgress(force = false)
         }
         playerManager.onExternalPlaybackClosed = {
             cancelAutoPlayCountdown("external_stop")
@@ -1093,10 +1109,29 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 historyEntry?.durationMs ?: 0L
             )
             val isLikelyLiveSource = resolvedPlan?.isLikelyLive == true || isIptvSource
+            val isExplicitRestart = startPosMs == 0L && !allowSavedResume
+            if (isExplicitRestart && !isLikelyLiveSource) {
+                recentSavedPositions.remove(uri)
+                alternateLookupUri?.takeIf { it.isNotBlank() }?.let { recentSavedPositions.remove(it) }
+                val canonicalRestartUri = alternateLookupUri?.takeIf { it.isNotBlank() } ?: uri
+                lastPersistedProgressUri = canonicalRestartUri
+                lastPersistedProgressPosMs = 0L
+                lastPersistedProgressDurationMs = effectiveDuration
+                lastProgressSaveJob = progressPersistenceScope.launch {
+                    repository.recordProgress(
+                        uri = canonicalRestartUri,
+                        title = title,
+                        durationMs = effectiveDuration,
+                        positionMs = 0L,
+                        isStream = isStandaloneStream || isIptvSource || uri.startsWith("http", ignoreCase = true),
+                        allowResetToZero = true
+                    )
+                }
+            }
             val actualStartPos = com.example.player.PlaybackResumePolicy.resolveStartPositionMs(
                 explicitStartPosMs = startPosMs,
-                inMemorySavedPosMs = inMemorySaved?.first,
-                historyLastPosMs = historyEntry?.lastPositionMs,
+                inMemorySavedPosMs = if (isExplicitRestart) null else inMemorySaved?.first,
+                historyLastPosMs = if (isExplicitRestart) null else historyEntry?.lastPositionMs,
                 historyCompleted = historyEntry?.isCompleted ?: false,
                 resumeEnabled = settings.value.resumePlayback,
                 allowSavedResume = allowSavedResume,
@@ -1755,6 +1790,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun handleNaturalPlaybackCompletion() {
         val currentSettings = settings.value
         val state = playerState.value
+        if (state.sleepTimerMode == SleepTimerMode.END_OF_TRACK || state.sleepTimerExpired) {
+            AppLogger.info(
+                category = LogCategory.PLAYER,
+                component = "AutoPlay",
+                message = "Suppressing Auto-Play Next due to Sleep Timer (mode=${state.sleepTimerMode}, expired=${state.sleepTimerExpired})"
+            )
+            return
+        }
         val isStandaloneStream = state.isStandaloneStreamOnly
         if (isStandaloneStream) {
             return
@@ -1858,42 +1901,55 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun recordCurrentProgress() {
+    fun recordCurrentProgress(force: Boolean = false) {
         val snapshot = playerManager.capturePlaybackSnapshot() ?: return
         if (snapshot.isLiveStream) return
         if (snapshot.durationMs <= 0L && snapshot.positionMs <= 0L) return
 
-        val existingMemory = recentSavedPositions[snapshot.uri]
+        val canonicalUri = activeOriginalSourceUri?.takeIf { it.isNotBlank() } ?: snapshot.uri
+        val existingMemory = recentSavedPositions[canonicalUri] ?: recentSavedPositions[snapshot.uri]
         val effectiveDuration = maxOf(snapshot.durationMs, existingMemory?.second ?: 0L)
-        val (resolvedPos, _) = com.example.player.PlaybackResumePolicy.resolvePersistedPosition(
+        val (resolvedPos, isCompleted) = com.example.player.PlaybackResumePolicy.resolvePersistedPosition(
             incomingPositionMs = snapshot.positionMs,
             incomingDurationMs = effectiveDuration,
             existingLastPositionMs = existingMemory?.first,
             existingCompleted = false
         )
-        recentSavedPositions[snapshot.uri] = resolvedPos to effectiveDuration
-        val originalSourceUri = activeOriginalSourceUri?.takeIf { it.isNotBlank() && it != snapshot.uri }
-        if (originalSourceUri != null) {
-            recentSavedPositions[originalSourceUri] = resolvedPos to effectiveDuration
+        if (com.example.player.PlaybackResumePolicy.shouldThrottleProgressWrite(
+                lastWrittenUri = lastPersistedProgressUri,
+                lastWrittenPosMs = lastPersistedProgressPosMs,
+                lastWrittenDurationMs = lastPersistedProgressDurationMs,
+                newUri = canonicalUri,
+                newPosMs = resolvedPos,
+                newDurationMs = effectiveDuration,
+                isCompleted = isCompleted,
+                force = force
+            )
+        ) {
+            return
         }
+
+        if (isCompleted) {
+            recentSavedPositions.remove(snapshot.uri)
+            recentSavedPositions.remove(canonicalUri)
+        } else {
+            recentSavedPositions[canonicalUri] = resolvedPos to effectiveDuration
+            if (snapshot.uri != canonicalUri) {
+                recentSavedPositions[snapshot.uri] = resolvedPos to effectiveDuration
+            }
+        }
+        lastPersistedProgressUri = canonicalUri
+        lastPersistedProgressPosMs = resolvedPos
+        lastPersistedProgressDurationMs = effectiveDuration
 
         lastProgressSaveJob = progressPersistenceScope.launch {
             repository.recordProgress(
-                uri = snapshot.uri,
+                uri = canonicalUri,
                 title = snapshot.title,
                 durationMs = effectiveDuration,
                 positionMs = snapshot.positionMs,
                 isStream = snapshot.isStream
             )
-            if (originalSourceUri != null) {
-                repository.recordProgress(
-                    uri = originalSourceUri,
-                    title = snapshot.title,
-                    durationMs = effectiveDuration,
-                    positionMs = snapshot.positionMs,
-                    isStream = snapshot.isStream
-                )
-            }
         }
     }
 
@@ -1904,23 +1960,65 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 delay(5000L)
                 val s = playerManager.uiState.value
                 if (s.isPlaying && s.uri.isNotBlank() && !s.isLiveStream) {
-                    recordCurrentProgress()
+                    recordCurrentProgress(force = false)
                 }
             }
         }
     }
 
     // History
+    fun restartContinueWatchingEntry(entry: WatchHistoryEntity) {
+        recentSavedPositions.remove(entry.uri)
+        if (lastPersistedProgressUri == entry.uri) {
+            lastPersistedProgressUri = null
+            lastPersistedProgressPosMs = -1L
+            lastPersistedProgressDurationMs = -1L
+        }
+        viewModelScope.launch {
+            repository.recordProgress(
+                uri = entry.uri,
+                title = entry.title,
+                durationMs = entry.durationMs,
+                positionMs = 0L,
+                isStream = entry.isStream,
+                allowResetToZero = true
+            )
+        }
+        playMedia(
+            uri = entry.uri,
+            title = entry.title,
+            startPosMs = 0L,
+            isStream = entry.isStream,
+            knownDurationMs = entry.durationMs,
+            allowSavedResume = false,
+            queueSourceType = if (entry.isStream) QueueSourceType.ONLINE_STREAM else QueueSourceType.SINGLE,
+            queueSourceLabel = "Continue Watching"
+        )
+    }
+
     fun dismissContinueWatching(uri: String) = viewModelScope.launch {
         recentSavedPositions.remove(uri)
+        if (lastPersistedProgressUri == uri) {
+            lastPersistedProgressUri = null
+            lastPersistedProgressPosMs = -1L
+            lastPersistedProgressDurationMs = -1L
+        }
         repository.dismissFromContinueWatching(uri)
     }
     fun deleteHistoryItem(uri: String) = viewModelScope.launch {
         recentSavedPositions.remove(uri)
+        if (lastPersistedProgressUri == uri) {
+            lastPersistedProgressUri = null
+            lastPersistedProgressPosMs = -1L
+            lastPersistedProgressDurationMs = -1L
+        }
         repository.deleteHistory(uri)
     }
     fun clearAllHistory() = viewModelScope.launch {
         recentSavedPositions.clear()
+        lastPersistedProgressUri = null
+        lastPersistedProgressPosMs = -1L
+        lastPersistedProgressDurationMs = -1L
         repository.clearHistory()
     }
 

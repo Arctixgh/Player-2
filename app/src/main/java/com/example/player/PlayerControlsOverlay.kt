@@ -1857,11 +1857,12 @@ private fun ActiveFeatureStatusPills(
             modifier = Modifier.testTag("player_status_ab_pill")
         )
     }
-    if (sleepRemainingMs > 0L) {
-        val countdownText = formatSleepTimerCountdown(state.sleepTimerRemainingSec ?: 0L)
+    val sleepPillLabel = formatSleepTimerPillLabel(state)
+    if (sleepPillLabel != null) {
+        val isWarningTint = state.sleepTimerIsPaused || state.isSleepTimerDimming || state.sleepTimerExpired
         PlayerStatusPill(
-            text = if (state.sleepTimerIsPaused) "Sleep $countdownText • Paused" else "Sleep $countdownText",
-            tint = if (state.sleepTimerIsPaused) PlayerPalette.warning else PlayerPalette.accent,
+            text = "Sleep $sleepPillLabel",
+            tint = if (isWarningTint) PlayerPalette.warning else PlayerPalette.accent,
             containerColor = pillContainerColor,
             onClick = onOpenToolsSheet,
             modifier = Modifier.testTag("player_status_sleep_pill")

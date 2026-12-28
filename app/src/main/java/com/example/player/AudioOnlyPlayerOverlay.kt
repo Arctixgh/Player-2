@@ -124,7 +124,11 @@ internal fun formatQuickSpeedLabel(speed: Float): String {
     return if (speed % 1f == 0f) "${speed.toInt()}x" else "${speed}x"
 }
 
-internal fun formatQuickSleepLabel(remainingSec: Long?): String {
+internal fun formatQuickSleepLabel(
+    remainingSec: Long?,
+    sleepTimerMode: SleepTimerMode = SleepTimerMode.OFF
+): String {
+    if (sleepTimerMode == SleepTimerMode.END_OF_TRACK) return "Track"
     if (remainingSec == null || remainingSec <= 0L) return "Sleep"
     val mins = (remainingSec + 59L) / 60L
     return "${mins}m"
@@ -655,7 +659,8 @@ internal fun AudioOnlyQuickControlsOverlay(
     onMinimizeToMiniBar: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenQueueHub: (() -> Unit)? = null,
-    audioDetails: AudioTrackQuickDetails? = null
+    audioDetails: AudioTrackQuickDetails? = null,
+    sleepTimerMode: SleepTimerMode = SleepTimerMode.OFF
 ) {
     if (!visible) return
 
@@ -667,7 +672,8 @@ internal fun AudioOnlyQuickControlsOverlay(
             val offsetY = (slotTopLeftInWindow.y - rootTopLeftInWindow.y).roundToInt()
             val maxSafeRowWidth = (maxWidth - 128.dp).coerceAtLeast(220.dp)
             val speedActive = kotlin.math.abs(playbackSpeed - 1.0f) >= 0.05f
-            val sleepActive = sleepTimerRemainingSec != null && sleepTimerRemainingSec > 0L
+            val sleepActive = sleepTimerMode != SleepTimerMode.OFF ||
+                (sleepTimerRemainingSec != null && sleepTimerRemainingSec > 0L)
             val repeatActive = repeatOption != RepeatOption.OFF
 
             Column(
@@ -693,9 +699,9 @@ internal fun AudioOnlyQuickControlsOverlay(
                     )
                     QuickAudioActionChip(
                         icon = ImageVector.vectorResource(R.drawable.ic_m_bedtime),
-                        label = formatQuickSleepLabel(sleepTimerRemainingSec),
+                        label = formatQuickSleepLabel(sleepTimerRemainingSec, sleepTimerMode),
                         contentDescription = if (sleepActive) {
-                            "Sleep timer ${formatQuickSleepLabel(sleepTimerRemainingSec)}"
+                            "Sleep timer ${formatQuickSleepLabel(sleepTimerRemainingSec, sleepTimerMode)}"
                         } else {
                             "Set sleep timer"
                         },

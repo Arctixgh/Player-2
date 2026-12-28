@@ -83,9 +83,38 @@ class HomeContinueWatchingRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("home_resume_last_card", useUnmergedTree = true).assertIsDisplayed()
+        val heroCardNode = composeRule.onNodeWithTag("home_resume_last_card", useUnmergedTree = true)
+        heroCardNode.assertIsDisplayed()
+        val density = composeRule.density.density
+        val heroHeightDp = heroCardNode.fetchSemanticsNode().boundsInRoot.height / density
+        val summaryNode = composeRule.onNodeWithTag("home_resume_details_toggle", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val resumeBtnNode = composeRule.onNodeWithTag("home_resume_last_button", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val restartBtnNode = composeRule.onNodeWithTag("home_restart_last_button", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val favoriteBtnNode = composeRule.onNodeWithTag("home_favorite_last_button", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val dismissBtnNode = composeRule.onNodeWithTag("home_dismiss_last_button", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val summaryToActionsGapDp = (resumeBtnNode.top - summaryNode.bottom) / density
+        assertTrue(
+            "Expected tight summary-to-actions gap <= 24.dp (bar + spacing), got ${summaryToActionsGapDp}dp",
+            summaryToActionsGapDp in 0f..24f
+        )
+        assertTrue(
+            "Expected all portrait action buttons aligned on one row",
+            kotlin.math.abs(resumeBtnNode.top - restartBtnNode.top) <= 2f * density &&
+                kotlin.math.abs(resumeBtnNode.top - favoriteBtnNode.top) <= 2f * density &&
+                kotlin.math.abs(resumeBtnNode.top - dismissBtnNode.top) <= 2f * density
+        )
+        assertTrue(
+            "Expected portrait hero card height <= 270.dp in Robolectric fallback font metrics, got ${heroHeightDp}dp",
+            heroHeightDp <= 270f
+        )
         composeRule.onNodeWithText("RESUME LAST", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Alpine Documentary 4K", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("07:00 / 30:00 · 23% · 23:00 left", useUnmergedTree = true).assertIsDisplayed()
 
         composeRule.onNodeWithTag("home_resume_last_button", useUnmergedTree = true)
             .assertIsDisplayed()
@@ -225,13 +254,19 @@ class HomeContinueWatchingRobolectricTest {
         composeRule.onNodeWithTag("home_resume_details_panel", useUnmergedTree = true).assertIsDisplayed()
 
         // Queue card details collapsed at rest and expand on tap
+        composeRule.onNodeWithTag("home_resume_details_toggle", useUnmergedTree = true).performClick()
+        composeRule.mainClock.advanceTimeBy(350L)
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("home_cw_card_0", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("home_cw_details_panel_0", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("home_cw_details_toggle_0", useUnmergedTree = true)
+            .performScrollTo()
             .assertIsDisplayed()
             .performClick()
-        composeRule.mainClock.advanceTimeBy(300L)
+        composeRule.mainClock.advanceTimeBy(450L)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("home_cw_details_panel_0", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("home_cw_details_panel_0", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 }

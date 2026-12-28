@@ -506,10 +506,15 @@ internal fun MiniAudioPlayerBar(
                                             accent = true
                                         )
                                     }
-                                    val sleepSec = playerState.sleepTimerRemainingSec
-                                    if (sleepSec != null && sleepSec > 0L) {
+                                    val sleepChipLabel = when {
+                                        playerState.sleepTimerMode == com.example.player.SleepTimerMode.END_OF_TRACK -> "Sleep Track"
+                                        playerState.sleepTimerRemainingSec != null && playerState.sleepTimerRemainingSec > 0L ->
+                                            "Sleep ${formatQuickSleepLabel(playerState.sleepTimerRemainingSec)}"
+                                        else -> null
+                                    }
+                                    if (sleepChipLabel != null) {
                                         MiniAudioMetaChip(
-                                            label = "Sleep ${formatQuickSleepLabel(sleepSec)}",
+                                            label = sleepChipLabel,
                                             accent = true
                                         )
                                     }
