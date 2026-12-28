@@ -3,51 +3,85 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#07090f" />
+  <meta name="description" content="PrismPlay native Android video, IPTV, and streaming player with verified Android App Links." />
   <title>PrismPlay — Android Media Player</title>
   <style>
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #0d1117;
-      color: #f0f6fc;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      margin: 0;
-      padding: 24px;
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: #f8fafc; background: #07090f;
+      background-image:
+        radial-gradient(ellipse 70% 50% at 15% 10%, rgba(99, 102, 241, 0.24), transparent 65%),
+        radial-gradient(ellipse 65% 45% at 85% 90%, rgba(236, 72, 153, 0.16), transparent 60%);
     }
+    .page { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 16px 32px; }
     .card {
-      max-width: 460px;
-      background: #161b22;
-      border: 1px solid #30363d;
-      border-radius: 16px;
-      padding: 28px;
-      text-align: center;
+      width: 100%; max-width: 520px; background: rgba(17, 22, 34, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 24px; padding: 32px 28px;
+      backdrop-filter: blur(18px); box-shadow: 0 28px 60px rgba(0, 0, 0, 0.45);
     }
-    h1 { font-size: 1.5rem; margin: 0 0 10px; }
-    p { color: #8b949e; line-height: 1.5; margin: 0 0 20px; }
+    .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+    .logo {
+      width: 48px; height: 48px; border-radius: 14px; flex-shrink: 0;
+      background: linear-gradient(135deg, #4f46e5, #9333ea 55%, #ec4899);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 10px 26px rgba(124, 58, 237, 0.35);
+    }
+    h1 { margin: 0; font-size: 1.45rem; font-weight: 700; letter-spacing: -0.02em; }
+    .brand-sub { color: #94a3b8; font-size: 0.85rem; margin-top: 2px; }
+    p.lead { margin: 0 0 20px; color: #94a3b8; font-size: 0.96rem; line-height: 1.55; }
+    .actions { display: flex; flex-direction: column; gap: 10px; }
     .btn {
-      display: inline-block;
-      background: #2f81f7;
-      color: #ffffff;
-      text-decoration: none;
-      padding: 12px 20px;
-      border-radius: 10px;
-      font-weight: 600;
-      margin: 6px;
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 100%; min-height: 48px; padding: 12px 18px; border-radius: 14px;
+      font-size: 0.96rem; font-weight: 600; text-decoration: none;
     }
-    .btn.secondary {
-      background: #21262d;
-      border: 1px solid #30363d;
+    .btn-primary { background: linear-gradient(135deg, #6366f1, #a855f7); color: #fff; }
+    .btn-secondary { background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.28); color: #f8fafc; }
+    .routes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .chip {
+      padding: 5px 10px; border-radius: 8px; background: rgba(30, 41, 59, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.16); color: #e2e8f0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; text-decoration: none;
     }
+    footer { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.8rem; color: #94a3b8; }
+    footer a { color: #cbd5e1; text-decoration: none; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>PrismPlay</h1>
-    <p>Native Android video, IPTV, and streaming player with universal deep links and Android App Links support.</p>
-    <a class="btn" href="prismplay://history">Open PrismPlay</a>
-    <a class="btn secondary" href="https://github.com/Arctixgh/PrismPlay/releases/latest">Download Latest APK</a>
-  </div>
+  <main class="page">
+    <section class="card" role="main">
+      <header class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+            <path d="M7.5 4.75L19 12L7.5 19.25V4.75Z" fill="#fff" fill-opacity="0.96"/>
+            <path d="M7.5 4.75L14 12L7.5 19.25V4.75Z" fill="#c4b5fd" fill-opacity="0.55"/>
+          </svg>
+        </div>
+        <div>
+          <h1>PrismPlay</h1>
+          <div class="brand-sub">Android Video, IPTV &amp; Streaming Player</div>
+        </div>
+      </header>
+      <p class="lead">Native Android media player built for local video, HLS/DASH streams, IPTV playlists, and instant subtitle loading via verified App Links.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="prismplay://history">Open PrismPlay</a>
+        <a class="btn btn-secondary" href="https://github.com/Arctixgh/PrismPlay/releases/latest" rel="noopener noreferrer">Download Latest APK</a>
+      </div>
+      <div class="routes">
+        <a class="chip" href="/open">/open</a>
+        <a class="chip" href="/PrismPlay/open">/PrismPlay/open</a>
+        <a class="chip" href="/prismplay/open">/prismplay/open</a>
+      </div>
+    </section>
+    <footer>
+      <a href="/open">Deep Links</a>
+      <a href="https://github.com/Arctixgh/PrismPlay/releases/latest" rel="noopener noreferrer">GitHub Releases</a>
+      <a href="/.well-known/assetlinks.json">Asset Links JSON</a>
+    </footer>
+  </main>
 </body>
 </html>

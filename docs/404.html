@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#07090f" />
+  <title>404 Page Not Found — PrismPlay</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: #f8fafc; background: #07090f;
+      background-image:
+        radial-gradient(ellipse 70% 50% at 15% 10%, rgba(99, 102, 241, 0.24), transparent 65%),
+        radial-gradient(ellipse 65% 45% at 85% 90%, rgba(236, 72, 153, 0.16), transparent 60%);
+    }
+    .page { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 16px 32px; }
+    .card {
+      width: 100%; max-width: 520px; background: rgba(17, 22, 34, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 24px; padding: 32px 28px;
+      backdrop-filter: blur(18px); box-shadow: 0 28px 60px rgba(0, 0, 0, 0.45);
+    }
+    .badge {
+      display: inline-block; padding: 5px 11px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+      background: rgba(248, 113, 113, 0.14); border: 1px solid rgba(248, 113, 113, 0.35); color: #fecaca;
+      margin-bottom: 14px;
+    }
+    h1 { margin: 0 0 8px; font-size: 1.4rem; }
+    p { margin: 0 0 20px; color: #94a3b8; line-height: 1.55; }
+    .actions { display: flex; flex-direction: column; gap: 10px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 100%; min-height: 48px; padding: 12px 18px; border-radius: 14px;
+      font-size: 0.96rem; font-weight: 600; text-decoration: none;
+    }
+    .btn-primary { background: linear-gradient(135deg, #6366f1, #a855f7); color: #fff; }
+    .btn-secondary { background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.28); color: #f8fafc; }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="card" role="main">
+      <span class="badge">HTTP 404</span>
+      <h1>Page Not Found</h1>
+      <p>This PrismPlay link doesn’t exist. Visit the deep-link hub or download the latest release APK.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="/open">Open PrismPlay Hub</a>
+        <a class="btn btn-secondary" href="https://github.com/Arctixgh/PrismPlay/releases/latest" rel="noopener noreferrer">Download Latest APK</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

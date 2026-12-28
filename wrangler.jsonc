@@ -1,7 +1,10 @@
 {
   "name": "prismplay",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-09",
   "assets": {
-    "directory": "./docs"
+    "directory": "./docs",
+    "binding": "ASSETS",
+    "run_worker_first": true
   }
 }

@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#07090f" />
+  <meta name="description" content="Open this media link directly in PrismPlay for Android or download the latest release APK." />
+  <title>Open in PrismPlay</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: #f8fafc; background: #07090f;
+      background-image:
+        radial-gradient(ellipse 70% 50% at 15% 10%, rgba(99, 102, 241, 0.24), transparent 65%),
+        radial-gradient(ellipse 65% 45% at 85% 90%, rgba(236, 72, 153, 0.16), transparent 60%);
+    }
+    .page { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 16px 32px; }
+    .card {
+      width: 100%; max-width: 520px; background: rgba(17, 22, 34, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 24px; padding: 32px 28px;
+      backdrop-filter: blur(18px); box-shadow: 0 28px 60px rgba(0, 0, 0, 0.45);
+    }
+    .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+    .logo {
+      width: 48px; height: 48px; border-radius: 14px; flex-shrink: 0;
+      background: linear-gradient(135deg, #4f46e5, #9333ea 55%, #ec4899);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 10px 26px rgba(124, 58, 237, 0.35);
+    }
+    h1 { margin: 0; font-size: 1.45rem; font-weight: 700; letter-spacing: -0.02em; }
+    .brand-sub { color: #94a3b8; font-size: 0.85rem; margin-top: 2px; }
+    .status {
+      padding: 12px 14px; border-radius: 14px; margin-bottom: 16px;
+      background: rgba(99, 102, 241, 0.12); border: 1px solid rgba(129, 140, 248, 0.25);
+      color: #e0e7ff; font-size: 0.88rem; line-height: 1.45; display: none;
+    }
+    p.lead { margin: 0 0 18px; color: #94a3b8; font-size: 0.96rem; line-height: 1.55; }
+    .actions { display: flex; flex-direction: column; gap: 10px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 100%; min-height: 48px; padding: 12px 18px; border-radius: 14px;
+      font-size: 0.96rem; font-weight: 600; text-decoration: none;
+    }
+    .btn-primary { background: linear-gradient(135deg, #6366f1, #a855f7); color: #fff; }
+    .btn-secondary { background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.28); color: #f8fafc; }
+    .helper { margin-top: 14px; text-align: center; color: #94a3b8; font-size: 0.82rem; }
+    footer { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.8rem; color: #94a3b8; }
+    footer a { color: #cbd5e1; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="card" role="main">
+      <header class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+            <path d="M7.5 4.75L19 12L7.5 19.25V4.75Z" fill="#fff" fill-opacity="0.96"/>
+            <path d="M7.5 4.75L14 12L7.5 19.25V4.75Z" fill="#c4b5fd" fill-opacity="0.55"/>
+          </svg>
+        </div>
+        <div>
+          <h1>PrismPlay</h1>
+          <div class="brand-sub">Android Video, IPTV &amp; Streaming Player</div>
+        </div>
+      </header>
+      <div id="launch-status" class="status" role="status" aria-live="polite"></div>
+      <p id="lead-text" class="lead">Open this link directly in PrismPlay for Android, or download the latest APK release.</p>
+      <div class="actions">
+        <a id="open-app" class="btn btn-primary" href="prismplay://history">Open in PrismPlay</a>
+        <a class="btn btn-secondary" href="https://github.com/Arctixgh/PrismPlay/releases/latest" rel="noopener noreferrer">Download Latest APK</a>
+      </div>
+      <p class="helper">If PrismPlay isn’t installed yet, download the latest release APK above.</p>
+    </section>
+    <footer>
+      <a href="/">Home</a>
+      <a href="https://github.com/Arctixgh/PrismPlay/releases/latest" rel="noopener noreferrer">GitHub Releases</a>
+      <a href="/.well-known/assetlinks.json">Asset Links JSON</a>
+    </footer>
+  </main>
+  <script>
+    (function () {
+      var PKG = "com.aistudio.apexplayer.vqxlyt";
+      var ALLOWED_ROUTES = {
+        play: true, stream: true, watch: true, open: true, queue: true,
+        playlist: true, iptv: true, m3u: true,
+        subtitle: true, subtitles: true, sub: true,
+        history: true, settings: true
+      };
+      var ALLOWED_SCHEMES = { "http:": true, "https:": true, "rtsp:": true, "rtsps:": true };
+      var path = window.location.pathname || "";
+      var lower = path.toLowerCase();
+      var prefixes = ["/prismplay/open", "/open"];
+      var explicitRoute = null;
+      for (var i = 0; i < prefixes.length; i++) {
+        if (lower === prefixes[i] || lower.indexOf(prefixes[i] + "/") === 0) {
+          var rest = path.slice(prefixes[i].length).replace(/^\/+|\/+$/g, "");
+          if (rest) explicitRoute = rest.split("/")[0].toLowerCase();
+          break;
+        }
+      }
+      var params = new URLSearchParams(window.location.search || "");
+      var rawTarget = params.get("url") || params.get("uri") || params.get("src") || params.get("video");
+      var lead = document.getElementById("lead-text");
+      var link = document.getElementById("open-app");
+      var statusEl = document.getElementById("launch-status");
+      if (rawTarget) {
+        try {
+          var parsedTarget = new URL(rawTarget);
+          if (!ALLOWED_SCHEMES[parsedTarget.protocol.toLowerCase()]) {
+            if (lead) lead.textContent = "Unsupported media link protocol. Only http, https, rtsp, and rtsps URLs are allowed.";
+            if (link) link.style.display = "none";
+            return;
+          }
+        } catch (e) {
+          if (lead) lead.textContent = "Invalid media link URL.";
+          if (link) link.style.display = "none";
+          return;
+        }
+      }
+      var route = explicitRoute || (rawTarget ? "play" : "history");
+      if (!ALLOWED_ROUTES[route]) {
+        if (lead) lead.textContent = "Unsupported PrismPlay route. Tap below to open the app or download the latest APK.";
+        route = "history";
+      }
+      var rawSearch = window.location.search || "";
+      if (rawSearch) {
+        var cleaned = rawSearch.slice(1).split("&").filter(function (part) {
+          if (!part) return false;
+          var key = part.split("=")[0];
+          try { return decodeURIComponent(key).toLowerCase() !== "no_auto"; } catch (e) { return key.toLowerCase() !== "no_auto"; }
+        });
+        rawSearch = cleaned.length ? "?" + cleaned.join("&") : "";
+      }
+      var schemeUrl = "prismplay://" + route + rawSearch;
+      var fallbackUrl = new URL(window.location.href);
+      fallbackUrl.searchParams.set("no_auto", "1");
+      var intentUrl = "intent://" + route + rawSearch + "#Intent;scheme=prismplay;package=" + PKG + ";S.browser_fallback_url=" + encodeURIComponent(fallbackUrl.toString()) + ";end";
+      var isAndroid = /android/i.test(navigator.userAgent || "");
+      if (link) link.setAttribute("href", isAndroid ? intentUrl : schemeUrl);
+      if (isAndroid && params.get("no_auto") !== "1") {
+        if (statusEl) {
+          statusEl.style.display = "block";
+          statusEl.textContent = "Opening PrismPlay… If nothing happens, tap Open in PrismPlay or download the latest APK below.";
+        }
+        var key = "prismplay_static_attempted_" + window.location.pathname + rawSearch;
+        var seen = false;
+        try {
+          seen = window.sessionStorage.getItem(key) === "1";
+          if (!seen) window.sessionStorage.setItem(key, "1");
+        } catch (e) {}
+        if (!seen) {
+          setTimeout(function () { window.location.href = intentUrl; }, 150);
+        }
+      }
+    })();
+  </script>
+</body>
+</html>
