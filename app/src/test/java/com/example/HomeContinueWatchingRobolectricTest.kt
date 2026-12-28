@@ -269,4 +269,52 @@ class HomeContinueWatchingRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
     }
+
+    @Test
+    fun `clear all button opens confirmation dialog and invokes callback only when confirmed`() {
+        var clearCalls = 0
+        composeRule.setContent {
+            ApexPlayerTheme {
+                HomeScreen(
+                    continueWatching = listOf(primaryEntry, secondaryEntry),
+                    history = listOf(primaryEntry, secondaryEntry),
+                    localVideos = emptyList(),
+                    localAudio = emptyList(),
+                    favorites = emptyList(),
+                    curatedStreams = emptyList(),
+                    isDarkTheme = true,
+                    topNavClearance = 0.dp,
+                    bottomNavClearance = 80.dp,
+                    hasMediaPermission = true,
+                    onRequestMediaPermission = {},
+                    onToggleTheme = {},
+                    onPlayMedia = { _, _, _, _, _ -> },
+                    onToggleFavorite = { _, _, _, _, _ -> },
+                    onNavigateToOnline = {},
+                    onNavigateToIptv = {},
+                    onNavigateToLibrary = {},
+                    onNavigateToPlaylists = {},
+                    onNavigateToSettings = {},
+                    onClearContinueWatching = { clearCalls++ }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("home_cw_clear_all_button", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Clear Continue Watching?", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("home_cw_clear_cancel_button", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, clearCalls)
+
+        composeRule.onNodeWithTag("home_cw_clear_all_button", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_cw_clear_confirm_button", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, clearCalls)
+    }
 }

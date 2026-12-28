@@ -2005,6 +2005,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
         repository.dismissFromContinueWatching(uri)
     }
+    fun clearContinueWatching() = viewModelScope.launch {
+        recentSavedPositions.clear()
+        lastPersistedProgressUri = null
+        lastPersistedProgressPosMs = -1L
+        lastPersistedProgressDurationMs = -1L
+        repository.clearContinueWatching()
+    }
     fun deleteHistoryItem(uri: String) = viewModelScope.launch {
         recentSavedPositions.remove(uri)
         if (lastPersistedProgressUri == uri) {

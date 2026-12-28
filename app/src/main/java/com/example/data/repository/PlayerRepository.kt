@@ -102,6 +102,10 @@ class PlayerRepository(
         database.watchHistoryDao().dismissFromContinueWatching(uri)
     }
 
+    suspend fun clearContinueWatching() {
+        database.watchHistoryDao().clearContinueWatching()
+    }
+
     suspend fun deleteHistory(uri: String) {
         database.watchHistoryDao().deleteByUri(uri)
     }

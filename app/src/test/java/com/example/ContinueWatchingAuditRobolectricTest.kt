@@ -101,6 +101,34 @@ class ContinueWatchingAuditRobolectricTest {
     }
 
     @Test
+    fun `clear Continue Watching resets all in-progress entries without deleting history or completed items`() = runBlocking {
+        val uriInProgress1 = "content://media/external/video/801"
+        val uriInProgress2 = "https://cdn.example.com/movie.mp4"
+        val uriCompleted = "content://media/external/video/802"
+
+        repository.recordProgress(uriInProgress1, "In Progress One", 600_000L, 120_000L, isStream = false)
+        repository.recordProgress(uriInProgress2, "In Progress Two", 900_000L, 300_000L, isStream = true)
+        repository.recordProgress(uriCompleted, "Completed Movie", 600_000L, 599_000L, isStream = false)
+
+        assertEquals(2, repository.continueWatching.first().size)
+
+        repository.clearContinueWatching()
+
+        assertTrue(repository.continueWatching.first().isEmpty())
+        val first = repository.getHistoryEntry(uriInProgress1)
+        val second = repository.getHistoryEntry(uriInProgress2)
+        val completed = repository.getHistoryEntry(uriCompleted)
+        assertNotNull(first)
+        assertNotNull(second)
+        assertNotNull(completed)
+        assertEquals(0L, first!!.lastPositionMs)
+        assertFalse(first.isCompleted)
+        assertEquals(0L, second!!.lastPositionMs)
+        assertFalse(second.isCompleted)
+        assertTrue(completed!!.isCompleted)
+    }
+
+    @Test
     fun `deduplication ordering throttling episode parsing and edge cases behave correctly`() {
         val entries = listOf(
             WatchHistoryEntity(

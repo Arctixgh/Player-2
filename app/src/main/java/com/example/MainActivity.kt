@@ -1264,6 +1264,9 @@ fun MainContent(
                             },
                             onRestartContinueWatching = { entry ->
                                 viewModel.restartContinueWatchingEntry(entry)
+                            },
+                            onClearContinueWatching = {
+                                viewModel.clearContinueWatching()
                             }
                         )
                     }

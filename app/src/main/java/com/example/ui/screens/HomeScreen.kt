@@ -32,8 +32,12 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +48,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -56,7 +62,10 @@ import com.example.data.model.WatchHistoryEntity
 import com.example.data.preferences.StartupUiHints
 import com.example.player.QueueSourceType
 import com.example.player.formatDuration
+import com.example.ui.components.PrismButton
+import com.example.ui.components.PrismButtonStyle
 import com.example.ui.components.PrismCard
+import com.example.ui.components.PrismDialog
 import com.example.ui.components.PrismEmptyState
 import com.example.ui.components.PrismIconButton
 import com.example.ui.components.PrismMediaCard
@@ -102,10 +111,12 @@ fun HomeScreen(
     startupHints: StartupUiHints = StartupUiHints(),
     onPlayFromQueue: ((List<MediaItemModel>, Int, QueueSourceType, String, Long) -> Unit)? = null,
     onDismissContinueWatching: (String) -> Unit = {},
-    onRestartContinueWatching: ((WatchHistoryEntity) -> Unit)? = null
+    onRestartContinueWatching: ((WatchHistoryEntity) -> Unit)? = null,
+    onClearContinueWatching: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val colors = PrismTheme.colors
+    var showClearContinueWatchingDialog by remember { mutableStateOf(false) }
     val favoriteUris = remember(favorites) { favorites.map { it.uri }.toSet() }
     val localVideoUriSet = remember(localVideos, hasMediaPermission, isLoadingMedia) {
         if (hasMediaPermission && !isLoadingMedia && localVideos.isNotEmpty()) {
@@ -225,15 +236,68 @@ fun HomeScreen(
         if (continueWatching.isNotEmpty() || showContinueWatchingShimmer) {
             item(key = "home_continue_watching", contentType = "home_continue_watching") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PrismSectionHeader(
-                        title = "Continue Watching",
-                        subtitle = if (continueWatching.isNotEmpty()) {
-                            if (continueWatching.size == 1) "1 in progress" else "${continueWatching.size} in progress"
-                        } else null,
-                        actionLabel = if (continueWatching.isNotEmpty()) "History" else null,
-                        onActionClick = if (continueWatching.isNotEmpty()) onNavigateToHistory else null,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Continue Watching",
+                                color = colors.textPrimary,
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (continueWatching.isNotEmpty()) {
+                                Text(
+                                    text = if (continueWatching.size == 1) "1 in progress" else "${continueWatching.size} in progress",
+                                    color = colors.textSecondary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (continueWatching.isNotEmpty()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                if (onClearContinueWatching != null) {
+                                    TextButton(
+                                        onClick = { showClearContinueWatchingDialog = true },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier
+                                            .semantics {
+                                                contentDescription = "Clear all Continue Watching items"
+                                            }
+                                            .testTag("home_cw_clear_all_button")
+                                    ) {
+                                        Text(
+                                            text = "Clear all",
+                                            color = colors.textSecondary,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                TextButton(
+                                    onClick = onNavigateToHistory,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = "History",
+                                        color = colors.accent,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
                     if (showContinueWatchingShimmer) {
                         PrismMediaSectionShimmerRow(
                             cardWidth = 228.dp,
@@ -654,6 +718,52 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (showClearContinueWatchingDialog && continueWatching.isNotEmpty() && onClearContinueWatching != null) {
+        val count = continueWatching.size
+        PrismDialog(onDismissRequest = { showClearContinueWatchingDialog = false }) {
+            Text(
+                text = "Clear Continue Watching?",
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.titleLarge
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = if (count == 1) {
+                    "This in-progress item will be removed from Continue Watching. Your watch history will be kept."
+                } else {
+                    "All $count in-progress items will be removed from Continue Watching. Your watch history will be kept."
+                },
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Spacer(modifier = Modifier.height(18.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PrismButton(
+                    text = "Cancel",
+                    style = PrismButtonStyle.TONAL,
+                    onClick = { showClearContinueWatchingDialog = false },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_cw_clear_cancel_button")
+                )
+                PrismButton(
+                    text = "Clear All",
+                    style = PrismButtonStyle.DESTRUCTIVE,
+                    onClick = {
+                        showClearContinueWatchingDialog = false
+                        onClearContinueWatching()
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_cw_clear_confirm_button")
+                )
             }
         }
     }
