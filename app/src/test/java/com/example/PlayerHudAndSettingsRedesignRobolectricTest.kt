@@ -17,6 +17,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.backup.PrismBackupSerializer
@@ -510,5 +512,91 @@ class PlayerHudAndSettingsRedesignRobolectricTest {
         composeRule.onNodeWithTag("custom_keep_awake_switch").assert(
             SemanticsMatcher.keyNotDefined(SearchHighlightActiveKey)
         )
+    }
+
+    @Test
+    fun `settings hub overview card expands summary badges on tap`() {
+        composeRule.setContent {
+            ApexPlayerTheme {
+                SettingsScreen(
+                    settings = PlayerSettings(),
+                    selectedColorTheme = PrismColorTheme.default,
+                    selectedVisualStyle = PrismVisualStyle.GLASSY,
+                    topNavClearance = 0.dp,
+                    bottomNavClearance = 0.dp,
+                    onOpenColorThemes = {},
+                    onOpenNavBarStyles = {},
+                    onOpenPlayerCustomization = {},
+                    onUpdateNavStyle = { _: NavigationStyle -> },
+                    onUpdateNavCompactMode = {},
+                    onUpdateNavShowLabels = {},
+                    onMoveNavItem = { _, _ -> },
+                    onToggleNavItemVisibility = {},
+                    onUpdateStreamBufferMode = {},
+                    onUpdateSpeed = {},
+                    onUpdateTempSpeed = {},
+                    onUpdateSeekDuration = {},
+                    onUpdateBrightnessGesture = {},
+                    onUpdateVolumeGesture = {},
+                    onUpdateSeekGesture = {},
+                    onUpdateKeepAwake = {},
+                    onUpdateResumePlayback = {},
+                    onUpdateControlsTimeout = {},
+                    onUpdateAspectRatio = {},
+                    onUpdateVideoUnderNotch = {},
+                    onUpdateStreamingQualityLimit = {},
+                    logCount = 7,
+                    crashReportCount = 0,
+                    onOpenDiagnostics = {},
+                    onOpenCrashReports = {},
+                    onClearDiagnosticLogs = {},
+                    onNavigateToAbout = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("settings_hub_overview_details", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_hub_overview_card").performClick()
+        composeRule.mainClock.advanceTimeBy(300L)
+        composeRule.onNodeWithTag("settings_hub_overview_details", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Style: Glassy", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Logs: 7", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `customization HUD cards start minimal and expand on tap or search highlight`() {
+        var highlightId by mutableStateOf<String?>(null)
+        composeRule.setContent {
+            ApexPlayerTheme {
+                PlayerCustomizationScreen(
+                    settings = PlayerSettings(),
+                    callbacks = PlayerCustomizationCallbacks(),
+                    bottomNavClearance = 0.dp,
+                    initialCategory = CustomizationCategory.HUD,
+                    highlightSettingId = highlightId,
+                    onBack = {}
+                )
+            }
+        }
+
+        // Secondary dense HUD cards start collapsed for a clean minimal resting view
+        composeRule.onNodeWithTag("custom_hud_timeout_0").assertDoesNotExist()
+        composeRule.onNodeWithTag("custom_stats_field_video_resolution").assertDoesNotExist()
+
+        // Tapping header expands card smoothly
+        composeRule.onNodeWithTag("custom_card_top_side_hud_header").performScrollTo().performClick()
+        composeRule.mainClock.advanceTimeBy(400L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("player_customization_screen").performTouchInput {
+            swipeUp()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("custom_hud_timeout_0").assertExists()
+
+        // Setting a search highlight targeting a collapsed card auto-expands it automatically
+        composeRule.runOnIdle { highlightId = "custom_stats_section" }
+        composeRule.mainClock.advanceTimeBy(400L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("custom_stats_field_video_resolution").assertExists()
     }
 }

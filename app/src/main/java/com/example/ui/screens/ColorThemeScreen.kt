@@ -1,8 +1,16 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -85,6 +95,8 @@ fun ColorThemeScreen(
     val focusManager = LocalFocusManager.current
     var activeCategoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var collapsedCategoryNames by rememberSaveable { mutableStateOf(setOf<String>()) }
+    var visualStyleInfoExpanded by rememberSaveable { mutableStateOf(false) }
     val normalizedQuery = remember(searchQuery) { searchQuery.trim() }
 
     val effectiveStoreTheme = remember(userStoreTheme) {
@@ -278,7 +290,12 @@ fun ColorThemeScreen(
             }
 
             // Independent Visual Style Selector (Default, Glassy, Neo Brutalism)
-            item {
+            item(key = "visual_style_section", contentType = "visual_style") {
+                val styleChevronRotation by animateFloatAsState(
+                    targetValue = if (visualStyleInfoExpanded) 180f else 0f,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "visualStyleChevron"
+                )
                 PrismCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -291,18 +308,44 @@ fun ColorThemeScreen(
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { visualStyleInfoExpanded = !visualStyleInfoExpanded },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Text(
                                 text = "Visual Style",
                                 color = colors.textPrimary,
                                 style = MaterialTheme.typography.titleMedium
                             )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                PrismBadge(text = selectedVisualStyle.label)
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_expand_more),
+                                    contentDescription = if (visualStyleInfoExpanded) "Hide style details" else "Show style details",
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .rotate(styleChevronRotation)
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = visualStyleInfoExpanded,
+                            enter = expandVertically(tween(180)) + fadeIn(tween(150)),
+                            exit = shrinkVertically(tween(140)) + fadeOut(tween(120))
+                        ) {
                             Text(
                                 text = selectedVisualStyle.description,
                                 color = colors.textSecondary,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
 
@@ -431,11 +474,25 @@ fun ColorThemeScreen(
                 }
             } else {
                 categorizedRows.forEach { (category, matchedCount, rows) ->
-                    item(key = "header_${category.name}") {
+                    val isCollapsed = normalizedQuery.isEmpty() && category.name in collapsedCategoryNames
+                    item(key = "header_${category.name}", contentType = "theme_category_header") {
+                        val chevronRotation by animateFloatAsState(
+                            targetValue = if (isCollapsed) 0f else 180f,
+                            animationSpec = tween(durationMillis = 180),
+                            label = "themeCatChevron_${category.name}"
+                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 2.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    collapsedCategoryNames = if (category.name in collapsedCategoryNames) {
+                                        collapsedCategoryNames - category.name
+                                    } else {
+                                        collapsedCategoryNames + category.name
+                                    }
+                                }
+                                .padding(horizontal = 2.dp, vertical = 6.dp)
                                 .testTag("theme_category_${category.name.lowercase()}"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -449,39 +506,53 @@ fun ColorThemeScreen(
                                 Text(
                                     text = category.subtitle,
                                     color = colors.textSecondary,
-                                    style = MaterialTheme.typography.bodySmall
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            PrismBadge(text = "$matchedCount")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                PrismBadge(text = "$matchedCount")
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_expand_more),
+                                    contentDescription = if (isCollapsed) "Expand ${category.label}" else "Collapse ${category.label}",
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .rotate(chevronRotation)
+                                )
+                            }
                         }
                     }
 
-                    item(key = "grid_${category.name}") {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            rows.forEach { rowThemes ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    rowThemes.forEach { theme ->
-                                        ColorThemeOptionCard(
-                                            theme = theme,
-                                            selected = selectedTheme == theme,
-                                            isSavedStoreSlot = activeQuickSlot != QuickThemeSlot.CUSTOM &&
-                                                theme == effectiveStoreTheme,
-                                            onClick = {
-                                                focusManager.clearFocus()
-                                                onSelectTheme(theme)
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                    repeat(columnCount - rowThemes.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
+                    if (!isCollapsed) {
+                        itemsIndexed(
+                            items = rows,
+                            key = { idx, rowThemes -> "grid_${category.name}_${rowThemes.firstOrNull()?.id ?: idx}" },
+                            contentType = { _, _ -> "theme_grid_row" }
+                        ) { _, rowThemes ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                rowThemes.forEach { theme ->
+                                    ColorThemeOptionCard(
+                                        theme = theme,
+                                        selected = selectedTheme == theme,
+                                        isSavedStoreSlot = activeQuickSlot != QuickThemeSlot.CUSTOM &&
+                                            theme == effectiveStoreTheme,
+                                        onClick = {
+                                            focusManager.clearFocus()
+                                            onSelectTheme(theme)
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat(columnCount - rowThemes.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }

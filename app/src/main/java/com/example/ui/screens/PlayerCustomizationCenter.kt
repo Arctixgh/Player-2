@@ -237,6 +237,7 @@ private fun CustomizationCategoryTabs(
             }
             Box(
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .heightIn(min = 40.dp)
                     .bringIntoViewRequester(tabBringIntoView)
                     .clip(RoundedCornerShape(12.dp))
@@ -356,7 +357,11 @@ private fun HudCustomizationTab(
         CustomizationCard(
             title = "Bottom Dock Order & Visibility",
             palette = palette,
-            highlightTargetId = "hud_dock_section"
+            highlightTargetId = "hud_dock_section",
+            summaryBadge = "${visibleDockControls.size} shown",
+            collapsible = true,
+            initiallyExpanded = true,
+            headerTestTag = "custom_card_hud_dock_header"
         ) {
             Text(
                 text = "Reorder or hide controls shown on the player dock. Changes apply immediately.",
@@ -492,7 +497,16 @@ private fun HudCustomizationTab(
             }
         }
 
-        CustomizationCard(title = "Top Bar & Side HUD Controls", palette = palette) {
+        val visibleNonDockCount = nonDockControls.count { settings.isHudControlVisible(it) }
+        CustomizationCard(
+            title = "Top Bar & Side HUD Controls",
+            palette = palette,
+            summaryBadge = "$visibleNonDockCount/${nonDockControls.size} on",
+            collapsible = true,
+            initiallyExpanded = false,
+            autoExpandIfHighlightedIds = setOf("custom_hud_timeout", "custom_hud_iptv_info_duration"),
+            headerTestTag = "custom_card_top_side_hud_header"
+        ) {
             nonDockControls.forEach { control ->
                 val isVisible = settings.isHudControlVisible(control)
                 CustomizationSwitchRow(
@@ -524,10 +538,15 @@ private fun HudCustomizationTab(
             )
         }
 
+        val visibleQuickCount = QuickMenuControlId.entries.count { settings.isQuickMenuControlVisible(it) }
         CustomizationCard(
             title = "Quick-Access Tools & Options Menu",
             palette = palette,
-            highlightTargetId = "custom_quick_menu_section"
+            highlightTargetId = "custom_quick_menu_section",
+            summaryBadge = "$visibleQuickCount/${QuickMenuControlId.entries.size} on",
+            collapsible = true,
+            initiallyExpanded = false,
+            headerTestTag = "custom_card_quick_menu_header"
         ) {
             QuickMenuControlId.entries.forEach { item ->
                 val isVisible = settings.isQuickMenuControlVisible(item)
@@ -542,10 +561,15 @@ private fun HudCustomizationTab(
             }
         }
 
+        val visibleStatsCount = StatsOverlayField.entries.count { it.id in settings.statsVisibleFields }
         CustomizationCard(
             title = "Playback Statistics Overlay Metrics",
             palette = palette,
-            highlightTargetId = "custom_stats_section"
+            highlightTargetId = "custom_stats_section",
+            summaryBadge = "$visibleStatsCount/${StatsOverlayField.entries.size} on",
+            collapsible = true,
+            initiallyExpanded = false,
+            headerTestTag = "custom_card_stats_header"
         ) {
             StatsOverlayField.entries.forEach { field ->
                 val isVisible = field.id in settings.statsVisibleFields
@@ -581,6 +605,7 @@ private fun HudOrderActionButton(
 ) {
     Box(
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .size(34.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(palette.surface)
@@ -688,7 +713,11 @@ private fun GestureCustomizationTab(
         CustomizationCard(
             title = "Remap Gesture Actions",
             palette = palette,
-            highlightTargetId = "custom_gesture_remap_section"
+            highlightTargetId = "custom_gesture_remap_section",
+            summaryBadge = "${GestureSlot.entries.size} slots",
+            collapsible = true,
+            initiallyExpanded = false,
+            headerTestTag = "custom_card_gesture_remap_header"
         ) {
             GestureSlot.entries.forEach { slot ->
                 val currentAction = settings.resolvedGestureAction(slot)
@@ -748,10 +777,15 @@ private fun LockCustomizationTab(
             )
         }
 
+        val allowedLockCount = LockedAllowedControl.entries.count { settings.isLockedControlAllowed(it) }
         CustomizationCard(
             title = "Allowed Controls While Locked",
             palette = palette,
-            highlightTargetId = "custom_lock_allowed_section"
+            highlightTargetId = "custom_lock_allowed_section",
+            summaryBadge = "$allowedLockCount/${LockedAllowedControl.entries.size} on",
+            collapsible = true,
+            initiallyExpanded = true,
+            headerTestTag = "custom_card_lock_allowed_header"
         ) {
             Text(
                 text = "System Android navigation bars remain accessible even while locked.",

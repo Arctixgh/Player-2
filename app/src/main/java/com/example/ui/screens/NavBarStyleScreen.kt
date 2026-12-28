@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -164,29 +165,26 @@ fun NavBarStyleScreen(
                 }
             }
 
-            // Compact 2-Column Grid of all 8 Navigation Bar Styles (matching ColorThemeScreen)
-            item {
-                Column(
+            // Compact 2-Column Virtualized Grid of all Navigation Bar Styles
+            items(
+                items = styleRows,
+                key = { row -> "nav_row_${row.first().name}" },
+                contentType = { "nav_style_row" }
+            ) { rowStyles ->
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    styleRows.forEach { rowStyles ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            rowStyles.forEach { style ->
-                                NavBarStyleOptionCard(
-                                    style = style,
-                                    selected = settings.navStyle == style,
-                                    onClick = { onSelectNavStyle(style) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (rowStyles.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
+                    rowStyles.forEach { style ->
+                        NavBarStyleOptionCard(
+                            style = style,
+                            selected = settings.navStyle == style,
+                            onClick = { onSelectNavStyle(style) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (rowStyles.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }

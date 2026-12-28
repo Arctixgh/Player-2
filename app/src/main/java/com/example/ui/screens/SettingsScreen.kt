@@ -5,8 +5,14 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,7 +33,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -55,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -104,6 +114,7 @@ import com.example.updater.AppUpdateUiState
 import com.example.updater.WhatsNewCallbacks
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalLayoutApi::class)
 @Suppress("UNUSED_PARAMETER")
 @Composable
 fun SettingsScreen(
@@ -208,7 +219,7 @@ fun SettingsScreen(
         }
     }
 
-    val searchableItems = remember(settings) {
+    val searchableItems = remember {
         listOf(
             // Playback & Timeline
             SearchableSettingItem(
@@ -768,15 +779,28 @@ fun SettingsScreen(
             )
         )
     }
-    val filteredSettings = remember(searchQuery, searchableItems) {
+    val searchIndex = remember(searchableItems) {
+        searchableItems.map { item ->
+            SearchIndexEntry(
+                item = item,
+                haystack = buildString {
+                    append(item.title.lowercase(java.util.Locale.US))
+                    append(' ')
+                    append(item.subtitle.lowercase(java.util.Locale.US))
+                    append(' ')
+                    append(item.categoryLabel.lowercase(java.util.Locale.US))
+                    item.keywords.forEach { kw ->
+                        append(' ')
+                        append(kw)
+                    }
+                }
+            )
+        }
+    }
+    val filteredSettings = remember(searchQuery, searchIndex) {
         val q = searchQuery.trim().lowercase(java.util.Locale.US)
         if (q.isBlank()) emptyList()
-        else searchableItems.filter { item ->
-            item.title.lowercase(java.util.Locale.US).contains(q) ||
-            item.subtitle.lowercase(java.util.Locale.US).contains(q) ||
-            item.categoryLabel.lowercase(java.util.Locale.US).contains(q) ||
-            item.keywords.any { it.contains(q) }
-        }
+        else searchIndex.filter { it.haystack.contains(q) }.map { it.item }
     }
 
     val listState = rememberLazyListState()
@@ -946,96 +970,156 @@ fun SettingsScreen(
                                 }
                             }
                         } else {
-                            item(key = "search_results_card") {
-                                PrismCard(modifier = Modifier.fillMaxWidth()) {
-                                    Column {
-                                        filteredSettings.forEachIndexed { idx, item ->
-                                            SettingsActionRow(
-                                                title = item.title,
-                                                subtitle = "${item.categoryLabel} • ${item.subtitle}",
-                                                icon = Icons.Default.Search,
-                                                accent = colors.accent,
-                                                accentSoft = colors.accentSoft,
-                                                onClick = {
-                                                    focusManager.clearFocus()
-                                                    searchQuery = ""
-                                                    item.onClick()
-                                                },
-                                                testTag = "search_result_$idx"
+                            itemsIndexed(
+                                items = filteredSettings,
+                                key = { idx, item -> "search_${item.categoryLabel}_${item.title}_$idx" },
+                                contentType = { _, _ -> "settings_search_row" }
+                            ) { idx, item ->
+                                val itemShape = when {
+                                    filteredSettings.size == 1 -> RoundedCornerShape(16.dp)
+                                    idx == 0 -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+                                    idx == filteredSettings.lastIndex -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 16.dp, bottomEnd = 16.dp)
+                                    else -> RoundedCornerShape(4.dp)
+                                }
+                                PrismCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = itemShape
+                                ) {
+                                    SettingsActionRow(
+                                        title = item.title,
+                                        subtitle = "${item.categoryLabel} • ${item.subtitle}",
+                                        icon = Icons.Default.Search,
+                                        accent = colors.accent,
+                                        accentSoft = colors.accentSoft,
+                                        onClick = {
+                                            focusManager.clearFocus()
+                                            searchQuery = ""
+                                            item.onClick()
+                                        },
+                                        testTag = "search_result_$idx"
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        item(key = "hub_overview", contentType = "hub_overview") {
+                            val hudPreset = settings.resolvedHudPreset()
+                            var overviewExpanded by rememberSaveable { mutableStateOf(false) }
+                            val overviewChevronRotation by animateFloatAsState(
+                                targetValue = if (overviewExpanded) 180f else 0f,
+                                animationSpec = tween(durationMillis = 180),
+                                label = "settingsOverviewChevron"
+                            )
+                            PrismCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_hub_overview_card"),
+                                shape = RoundedCornerShape(16.dp),
+                                onClick = { overviewExpanded = !overviewExpanded }
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(selectedColorTheme.palette.background)
+                                                    .border(
+                                                        1.dp,
+                                                        selectedColorTheme.palette.border,
+                                                        RoundedCornerShape(10.dp)
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(12.dp)
+                                                        .clip(CircleShape)
+                                                        .background(selectedColorTheme.palette.accent)
+                                                )
+                                            }
+                                            Column {
+                                                Text(
+                                                    text = "${selectedColorTheme.label} · ${hudPreset.label} HUD",
+                                                    color = colors.textPrimary,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "v${BuildConfig.VERSION_NAME} · ${if (overviewExpanded) "Tap to collapse" else "Tap for summary"}",
+                                                    color = colors.textSecondary,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            PrismBadge(
+                                                text = hudPreset.label.uppercase(),
+                                                color = colors.accent,
+                                                containerColor = colors.accentSoft
                                             )
-                                            if (idx < filteredSettings.lastIndex) {
-                                                PrismDivider()
+                                            Icon(
+                                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_expand_more),
+                                                contentDescription = if (overviewExpanded) "Collapse summary" else "Expand summary",
+                                                tint = colors.textSecondary,
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .rotate(overviewChevronRotation)
+                                            )
+                                        }
+                                    }
+
+                                    AnimatedVisibility(
+                                        visible = overviewExpanded,
+                                        enter = expandVertically(tween(190)) + fadeIn(tween(160)),
+                                        exit = shrinkVertically(tween(160)) + fadeOut(tween(130))
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("settings_hub_overview_details")
+                                        ) {
+                                            PrismDivider()
+                                            FlowRow(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                PrismBadge(text = "Style: ${selectedVisualStyle.label}")
+                                                PrismBadge(text = "Nav: ${settings.navStyle.label}")
+                                                PrismBadge(text = "Speed: ${settings.defaultSpeed}x")
+                                                PrismBadge(text = "Buffer: ${settings.streamBufferMode.shortLabel}")
+                                                PrismBadge(
+                                                    text = if (settings.eqEnabled) "EQ: ${EqualizerPreset.fromId(settings.eqPreset).label}" else "EQ: Off"
+                                                )
+                                                PrismBadge(
+                                                    text = if (castState.isCastingActive) "Cast: Active" else "Logs: $logCount"
+                                                )
                                             }
                                         }
                                     }
                                 }
                             }
                         }
-                    } else {
-                        item(key = "hub_overview") {
-                            val hudPreset = settings.resolvedHudPreset()
-                        PrismCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_hub_overview_card"),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(selectedColorTheme.palette.background)
-                                            .border(
-                                                1.dp,
-                                                selectedColorTheme.palette.border,
-                                                RoundedCornerShape(10.dp)
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(12.dp)
-                                                .clip(CircleShape)
-                                                .background(selectedColorTheme.palette.accent)
-                                        )
-                                    }
-                                    Column {
-                                        Text(
-                                            text = "${selectedColorTheme.label} · ${hudPreset.label} HUD",
-                                            color = colors.textPrimary,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = "v${BuildConfig.VERSION_NAME} · Tap any category to configure",
-                                            color = colors.textSecondary,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                PrismBadge(
-                                    text = hudPreset.label.uppercase(),
-                                    color = colors.accent,
-                                    containerColor = colors.accentSoft
-                                )
-                            }
-                        }
-                    }
 
                     item(key = "hub_appearance_nav") {
                         val visibleTabCount = (ALL_PRISM_NAV_ITEMS.size - settings.navHiddenItems.size)
@@ -1610,12 +1694,16 @@ internal fun SettingsActionRow(
                 Text(
                     text = title,
                     color = colors.textPrimary,
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
                     color = colors.textSecondary,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -1660,4 +1748,9 @@ data class SearchableSettingItem(
     val categoryLabel: String,
     val keywords: List<String>,
     val onClick: () -> Unit
+)
+
+private data class SearchIndexEntry(
+    val item: SearchableSettingItem,
+    val haystack: String
 )

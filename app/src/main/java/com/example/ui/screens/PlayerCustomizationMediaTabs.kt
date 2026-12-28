@@ -3,8 +3,14 @@ package com.example.ui.screens
 import androidx.compose.ui.res.vectorResource
 import com.example.R
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,9 +40,13 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -660,8 +670,25 @@ internal fun CustomizationCard(
     title: String,
     palette: CustomizationColors,
     highlightTargetId: String? = null,
+    summaryBadge: String? = null,
+    collapsible: Boolean = false,
+    initiallyExpanded: Boolean = true,
+    autoExpandIfHighlightedIds: Set<String> = emptySet(),
+    headerTestTag: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val activeHighlight = LocalHighlightedSettingId.current
+    val matchesHighlight = activeHighlight != null && (
+        activeHighlight == highlightTargetId || activeHighlight in autoExpandIfHighlightedIds
+    )
+    var userExpanded by rememberSaveable(title) { mutableStateOf(initiallyExpanded) }
+    val isExpanded = !collapsible || userExpanded || matchesHighlight
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "customCardChevron_$title"
+    )
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -678,18 +705,91 @@ internal fun CustomizationCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 14.dp, vertical = if (collapsible && !isExpanded) 4.dp else 14.dp),
+            verticalArrangement = Arrangement.spacedBy(if (collapsible && !isExpanded) 0.dp else 10.dp)
         ) {
-            Text(
-                text = title.uppercase(),
-                color = palette.textMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = JetBrainsMonoFontFamily,
-                letterSpacing = 0.7.sp
-            )
-            content()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (collapsible) {
+                            Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { userExpanded = !isExpanded }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .then(if (headerTestTag != null) Modifier.testTag(headerTestTag) else Modifier),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = title.uppercase(),
+                    color = palette.textMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    letterSpacing = 0.7.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (summaryBadge != null || collapsible) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (summaryBadge != null) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(palette.surfaceElevated)
+                                    .border(0.75.dp, palette.border, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = summaryBadge,
+                                    color = palette.textSecondary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (collapsible) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_m_expand_more),
+                                contentDescription = if (isExpanded) "Collapse $title" else "Expand $title",
+                                tint = palette.textSecondary,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .rotate(chevronRotation)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (collapsible) {
+                AnimatedVisibility(
+                    visible = isExpanded,
+                    enter = expandVertically(tween(200)) + fadeIn(tween(160)),
+                    exit = shrinkVertically(tween(160)) + fadeOut(tween(120))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        content = content
+                    )
+                }
+            } else {
+                content()
+            }
         }
     }
 }
