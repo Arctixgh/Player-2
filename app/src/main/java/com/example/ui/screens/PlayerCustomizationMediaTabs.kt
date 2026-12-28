@@ -57,6 +57,8 @@ import com.example.player.LockUnlockMode
 import com.example.player.PreferredZoomMode
 import com.example.player.VideoEnhancementConfig
 import com.example.player.VideoEnhancementPreset
+import com.example.ui.components.LocalHighlightedSettingId
+import com.example.ui.components.settingJumpHighlight
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlayerPalette
@@ -654,10 +656,18 @@ internal fun PlaybackCustomizationTab(
 internal fun CustomizationCard(
     title: String,
     palette: CustomizationColors,
+    highlightTargetId: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .settingJumpHighlight(
+                targetId = highlightTargetId,
+                accentColor = palette.accent,
+                shape = RoundedCornerShape(14.dp),
+                highlightFillAlpha = 0.08f
+            ),
         shape = RoundedCornerShape(14.dp),
         color = palette.surface,
         border = BorderStroke(1.dp, palette.border)
@@ -696,6 +706,11 @@ internal fun CustomizationSwitchRow(
             .clip(RoundedCornerShape(10.dp))
             .background(palette.surfaceElevated)
             .border(1.dp, palette.border, RoundedCornerShape(10.dp))
+            .settingJumpHighlight(
+                targetId = testTag,
+                accentColor = palette.accent,
+                shape = RoundedCornerShape(10.dp)
+            )
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag(testTag),
@@ -745,7 +760,18 @@ internal fun <T> CustomizationChipGroup(
     palette: CustomizationColors,
     tagPrefix: String
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val isHighlighted = LocalHighlightedSettingId.current == tagPrefix
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .settingJumpHighlight(
+                targetId = tagPrefix,
+                accentColor = palette.accent,
+                shape = RoundedCornerShape(10.dp)
+            )
+            .then(if (isHighlighted) Modifier.padding(8.dp) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
         Text(
             text = label,
             color = palette.textSecondary,
@@ -796,7 +822,17 @@ internal fun CustomizationSliderRow(
     palette: CustomizationColors,
     testTag: String
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    val isHighlighted = LocalHighlightedSettingId.current == testTag
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .settingJumpHighlight(
+                targetId = testTag,
+                accentColor = palette.accent,
+                shape = RoundedCornerShape(10.dp)
+            )
+            .then(if (isHighlighted) Modifier.padding(8.dp) else Modifier)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -848,6 +884,11 @@ internal fun CustomizationNavigationRow(
             .clip(RoundedCornerShape(10.dp))
             .background(palette.surfaceElevated)
             .border(1.dp, palette.border, RoundedCornerShape(10.dp))
+            .settingJumpHighlight(
+                targetId = testTag,
+                accentColor = palette.accent,
+                shape = RoundedCornerShape(10.dp)
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag(testTag),
@@ -899,6 +940,11 @@ internal fun CustomizationResetRow(
             .clip(RoundedCornerShape(12.dp))
             .background(palette.surfaceElevated)
             .border(1.dp, palette.border, RoundedCornerShape(12.dp))
+            .settingJumpHighlight(
+                targetId = testTag,
+                accentColor = palette.accent,
+                shape = RoundedCornerShape(12.dp)
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag(testTag),

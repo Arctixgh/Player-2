@@ -43,6 +43,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
@@ -85,9 +87,11 @@ import com.example.ui.components.PrismButtonStyle
 import com.example.ui.components.PrismCard
 import com.example.ui.components.PrismChip
 import com.example.ui.components.PrismDialog
+import com.example.ui.components.LocalHighlightedSettingId
 import com.example.ui.components.PrismDivider
 import com.example.ui.components.PrismIconButton
 import com.example.ui.components.PrismTopBar
+import com.example.ui.components.settingJumpHighlight
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.PrismColorTheme
 import com.example.ui.theme.PrismTheme
@@ -95,6 +99,7 @@ import com.example.ui.theme.PrismVisualStyle
 import com.example.ui.theme.SubtitleFontOption
 import com.example.updater.AppUpdateUiState
 import com.example.updater.WhatsNewCallbacks
+import kotlinx.coroutines.delay
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -159,7 +164,7 @@ fun SettingsScreen(
     onOpenCastDiagnostics: () -> Unit = {},
     onOpenCastQuickActions: () -> Unit = {},
     onOpenCastDevicePicker: () -> Unit = {},
-    onOpenPlayerCustomizationCategory: (CustomizationCategory) -> Unit = { onOpenPlayerCustomization() },
+    onOpenPlayerCustomizationCategory: (CustomizationCategory, String?) -> Unit = { _, _ -> },
     onNavigateToOnlineStream: () -> Unit = {},
     onNavigateToIptv: () -> Unit = {},
     onOpenBackgroundQueueHub: () -> Unit = {},
@@ -167,100 +172,334 @@ fun SettingsScreen(
     onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val colors = PrismTheme.colors
     var activePageName by rememberSaveable { mutableStateOf(SettingsPage.HUB.name) }
     val activePage = remember(activePageName) {
         SettingsPage.entries.firstOrNull { it.name == activePageName } ?: SettingsPage.HUB
     }
+    var activeSubPageHighlightTag by rememberSaveable { mutableStateOf<String?>(null) }
     var showNavOrderEditor by rememberSaveable { mutableStateOf(false) }
     var showClearLogsConfirm by remember { mutableStateOf(false) }
     var showGuideSheet by remember { mutableStateOf(false) }
     var backupBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+
+    val openSettingsSubPage: (SettingsPage, String?, Boolean) -> Unit = { page, highlightTag, expandNavOrder ->
+        activePageName = page.name
+        activeSubPageHighlightTag = highlightTag
+        if (expandNavOrder) {
+            showNavOrderEditor = true
+        }
+    }
+
+    LaunchedEffect(activeSubPageHighlightTag) {
+        if (activeSubPageHighlightTag != null) {
+            delay(4000L)
+            activeSubPageHighlightTag = null
+        }
+    }
+
     val searchableItems = remember(settings) {
         listOf(
+            // Playback & Timeline
             SearchableSettingItem(
                 title = "Timeline Scrub Thumbnails",
                 subtitle = "Display visual keyframe preview thumbnails when dragging the seekbar",
                 categoryLabel = "Playback",
-                keywords = listOf("scrub", "thumbnail", "preview", "seek", "timeline", "playback"),
-                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) }
+                keywords = listOf("scrub", "thumbnail", "thumbnails", "preview", "seek", "timeline", "playback", "keyframe"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK, "custom_enable_scrub_thumbnails_switch") }
+            ),
+            SearchableSettingItem(
+                title = "Default Playback Speed",
+                subtitle = "Choose default video playback speed multiplier (0.5x – 2.0x)",
+                categoryLabel = "Playback",
+                keywords = listOf("speed", "rate", "playback", "fast", "slow"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK, "custom_speed") }
+            ),
+            SearchableSettingItem(
+                title = "Long-Press Hold Speed",
+                subtitle = "Speed multiplier used when holding on the video screen",
+                categoryLabel = "Playback",
+                keywords = listOf("hold", "long press", "temp", "speed", "2x", "3x"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK, "custom_temp_speed") }
+            ),
+            SearchableSettingItem(
+                title = "Seek Interval",
+                subtitle = "Number of seconds skipped on double-tap seek (5s – 30s)",
+                categoryLabel = "Playback",
+                keywords = listOf("seek", "skip", "interval", "seconds", "forward", "rewind"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK, "custom_playback_seek") }
             ),
             SearchableSettingItem(
                 title = "Remember Last Position",
                 subtitle = "Resume videos and streams from where you left off",
                 categoryLabel = "Playback",
                 keywords = listOf("resume", "position", "remember", "history", "playback"),
-                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) }
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK, "custom_resume_playback_switch") }
             ),
             SearchableSettingItem(
                 title = "Auto-Resume on Reopen",
                 subtitle = "Start playing immediately when opening media",
                 categoryLabel = "Playback",
                 keywords = listOf("auto", "resume", "reopen", "play", "playback"),
-                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) }
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK, "custom_auto_resume_switch") }
             ),
             SearchableSettingItem(
                 title = "Auto-Play Next Video",
                 subtitle = "Show a 10s Up Next countdown and play next queued item",
                 categoryLabel = "Playback",
                 keywords = listOf("auto", "play", "next", "queue", "countdown", "playback"),
-                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) }
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK, "custom_auto_play_next_switch") }
             ),
             SearchableSettingItem(
                 title = "Keep Screen Awake",
                 subtitle = "Prevent display timeout during active playback",
                 categoryLabel = "Playback",
-                keywords = listOf("screen", "awake", "timeout", "display", "playback"),
-                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) }
+                keywords = listOf("screen", "awake", "timeout", "display", "sleep", "playback"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK, "custom_keep_awake_switch") }
             ),
             SearchableSettingItem(
                 title = "Video Decoder Preference",
                 subtitle = "Choose hardware or software video decoding engine",
                 categoryLabel = "Decoder",
-                keywords = listOf("decoder", "hardware", "software", "codec", "stream"),
-                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) }
+                keywords = listOf("decoder", "hardware", "software", "codec", "ffmpeg", "stream"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK, "custom_decoder") }
             ),
             SearchableSettingItem(
                 title = "Stream Buffer Profile",
                 subtitle = "Configure anti-buffer and buffering memory parameters",
                 categoryLabel = "Decoder",
                 keywords = listOf("buffer", "stream", "network", "anti-buffer", "connection"),
-                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) }
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK, "custom_buffer") }
             ),
             SearchableSettingItem(
                 title = "Adaptive Quality Cap",
                 subtitle = "Cap maximum streaming resolution for stability",
                 categoryLabel = "Decoder",
-                keywords = listOf("quality", "cap", "resolution", "stream", "data", "limit"),
-                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) }
+                keywords = listOf("quality", "cap", "resolution", "stream", "data", "limit", "1080p", "720p"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK, "custom_quality_cap") }
+            ),
+            // HUD & Layout
+            SearchableSettingItem(
+                title = "HUD Density Preset",
+                subtitle = "Switch between Minimal, Balanced, and Pro player control density",
+                categoryLabel = "HUD",
+                keywords = listOf("hud", "preset", "density", "controls", "overlay", "layout"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.HUD, "hud_preset_row") }
+            ),
+            SearchableSettingItem(
+                title = "Bottom Dock Order & Visibility",
+                subtitle = "Reorder or hide controls shown on the player bottom dock",
+                categoryLabel = "HUD",
+                keywords = listOf("dock", "bottom", "order", "hide", "show", "buttons", "hud"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.HUD, "hud_dock_section") }
+            ),
+            SearchableSettingItem(
+                title = "Controls Auto-Hide Timeout",
+                subtitle = "Choose how long player controls stay visible before fading out",
+                categoryLabel = "HUD",
+                keywords = listOf("timeout", "hide", "controls", "overlay", "auto-hide", "hud"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.HUD, "custom_hud_timeout") }
+            ),
+            SearchableSettingItem(
+                title = "IPTV Channel Info Duration",
+                subtitle = "Adjust how long live IPTV channel banner stays visible",
+                categoryLabel = "HUD",
+                keywords = listOf("iptv", "channel", "banner", "info", "duration", "hud"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.HUD, "custom_hud_iptv_info_duration") }
+            ),
+            SearchableSettingItem(
+                title = "Quick-Access Tools Menu",
+                subtitle = "Choose which tools appear inside the player options sheet",
+                categoryLabel = "HUD",
+                keywords = listOf("quick", "menu", "tools", "options", "hud"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.HUD, "custom_quick_menu_section") }
+            ),
+            SearchableSettingItem(
+                title = "Playback Statistics Overlay",
+                subtitle = "Select live technical metrics displayed in the stats HUD",
+                categoryLabel = "HUD",
+                keywords = listOf("stats", "statistics", "metrics", "bitrate", "fps", "codec", "hud"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.HUD, "custom_stats_section") }
+            ),
+            // Gestures & Screen Lock
+            SearchableSettingItem(
+                title = "Double-Tap Gestures",
+                subtitle = "Enable double-tap left, center, or right video zones",
+                categoryLabel = "Gestures",
+                keywords = listOf("double", "tap", "gesture", "seek", "pause"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES, "custom_gesture_double_tap") }
             ),
             SearchableSettingItem(
                 title = "Brightness Gesture",
                 subtitle = "Swipe vertically on left side to adjust brightness",
                 categoryLabel = "Gestures",
-                keywords = listOf("brightness", "gesture", "swipe", "vertical"),
-                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES) }
+                keywords = listOf("brightness", "gesture", "swipe", "vertical", "left"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES, "custom_gesture_brightness") }
             ),
             SearchableSettingItem(
                 title = "Volume Gesture",
                 subtitle = "Swipe vertically on right side to adjust volume",
                 categoryLabel = "Gestures",
-                keywords = listOf("volume", "gesture", "swipe", "audio"),
-                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES) }
+                keywords = listOf("volume", "gesture", "swipe", "audio", "right"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES, "custom_gesture_volume") }
             ),
             SearchableSettingItem(
                 title = "Seek Gesture",
-                subtitle = "Swipe horizontally to seek through timeline",
+                subtitle = "Swipe horizontally across video to seek through timeline",
                 categoryLabel = "Gestures",
-                keywords = listOf("seek", "gesture", "swipe", "horizontal", "timeline"),
-                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES) }
+                keywords = listOf("seek", "gesture", "swipe", "horizontal", "timeline", "scrub"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES, "custom_gesture_seek") }
             ),
+            SearchableSettingItem(
+                title = "Pinch-to-Zoom & Pan",
+                subtitle = "Two-finger zoom and pan on video canvas",
+                categoryLabel = "Gestures",
+                keywords = listOf("pinch", "zoom", "pan", "scale", "gesture"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES, "custom_gesture_pinch_zoom") }
+            ),
+            SearchableSettingItem(
+                title = "Long-Press Gesture",
+                subtitle = "Hold screen for fast playback speed or custom action",
+                categoryLabel = "Gestures",
+                keywords = listOf("long", "press", "hold", "gesture", "speed"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES, "custom_gesture_long_press") }
+            ),
+            SearchableSettingItem(
+                title = "IPTV Channel Swipe",
+                subtitle = "Swipe vertically in center zone to zap live IPTV channels",
+                categoryLabel = "Gestures",
+                keywords = listOf("iptv", "channel", "swipe", "zap", "gesture"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES, "custom_gesture_iptv_channel_swipe") }
+            ),
+            SearchableSettingItem(
+                title = "Swipe Gesture Sensitivity",
+                subtitle = "Fine-tune vertical and horizontal swipe gesture responsiveness",
+                categoryLabel = "Gestures",
+                keywords = listOf("sensitivity", "swipe", "gesture", "speed"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES, "custom_gesture_sensitivity_slider") }
+            ),
+            SearchableSettingItem(
+                title = "Remap Gesture Actions",
+                subtitle = "Customize actions assigned to tap, double-tap, and hold slots",
+                categoryLabel = "Gestures",
+                keywords = listOf("remap", "map", "custom", "gesture", "action"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES, "custom_gesture_remap_section") }
+            ),
+            SearchableSettingItem(
+                title = "Screen Lock Unlock Method",
+                subtitle = "Choose how to unlock player controls when screen lock is active",
+                categoryLabel = "Screen Lock",
+                keywords = listOf("lock", "unlock", "screen", "kids", "touch"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.LOCK, "custom_lock_mode") }
+            ),
+            SearchableSettingItem(
+                title = "Require Unlock Confirmation",
+                subtitle = "Ask for a second tap before releasing screen lock",
+                categoryLabel = "Screen Lock",
+                keywords = listOf("lock", "confirm", "unlock", "safety"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.LOCK, "custom_lock_require_confirm") }
+            ),
+            SearchableSettingItem(
+                title = "Allowed Controls While Locked",
+                subtitle = "Pick controls that remain usable during screen lock",
+                categoryLabel = "Screen Lock",
+                keywords = listOf("lock", "allowed", "controls", "screen"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.LOCK, "custom_lock_allowed_section") }
+            ),
+            // Video & Display
+            SearchableSettingItem(
+                title = "Follow System Brightness",
+                subtitle = "Use device brightness or lock a custom starting brightness",
+                categoryLabel = "Video",
+                keywords = listOf("system", "brightness", "default", "video", "display"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.VIDEO, "custom_video_system_brightness_switch") }
+            ),
+            SearchableSettingItem(
+                title = "Default Aspect Ratio",
+                subtitle = "Set initial video scaling mode (Best Fit, Fill, 16:9, 4:3)",
+                categoryLabel = "Video",
+                keywords = listOf("aspect", "ratio", "fit", "fill", "stretch", "video"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.VIDEO, "custom_aspect") }
+            ),
+            SearchableSettingItem(
+                title = "Preferred Zoom Mode",
+                subtitle = "Configure default zoom framing for videos",
+                categoryLabel = "Video",
+                keywords = listOf("zoom", "crop", "scale", "video"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.VIDEO, "custom_zoom") }
+            ),
+            SearchableSettingItem(
+                title = "Default Orientation",
+                subtitle = "Choose landscape, portrait, or auto-sensor video rotation",
+                categoryLabel = "Video",
+                keywords = listOf("orientation", "rotate", "landscape", "portrait", "sensor", "video"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.VIDEO, "custom_orientation") }
+            ),
+            SearchableSettingItem(
+                title = "Video Under Display Cutout",
+                subtitle = "Extend landscape video behind display notch or punch-hole",
+                categoryLabel = "Video",
+                keywords = listOf("notch", "cutout", "punch", "fullscreen", "video"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.VIDEO, "custom_video_under_notch_switch") }
+            ),
+            SearchableSettingItem(
+                title = "Video Enhancement Preset",
+                subtitle = "Apply Cinema, Vivid, Night, or Custom shader enhancement presets",
+                categoryLabel = "Video",
+                keywords = listOf("enhance", "enhancement", "shader", "cinema", "vivid", "night", "color"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.VIDEO, "custom_enhance_preset") }
+            ),
+            SearchableSettingItem(
+                title = "Remember Video Adjustments",
+                subtitle = "Persist brightness, contrast, saturation & shader presets across videos",
+                categoryLabel = "Video",
+                keywords = listOf("remember", "adjustments", "contrast", "saturation", "gamma", "video"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.VIDEO, "custom_remember_video_adjustments") }
+            ),
+            // Audio & Equalizer
+            SearchableSettingItem(
+                title = "10-Band Audio Equalizer",
+                subtitle = "Enable or disable real-time multi-band audio EQ",
+                categoryLabel = "Audio",
+                keywords = listOf("equalizer", "eq", "audio", "sound", "bands"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.AUDIO, "custom_audio_eq_switch") }
+            ),
+            SearchableSettingItem(
+                title = "Default Equalizer Preset",
+                subtitle = "Pick Flat, Bass, Vocal, Rock, Pop, or Jazz sound profile",
+                categoryLabel = "Audio",
+                keywords = listOf("eq", "preset", "equalizer", "sound", "audio"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.AUDIO, "custom_eq_preset") }
+            ),
+            SearchableSettingItem(
+                title = "Bass Booster Strength",
+                subtitle = "Boost low-end bass response from 0% to 100%",
+                categoryLabel = "Audio",
+                keywords = listOf("bass", "boost", "booster", "low", "audio", "sound"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.AUDIO, "custom_audio_bass_slider") }
+            ),
+            SearchableSettingItem(
+                title = "Default Audio Track Selection",
+                subtitle = "Prefer original, preferred language, or multi-channel audio tracks",
+                categoryLabel = "Audio",
+                keywords = listOf("audio", "track", "language", "stereo", "surround"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.AUDIO, "custom_audio_track_mode") }
+            ),
+            SearchableSettingItem(
+                title = "Preferred Audio Language",
+                subtitle = "Set default spoken language priority for multi-audio videos",
+                categoryLabel = "Audio",
+                keywords = listOf("audio", "language", "english", "dub", "japanese", "hindi"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.AUDIO, "custom_audio_lang") }
+            ),
+            // Appearance & Navigation
             SearchableSettingItem(
                 title = "Color Themes & Palettes",
                 subtitle = "Customize app color theme and visual style",
                 categoryLabel = "Appearance",
-                keywords = listOf("theme", "color", "palette", "appearance", "style", "glass"),
+                keywords = listOf("theme", "color", "palette", "appearance", "style", "glass", "dark", "light"),
                 onClick = onOpenColorThemes
             ),
             SearchableSettingItem(
@@ -271,46 +510,246 @@ fun SettingsScreen(
                 onClick = onOpenNavBarStyles
             ),
             SearchableSettingItem(
-                title = "Main Video Subtitles",
-                subtitle = "Configure font, size, color, background, and delay",
+                title = "Compact Navigation Bar",
+                subtitle = "Use slimmer navigation bar height without extra padding",
+                categoryLabel = "Navigation",
+                keywords = listOf("compact", "nav", "navigation", "bar", "slim", "height"),
+                onClick = { openSettingsSubPage(SettingsPage.APPEARANCE_NAV, "settings_nav_compact_switch", false) }
+            ),
+            SearchableSettingItem(
+                title = "Show Navigation Labels",
+                subtitle = "Display destination names under navigation icons",
+                categoryLabel = "Navigation",
+                keywords = listOf("labels", "nav", "navigation", "icons", "text"),
+                onClick = { openSettingsSubPage(SettingsPage.APPEARANCE_NAV, "settings_nav_labels_switch", false) }
+            ),
+            SearchableSettingItem(
+                title = "Reorder & Hide Tabs",
+                subtitle = "Customize bottom navigation tab order and visibility",
+                categoryLabel = "Navigation",
+                keywords = listOf("reorder", "tabs", "hide", "navigation", "order"),
+                onClick = { openSettingsSubPage(SettingsPage.APPEARANCE_NAV, "settings_nav_reorder_toggle", true) }
+            ),
+            // Subtitles
+            SearchableSettingItem(
+                title = "Main Video Subtitles Studio",
+                subtitle = "Configure full font library, size, weight, color, outline, and backdrop",
                 categoryLabel = "Subtitles",
-                keywords = listOf("subtitle", "subtitles", "caption", "captions", "font", "size", "color"),
+                keywords = listOf("subtitle", "subtitles", "caption", "captions", "font", "size", "color", "studio"),
                 onClick = onOpenMainSubtitleSettings
             ),
             SearchableSettingItem(
-                title = "PiP Subtitles",
+                title = "PiP Subtitles Studio",
                 subtitle = "Customize independent Picture-in-Picture subtitle appearance",
                 categoryLabel = "Subtitles",
                 keywords = listOf("pip", "picture", "subtitle", "subtitles", "caption"),
                 onClick = onOpenPipSubtitleSettings
             ),
             SearchableSettingItem(
-                title = "Chromecast & DLNA Casting",
-                subtitle = "Configure network discovery and casting preferences",
+                title = "Enable Subtitles by Default",
+                subtitle = "Automatically select matching captions when a video starts",
+                categoryLabel = "Subtitles",
+                keywords = listOf("subtitle", "subtitles", "default", "auto", "captions"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.SUBTITLES, "custom_subtitles_default_enabled") }
+            ),
+            SearchableSettingItem(
+                title = "Preferred Subtitle Language",
+                subtitle = "Set default caption language when multiple tracks exist",
+                categoryLabel = "Subtitles",
+                keywords = listOf("subtitle", "language", "caption", "english"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.SUBTITLES, "custom_sub_lang") }
+            ),
+            SearchableSettingItem(
+                title = "Default Subtitle Sync Delay",
+                subtitle = "Pre-offset subtitle timing in milliseconds (-5s to +5s)",
+                categoryLabel = "Subtitles",
+                keywords = listOf("subtitle", "delay", "sync", "offset", "timing"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.SUBTITLES, "custom_sub_delay_slider") }
+            ),
+            SearchableSettingItem(
+                title = "Subtitle Position & Opacity",
+                subtitle = "Adjust quick subtitle screen placement and backdrop opacity",
+                categoryLabel = "Subtitles",
+                keywords = listOf("subtitle", "position", "top", "bottom", "opacity", "background"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.SUBTITLES, "custom_sub_pos") }
+            ),
+            // TV Casting
+            SearchableSettingItem(
+                title = "TV Casting Overview & Scan",
+                subtitle = "View Wi-Fi relay status, quick controls, and pick Chromecast or DLNA TVs",
                 categoryLabel = "Casting",
-                keywords = listOf("cast", "chromecast", "dlna", "tv", "stream", "discovery"),
-                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.BACKUP) }
+                keywords = listOf("cast", "chromecast", "dlna", "tv", "scan", "receiver"),
+                onClick = { openSettingsSubPage(SettingsPage.CASTING, "settings_cast_overview_card", false) }
             ),
             SearchableSettingItem(
-                title = "Backup & Restore Settings",
-                subtitle = "Export or import your complete player configuration and settings",
+                title = "Enable TV Discovery",
+                subtitle = "Scan local Wi-Fi for Chromecast and DLNA / UPnP TVs",
+                categoryLabel = "Casting",
+                keywords = listOf("cast", "discovery", "chromecast", "dlna", "upnp", "wifi", "tv"),
+                onClick = { openSettingsSubPage(SettingsPage.CASTING, "settings_cast_discovery_switch", false) }
+            ),
+            SearchableSettingItem(
+                title = "Auto-Discover TVs on Open",
+                subtitle = "Start scanning automatically when the Cast dialog opens",
+                categoryLabel = "Casting",
+                keywords = listOf("cast", "auto", "discover", "scan", "tv"),
+                onClick = { openSettingsSubPage(SettingsPage.CASTING, "settings_cast_auto_discover_switch", false) }
+            ),
+            SearchableSettingItem(
+                title = "Stop Discovery on Close",
+                subtitle = "Shut down SSDP and Cast discovery sockets when picker closes",
+                categoryLabel = "Casting",
+                keywords = listOf("cast", "stop", "discovery", "ssdp", "socket", "battery"),
+                onClick = { openSettingsSubPage(SettingsPage.CASTING, "settings_cast_stop_on_close_switch", false) }
+            ),
+            SearchableSettingItem(
+                title = "Preferred Casting Protocol",
+                subtitle = "Choose Auto, Chromecast, or DLNA / UPnP casting priority",
+                categoryLabel = "Casting",
+                keywords = listOf("cast", "protocol", "chromecast", "dlna", "upnp"),
+                onClick = { openSettingsSubPage(SettingsPage.CASTING, "settings_cast_protocol_row", false) }
+            ),
+            SearchableSettingItem(
+                title = "Cast Disconnect Behavior",
+                subtitle = "Control what happens to playback when disconnecting from TV",
+                categoryLabel = "Casting",
+                keywords = listOf("cast", "disconnect", "handoff", "tv"),
+                onClick = { openSettingsSubPage(SettingsPage.CASTING, "settings_cast_disconnect_row", false) }
+            ),
+            SearchableSettingItem(
+                title = "Cast Diagnostics",
+                subtitle = "Inspect SSDP discovery, Chromecast session & local HTTP server logs",
+                categoryLabel = "Casting",
+                keywords = listOf("cast", "diagnostics", "ssdp", "http", "server", "logs"),
+                onClick = { openSettingsSubPage(SettingsPage.CASTING, "settings_cast_diagnostics_row", false) }
+            ),
+            // Backup & Diagnostics
+            SearchableSettingItem(
+                title = "Export Settings (JSON)",
+                subtitle = "Save theme, HUD presets, playback, gestures & subtitles to JSON",
                 categoryLabel = "Backup",
-                keywords = listOf("backup", "restore", "export", "import", "config", "settings"),
-                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.BACKUP) }
+                keywords = listOf("export", "backup", "json", "save", "settings"),
+                onClick = { openSettingsSubPage(SettingsPage.BACKUP_DIAGNOSTICS, "settings_export_settings_row", false) }
             ),
             SearchableSettingItem(
-                title = "Check for Updates",
-                subtitle = "Check GitHub releases for the latest PrismPlay version",
-                categoryLabel = "Updates",
-                keywords = listOf("update", "updates", "version", "github", "release", "check"),
-                onClick = onCheckForUpdates
+                title = "Import Settings (JSON)",
+                subtitle = "Restore app preferences from a PrismPlay JSON backup",
+                categoryLabel = "Backup",
+                keywords = listOf("import", "restore", "json", "load", "settings", "backup"),
+                onClick = { openSettingsSubPage(SettingsPage.BACKUP_DIAGNOSTICS, "settings_import_settings_row", false) }
             ),
             SearchableSettingItem(
-                title = "Diagnostic Logs & Crash Reports",
-                subtitle = "View technical logs, app diagnostics, and crash records",
+                title = "Export M3U Playlist Links",
+                subtitle = "Save remote IPTV M3U URLs, EPG links & custom headers",
+                categoryLabel = "Backup",
+                keywords = listOf("export", "m3u", "iptv", "playlist", "links", "backup"),
+                onClick = { openSettingsSubPage(SettingsPage.BACKUP_DIAGNOSTICS, "settings_export_m3u_links_row", false) }
+            ),
+            SearchableSettingItem(
+                title = "Import M3U Playlist Links",
+                subtitle = "Load remote M3U URLs from JSON backup or plain-text list",
+                categoryLabel = "Backup",
+                keywords = listOf("import", "m3u", "iptv", "playlist", "links", "restore"),
+                onClick = { openSettingsSubPage(SettingsPage.BACKUP_DIAGNOSTICS, "settings_import_m3u_links_row", false) }
+            ),
+            SearchableSettingItem(
+                title = "Export Player Customizations Profile",
+                subtitle = "Export HUD, gestures, lock rules, video & EQ profile to JSON",
+                categoryLabel = "Player Backup",
+                keywords = listOf("export", "profile", "customization", "hud", "json"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.BACKUP, "custom_export_json") }
+            ),
+            SearchableSettingItem(
+                title = "Import Player Customizations Profile",
+                subtitle = "Import saved player customization JSON profile",
+                categoryLabel = "Player Backup",
+                keywords = listOf("import", "profile", "customization", "hud", "json"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.BACKUP, "custom_import_json") }
+            ),
+            SearchableSettingItem(
+                title = "Reset All Player Customizations",
+                subtitle = "Restore all player HUD, gesture, video, audio & playback defaults",
+                categoryLabel = "Player Backup",
+                keywords = listOf("reset", "default", "restore", "factory", "player"),
+                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.BACKUP, "custom_reset_all_button") }
+            ),
+            SearchableSettingItem(
+                title = "Playback Logs",
+                subtitle = "View technical logs and app diagnostics stored on device",
                 categoryLabel = "Diagnostics",
-                keywords = listOf("diagnostic", "diagnostics", "log", "logs", "crash", "bug", "troubleshoot"),
-                onClick = onOpenDiagnostics
+                keywords = listOf("diagnostic", "diagnostics", "log", "logs", "playback", "troubleshoot"),
+                onClick = { openSettingsSubPage(SettingsPage.BACKUP_DIAGNOSTICS, "view_logs_button", false) }
+            ),
+            SearchableSettingItem(
+                title = "Crash Reports",
+                subtitle = "Inspect captured crash stack traces and error reports",
+                categoryLabel = "Diagnostics",
+                keywords = listOf("crash", "error", "bug", "report", "reports", "diagnostics"),
+                onClick = { openSettingsSubPage(SettingsPage.BACKUP_DIAGNOSTICS, "view_crash_reports_button", false) }
+            ),
+            SearchableSettingItem(
+                title = "Export TXT Diagnostic Report",
+                subtitle = "Save diagnostic report via Android file picker",
+                categoryLabel = "Diagnostics",
+                keywords = listOf("export", "txt", "report", "logs", "diagnostics"),
+                onClick = { openSettingsSubPage(SettingsPage.BACKUP_DIAGNOSTICS, "export_logs_button", false) }
+            ),
+            SearchableSettingItem(
+                title = "Share Diagnostic Report",
+                subtitle = "Send sanitized playback & crash logs",
+                categoryLabel = "Diagnostics",
+                keywords = listOf("share", "report", "logs", "diagnostics"),
+                onClick = { openSettingsSubPage(SettingsPage.BACKUP_DIAGNOSTICS, "share_diagnostic_report_button", false) }
+            ),
+            SearchableSettingItem(
+                title = "Clear Local Logs",
+                subtitle = "Delete all diagnostic events and crash reports",
+                categoryLabel = "Diagnostics",
+                keywords = listOf("clear", "delete", "logs", "crash", "diagnostics"),
+                onClick = { openSettingsSubPage(SettingsPage.BACKUP_DIAGNOSTICS, "clear_logs_settings_button", false) }
+            ),
+            // Updates, Hubs & Info
+            SearchableSettingItem(
+                title = "Software Updates",
+                subtitle = "Check GitHub releases, download updates & toggle update alerts",
+                categoryLabel = "Updates",
+                keywords = listOf("update", "updates", "version", "github", "release", "check", "download"),
+                onClick = { openSettingsSubPage(SettingsPage.UPDATES, "settings_updates_card", false) }
+            ),
+            SearchableSettingItem(
+                title = "Recent Updates & Changelog",
+                subtitle = "Review What's New and recent PrismPlay version highlights",
+                categoryLabel = "Updates",
+                keywords = listOf("changelog", "whats new", "release notes", "updates", "history"),
+                onClick = { openSettingsSubPage(SettingsPage.UPDATES, "settings_whats_new_card", false) }
+            ),
+            SearchableSettingItem(
+                title = "PiP & Background Audio Hub",
+                subtitle = "Floating PiP controls, background audio mode & Up Next queue",
+                categoryLabel = "Player Hubs",
+                keywords = listOf("pip", "picture in picture", "background", "audio", "queue", "floating"),
+                onClick = onOpenBackgroundQueueHub
+            ),
+            SearchableSettingItem(
+                title = "Gestures & Speed Hub",
+                subtitle = "1-tap playback speed presets, seek step & touch sensitivity",
+                categoryLabel = "Player Hubs",
+                keywords = listOf("hub", "speed", "gesture", "quick"),
+                onClick = onOpenGestureSpeedHub
+            ),
+            SearchableSettingItem(
+                title = "PrismPlay Feature Guide",
+                subtitle = "Interactive walkthrough, TV casting, IPTV guide, equalizer & live HUD audit",
+                categoryLabel = "Help",
+                keywords = listOf("guide", "help", "walkthrough", "tutorial", "audit"),
+                onClick = { showGuideSheet = true }
+            ),
+            SearchableSettingItem(
+                title = "About PrismPlay",
+                subtitle = "App version, build info, and release details",
+                categoryLabel = "About",
+                keywords = listOf("about", "version", "build", "info", "prismplay"),
+                onClick = onNavigateToAbout
             )
         )
     }
@@ -331,6 +770,7 @@ fun SettingsScreen(
     }
 
     val navigateBackAction: () -> Unit = {
+        activeSubPageHighlightTag = null
         if (activePage != SettingsPage.HUB) {
             activePageName = SettingsPage.HUB.name
         } else {
@@ -392,17 +832,18 @@ fun SettingsScreen(
         }
     }
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 680.dp)
-                .statusBarsPadding()
-                .testTag("settings_screen"),
+    CompositionLocalProvider(LocalHighlightedSettingId provides activeSubPageHighlightTag) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 680.dp)
+                    .statusBarsPadding()
+                    .testTag("settings_screen"),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -501,6 +942,7 @@ fun SettingsScreen(
                                                 accent = colors.accent,
                                                 accentSoft = colors.accentSoft,
                                                 onClick = {
+                                                    focusManager.clearFocus()
                                                     searchQuery = ""
                                                     item.onClick()
                                                 },
@@ -667,7 +1109,7 @@ fun SettingsScreen(
                                 icon = ImageVector.vectorResource(R.drawable.ic_m_tune),
                                 accent = colors.accent,
                                 accentSoft = colors.accentSoft,
-                                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.HUD) },
+                                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.HUD, null) },
                                 testTag = "settings_player_customization_row"
                             )
                             PrismDivider()
@@ -677,7 +1119,7 @@ fun SettingsScreen(
                                 icon = ImageVector.vectorResource(R.drawable.ic_m_speed),
                                 accent = colors.accent,
                                 accentSoft = colors.accentSoft,
-                                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK) },
+                                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.PLAYBACK, null) },
                                 testTag = "settings_playback_category_row"
                             )
                             PrismDivider()
@@ -687,7 +1129,7 @@ fun SettingsScreen(
                                 icon = ImageVector.vectorResource(R.drawable.ic_m_aspect_ratio),
                                 accent = colors.secondaryAccent,
                                 accentSoft = colors.secondaryAccent.copy(alpha = 0.16f),
-                                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.VIDEO) },
+                                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.VIDEO, null) },
                                 testTag = "settings_video_category_row"
                             )
                             PrismDivider()
@@ -697,7 +1139,7 @@ fun SettingsScreen(
                                 icon = ImageVector.vectorResource(R.drawable.ic_m_touch_app),
                                 accent = colors.accent,
                                 accentSoft = colors.accentSoft,
-                                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES) },
+                                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES, null) },
                                 testTag = "settings_gestures_category_row"
                             )
                             PrismDivider()
@@ -707,7 +1149,7 @@ fun SettingsScreen(
                                 icon = ImageVector.vectorResource(R.drawable.ic_m_equalizer),
                                 accent = colors.success,
                                 accentSoft = colors.successSoft,
-                                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.AUDIO) },
+                                onClick = { onOpenPlayerCustomizationCategory(CustomizationCategory.AUDIO, null) },
                                 testTag = "settings_audio_category_row"
                             )
                             PrismDivider()
@@ -905,10 +1347,10 @@ fun SettingsScreen(
                         onOpenFeatureGuide = { showGuideSheet = true },
                         onOpenOnlineStream = onNavigateToOnlineStream,
                         onOpenHudSettings = {
-                            onOpenPlayerCustomizationCategory(CustomizationCategory.HUD)
+                            onOpenPlayerCustomizationCategory(CustomizationCategory.HUD, null)
                         },
                         onOpenPlayerSettings = {
-                            onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES)
+                            onOpenPlayerCustomizationCategory(CustomizationCategory.GESTURES, null)
                         },
                         onOpenIptv = onNavigateToIptv,
                         onCheckForUpdates = onCheckForUpdates,
@@ -916,6 +1358,7 @@ fun SettingsScreen(
                     )
                 )
             }
+        }
         }
     }
 
@@ -1003,10 +1446,22 @@ internal fun <T> SettingsChipRow(
     selected: T,
     labelOf: (T) -> String,
     onSelect: (T) -> Unit,
-    useMonospace: Boolean = true
+    useMonospace: Boolean = true,
+    targetId: String? = null
 ) {
     val colors = PrismTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val isHighlighted = targetId != null && LocalHighlightedSettingId.current == targetId
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .settingJumpHighlight(
+                targetId = targetId,
+                accentColor = colors.accent,
+                shape = RoundedCornerShape(10.dp)
+            )
+            .then(if (isHighlighted) Modifier.padding(8.dp) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         Text(
             text = label,
             color = colors.textPrimary,
@@ -1042,6 +1497,11 @@ internal fun SettingsSwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
+            .settingJumpHighlight(
+                targetId = testTag,
+                accentColor = colors.accent,
+                shape = RoundedCornerShape(12.dp)
+            )
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1090,6 +1550,11 @@ internal fun SettingsActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
+            .settingJumpHighlight(
+                targetId = testTag,
+                accentColor = colors.accent,
+                shape = RoundedCornerShape(12.dp)
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag(testTag),

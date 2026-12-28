@@ -274,6 +274,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _playerCustomizationCategory = MutableStateFlow(CustomizationCategory.HUD)
     val playerCustomizationCategory: StateFlow<CustomizationCategory> = _playerCustomizationCategory.asStateFlow()
 
+    private val _playerCustomizationHighlightId = MutableStateFlow<String?>(null)
+    val playerCustomizationHighlightId: StateFlow<String?> = _playerCustomizationHighlightId.asStateFlow()
+
     private val _isInAppPip = MutableStateFlow(false)
     val isInAppPip: StateFlow<Boolean> = _isInAppPip.asStateFlow()
 
@@ -668,9 +671,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         navigateTo(AppDestination.DIAGNOSTICS)
     }
 
-    fun openPlayerCustomization(category: CustomizationCategory = CustomizationCategory.HUD) {
+    fun openPlayerCustomization(category: CustomizationCategory = CustomizationCategory.HUD, highlightId: String? = null) {
         _playerCustomizationCategory.value = category
+        _playerCustomizationHighlightId.value = highlightId
         navigateTo(AppDestination.PLAYER_CUSTOMIZATION)
+    }
+
+    fun clearPlayerCustomizationHighlight() {
+        _playerCustomizationHighlightId.value = null
     }
 
     fun updateDiagnosticsFilter(filter: LogViewerFilter) {

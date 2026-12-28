@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.backup.PrismBackupSerializer
@@ -250,7 +253,7 @@ class PlayerHudAndSettingsRedesignRobolectricTest {
                     onOpenCrashReports = {},
                     onClearDiagnosticLogs = {},
                     onNavigateToAbout = {},
-                    onOpenPlayerCustomizationCategory = { openedCategory = it }
+                    onOpenPlayerCustomizationCategory = { category, _ -> openedCategory = category }
                 )
             }
         }
@@ -405,5 +408,95 @@ class PlayerHudAndSettingsRedesignRobolectricTest {
             "Speed section ($speedTop) must appear above Display section ($displayTopWhenSpeed) when Speed is targeted",
             speedTop < displayTopWhenSpeed
         )
+    }
+
+    @Test
+    fun `settings search jumps directly to exact setting target instead of just category page`() {
+        var openedCategory: CustomizationCategory? = null
+        var openedHighlightId: String? = null
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                SettingsScreen(
+                    settings = PlayerSettings(),
+                    selectedColorTheme = PrismColorTheme.default,
+                    selectedVisualStyle = PrismVisualStyle.default,
+                    topNavClearance = 0.dp,
+                    bottomNavClearance = 0.dp,
+                    onOpenColorThemes = {},
+                    onOpenNavBarStyles = {},
+                    onOpenPlayerCustomization = {},
+                    onUpdateNavStyle = { _: NavigationStyle -> },
+                    onUpdateNavCompactMode = {},
+                    onUpdateNavShowLabels = {},
+                    onMoveNavItem = { _, _ -> },
+                    onToggleNavItemVisibility = {},
+                    onUpdateStreamBufferMode = {},
+                    onUpdateSpeed = {},
+                    onUpdateTempSpeed = {},
+                    onUpdateSeekDuration = {},
+                    onUpdateBrightnessGesture = {},
+                    onUpdateVolumeGesture = {},
+                    onUpdateSeekGesture = {},
+                    onUpdateKeepAwake = {},
+                    onUpdateResumePlayback = {},
+                    onUpdateControlsTimeout = {},
+                    onUpdateAspectRatio = {},
+                    onUpdateVideoUnderNotch = {},
+                    onUpdateStreamingQualityLimit = {},
+                    logCount = 0,
+                    crashReportCount = 0,
+                    onOpenDiagnostics = {},
+                    onOpenCrashReports = {},
+                    onClearDiagnosticLogs = {},
+                    onNavigateToAbout = {},
+                    onOpenPlayerCustomizationCategory = { category, highlightId ->
+                        openedCategory = category
+                        openedHighlightId = highlightId
+                    }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        // Search for Timeline Scrub Thumbnails and verify click routes with exact target id
+        composeRule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("settings_search_input")))
+            .performTextInput("thumbnail")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Timeline Scrub Thumbnails").assertIsDisplayed()
+        composeRule.onNodeWithTag("search_result_0").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(CustomizationCategory.PLAYBACK, openedCategory)
+        assertEquals("custom_enable_scrub_thumbnails_switch", openedHighlightId)
+
+        // Search for a subpage-hosted item (Preferred Casting Protocol) and verify direct jump into Casting subpage
+        composeRule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("settings_search_input")))
+            .performTextInput("protocol")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Preferred Casting Protocol").assertIsDisplayed()
+        composeRule.onNodeWithTag("search_result_0").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Preferred Casting Protocol").assertIsDisplayed()
+    }
+
+    @Test
+    fun `player customization screen auto-scrolls bottom playback scrub setting into view when highlighted`() {
+        composeRule.setContent {
+            ApexPlayerTheme {
+                PlayerCustomizationScreen(
+                    settings = PlayerSettings(),
+                    callbacks = PlayerCustomizationCallbacks(),
+                    bottomNavClearance = 0.dp,
+                    initialCategory = CustomizationCategory.PLAYBACK,
+                    highlightSettingId = "custom_enable_scrub_thumbnails_switch",
+                    onBack = {}
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("custom_enable_scrub_thumbnails_switch").assertIsDisplayed()
     }
 }

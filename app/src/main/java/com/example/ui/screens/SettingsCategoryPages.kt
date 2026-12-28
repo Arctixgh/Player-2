@@ -49,6 +49,7 @@ import com.example.ui.components.PrismBadge
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
 import com.example.ui.components.PrismDivider
+import com.example.ui.components.settingJumpHighlight
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.PrismTheme
 import com.example.updater.AppUpdateUiState
@@ -104,6 +105,11 @@ internal fun LazyListScope.settingsNavigationSubPage(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .settingJumpHighlight(
+                        targetId = "settings_bar_style_row",
+                        accentColor = colors.accent,
+                        shape = RoundedCornerShape(12.dp)
+                    )
                     .clickable(onClick = onOpenNavBarStyles)
                     .padding(horizontal = 14.dp, vertical = 12.dp)
                     .testTag("settings_bar_style_row"),
@@ -170,6 +176,11 @@ internal fun LazyListScope.settingsNavigationSubPage(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .settingJumpHighlight(
+                        targetId = "settings_nav_reorder_toggle",
+                        accentColor = colors.accent,
+                        shape = RoundedCornerShape(12.dp)
+                    )
                     .clickable(onClick = onToggleNavOrderEditor)
                     .padding(horizontal = 14.dp, vertical = 14.dp)
                     .testTag("settings_nav_reorder_toggle"),
@@ -295,6 +306,11 @@ internal fun LazyListScope.settingsCastingSubPage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .settingJumpHighlight(
+                            targetId = "settings_cast_overview_card",
+                            accentColor = colors.accent,
+                            shape = RoundedCornerShape(16.dp)
+                        )
                         .padding(14.dp)
                         .testTag("settings_cast_overview_card"),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -453,7 +469,8 @@ internal fun LazyListScope.settingsCastingSubPage(
                             selected = selectedProtocol,
                             labelOf = { it.shortLabel },
                             onSelect = onUpdateCastPreferredProtocol,
-                            useMonospace = false
+                            useMonospace = false,
+                            targetId = "settings_cast_protocol_row"
                         )
                         Text(
                             text = selectedProtocol.description,
@@ -471,7 +488,8 @@ internal fun LazyListScope.settingsCastingSubPage(
                             selected = selectedDisconnectBehavior,
                             labelOf = { it.shortLabel },
                             onSelect = onUpdateCastDisconnectBehavior,
-                            useMonospace = false
+                            useMonospace = false,
+                            targetId = "settings_cast_disconnect_row"
                         )
                         Text(
                             text = selectedDisconnectBehavior.description,
@@ -561,8 +579,9 @@ internal fun LazyListScope.settingsBackupDiagnosticsSubPage(
     onShareDiagnosticReport: () -> Unit,
     onRequestClearLogs: () -> Unit
 ) {
-    item(key = "subpage_backup") {
+    item(key = "subpage_backup_diagnostics") {
         val colors = PrismTheme.colors
+        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         SettingsGroup(title = "Backup & Transfer") {
             backupBanner?.let { (isOk, msg) ->
                 Row(
@@ -645,10 +664,7 @@ internal fun LazyListScope.settingsBackupDiagnosticsSubPage(
                 testTag = "settings_import_m3u_links_row"
             )
         }
-    }
 
-    item(key = "subpage_diagnostics") {
-        val colors = PrismTheme.colors
         SettingsGroup(title = "Diagnostics & Logs") {
             SettingsActionRow(
                 title = "Playback Logs",
@@ -700,6 +716,7 @@ internal fun LazyListScope.settingsBackupDiagnosticsSubPage(
                 testTag = "clear_logs_settings_button"
             )
         }
+        }
     }
 }
 
@@ -730,18 +747,30 @@ internal fun LazyListScope.settingsUpdatesSubPage(
                 letterSpacing = 0.8.sp,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
-            SettingsUpdateSectionCard(
-                updateState = updateState,
-                onCheckForUpdates = onCheckForUpdates,
-                onUpdateNow = onStartUpdateDownload,
-                onOpenReleaseDialog = onOpenUpdateDialog,
-                onOpenGitHubReleasePage = onOpenGitHubReleasePage,
-                onToggleUpdateNotifications = onToggleUpdateNotifications,
-                onNotifyLatestVersion = onNotifyLatestVersion,
-                onCancelDownload = onCancelUpdateDownload,
-                onRestartFreshDownload = onRestartFreshUpdateDownload,
-                whatsNewCallbacks = whatsNewCallbacks
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .settingJumpHighlight(
+                        targetId = "settings_updates_card",
+                        accentColor = colors.accent,
+                        shape = RoundedCornerShape(16.dp),
+                        highlightFillAlpha = 0.08f
+                    )
+                    .testTag("settings_updates_card")
+            ) {
+                SettingsUpdateSectionCard(
+                    updateState = updateState,
+                    onCheckForUpdates = onCheckForUpdates,
+                    onUpdateNow = onStartUpdateDownload,
+                    onOpenReleaseDialog = onOpenUpdateDialog,
+                    onOpenGitHubReleasePage = onOpenGitHubReleasePage,
+                    onToggleUpdateNotifications = onToggleUpdateNotifications,
+                    onNotifyLatestVersion = onNotifyLatestVersion,
+                    onCancelDownload = onCancelUpdateDownload,
+                    onRestartFreshDownload = onRestartFreshUpdateDownload,
+                    whatsNewCallbacks = whatsNewCallbacks
+                )
+            }
 
             Text(
                 text = "RECENT UPDATES & CHANGELOG",
@@ -752,10 +781,22 @@ internal fun LazyListScope.settingsUpdatesSubPage(
                 letterSpacing = 0.8.sp,
                 modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp)
             )
-            WhatsNewRecentUpdatesCard(
-                updateState = updateState,
-                callbacks = whatsNewCallbacks
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .settingJumpHighlight(
+                        targetId = "settings_whats_new_card",
+                        accentColor = colors.accent,
+                        shape = RoundedCornerShape(16.dp),
+                        highlightFillAlpha = 0.08f
+                    )
+                    .testTag("settings_whats_new_card")
+            ) {
+                WhatsNewRecentUpdatesCard(
+                    updateState = updateState,
+                    callbacks = whatsNewCallbacks
+                )
+            }
         }
     }
 }

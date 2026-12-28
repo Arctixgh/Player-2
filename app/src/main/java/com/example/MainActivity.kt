@@ -933,6 +933,7 @@ fun MainContent(
     val crashReports by viewModel.crashReports.collectAsState()
     val diagnosticsFilter by viewModel.diagnosticsFilter.collectAsState()
     val playerCustomizationCategory by viewModel.playerCustomizationCategory.collectAsState()
+    val playerCustomizationHighlightId by viewModel.playerCustomizationHighlightId.collectAsState()
     val isInAppPip by viewModel.isInAppPip.collectAsState()
     val isMiniAudioPlayerActive by viewModel.isMiniAudioPlayerActive.collectAsState()
     val queueState by viewModel.playbackQueueState.collectAsState()
@@ -1599,8 +1600,8 @@ fun MainContent(
                                 viewModel.openCastDevicePicker()
                                 showGlobalCastPicker = true
                             },
-                            onOpenPlayerCustomizationCategory = { category ->
-                                viewModel.openPlayerCustomization(category)
+                            onOpenPlayerCustomizationCategory = { category, highlightId ->
+                                viewModel.openPlayerCustomization(category, highlightId)
                             },
                             onNavigateToOnlineStream = {
                                 viewModel.navigateTo(AppDestination.ONLINE)
@@ -1738,6 +1739,8 @@ fun MainContent(
                             callbacks = buildPlayerCustomizationCallbacks(viewModel, context),
                             bottomNavClearance = contentBottomClearance,
                             initialCategory = playerCustomizationCategory,
+                            highlightSettingId = playerCustomizationHighlightId,
+                            onClearHighlight = { viewModel.clearPlayerCustomizationHighlight() },
                             onBack = { viewModel.navigateBack() }
                         )
                     }

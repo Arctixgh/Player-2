@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +28,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,6 +38,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,17 +64,20 @@ import com.example.player.LockUnlockMode
 import com.example.player.LockedAllowedControl
 import com.example.player.QuickMenuControlId
 import com.example.player.StatsOverlayField
+import com.example.ui.components.LocalHighlightedSettingId
 import com.example.ui.components.PrismBottomSheet
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
 import com.example.ui.components.PrismDialog
 import com.example.ui.components.PrismIconButton
 import com.example.ui.components.PrismTopBar
+import com.example.ui.components.settingJumpHighlight
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.PrismTheme
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /**
  * Dedicated full-screen Player Customization Center accessible from Settings.
@@ -81,57 +89,83 @@ fun PlayerCustomizationScreen(
     callbacks: PlayerCustomizationCallbacks,
     bottomNavClearance: Dp,
     initialCategory: CustomizationCategory = CustomizationCategory.HUD,
+    highlightSettingId: String? = null,
+    onClearHighlight: () -> Unit = {},
     onBack: () -> Unit
 ) {
-    BackHandler(onBack = onBack)
     var selectedCategory by remember(initialCategory) { mutableStateOf(initialCategory) }
+    var activeHighlightId by remember(initialCategory, highlightSettingId) {
+        mutableStateOf(highlightSettingId)
+    }
+
+    LaunchedEffect(highlightSettingId) {
+        if (highlightSettingId != null) {
+            delay(4000L)
+            activeHighlightId = null
+            onClearHighlight()
+        }
+    }
+
+    val handleBack: () -> Unit = {
+        activeHighlightId = null
+        onClearHighlight()
+        onBack()
+    }
+    BackHandler(onBack = handleBack)
+
     val palette = rememberCustomizationColors(darkSurface = false)
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .testTag("player_customization_screen"),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 4.dp,
-            bottom = bottomNavClearance + 28.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
-            PrismTopBar(
-                title = "Player Customization",
-                subtitle = "HUD controls, gestures, screen lock, video, audio & playback",
-                applyStatusBarPadding = false,
-                horizontalPadding = 0.dp,
-                leading = {
-                    PrismIconButton(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        onClick = onBack,
-                        modifier = Modifier.testTag("player_customization_back")
-                    )
-                }
-            )
-        }
+    CompositionLocalProvider(LocalHighlightedSettingId provides activeHighlightId) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .testTag("player_customization_screen"),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 4.dp,
+                bottom = bottomNavClearance + 28.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                PrismTopBar(
+                    title = "Player Customization",
+                    subtitle = "HUD controls, gestures, screen lock, video, audio & playback",
+                    applyStatusBarPadding = false,
+                    horizontalPadding = 0.dp,
+                    leading = {
+                        PrismIconButton(
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            onClick = handleBack,
+                            modifier = Modifier.testTag("player_customization_back")
+                        )
+                    }
+                )
+            }
 
-        item {
-            CustomizationCategoryTabs(
-                selected = selectedCategory,
-                onSelect = { selectedCategory = it },
-                palette = palette
-            )
-        }
+            item {
+                CustomizationCategoryTabs(
+                    selected = selectedCategory,
+                    onSelect = {
+                        selectedCategory = it
+                        activeHighlightId = null
+                        onClearHighlight()
+                    },
+                    palette = palette
+                )
+            }
 
-        item {
-            PlayerCustomizationCategoryBody(
-                category = selectedCategory,
-                settings = settings,
-                callbacks = callbacks,
-                palette = palette
-            )
+            item {
+                PlayerCustomizationCategoryBody(
+                    category = selectedCategory,
+                    settings = settings,
+                    callbacks = callbacks,
+                    palette = palette
+                )
+            }
         }
     }
 }
@@ -179,6 +213,7 @@ fun PlayerCustomizationSheet(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CustomizationCategoryTabs(
     selected: CustomizationCategory,
@@ -194,9 +229,16 @@ private fun CustomizationCategoryTabs(
     ) {
         CustomizationCategory.entries.forEach { category ->
             val isSelected = category == selected
+            val tabBringIntoView = remember { BringIntoViewRequester() }
+            LaunchedEffect(isSelected) {
+                if (isSelected) {
+                    tabBringIntoView.bringIntoView()
+                }
+            }
             Box(
                 modifier = Modifier
                     .heightIn(min = 40.dp)
+                    .bringIntoViewRequester(tabBringIntoView)
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (isSelected) palette.accent else palette.surfaceElevated)
                     .border(1.dp, if (isSelected) palette.accent else palette.border, RoundedCornerShape(12.dp))
@@ -258,7 +300,11 @@ private fun HudCustomizationTab(
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        CustomizationCard(title = "HUD Density Preset", palette = palette) {
+        CustomizationCard(
+            title = "HUD Density Preset",
+            palette = palette,
+            highlightTargetId = "hud_preset_row"
+        ) {
             Text(
                 text = if (activePreset == HudPreset.CUSTOM) {
                     "Custom control layout active. Pick a preset anytime to simplify or expand your dock."
@@ -307,7 +353,11 @@ private fun HudCustomizationTab(
             }
         }
 
-        CustomizationCard(title = "Bottom Dock Order & Visibility", palette = palette) {
+        CustomizationCard(
+            title = "Bottom Dock Order & Visibility",
+            palette = palette,
+            highlightTargetId = "hud_dock_section"
+        ) {
             Text(
                 text = "Reorder or hide controls shown on the player dock. Changes apply immediately.",
                 color = palette.textSecondary,
@@ -474,7 +524,11 @@ private fun HudCustomizationTab(
             )
         }
 
-        CustomizationCard(title = "Quick-Access Tools & Options Menu", palette = palette) {
+        CustomizationCard(
+            title = "Quick-Access Tools & Options Menu",
+            palette = palette,
+            highlightTargetId = "custom_quick_menu_section"
+        ) {
             QuickMenuControlId.entries.forEach { item ->
                 val isVisible = settings.isQuickMenuControlVisible(item)
                 CustomizationSwitchRow(
@@ -488,7 +542,11 @@ private fun HudCustomizationTab(
             }
         }
 
-        CustomizationCard(title = "Playback Statistics Overlay Metrics", palette = palette) {
+        CustomizationCard(
+            title = "Playback Statistics Overlay Metrics",
+            palette = palette,
+            highlightTargetId = "custom_stats_section"
+        ) {
             StatsOverlayField.entries.forEach { field ->
                 val isVisible = field.id in settings.statsVisibleFields
                 CustomizationSwitchRow(
@@ -627,7 +685,11 @@ private fun GestureCustomizationTab(
             )
         }
 
-        CustomizationCard(title = "Remap Gesture Actions", palette = palette) {
+        CustomizationCard(
+            title = "Remap Gesture Actions",
+            palette = palette,
+            highlightTargetId = "custom_gesture_remap_section"
+        ) {
             GestureSlot.entries.forEach { slot ->
                 val currentAction = settings.resolvedGestureAction(slot)
                 CustomizationChipGroup(
@@ -686,7 +748,11 @@ private fun LockCustomizationTab(
             )
         }
 
-        CustomizationCard(title = "Allowed Controls While Locked", palette = palette) {
+        CustomizationCard(
+            title = "Allowed Controls While Locked",
+            palette = palette,
+            highlightTargetId = "custom_lock_allowed_section"
+        ) {
             Text(
                 text = "System Android navigation bars remain accessible even while locked.",
                 color = palette.textSecondary,
@@ -799,6 +865,11 @@ private fun ResetAndBackupTab(
                     .clip(RoundedCornerShape(12.dp))
                     .background(palette.danger.copy(alpha = 0.16f))
                     .border(1.dp, palette.danger.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                    .settingJumpHighlight(
+                        targetId = "custom_reset_all_button",
+                        accentColor = palette.danger,
+                        shape = RoundedCornerShape(12.dp)
+                    )
                     .clickable { showResetAllConfirm = true }
                     .padding(horizontal = 14.dp, vertical = 12.dp)
                     .testTag("custom_reset_all_button"),
