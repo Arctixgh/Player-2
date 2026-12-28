@@ -1146,6 +1146,8 @@ fun VideoLibraryScreen(
                                                                 uriString = item.uri,
                                                                 isStream = false,
                                                                 isAudio = item.isAudio,
+                                                                title = item.title,
+                                                                contentDescription = item.title,
                                                                 modifier = Modifier.fillMaxSize()
                                                             )
                                                             Box(

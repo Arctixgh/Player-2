@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -170,7 +172,7 @@ internal fun AudioOnlyPlayerBackdrop(
     val quickWidthDp: Dp = if (quickControlsSize.width > 0) {
         with(density) { quickControlsSize.width.toDp() }
     } else {
-        296.dp
+        260.dp
     }
     val quickHeightDp: Dp = if (quickControlsSize.height > 0) {
         with(density) { quickControlsSize.height.toDp() }
@@ -218,6 +220,7 @@ internal fun AudioOnlyPlayerBackdrop(
 
         val availableMiddleHeight = (maxHeight - targetTopClearance - targetBottomClearance).coerceAtLeast(0.dp)
         val useCompactHorizontalLayout = hudActiveAndUnlocked && availableMiddleHeight < 260.dp
+        val sideGestureRailClearance = if (hudActiveAndUnlocked) 64.dp else 52.dp
 
         Box(
             modifier = Modifier
@@ -225,8 +228,8 @@ internal fun AudioOnlyPlayerBackdrop(
                 .padding(
                     top = topClearance,
                     bottom = bottomClearance,
-                    start = if (useCompactHorizontalLayout) 58.dp else 28.dp,
-                    end = if (useCompactHorizontalLayout) 58.dp else 28.dp
+                    start = sideGestureRailClearance,
+                    end = sideGestureRailClearance
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -488,6 +491,7 @@ private fun ReturnToVideoSlotAnchor(
  * rendered above [PlayerGestureOverlay] so taps respond reliably while audio gestures remain
  * active across the rest of the screen.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AudioOnlyQuickControlsOverlay(
     visible: Boolean,
@@ -506,21 +510,23 @@ internal fun AudioOnlyQuickControlsOverlay(
 ) {
     if (!visible) return
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         if (slotTopLeftInWindow != null) {
             val offsetX = (slotTopLeftInWindow.x - rootTopLeftInWindow.x).roundToInt()
             val offsetY = (slotTopLeftInWindow.y - rootTopLeftInWindow.y).roundToInt()
+            val maxSafeRowWidth = (maxWidth - 128.dp).coerceAtLeast(220.dp)
             val speedActive = kotlin.math.abs(playbackSpeed - 1.0f) >= 0.05f
             val sleepActive = sleepTimerRemainingSec != null && sleepTimerRemainingSec > 0L
             val repeatActive = repeatOption != RepeatOption.OFF
 
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .offset { IntOffset(offsetX, offsetY) }
+                    .widthIn(max = maxSafeRowWidth)
                     .onSizeChanged { size -> onMeasuredSize(size) }
                     .testTag("audio_only_quick_controls"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 QuickAudioActionChip(
                     icon = ImageVector.vectorResource(R.drawable.ic_m_speed),

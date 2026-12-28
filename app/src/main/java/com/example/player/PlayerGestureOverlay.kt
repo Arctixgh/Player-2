@@ -1711,7 +1711,7 @@ fun PlayerGestureOverlay(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .safeDrawingPadding()
-                .padding(end = 24.dp)
+                .padding(end = if (isAudioOnlyMode) 10.dp else 24.dp)
                 .testTag("gesture_volume_hud")
         ) {
             val isBoosted = hudProgress > 1.005f

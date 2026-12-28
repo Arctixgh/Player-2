@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -390,5 +391,61 @@ class SwipeScreenStylesRobolectricTest {
         composeRule.onNodeWithTag("swipe_screen_card_cube_3d").performClick()
 
         assertEquals(SwipeScreenStyle.CUBE_3D, selectedStyle)
+    }
+
+    @Test
+    fun `VideoThumbnailPreview renders distinct studio artwork for Music, Video, and Streams`() {
+        assertEquals("SM", com.example.ui.components.extractThumbnailMonogram("Synthwave Mixtape", "content://a/1", isAudio = true))
+        assertEquals("CB", com.example.ui.components.extractThumbnailMonogram("Cosmos_Beyond.mkv", "content://v/1", isAudio = false))
+        assertNotEquals(
+            com.example.ui.components.resolveThumbnailSeed("Track One", "content://a/1"),
+            com.example.ui.components.resolveThumbnailSeed("Track Two", "content://a/2")
+        )
+
+        composeRule.setContent {
+            ApexPlayerTheme(
+                colorTheme = PrismColorTheme.PrismPlayBrand,
+                visualStyle = PrismVisualStyle.DEFAULT
+            ) {
+                androidx.compose.foundation.layout.Column {
+                    com.example.ui.components.PrismMediaCard(
+                        title = "Midnight Jazz Session",
+                        subtitle = "FLAC • Lossless",
+                        uriString = "file:///nonexistent/music.flac",
+                        durationMs = 240_000L,
+                        isStream = false,
+                        isAudio = true,
+                        onClick = {},
+                        modifier = androidx.compose.ui.Modifier.width(220.dp)
+                    )
+                    com.example.ui.components.PrismMediaCard(
+                        title = "Alpine Expedition 4K",
+                        subtitle = "MKV • 4K",
+                        uriString = "file:///nonexistent/video.mkv",
+                        durationMs = 600_000L,
+                        isStream = false,
+                        isAudio = false,
+                        onClick = {},
+                        modifier = androidx.compose.ui.Modifier.width(220.dp)
+                    )
+                    com.example.ui.components.PrismMediaCard(
+                        title = "Big Buck Bunny HLS",
+                        subtitle = "HLS • 1080p",
+                        uriString = "https://invalid.example.invalid/live.m3u8",
+                        durationMs = 596_000L,
+                        isStream = true,
+                        isAudio = false,
+                        badgeLabel = "HLS",
+                        onClick = {},
+                        modifier = androidx.compose.ui.Modifier.width(220.dp)
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("thumb_artwork_music", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("thumb_artwork_video", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("thumb_artwork_stream", useUnmergedTree = true).assertIsDisplayed()
     }
 }

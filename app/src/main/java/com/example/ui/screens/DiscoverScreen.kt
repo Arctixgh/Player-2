@@ -631,6 +631,8 @@ private fun DiscoverSpotlightView(
                                 uriString = featured.uri,
                                 isStream = featured.isStream,
                                 isAudio = featured.isAudio,
+                                title = featured.title,
+                                contentDescription = featured.title,
                                 modifier = Modifier.fillMaxSize()
                             )
                             Box(

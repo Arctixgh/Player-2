@@ -1603,6 +1603,12 @@ fun VideoThumbnailPreview(
         }
     }
 
+    val kind = when {
+        isAudio -> MediaThumbnailKind.MUSIC
+        isStream -> MediaThumbnailKind.STREAM
+        else -> MediaThumbnailKind.VIDEO
+    }
+
     Box(
         modifier = modifier.background(PrismTheme.colors.surfaceContainer),
         contentAlignment = Alignment.Center
@@ -1614,32 +1620,11 @@ fun VideoThumbnailPreview(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-        } else if (isAudio) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                PrismTheme.colors.accentSoft,
-                                PrismTheme.colors.successSoft
-                            )
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_m_music_note),
-                    contentDescription = contentDescription,
-                    tint = PrismTheme.colors.accent,
-                    modifier = Modifier.size(30.dp)
-                )
-            }
         } else {
-            Image(
-                painter = painterResource(id = R.drawable.img_default_video_thumb_1796633410732),
-                contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
+            PrismProceduralThumbnail(
+                title = title,
+                uriString = uriString,
+                kind = kind,
                 modifier = Modifier.fillMaxSize()
             )
         }

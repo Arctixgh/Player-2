@@ -84,15 +84,12 @@ object VideoThumbnailLoader {
             uriString.startsWith("https://", ignoreCase = true)
 
         val result = withContext(thumbDispatcher) {
-            withTimeoutOrNull(if (isRemote) 7500L else 5500L) {
+            withTimeoutOrNull(if (isRemote) 4500L else 5500L) {
                 try {
                     val bmp = when {
                         isAudio && !isRemote -> extractLocalAudioArt(context, uriString, albumId)
                         isAudio && isRemote -> null
-                        isRemote -> generateStreamFallbackThumbnail(
-                            title = Uri.parse(uriString).lastPathSegment?.substringAfterLast("/")?.ifBlank { "Remote Stream" } ?: "Remote Stream",
-                            protocol = com.example.diagnostics.UriSanitizer.detectProtocol(uriString)
-                        )
+                        isRemote -> extractRemoteVideoFrame(uriString, headers)
                         else -> extractLocalVideoFrame(context, uriString)
                     }
                     bmp?.let { scaleDownIfNeeded(it, 480, 270) }
@@ -470,61 +467,69 @@ object VideoThumbnailLoader {
                 isDither = true
             }
 
-            // Rich multi-stop dark cinema gradient
-            val shader = android.graphics.LinearGradient(
+            val seed = resolveThumbnailSeed(title, protocol)
+            val gradientStops = when (seed % 3) {
+                0 -> intArrayOf(0xFF08192E.toInt(), 0xFF0E345A.toInt(), 0xFF050E1B.toInt())
+                1 -> intArrayOf(0xFF141132.toInt(), 0xFF292266.toInt(), 0xFF0A081C.toInt())
+                else -> intArrayOf(0xFF072227.toInt(), 0xFF0F4C54.toInt(), 0xFF041215.toInt())
+            }
+            paint.shader = android.graphics.LinearGradient(
                 0f, 0f, width.toFloat(), height.toFloat(),
-                intArrayOf(0xFF09101A.toInt(), 0xFF121D2B.toInt(), 0xFF1E3247.toInt()),
+                gradientStops,
                 floatArrayOf(0f, 0.55f, 1f),
                 android.graphics.Shader.TileMode.CLAMP
             )
-            paint.shader = shader
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-
-            // Subtle glowing concentric aura in the center
             paint.shader = null
-            paint.color = 0x2200E5FF.toInt()
-            canvas.drawCircle(width * 0.5f, height * 0.42f, 75f, paint)
-            paint.color = 0x3300B4D8.toInt()
-            canvas.drawCircle(width * 0.5f, height * 0.42f, 52f, paint)
 
-            // Central Play / Stream Badge
-            paint.color = 0x88061422.toInt()
-            canvas.drawCircle(width * 0.5f, height * 0.42f, 36f, paint)
-            paint.color = 0xFF00E5FF.toInt()
+            // Layered aurora wave bands
+            for (layer in 0..2) {
+                val baseY = height * (0.45f + layer * 0.14f)
+                val wavePath = android.graphics.Path().apply {
+                    moveTo(0f, height.toFloat())
+                    lineTo(0f, baseY)
+                    for (step in 0..16) {
+                        val frac = step / 16f
+                        val wx = width * frac
+                        val wy = baseY + kotlin.math.sin((frac * Math.PI * 2.0 + layer * 0.85)).toFloat() * 22f
+                        lineTo(wx, wy)
+                    }
+                    lineTo(width.toFloat(), height.toFloat())
+                    close()
+                }
+                paint.color = if (layer % 2 == 0) 0x2200E5FF.toInt() else 0x207C5CFF.toInt()
+                canvas.drawPath(wavePath, paint)
+            }
+
+            // Broadcast signal arcs around prism core diamond
+            val cx = width * 0.56f
+            val cy = height * 0.45f
             paint.style = android.graphics.Paint.Style.STROKE
-            paint.strokeWidth = 2.5f
-            canvas.drawCircle(width * 0.5f, height * 0.42f, 36f, paint)
+            paint.strokeCap = android.graphics.Paint.Cap.ROUND
+            paint.strokeWidth = 3.5f
+            floatArrayOf(38f, 64f, 90f).forEachIndexed { idx, radius ->
+                paint.color = if (idx % 2 == 0) 0xCC00E5FF.toInt() else 0x997C5CFF.toInt()
+                val oval = android.graphics.RectF(cx - radius, cy - radius, cx + radius, cy + radius)
+                canvas.drawArc(oval, -52f, 104f, false, paint)
+                canvas.drawArc(oval, 128f, 104f, false, paint)
+            }
 
-            // Play Triangle in center
+            // Central prism diamond
             paint.style = android.graphics.Paint.Style.FILL
-            val path = android.graphics.Path().apply {
-                moveTo(width * 0.5f - 8f, height * 0.42f - 14f)
-                lineTo(width * 0.5f + 14f, height * 0.42f)
-                lineTo(width * 0.5f - 8f, height * 0.42f + 14f)
+            paint.shader = android.graphics.LinearGradient(
+                cx - 24f, cy - 24f, cx + 24f, cy + 24f,
+                0xFF00E5FF.toInt(),
+                0xFF7C5CFF.toInt(),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+            val core = android.graphics.Path().apply {
+                moveTo(cx, cy - 24f)
+                lineTo(cx + 24f, cy)
+                lineTo(cx, cy + 24f)
+                lineTo(cx - 24f, cy)
                 close()
             }
-            canvas.drawPath(path, paint)
-
-            // Top-left brand pill
-            val badgePaint = android.graphics.Paint().apply {
-                isAntiAlias = true
-                color = 0x55000000.toInt()
-            }
-            val badgeRect = android.graphics.RectF(24f, 20f, 160f, 48f)
-            canvas.drawRoundRect(badgeRect, 14f, 14f, badgePaint)
-
-            paint.textSize = 14f
-            paint.isFakeBoldText = true
-            paint.color = 0xFF00E5FF.toInt()
-            paint.textAlign = android.graphics.Paint.Align.LEFT
-            val safeProtocol = if (protocol.isNotBlank() && protocol != "None") protocol.uppercase() else "STREAM"
-            canvas.drawText("PRISM • $safeProtocol", 36f, 39f, paint)
-
-            // Bottom title banner
-            paint.textSize = 22f
-            paint.color = android.graphics.Color.WHITE
-            val safeTitle = if (title.length > 36) title.take(34) + "..." else title.ifBlank { "Media Stream" }
-            canvas.drawText(safeTitle, 24f, height - 32f, paint)
+            canvas.drawPath(core, paint)
 
             bitmap
         } catch (_: Throwable) {

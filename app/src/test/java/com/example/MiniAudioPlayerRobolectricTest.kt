@@ -4,10 +4,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -270,5 +273,89 @@ class MiniAudioPlayerRobolectricTest {
         composeRule.onNodeWithTag("mini_audio_close").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("mini_audio_player_bar").assertDoesNotExist()
+    }
+
+    @Test
+    fun `portrait standard audio-only mode keeps Mini button clear of right-edge volume gesture slider`() {
+        composeRule.setContent {
+            ApexPlayerTheme {
+                var rootTopLeft by remember { androidx.compose.runtime.mutableStateOf(Offset.Zero) }
+                var quickSlot by remember { androidx.compose.runtime.mutableStateOf<Offset?>(null) }
+                var quickSize by remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onGloballyPositioned { coords ->
+                            rootTopLeft = coords.positionInWindow()
+                        }
+                ) {
+                    com.example.player.AudioOnlyPlayerBackdrop(
+                        title = "audio:1000000018",
+                        isPlaying = true,
+                        audioFormat = "MP3 • 48kHz",
+                        hasVideoTrack = false,
+                        controlsVisible = true,
+                        isLocked = false,
+                        reserveReturnToVideoSlot = false,
+                        reserveQuickControlsSlot = true,
+                        quickControlsSize = quickSize,
+                        onQuickControlsSlotPositioned = { quickSlot = it }
+                    )
+                    com.example.player.PlayerGestureOverlay(
+                        isLocked = false,
+                        isPlaying = true,
+                        currentPositionMs = 18_000L,
+                        durationMs = 30_000L,
+                        isTemporarySpeedActive = false,
+                        temporarySpeedValue = 2.0f,
+                        volumePercent = 0.4f,
+                        brightnessPercent = 0.5f,
+                        seekStepSec = 10,
+                        enableBrightnessGesture = true,
+                        enableVolumeGesture = true,
+                        enableSeekGesture = true,
+                        controlsVisible = true,
+                        isAudioOnlyMode = true,
+                        onToggleControls = {},
+                        onDoubleTapSeek = {},
+                        onDoubleTapPlayPause = {},
+                        onTemporarySpeed = {},
+                        onAdjustBrightness = {},
+                        onAdjustVolume = {},
+                        onSeekConfirm = {}
+                    )
+                    AudioOnlyQuickControlsOverlay(
+                        visible = true,
+                        rootTopLeftInWindow = rootTopLeft,
+                        slotTopLeftInWindow = quickSlot,
+                        playbackSpeed = 1.0f,
+                        sleepTimerRemainingSec = null,
+                        repeatOption = RepeatOption.OFF,
+                        onMeasuredSize = { quickSize = it },
+                        onCycleSpeed = {},
+                        onCycleSleepTimer = {},
+                        onCycleRepeat = {},
+                        onMinimizeToMiniBar = {},
+                        onOpenQueueHub = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val miniBounds = composeRule.onNodeWithTag("audio_quick_minimize")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val volumeBounds = composeRule.onNodeWithTag("volume_edge_slider")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+        assertFalse(
+            "Expected Mini button ($miniBounds) not to overlap Volume slider ($volumeBounds)",
+            miniBounds.overlaps(volumeBounds)
+        )
     }
 }
