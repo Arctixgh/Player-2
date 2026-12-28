@@ -33,7 +33,10 @@ import com.example.player.PlayerUiState
 import com.example.player.UnifiedPlayerMenuSheet
 import com.example.player.VideoMenuSection
 import com.example.player.VideoZoomState
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import com.example.ui.components.LocalUseInWindowSheetOverlay
+import com.example.ui.components.SearchHighlightActiveKey
 import com.example.ui.screens.PlayerCustomizationCallbacks
 import com.example.ui.screens.PlayerCustomizationScreen
 import com.example.ui.screens.SettingsScreen
@@ -479,6 +482,9 @@ class PlayerHudAndSettingsRedesignRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Preferred Casting Protocol").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_cast_protocol_row").assert(
+            SemanticsMatcher.expectValue(SearchHighlightActiveKey, true)
+        )
     }
 
     @Test
@@ -498,5 +504,11 @@ class PlayerHudAndSettingsRedesignRobolectricTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("custom_enable_scrub_thumbnails_switch").assertIsDisplayed()
+        composeRule.onNodeWithTag("custom_enable_scrub_thumbnails_switch").assert(
+            SemanticsMatcher.expectValue(SearchHighlightActiveKey, true)
+        )
+        composeRule.onNodeWithTag("custom_keep_awake_switch").assert(
+            SemanticsMatcher.keyNotDefined(SearchHighlightActiveKey)
+        )
     }
 }

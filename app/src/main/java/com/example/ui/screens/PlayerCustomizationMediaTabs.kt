@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.compose.ui.res.vectorResource
 import com.example.R
 import android.net.Uri
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +33,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -761,6 +764,11 @@ internal fun <T> CustomizationChipGroup(
     tagPrefix: String
 ) {
     val isHighlighted = LocalHighlightedSettingId.current == tagPrefix
+    val highlightPadding by animateDpAsState(
+        targetValue = if (isHighlighted) 8.dp else 0.dp,
+        animationSpec = tween(durationMillis = if (isHighlighted) 240 else 450),
+        label = "chip_group_highlight_pad"
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -769,7 +777,7 @@ internal fun <T> CustomizationChipGroup(
                 accentColor = palette.accent,
                 shape = RoundedCornerShape(10.dp)
             )
-            .then(if (isHighlighted) Modifier.padding(8.dp) else Modifier),
+            .padding(highlightPadding),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
@@ -823,6 +831,11 @@ internal fun CustomizationSliderRow(
     testTag: String
 ) {
     val isHighlighted = LocalHighlightedSettingId.current == testTag
+    val highlightPadding by animateDpAsState(
+        targetValue = if (isHighlighted) 8.dp else 0.dp,
+        animationSpec = tween(durationMillis = if (isHighlighted) 240 else 450),
+        label = "slider_highlight_pad"
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -831,7 +844,7 @@ internal fun CustomizationSliderRow(
                 accentColor = palette.accent,
                 shape = RoundedCornerShape(10.dp)
             )
-            .then(if (isHighlighted) Modifier.padding(8.dp) else Modifier)
+            .padding(highlightPadding)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

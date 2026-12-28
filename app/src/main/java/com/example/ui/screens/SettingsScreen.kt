@@ -5,6 +5,8 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -1451,6 +1453,11 @@ internal fun <T> SettingsChipRow(
 ) {
     val colors = PrismTheme.colors
     val isHighlighted = targetId != null && LocalHighlightedSettingId.current == targetId
+    val highlightPadding by animateDpAsState(
+        targetValue = if (isHighlighted) 8.dp else 0.dp,
+        animationSpec = tween(durationMillis = if (isHighlighted) 240 else 450),
+        label = "settings_chip_highlight_pad"
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1459,7 +1466,8 @@ internal fun <T> SettingsChipRow(
                 accentColor = colors.accent,
                 shape = RoundedCornerShape(10.dp)
             )
-            .then(if (isHighlighted) Modifier.padding(8.dp) else Modifier),
+            .then(if (targetId != null) Modifier.testTag(targetId) else Modifier)
+            .padding(highlightPadding),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
