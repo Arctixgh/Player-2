@@ -259,6 +259,7 @@ class ApexPlayerManager(private val context: Context) {
     var onAudioLanguageSelected: ((String) -> Unit)? = null
 
     internal var elapsedRealtimeMsProvider: () -> Long = { SystemClock.elapsedRealtime() }
+    private var lastTogglePlayPauseTimestampMs: Long = 0L
     private val sleepTimerGeneration = AtomicLong(0L)
     private var lastExpiredSleepTimerGen: Long = -1L
     private var sleepTimerDeadlineElapsedMs: Long = 0L
@@ -2004,15 +2005,18 @@ class ApexPlayerManager(private val context: Context) {
         if (_uiState.value.uri.isNotBlank()) {
             PrismMediaSessionBridge.startPlaybackService(context)
         }
+        _uiState.update { it.copy(isPlaying = true) }
         try {
             player.play()
         } catch (t: Throwable) {
+            _uiState.update { it.copy(isPlaying = false) }
             AppLogger.error(LogCategory.PLAYER, "ApexPlayerManager", "play() failed", throwable = t)
         }
     }
 
     fun pause() {
         if (isReleased) return
+        _uiState.update { it.copy(isPlaying = false) }
         try {
             player.pause()
         } catch (t: Throwable) {
@@ -2117,8 +2121,14 @@ class ApexPlayerManager(private val context: Context) {
 
     fun togglePlayPause() {
         if (isReleased) return
+        val now = elapsedRealtimeMsProvider()
+        if (now - lastTogglePlayPauseTimestampMs < 120L) {
+            return
+        }
+        lastTogglePlayPauseTimestampMs = now
         try {
-            if (player.isPlaying) pause() else play()
+            val isCurrentlyPlaying = _uiState.value.isPlaying || player.isPlaying
+            if (isCurrentlyPlaying) pause() else play()
         } catch (_: Throwable) {
         }
     }

@@ -921,10 +921,9 @@ private fun QuickAudioActionChip(
     )
 
     Surface(
+        onClick = onClick,
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .clip(chipShape)
-            .clickable(onClick = onClick)
             .testTag(testTag),
         shape = chipShape,
         color = chipColor,

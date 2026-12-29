@@ -586,14 +586,14 @@ fun PlayerControlsOverlay(
                 // 1. TOP BAR: Single Main Header Row + One Consolidated Secondary Strip
                 val isIptvActive = state.isIptvLiveSession && iptvSessionState.isActive
                 val topIconSize = when {
-                    !isWideBounds -> 38.dp
-                    isCompactHeight -> 38.dp
-                    else -> 42.dp
+                    !isWideBounds -> 42.dp
+                    isCompactHeight -> 40.dp
+                    else -> 44.dp
                 }
                 val topGlyphSize = when {
-                    !isWideBounds -> 18.dp
-                    isCompactHeight -> 18.dp
-                    else -> 20.dp
+                    !isWideBounds -> 20.dp
+                    isCompactHeight -> 19.dp
+                    else -> 21.dp
                 }
                 val topBarSpacing = if (isWideBounds) 8.dp else 4.dp
                 val displayTitle = remember(state.title, state.uri) {
@@ -898,18 +898,18 @@ fun PlayerControlsOverlay(
                 val showPrevious = !state.isStandaloneStreamOnly && HudControlId.PREVIOUS_TRACK.id !in hudHiddenControls
                 val showNext = !state.isStandaloneStreamOnly && HudControlId.NEXT_TRACK.id !in hudHiddenControls
                 val sideControlSize = when {
-                    !isWideBounds -> 38.dp
+                    !isWideBounds -> 44.dp
                     isCompactHeight -> 46.dp
                     else -> 50.dp
                 }
                 val playControlSize = when {
-                    !isWideBounds -> 50.dp
+                    !isWideBounds -> 56.dp
                     isCompactHeight -> 56.dp
                     else -> 62.dp
                 }
-                val transportSpacing = if (isWideBounds) 20.dp else 8.dp
+                val transportSpacing = if (isWideBounds) 20.dp else 10.dp
                 val transportGlyphSize = when {
-                    !isWideBounds -> 20.dp
+                    !isWideBounds -> 22.dp
                     isCompactHeight -> 22.dp
                     else -> 25.dp
                 }
@@ -967,6 +967,7 @@ fun PlayerControlsOverlay(
                             if (effectiveIsBuffering) {
                                 Surface(
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .size(playControlSize)
                                         .testTag("player_center_buffering_indicator"),
                                     shape = CircleShape,
@@ -988,6 +989,7 @@ fun PlayerControlsOverlay(
                                         onUserInteraction()
                                     },
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .size(playControlSize)
                                         .testTag("player_play_pause_button"),
                                     shape = CircleShape,
@@ -1610,13 +1612,13 @@ private fun PlayerCircleIconButton(
     iconSize: Dp = 20.dp,
     active: Boolean = false,
     enabled: Boolean = true,
-    enforceMinTouchTarget: Boolean = false
+    enforceMinTouchTarget: Boolean = true
 ) {
     Surface(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier
-            .then(if (enforceMinTouchTarget) Modifier.minimumInteractiveComponentSize() else Modifier)
+            .minimumInteractiveComponentSize()
             .size(size)
             .alpha(if (enabled) 1f else 0.36f),
         shape = CircleShape,
@@ -1653,7 +1655,8 @@ private fun PlayerDockAction(
     if (horizontal) {
         Row(
             modifier = modifier
-                .heightIn(min = 40.dp)
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(containerBg)
                 .clickable(onClick = onClick)
@@ -1681,6 +1684,7 @@ private fun PlayerDockAction(
     } else {
         Column(
             modifier = modifier
+                .minimumInteractiveComponentSize()
                 .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(containerBg)

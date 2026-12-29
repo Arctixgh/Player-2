@@ -443,6 +443,7 @@ internal fun ResumeLastHeroCard(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { showDetails = !showDetails }
                                 .padding(horizontal = 2.dp, vertical = 4.dp)
@@ -697,6 +698,7 @@ internal fun ContinueWatchingQueueCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(6.dp))
                         .clickable { showDetails = !showDetails }
                         .padding(vertical = 3.dp)

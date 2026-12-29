@@ -243,8 +243,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 169)
-        assertEquals("4.17.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 170)
+        assertEquals("4.18.0", BuildConfig.VERSION_NAME)
         assertEquals("4K UHD", com.example.ui.screens.extractChannelQualityBadge("Cinema 4K Live"))
         assertEquals("FHD", com.example.ui.screens.extractChannelQualityBadge("Sports 1080p Stream"))
         assertEquals("HD", com.example.ui.screens.extractChannelQualityBadge("World News HD"))
@@ -279,6 +279,39 @@ class ExampleRobolectricTest {
 
             manager.setVolumePercent(0.5f)
             assertEquals(100, manager.uiState.value.audioBoostPercent)
+        } finally {
+            manager.release()
+        }
+    }
+
+    @Test
+    fun `test play pause optimistic feedback and debounce`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = ApexPlayerManager(context)
+        try {
+            var fakeTime = 1000L
+            manager.elapsedRealtimeMsProvider = { fakeTime }
+
+            assertFalse(manager.uiState.value.isPlaying)
+            manager.play()
+            assertTrue(manager.uiState.value.isPlaying)
+
+            manager.pause()
+            assertFalse(manager.uiState.value.isPlaying)
+
+            // First toggle at 1000ms triggers play
+            manager.togglePlayPause()
+            assertTrue(manager.uiState.value.isPlaying)
+
+            // Rapid second toggle within 50ms is debounced (ignored)
+            fakeTime += 50L
+            manager.togglePlayPause()
+            assertTrue(manager.uiState.value.isPlaying)
+
+            // Toggle after 150ms proceeds to pause
+            fakeTime += 150L
+            manager.togglePlayPause()
+            assertFalse(manager.uiState.value.isPlaying)
         } finally {
             manager.release()
         }
