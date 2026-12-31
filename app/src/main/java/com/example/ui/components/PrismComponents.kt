@@ -124,6 +124,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -431,11 +432,11 @@ fun PrismTopBar(
             .fillMaxWidth()
             .then(if (applyStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
             .padding(horizontal = horizontalPadding, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        verticalAlignment = Alignment.CenterVertically
     ) {
         if (leading != null) {
             leading()
+            Spacer(modifier = Modifier.width(12.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -455,11 +456,27 @@ fun PrismTopBar(
                 )
             }
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            content = actions
-        )
+        Layout(
+            content = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    content = actions
+                )
+            }
+        ) { measurables, constraints ->
+            val gapPx = 12.dp.roundToPx()
+            val childMaxWidth = (constraints.maxWidth - gapPx).coerceAtLeast(0)
+            val childConstraints = constraints.copy(minWidth = 0, maxWidth = childMaxWidth)
+            val placeable = measurables.firstOrNull()?.measure(childConstraints)
+            if (placeable == null || placeable.width == 0) {
+                layout(0, 0) {}
+            } else {
+                layout(placeable.width + gapPx, placeable.height) {
+                    placeable.placeRelative(gapPx, 0)
+                }
+            }
+        }
     }
 }
 

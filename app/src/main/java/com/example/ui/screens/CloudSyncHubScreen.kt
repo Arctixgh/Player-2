@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,10 +23,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,9 +37,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.ui.components.PrismBadge
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
@@ -47,184 +54,368 @@ import com.example.ui.theme.PrismTheme
 
 @Composable
 fun CloudSyncHubScreen(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    remoteM3uPlaylistCount: Int = 0,
+    onExportSettings: (Uri, (Boolean, String) -> Unit) -> Unit = { _, cb ->
+        cb(false, "Backup export is unavailable in this preview.")
+    },
+    onImportSettings: (Uri, (Boolean, String) -> Unit) -> Unit = { _, cb ->
+        cb(false, "Backup import is unavailable in this preview.")
+    },
+    onExportM3uLinks: (Uri, (Boolean, String) -> Unit) -> Unit = { _, cb ->
+        cb(false, "M3U link export is unavailable in this preview.")
+    },
+    onImportM3uLinks: (Uri, (Boolean, String) -> Unit) -> Unit = { _, cb ->
+        cb(false, "M3U link import is unavailable in this preview.")
+    }
 ) {
     BackHandler { onBack() }
 
-    val syncedStatus = "Synchronized securely with Cloud Backup vault"
+    val context = LocalContext.current
     val colors = PrismTheme.colors
-    var cloudStatus by remember { mutableStateOf(syncedStatus) }
-    var isSyncing by remember { mutableStateOf(false) }
+    var statusBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
-    BoxWithConstraints(
+    val exportSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onExportSettings(uri) { ok, message ->
+                statusBanner = ok to message
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val importSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onImportSettings(uri) { ok, message ->
+                statusBanner = ok to message
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val exportM3uLinksLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onExportM3uLinks(uri) { ok, message ->
+                statusBanner = ok to message
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val importM3uLinksLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onImportM3uLinks(uri) { ok, message ->
+                statusBanner = ok to message
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
+            .testTag("cloud_sync_hub_screen"),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("cloud_sync_hub_screen"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            item {
-                PrismTopBar(
-                    title = "Cloud Sync & Backup",
-                    subtitle = "Cross-device watch history, playlists & preferences vault",
-                    applyStatusBarPadding = false,
-                    horizontalPadding = 0.dp,
-                    titleStyle = MaterialTheme.typography.titleLarge,
-                    titleMaxLines = 2,
-                    subtitleMaxLines = 2,
-                    leading = {
-                        PrismIconButton(
-                            icon = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            onClick = onBack,
-                            modifier = Modifier.testTag("cloud_sync_back_button")
-                        )
-                    }
-                )
+        item {
+            PrismTopBar(
+                title = "Local Backup & Restore",
+                subtitle = "Export or import settings and IPTV links on this device",
+                applyStatusBarPadding = false,
+                horizontalPadding = 0.dp,
+                titleStyle = MaterialTheme.typography.titleLarge,
+                titleMaxLines = 2,
+                subtitleMaxLines = 2,
+                leading = {
+                    PrismIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        onClick = onBack,
+                        modifier = Modifier.testTag("cloud_sync_back_button")
+                    )
+                }
+            )
+        }
+
+        // Local Backup Status Card
+        item {
+            val banner = statusBanner
+            val accentColor = when {
+                banner == null -> colors.accent
+                banner.first -> colors.success
+                else -> colors.danger
+            }
+            val softColor = when {
+                banner == null -> colors.accentSoft
+                banner.first -> colors.successSoft
+                else -> colors.dangerSoft
+            }
+            val statusTitle = when {
+                banner == null -> "On-Device Backup Vault"
+                banner.first -> "Last Action Succeeded"
+                else -> "Action Needs Attention"
+            }
+            val statusBody = banner?.second
+                ?: "Backups are saved as portable JSON files using Android's file picker."
+            val badgeLabel = when {
+                banner == null -> "LOCAL ONLY"
+                banner.first -> "READY"
+                else -> "ERROR"
             }
 
-            // Status Banner Card
-            item {
-                PrismCard(
+            PrismCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("cloud_sync_status_card"),
+                shape = RoundedCornerShape(18.dp),
+                containerColor = colors.surfaceContainer,
+                borderColor = accentColor.copy(alpha = 0.45f)
+            ) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("cloud_sync_status_card"),
-                    shape = RoundedCornerShape(18.dp),
-                    containerColor = colors.surfaceContainer,
-                    borderColor = colors.accent.copy(alpha = 0.45f)
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(softColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = when {
+                                banner == null -> ImageVector.vectorResource(R.drawable.ic_m_download)
+                                banner.first -> Icons.Default.CheckCircle
+                                else -> Icons.Default.Warning
+                            },
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = statusTitle,
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = statusBody,
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    PrismBadge(
+                        text = badgeLabel,
+                        color = accentColor,
+                        containerColor = softColor
+                    )
+                }
+            }
+        }
+
+        // Settings JSON Export / Import Card
+        item {
+            BackupActionCard(
+                title = "App Settings Backup",
+                description = "Save or restore theme, visual style, subtitle styles, gestures, audio equalizer, decoder, buffer, and playback preferences (prismplay_settings.json).",
+                badgeText = "JSON",
+                primaryLabel = "Export Settings",
+                secondaryLabel = "Import Settings",
+                primaryTestTag = "cloud_backup_button",
+                secondaryTestTag = "cloud_restore_button",
+                onPrimaryClick = { exportSettingsLauncher.launch("prismplay_settings.json") },
+                onSecondaryClick = {
+                    importSettingsLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                }
+            )
+        }
+
+        // IPTV M3U Links Export / Import Card
+        item {
+            val m3uBadge = if (remoteM3uPlaylistCount == 1) "1 LINK" else "$remoteM3uPlaylistCount LINKS"
+            BackupActionCard(
+                title = "IPTV M3U Links Backup",
+                description = if (remoteM3uPlaylistCount > 0) {
+                    "Export or restore $remoteM3uPlaylistCount remote M3U playlist link(s) including EPG sources and headers (prismplay_m3u_links.json)."
+                } else {
+                    "No remote M3U playlist links saved yet. You can still import an existing prismplay_m3u_links.json file."
+                },
+                badgeText = m3uBadge,
+                primaryLabel = "Export M3U Links",
+                secondaryLabel = "Import M3U Links",
+                primaryTestTag = "backup_export_m3u_button",
+                secondaryTestTag = "backup_import_m3u_button",
+                onPrimaryClick = {
+                    if (remoteM3uPlaylistCount == 0) {
+                        val msg = "No remote M3U playlist links to export. Add an M3U link in IPTV first."
+                        statusBanner = false to msg
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    } else {
+                        exportM3uLinksLauncher.launch("prismplay_m3u_links.json")
+                    }
+                },
+                onSecondaryClick = {
+                    importM3uLinksLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                }
+            )
+        }
+
+        // Honest Local-Only Notice
+        item {
+            PrismCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(CircleShape)
-                                .background(colors.accentSoft),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Star,
-                                contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "PrismPlay Cloud Vault",
-                                color = colors.textPrimary,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = cloudStatus,
-                                color = colors.textSecondary,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        PrismBadge(text = if (isSyncing) "SYNCING" else "SECURE")
-                    }
-                }
-            }
-
-            // Sync Actions Card
-            item {
-                PrismCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Text(
-                            text = "Backup & Restore Operations",
-                            color = colors.textPrimary,
-                            style = MaterialTheme.typography.titleMedium
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(20.dp)
                         )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            PrismButton(
-                                text = "Backup to Cloud",
-                                icon = Icons.Default.Refresh,
-                                onClick = {
-                                    isSyncing = true
-                                    cloudStatus = syncedStatus
-                                    isSyncing = false
-                                },
-                                style = PrismButtonStyle.PRIMARY,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("cloud_backup_button")
-                            )
-                            PrismButton(
-                                text = "Restore Snapshot",
-                                icon = Icons.Default.Check,
-                                onClick = {
-                                    isSyncing = true
-                                    cloudStatus = syncedStatus
-                                    isSyncing = false
-                                },
-                                style = PrismButtonStyle.OUTLINED,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("cloud_restore_button")
-                            )
-                        }
+                        Text(
+                            text = "No Account or Cloud Server Required",
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
+                    Text(
+                        text = "PrismPlay does not run a cloud sync server. Files stay strictly in the folder or storage provider you choose via Android's system file picker.",
+                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
+        }
+    }
+}
 
-            // Watched History & Settings Sync Summary
-            item {
-                PrismCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
+@Composable
+private fun BackupActionCard(
+    title: String,
+    description: String,
+    badgeText: String,
+    primaryLabel: String,
+    secondaryLabel: String,
+    primaryTestTag: String,
+    secondaryTestTag: String,
+    onPrimaryClick: () -> Unit,
+    onSecondaryClick: () -> Unit
+) {
+    val colors = PrismTheme.colors
+    PrismCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = title,
+                    color = colors.textPrimary,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                PrismBadge(text = badgeText)
+            }
+
+            Text(
+                text = description,
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val stackVertically = maxWidth < 330.dp
+                if (stackVertically) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Info,
-                                contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = "Synced Vault Entities",
-                                color = colors.textPrimary,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
-
-                        Text(
-                            text = "Watch history progress, IPTV playlist sources, custom theme palettes, and player preference profiles are encrypted and ready for multi-device synchronization.",
-                            color = colors.textSecondary,
-                            style = MaterialTheme.typography.bodySmall
+                        PrismButton(
+                            text = primaryLabel,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_upload),
+                            onClick = onPrimaryClick,
+                            style = PrismButtonStyle.PRIMARY,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag(primaryTestTag)
+                        )
+                        PrismButton(
+                            text = secondaryLabel,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_folder_open),
+                            onClick = onSecondaryClick,
+                            style = PrismButtonStyle.OUTLINED,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag(secondaryTestTag)
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        PrismButton(
+                            text = primaryLabel,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_upload),
+                            onClick = onPrimaryClick,
+                            style = PrismButtonStyle.PRIMARY,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag(primaryTestTag)
+                        )
+                        PrismButton(
+                            text = secondaryLabel,
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_folder_open),
+                            onClick = onSecondaryClick,
+                            style = PrismButtonStyle.OUTLINED,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag(secondaryTestTag)
                         )
                     }
                 }

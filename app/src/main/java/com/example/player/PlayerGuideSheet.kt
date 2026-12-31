@@ -4,10 +4,12 @@ import androidx.compose.ui.res.vectorResource
 import com.example.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +18,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +46,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,6 +67,7 @@ private enum class GuideAvailabilityFilter(val label: String) {
     UNAVAILABLE("Unavailable")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlayerGuideSheet(
     playerState: PlayerUiState,
@@ -185,11 +189,10 @@ fun PlayerGuideSheet(
                     }
 
                     // Live Feature Audit Badges
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         GuideStatPill(
                             label = "${walkthroughEligible.size} Walkthrough Steps",
@@ -251,12 +254,12 @@ fun PlayerGuideSheet(
 
             // 2. Category & Availability Filters
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
                         .testTag("guide_category_filter_row"),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     GuideFilterChip(
                         label = "All (${allFeatures.size})",
@@ -275,25 +278,50 @@ fun PlayerGuideSheet(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    GuideAvailabilityFilter.entries.forEach { filter ->
-                        val active = availabilityFilter == filter
-                        GuideFilterChip(
-                            label = filter.label,
-                            selected = active,
-                            accent = when (filter) {
-                                GuideAvailabilityFilter.AVAILABLE -> colors.success
-                                GuideAvailabilityFilter.UNAVAILABLE -> colors.danger
-                                GuideAvailabilityFilter.ALL -> colors.accent
-                            },
-                            onClick = { availabilityFilter = filter },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("guide_avail_${filter.name.lowercase()}")
-                        )
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    if (maxWidth >= 340.dp) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            GuideAvailabilityFilter.entries.forEach { filter ->
+                                val active = availabilityFilter == filter
+                                GuideFilterChip(
+                                    label = filter.label,
+                                    selected = active,
+                                    accent = when (filter) {
+                                        GuideAvailabilityFilter.AVAILABLE -> colors.success
+                                        GuideAvailabilityFilter.UNAVAILABLE -> colors.danger
+                                        GuideAvailabilityFilter.ALL -> colors.accent
+                                    },
+                                    onClick = { availabilityFilter = filter },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("guide_avail_${filter.name.lowercase()}")
+                                )
+                            }
+                        }
+                    } else {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            GuideAvailabilityFilter.entries.forEach { filter ->
+                                val active = availabilityFilter == filter
+                                GuideFilterChip(
+                                    label = filter.label,
+                                    selected = active,
+                                    accent = when (filter) {
+                                        GuideAvailabilityFilter.AVAILABLE -> colors.success
+                                        GuideAvailabilityFilter.UNAVAILABLE -> colors.danger
+                                        GuideAvailabilityFilter.ALL -> colors.accent
+                                    },
+                                    onClick = { availabilityFilter = filter },
+                                    modifier = Modifier.testTag("guide_avail_${filter.name.lowercase()}")
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -432,7 +460,7 @@ private fun DetectedFeatureCard(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = OutfitFontFamily,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
@@ -489,7 +517,7 @@ private fun DetectedFeatureCard(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 36.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("guide_card_action_${feature.id}")
                 ) {
                     Icon(
@@ -590,7 +618,9 @@ private fun GuideFilterChip(
     val colors = PrismTheme.colors
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 38.dp),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .heightIn(min = 38.dp),
         shape = RoundedCornerShape(10.dp),
         color = if (selected) accent.copy(alpha = if (colors.isDark) 0.18f else 0.12f) else colors.surfaceSubtle,
         border = BorderStroke(1.dp, if (selected) accent else colors.borderSubtle)
@@ -605,6 +635,7 @@ private fun GuideFilterChip(
                 fontSize = 12.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 fontFamily = PlusJakartaFontFamily,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

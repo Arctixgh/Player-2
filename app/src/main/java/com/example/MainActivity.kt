@@ -1912,7 +1912,20 @@ fun MainContent(
 
                     AppDestination.CLOUD_SYNC_HUB -> {
                         CloudSyncHubScreen(
-                            onBack = { viewModel.navigateBack() }
+                            onBack = { viewModel.navigateBack() },
+                            remoteM3uPlaylistCount = remoteM3uPlaylistCount,
+                            onExportSettings = { uri, callback ->
+                                viewModel.exportSettingsToUri(context, uri, callback)
+                            },
+                            onImportSettings = { uri, callback ->
+                                viewModel.importSettingsFromUri(context, uri, callback)
+                            },
+                            onExportM3uLinks = { uri, callback ->
+                                viewModel.exportM3uLinksToUri(context, uri, callback)
+                            },
+                            onImportM3uLinks = { uri, callback ->
+                                viewModel.importM3uLinksFromUri(context, uri, callback)
+                            }
                         )
                     }
 

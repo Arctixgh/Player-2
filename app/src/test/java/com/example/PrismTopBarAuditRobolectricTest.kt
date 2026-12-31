@@ -301,8 +301,8 @@ class PrismTopBarAuditRobolectricTest {
         ),
         TopBarSpec(
             screen = "CloudSyncHubScreen",
-            title = "Cloud Sync & Backup",
-            subtitle = "Cross-device watch history, playlists & preferences vault",
+            title = "Local Backup & Restore",
+            subtitle = "Export or import settings and IPTV links on this device",
             outerHorizontalPadding = 16.dp,
             barHorizontalPadding = 0.dp,
             titleStyle = { MaterialTheme.typography.titleLarge },
