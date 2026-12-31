@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -882,14 +883,15 @@ fun SettingsScreen(
                     .fillMaxSize()
                     .widthIn(max = 680.dp)
                     .statusBarsPadding()
+                    .imePadding()
                     .testTag("settings_screen"),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = topNavClearance + 4.dp,
+                top = topNavClearance + 8.dp,
                 bottom = bottomNavClearance + 40.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item(key = "settings_top_bar") {
                 PrismTopBar(
@@ -913,7 +915,7 @@ fun SettingsScreen(
                     PrismTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = "Search settings (e.g. scrub, thumbnail, subtitle)...",
+                        placeholder = "Search settings",
                         leadingIcon = Icons.Default.Search,
                         trailing = if (searchQuery.isNotBlank()) {
                             {

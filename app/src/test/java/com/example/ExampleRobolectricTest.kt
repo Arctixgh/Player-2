@@ -243,8 +243,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 174)
-        assertEquals("4.21.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 175)
+        assertEquals("4.22.0", BuildConfig.VERSION_NAME)
         assertEquals("4K UHD", com.example.ui.screens.extractChannelQualityBadge("Cinema 4K Live"))
         assertEquals("FHD", com.example.ui.screens.extractChannelQualityBadge("Sports 1080p Stream"))
         assertEquals("HD", com.example.ui.screens.extractChannelQualityBadge("World News HD"))
@@ -640,6 +640,14 @@ class ExampleRobolectricTest {
                 style.lineHeight > style.fontSize
             )
         }
+
+        // Interaction motion durations stay within 100–250ms and collapse to 0ms for reduced motion
+        val motion = com.example.ui.theme.PrismMotion
+        assertTrue(motion.FastMs in 100..250)
+        assertTrue(motion.StandardMs in 100..250)
+        assertTrue(motion.EmphasizedMs in 100..250)
+        assertEquals(motion.StandardMs, motion.duration(motion.StandardMs, prefersReducedMotion = false))
+        assertEquals(0, motion.duration(motion.StandardMs, prefersReducedMotion = true))
     }
 
     @Test

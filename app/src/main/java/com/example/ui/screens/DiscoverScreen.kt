@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -257,6 +258,7 @@ fun DiscoverScreen(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .imePadding()
             .padding(top = topNavClearance)
             .testTag("discover_screen")
     ) {
@@ -292,12 +294,12 @@ fun DiscoverScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             PrismSearchField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = "Discover videos, audio, folders, streams, channels...",
+                placeholder = "Search media, folders & channels",
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("discover_search_input")
@@ -318,7 +320,7 @@ fun DiscoverScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         HorizontalPager(
             state = pagerState,

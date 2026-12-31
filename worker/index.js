@@ -786,6 +786,27 @@ const SHARED_STYLES = `
   .faq-content strong {
     color: var(--text);
   }
+  .btn:focus-visible,
+  .route-chip:focus-visible,
+  .faq-summary:focus-visible,
+  footer a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
+    opacity: 0.52;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+    .btn:active { transform: none; }
+  }
   @media (max-width: 480px) {
     .card { padding: var(--space-6) var(--space-4); border-radius: var(--radius-xl); }
     .features { grid-template-columns: 1fr; text-align: left; gap: var(--space-2); }

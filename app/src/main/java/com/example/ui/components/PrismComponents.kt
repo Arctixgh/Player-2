@@ -588,7 +588,7 @@ fun PrismButton(
                         colors.textPrimary.copy(alpha = if (colors.isDark) 0.85f else 0.92f)
                     )
                     PrismVisualStyle.GLASSY -> BorderStroke(
-                        0.85.dp,
+                        1.dp,
                         Brush.linearGradient(
                             colors = listOf(
                                 Color.White.copy(alpha = if (colors.isDark) 0.28f else 0.72f),
@@ -1524,50 +1524,45 @@ fun PrismEmptyState(
     onActionClick: (() -> Unit)? = null
 ) {
     val colors = PrismTheme.colors
-    PrismCard(
-        modifier = modifier.fillMaxWidth(),
-        containerColor = colors.surface
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(colors.accentSoft),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(colors.accentSoft),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-            Text(
-                text = title,
-                color = colors.textPrimary,
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.accent,
+                modifier = Modifier.size(24.dp)
             )
-            Text(
-                text = description,
-                color = colors.textSecondary,
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center
+        }
+        Text(
+            text = title,
+            color = colors.textPrimary,
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = description,
+            color = colors.textSecondary,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center
+        )
+        if (actionLabel != null && onActionClick != null) {
+            Spacer(modifier = Modifier.height(4.dp))
+            PrismButton(
+                text = actionLabel,
+                onClick = onActionClick
             )
-            if (actionLabel != null && onActionClick != null) {
-                Spacer(modifier = Modifier.height(4.dp))
-                PrismButton(
-                    text = actionLabel,
-                    onClick = onActionClick
-                )
-            }
         }
     }
 }
@@ -1793,9 +1788,9 @@ fun PrismMediaCard(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(8.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .background(PlayerPalette.overlayPill)
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = badgeLabel,

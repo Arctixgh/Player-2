@@ -296,7 +296,7 @@ private fun LiveInAppNavBarPreviewCard(
                                         AppDestination.LIBRARY -> ImageVector.vectorResource(R.drawable.ic_m_video_library)
                                         AppDestination.ONLINE -> ImageVector.vectorResource(R.drawable.ic_m_public)
                                         AppDestination.IPTV -> ImageVector.vectorResource(R.drawable.ic_m_live_tv)
-                                        else -> Icons.Filled.Home
+                                        else -> Icons.Default.Home
                                     },
                                     contentDescription = null,
                                     tint = colors.accent,
@@ -329,7 +329,7 @@ private fun LiveInAppNavBarPreviewCard(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.PlayArrow,
+                                imageVector = Icons.Default.PlayArrow,
                                 contentDescription = null,
                                 tint = colors.accent,
                                 modifier = Modifier.size(12.dp)

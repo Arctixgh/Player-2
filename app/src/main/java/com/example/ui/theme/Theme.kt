@@ -1,6 +1,7 @@
 package com.example.ui.theme
 
 import android.app.Activity
+import android.provider.Settings
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -11,6 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -131,6 +135,22 @@ val PrismShapes = Shapes(
     extraLarge = RoundedCornerShape(PrismSizing.Radius2xl)
 )
 
+/**
+ * Purposeful interaction motion tokens kept in the 100–250ms range,
+ * collapsing to 0ms when the user enables system reduced motion.
+ */
+object PrismMotion {
+    const val FastMs = 120
+    const val StandardMs = 180
+    const val EmphasizedMs = 240
+
+    fun duration(targetMs: Int, prefersReducedMotion: Boolean): Int {
+        return if (prefersReducedMotion) 0 else targetMs
+    }
+}
+
+val LocalPrefersReducedMotion = staticCompositionLocalOf { false }
+
 object PrismTheme {
     val colors: ThemeColorPalette
         @Composable
@@ -147,9 +167,15 @@ object PrismTheme {
         @ReadOnlyComposable
         get() = LocalVisualStyle.current
 
+    val prefersReducedMotion: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalPrefersReducedMotion.current
+
     val spacing: PrismSpacing = PrismSpacing
     val sizing: PrismSizing = PrismSizing
     val typeScale: PrismTypeScale = PrismTypeScale
+    val motion: PrismMotion = PrismMotion
 }
 
 @Composable
@@ -163,6 +189,18 @@ fun ApexPlayerTheme(
     val palette = colorTheme.palette
     val playerTokens = derivePlayerColors(palette)
     val colorScheme = buildMaterialColorScheme(palette)
+    val context = LocalContext.current
+    val prefersReducedMotion = remember(context) {
+        try {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        } catch (_: Throwable) {
+            false
+        }
+    }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -181,7 +219,8 @@ fun ApexPlayerTheme(
         LocalPrismColors provides palette,
         LocalPlayerColors provides playerTokens,
         LocalVisualStyle provides visualStyle,
-        LocalThemeProvider provides themeProvider
+        LocalThemeProvider provides themeProvider,
+        LocalPrefersReducedMotion provides prefersReducedMotion
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
