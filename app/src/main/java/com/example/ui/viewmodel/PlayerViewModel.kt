@@ -118,6 +118,7 @@ enum class AppDestination(val id: String, val label: String) {
     PIP_SUBTITLE_SETTINGS("PIP_SUBTITLE_SETTINGS", "PiP Subtitles"),
     PLAYER_CUSTOMIZATION("PLAYER_CUSTOMIZATION", "Customization"),
     ABOUT("ABOUT", "About"),
+    FAQ("FAQ", "FAQ"),
     DIAGNOSTICS("DIAGNOSTICS", "Diagnostics"),
     CUSTOM_THEME_BUILDER("CUSTOM_THEME_BUILDER", "Theme Studio"),
     CLOUD_SYNC_HUB("CLOUD_SYNC_HUB", "Cloud Backup"),
@@ -825,6 +826,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 true
             }
             _currentDestination.value == AppDestination.ABOUT ||
+                _currentDestination.value == AppDestination.FAQ ||
                 _currentDestination.value == AppDestination.DIAGNOSTICS ||
                 _currentDestination.value == AppDestination.COLOR_THEME ||
                 _currentDestination.value == AppDestination.NAV_BAR_STYLE ||

@@ -157,6 +157,7 @@ fun SettingsScreen(
     onOpenCrashReports: () -> Unit,
     onClearDiagnosticLogs: () -> Unit,
     onNavigateToAbout: () -> Unit,
+    onNavigateToFaq: () -> Unit = {},
     updateState: AppUpdateUiState = AppUpdateUiState(),
     onCheckForUpdates: () -> Unit = {},
     onStartUpdateDownload: () -> Unit = {},
@@ -768,16 +769,23 @@ fun SettingsScreen(
                 onClick = onOpenGestureSpeedHub
             ),
             SearchableSettingItem(
+                title = "Frequently Asked Questions",
+                subtitle = "Find answers and troubleshoot common issues.",
+                categoryLabel = "Help & Support",
+                keywords = listOf("faq", "help", "support", "questions", "troubleshoot", "answers"),
+                onClick = onNavigateToFaq
+            ),
+            SearchableSettingItem(
                 title = "PrismPlay Feature Guide",
                 subtitle = "Interactive walkthrough, TV casting, IPTV guide, equalizer & live HUD audit",
-                categoryLabel = "Help",
+                categoryLabel = "Help & Support",
                 keywords = listOf("guide", "help", "walkthrough", "tutorial", "audit"),
                 onClick = { showGuideSheet = true }
             ),
             SearchableSettingItem(
                 title = "About PrismPlay",
                 subtitle = "App version, build info, and release details",
-                categoryLabel = "About",
+                categoryLabel = "Help & Support",
                 keywords = listOf("about", "version", "build", "info", "prismplay"),
                 onClick = onNavigateToAbout
             )
@@ -1372,13 +1380,23 @@ fun SettingsScreen(
                     }
 
                     item(key = "hub_help_about") {
-                        SettingsGroup(title = "Help & About") {
+                        SettingsGroup(title = "Help & Support") {
                             SettingsActionRow(
-                                title = "PrismPlay Feature Guide",
-                                subtitle = "Interactive walkthrough, TV casting, IPTV guide, equalizer & live HUD audit",
+                                title = "Frequently Asked Questions",
+                                subtitle = "Find answers and troubleshoot common issues.",
                                 icon = ImageVector.vectorResource(R.drawable.ic_m_help_outline),
                                 accent = colors.accent,
                                 accentSoft = colors.accentSoft,
+                                onClick = onNavigateToFaq,
+                                testTag = "settings_faq_row"
+                            )
+                            PrismDivider()
+                            SettingsActionRow(
+                                title = "PrismPlay Feature Guide",
+                                subtitle = "Interactive walkthrough, TV casting, IPTV guide, equalizer & live HUD audit",
+                                icon = ImageVector.vectorResource(R.drawable.ic_m_explore_outlined),
+                                accent = colors.success,
+                                accentSoft = colors.successSoft,
                                 onClick = { showGuideSheet = true },
                                 testTag = "settings_open_guide_button"
                             )

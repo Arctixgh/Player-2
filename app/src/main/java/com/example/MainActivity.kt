@@ -125,6 +125,7 @@ import com.example.ui.screens.CustomThemeBuilderScreen
 import com.example.ui.screens.DEVELOPER_AVATAR_URL
 import com.example.ui.screens.DiagnosticsScreen
 import com.example.ui.screens.DiscoverScreen
+import com.example.ui.screens.FaqScreen
 import com.example.ui.screens.GestureTutorialWalkthroughScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.IptvScreen
@@ -1035,6 +1036,7 @@ fun MainContent(
             currentDestination != AppDestination.SETTINGS &&
             (currentDestination != AppDestination.PLAYLISTS || isPrimaryTab) &&
             currentDestination != AppDestination.ABOUT &&
+            currentDestination != AppDestination.FAQ &&
             currentDestination != AppDestination.DIAGNOSTICS &&
             currentDestination != AppDestination.COLOR_THEME &&
             currentDestination != AppDestination.NAV_BAR_STYLE &&
@@ -1674,6 +1676,9 @@ fun MainContent(
                             onNavigateToAbout = {
                                 viewModel.navigateTo(AppDestination.ABOUT)
                             },
+                            onNavigateToFaq = {
+                                viewModel.navigateTo(AppDestination.FAQ)
+                            },
                             updateState = updateState,
                             onCheckForUpdates = {
                                 viewModel.updateManager.checkForUpdates(isManual = true)
@@ -1891,6 +1896,14 @@ fun MainContent(
 
                     AppDestination.ABOUT -> {
                         AboutScreen(
+                            onBack = {
+                                viewModel.navigateBack()
+                            }
+                        )
+                    }
+
+                    AppDestination.FAQ -> {
+                        FaqScreen(
                             onBack = {
                                 viewModel.navigateBack()
                             }
@@ -2320,12 +2333,13 @@ internal fun navigationTransitionOrder(
         AppDestination.CUSTOM_THEME_BUILDER -> 23
         AppDestination.DIAGNOSTICS -> 24
         AppDestination.ABOUT -> 25
-        AppDestination.MAIN_SUBTITLE_SETTINGS -> 26
-        AppDestination.PIP_SUBTITLE_SETTINGS -> 27
-        AppDestination.PLAYER_CUSTOMIZATION -> 28
-        AppDestination.CLOUD_SYNC_HUB -> 29
-        AppDestination.GESTURE_TUTORIAL -> 29
-        AppDestination.PLAYER -> 30
+        AppDestination.FAQ -> 26
+        AppDestination.MAIN_SUBTITLE_SETTINGS -> 27
+        AppDestination.PIP_SUBTITLE_SETTINGS -> 28
+        AppDestination.PLAYER_CUSTOMIZATION -> 29
+        AppDestination.CLOUD_SYNC_HUB -> 30
+        AppDestination.GESTURE_TUTORIAL -> 31
+        AppDestination.PLAYER -> 32
     }
 }
 
