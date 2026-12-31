@@ -29,6 +29,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -877,6 +880,7 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
         ) {
+            val isImeVisible = WindowInsets.ime.asPaddingValues().calculateBottomPadding() > 0.dp
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -889,7 +893,7 @@ fun SettingsScreen(
                 start = 16.dp,
                 end = 16.dp,
                 top = topNavClearance + 8.dp,
-                bottom = bottomNavClearance + 40.dp
+                bottom = if (isImeVisible) 16.dp else bottomNavClearance + 40.dp
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -1007,9 +1011,12 @@ fun SettingsScreen(
                         item(key = "hub_overview", contentType = "hub_overview") {
                             val hudPreset = settings.resolvedHudPreset()
                             var overviewExpanded by rememberSaveable { mutableStateOf(false) }
+                            val reducedMotion = PrismTheme.prefersReducedMotion
                             val overviewChevronRotation by animateFloatAsState(
                                 targetValue = if (overviewExpanded) 180f else 0f,
-                                animationSpec = tween(durationMillis = 180),
+                                animationSpec = tween(
+                                    durationMillis = PrismTheme.motion.duration(PrismTheme.motion.StandardMs, reducedMotion)
+                                ),
                                 label = "settingsOverviewChevron"
                             )
                             PrismCard(
@@ -1090,8 +1097,16 @@ fun SettingsScreen(
 
                                     AnimatedVisibility(
                                         visible = overviewExpanded,
-                                        enter = expandVertically(tween(190)) + fadeIn(tween(160)),
-                                        exit = shrinkVertically(tween(160)) + fadeOut(tween(130))
+                                        enter = expandVertically(
+                                            tween(PrismTheme.motion.duration(PrismTheme.motion.StandardMs, reducedMotion))
+                                        ) + fadeIn(
+                                            tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                                        ),
+                                        exit = shrinkVertically(
+                                            tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                                        ) + fadeOut(
+                                            tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                                        )
                                     ) {
                                         Column(
                                             modifier = Modifier
@@ -1556,10 +1571,13 @@ internal fun <T> SettingsChipRow(
     targetId: String? = null
 ) {
     val colors = PrismTheme.colors
+    val reducedMotion = PrismTheme.prefersReducedMotion
     val isHighlighted = targetId != null && LocalHighlightedSettingId.current == targetId
     val highlightPadding by animateDpAsState(
         targetValue = if (isHighlighted) 8.dp else 0.dp,
-        animationSpec = tween(durationMillis = if (isHighlighted) 240 else 450),
+        animationSpec = tween(
+            durationMillis = PrismTheme.motion.duration(PrismTheme.motion.EmphasizedMs, reducedMotion)
+        ),
         label = "settings_chip_highlight_pad"
     )
     Column(

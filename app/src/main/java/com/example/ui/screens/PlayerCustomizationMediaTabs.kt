@@ -682,10 +682,13 @@ internal fun CustomizationCard(
         activeHighlight == highlightTargetId || activeHighlight in autoExpandIfHighlightedIds
     )
     var userExpanded by rememberSaveable(title) { mutableStateOf(initiallyExpanded) }
+    val reducedMotion = PrismTheme.prefersReducedMotion
     val isExpanded = !collapsible || userExpanded || matchesHighlight
     val chevronRotation by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = tween(
+            durationMillis = PrismTheme.motion.duration(PrismTheme.motion.StandardMs, reducedMotion)
+        ),
         label = "customCardChevron_$title"
     )
 
@@ -776,8 +779,16 @@ internal fun CustomizationCard(
             if (collapsible) {
                 AnimatedVisibility(
                     visible = isExpanded,
-                    enter = expandVertically(tween(200)) + fadeIn(tween(160)),
-                    exit = shrinkVertically(tween(160)) + fadeOut(tween(120))
+                    enter = expandVertically(
+                        tween(PrismTheme.motion.duration(PrismTheme.motion.StandardMs, reducedMotion))
+                    ) + fadeIn(
+                        tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                    ),
+                    exit = shrinkVertically(
+                        tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                    ) + fadeOut(
+                        tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                    )
                 ) {
                     Column(
                         modifier = Modifier
@@ -864,9 +875,15 @@ internal fun <T> CustomizationChipGroup(
     tagPrefix: String
 ) {
     val isHighlighted = LocalHighlightedSettingId.current == tagPrefix
+    val reducedMotion = PrismTheme.prefersReducedMotion
     val highlightPadding by animateDpAsState(
         targetValue = if (isHighlighted) 8.dp else 0.dp,
-        animationSpec = tween(durationMillis = if (isHighlighted) 240 else 450),
+        animationSpec = tween(
+            durationMillis = PrismTheme.motion.duration(
+                if (isHighlighted) PrismTheme.motion.EmphasizedMs else PrismTheme.motion.EmphasizedMs,
+                reducedMotion
+            )
+        ),
         label = "chip_group_highlight_pad"
     )
     Column(
@@ -931,9 +948,12 @@ internal fun CustomizationSliderRow(
     testTag: String
 ) {
     val isHighlighted = LocalHighlightedSettingId.current == testTag
+    val reducedMotion = PrismTheme.prefersReducedMotion
     val highlightPadding by animateDpAsState(
         targetValue = if (isHighlighted) 8.dp else 0.dp,
-        animationSpec = tween(durationMillis = if (isHighlighted) 240 else 450),
+        animationSpec = tween(
+            durationMillis = PrismTheme.motion.duration(PrismTheme.motion.EmphasizedMs, reducedMotion)
+        ),
         label = "slider_highlight_pad"
     )
     Column(

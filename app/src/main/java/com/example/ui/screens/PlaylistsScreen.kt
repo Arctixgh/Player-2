@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -118,6 +121,7 @@ fun PlaylistsScreen(
     onPlayMediaWithSource: ((String, String, Long, Boolean, List<MediaItemModel>, Int, QueueSourceType, String) -> Unit)? = null
 ) {
     val colors = PrismTheme.colors
+    val reducedMotion = PrismTheme.prefersReducedMotion
     val scope = rememberCoroutineScope()
     var activeTab by remember {
         mutableStateOf(
@@ -142,10 +146,14 @@ fun PlaylistsScreen(
         }
     }
 
-    LaunchedEffect(activeTab) {
+    LaunchedEffect(activeTab, reducedMotion) {
         val idx = VaultTab.entries.indexOf(activeTab)
         if (idx >= 0 && idx != vaultPagerState.currentPage) {
-            vaultPagerState.animateScrollToPage(idx)
+            if (reducedMotion) {
+                vaultPagerState.scrollToPage(idx)
+            } else {
+                vaultPagerState.animateScrollToPage(idx)
+            }
         }
     }
 
@@ -203,6 +211,8 @@ fun PlaylistsScreen(
     }
 
     BackHandler(onBack = onBack)
+
+    val isImeVisible = WindowInsets.ime.asPaddingValues().calculateBottomPadding() > 0.dp
 
     Column(
         modifier = Modifier
@@ -274,7 +284,13 @@ fun PlaylistsScreen(
                     activeTab = tab
                     val idx = VaultTab.entries.indexOf(tab)
                     if (idx >= 0) {
-                        scope.launch { vaultPagerState.animateScrollToPage(idx) }
+                        scope.launch {
+                            if (reducedMotion) {
+                                vaultPagerState.scrollToPage(idx)
+                            } else {
+                                vaultPagerState.animateScrollToPage(idx)
+                            }
+                        }
                     }
                 },
                 testTagPrefix = "vault_tab"
@@ -309,7 +325,7 @@ fun PlaylistsScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = 2.dp,
-                    bottom = bottomNavClearance + 40.dp
+                    bottom = if (isImeVisible) 16.dp else bottomNavClearance + 40.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {

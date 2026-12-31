@@ -243,8 +243,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 175)
-        assertEquals("4.22.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 177)
+        assertEquals("4.22.2", BuildConfig.VERSION_NAME)
         assertEquals("4K UHD", com.example.ui.screens.extractChannelQualityBadge("Cinema 4K Live"))
         assertEquals("FHD", com.example.ui.screens.extractChannelQualityBadge("Sports 1080p Stream"))
         assertEquals("HD", com.example.ui.screens.extractChannelQualityBadge("World News HD"))
@@ -866,7 +866,7 @@ class ExampleRobolectricTest {
         assertEquals("clearkey", ch1.drmLicenseType)
         assertNotNull(ch1.drmLicenseKey)
         assertTrue(ch1.drmLicenseKey!!.startsWith("{"))
-        val jwk1 = org.json.JSONObject(ch1.drmLicenseKey!!)
+        val jwk1 = org.json.JSONObject(ch1.drmLicenseKey)
         assertEquals("temporary", jwk1.optString("type"))
         val keyObj1 = jwk1.getJSONArray("keys").getJSONObject(0)
         assertEquals("oct", keyObj1.getString("kty"))

@@ -169,6 +169,7 @@ internal fun MiniAudioPlayerBar(
 ) {
     val colors = PrismTheme.colors
     val isDark = colors.isDark
+    val reducedMotion = PrismTheme.prefersReducedMotion
     var showDetails by rememberSaveable { mutableStateOf(false) }
 
     val progressTarget = if (playerState.durationMs > 0L) {
@@ -189,21 +190,29 @@ internal fun MiniAudioPlayerBar(
         label = "miniAudioBottomPadding"
     )
 
-    val pulseTransition = rememberInfiniteTransition(label = "miniAudioGlow")
-    val glowPulse by pulseTransition.animateFloat(
-        initialValue = 0.7f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "miniAudioGlowPulse"
-    )
-    val activeGlow = if (playerState.isPlaying) glowPulse else 0.35f
+    val activeGlow = if (!playerState.isPlaying) {
+        0.35f
+    } else if (reducedMotion) {
+        0.85f
+    } else {
+        val pulseTransition = rememberInfiniteTransition(label = "miniAudioGlow")
+        val glowPulse by pulseTransition.animateFloat(
+            initialValue = 0.7f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1900, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "miniAudioGlowPulse"
+        )
+        glowPulse
+    }
 
     val chevronRotation by animateFloatAsState(
         targetValue = if (showDetails) 180f else 0f,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = tween(
+            durationMillis = PrismTheme.motion.duration(PrismTheme.motion.StandardMs, reducedMotion)
+        ),
         label = "miniAudioDetailsChevron"
     )
 

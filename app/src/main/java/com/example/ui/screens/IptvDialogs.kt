@@ -8,6 +8,11 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -315,7 +320,20 @@ fun AddIptvPlaylistDialog(
                 )
             }
 
-            AnimatedVisibility(visible = showAdvanced) {
+            val reducedMotion = PrismTheme.prefersReducedMotion
+            AnimatedVisibility(
+                visible = showAdvanced,
+                enter = expandVertically(
+                    tween(PrismTheme.motion.duration(PrismTheme.motion.StandardMs, reducedMotion))
+                ) + fadeIn(
+                    tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                ),
+                exit = shrinkVertically(
+                    tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                ) + fadeOut(
+                    tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                )
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrismTextField(
                         value = userAgent,

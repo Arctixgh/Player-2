@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -130,6 +133,7 @@ fun DiscoverScreen(
     onNavigateToIptv: () -> Unit
 ) {
     val colors = PrismTheme.colors
+    val reducedMotion = PrismTheme.prefersReducedMotion
     val scope = rememberCoroutineScope()
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedViewMode by rememberSaveable { mutableStateOf(DiscoverViewMode.SPOTLIGHT) }
@@ -143,10 +147,14 @@ fun DiscoverScreen(
         DiscoverViewMode.entries.size
     }
 
-    LaunchedEffect(selectedViewMode) {
+    LaunchedEffect(selectedViewMode, reducedMotion) {
         val target = DiscoverViewMode.entries.indexOf(selectedViewMode)
         if (target >= 0 && target != pagerState.currentPage) {
-            pagerState.animateScrollToPage(target)
+            if (reducedMotion) {
+                pagerState.scrollToPage(target)
+            } else {
+                pagerState.animateScrollToPage(target)
+            }
         }
     }
 
@@ -254,6 +262,9 @@ fun DiscoverScreen(
         }
     }
 
+    val isImeVisible = WindowInsets.ime.asPaddingValues().calculateBottomPadding() > 0.dp
+    val effectiveBottomClearance = if (isImeVisible) 0.dp else bottomNavClearance
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -313,7 +324,13 @@ fun DiscoverScreen(
                     selectedViewMode = mode
                     val idx = DiscoverViewMode.entries.indexOf(mode)
                     if (idx >= 0) {
-                        scope.launch { pagerState.animateScrollToPage(idx) }
+                        scope.launch {
+                            if (reducedMotion) {
+                                pagerState.scrollToPage(idx)
+                            } else {
+                                pagerState.animateScrollToPage(idx)
+                            }
+                        }
                     }
                 },
                 testTagPrefix = "discover_view_tab"
@@ -337,7 +354,7 @@ fun DiscoverScreen(
                         onSelectFilter = { selectedFilter = it },
                         favoriteUris = favoriteUris,
                         historyByUri = historyByUri,
-                        bottomNavClearance = bottomNavClearance,
+                        bottomNavClearance = effectiveBottomClearance,
                         onPlayItem = { item, index ->
                             playDiscoveredItem(
                                 item = item,
@@ -373,7 +390,7 @@ fun DiscoverScreen(
                         historyByUri = historyByUri,
                         favoriteUris = favoriteUris,
                         query = queryTrimmed,
-                        bottomNavClearance = bottomNavClearance,
+                        bottomNavClearance = effectiveBottomClearance,
                         onPlayItem = { item, queue, idx, srcType, srcLabel ->
                             playDiscoveredItem(item, queue, idx, srcType, srcLabel)
                         },
@@ -395,7 +412,7 @@ fun DiscoverScreen(
                     DiscoverCollectionsView(
                         folderGroups = folderGroups,
                         playlists = playlists,
-                        bottomNavClearance = bottomNavClearance,
+                        bottomNavClearance = effectiveBottomClearance,
                         onPlayFolder = { summary ->
                             val first = summary.items.firstOrNull() ?: return@DiscoverCollectionsView
                             playDiscoveredItem(
@@ -423,7 +440,7 @@ fun DiscoverScreen(
                                 it.url.contains(queryTrimmed, ignoreCase = true)
                         },
                         iptvChannels = filteredIptvChannels,
-                        bottomNavClearance = bottomNavClearance,
+                        bottomNavClearance = effectiveBottomClearance,
                         onPlayStreamItem = { item ->
                             onPlayStream(item.uri, item.title, item.headers, item.drmLicenseType, item.drmLicenseKey)
                         },

@@ -291,9 +291,12 @@ fun ColorThemeScreen(
 
             // Independent Visual Style Selector (Default, Glassy, Neo Brutalism)
             item(key = "visual_style_section", contentType = "visual_style") {
+                val reducedMotion = PrismTheme.prefersReducedMotion
                 val styleChevronRotation by animateFloatAsState(
                     targetValue = if (visualStyleInfoExpanded) 180f else 0f,
-                    animationSpec = tween(durationMillis = 180),
+                    animationSpec = tween(
+                        durationMillis = PrismTheme.motion.duration(PrismTheme.motion.StandardMs, reducedMotion)
+                    ),
                     label = "visualStyleChevron"
                 )
                 PrismCard(
@@ -339,8 +342,16 @@ fun ColorThemeScreen(
 
                         AnimatedVisibility(
                             visible = visualStyleInfoExpanded,
-                            enter = expandVertically(tween(180)) + fadeIn(tween(150)),
-                            exit = shrinkVertically(tween(140)) + fadeOut(tween(120))
+                            enter = expandVertically(
+                                tween(PrismTheme.motion.duration(PrismTheme.motion.StandardMs, reducedMotion))
+                            ) + fadeIn(
+                                tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                            ),
+                            exit = shrinkVertically(
+                                tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                            ) + fadeOut(
+                                tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                            )
                         ) {
                             Text(
                                 text = selectedVisualStyle.description,
@@ -476,9 +487,12 @@ fun ColorThemeScreen(
                 categorizedRows.forEach { (category, matchedCount, rows) ->
                     val isCollapsed = normalizedQuery.isEmpty() && category.name in collapsedCategoryNames
                     item(key = "header_${category.name}", contentType = "theme_category_header") {
+                        val reducedMotion = PrismTheme.prefersReducedMotion
                         val chevronRotation by animateFloatAsState(
                             targetValue = if (isCollapsed) 0f else 180f,
-                            animationSpec = tween(durationMillis = 180),
+                            animationSpec = tween(
+                                durationMillis = PrismTheme.motion.duration(PrismTheme.motion.StandardMs, reducedMotion)
+                            ),
                             label = "themeCatChevron_${category.name}"
                         )
                         Row(

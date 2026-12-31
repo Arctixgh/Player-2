@@ -1,6 +1,9 @@
 package com.example.ui.theme
 
 import android.app.Activity
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -10,9 +13,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -190,15 +197,41 @@ fun ApexPlayerTheme(
     val playerTokens = derivePlayerColors(palette)
     val colorScheme = buildMaterialColorScheme(palette)
     val context = LocalContext.current
-    val prefersReducedMotion = remember(context) {
-        try {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f
-            ) == 0f
+    fun readPrefersReducedMotion(): Boolean = try {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f
+        ) == 0f
+    } catch (_: Throwable) {
+        false
+    }
+    var prefersReducedMotion by remember(context) { mutableStateOf(readPrefersReducedMotion()) }
+    DisposableEffect(context) {
+        val resolver = context.contentResolver
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                prefersReducedMotion = readPrefersReducedMotion()
+            }
+        }
+        val registered = try {
+            val uri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+            if (uri != null) {
+                resolver.registerContentObserver(uri, false, observer)
+                true
+            } else {
+                false
+            }
         } catch (_: Throwable) {
             false
+        }
+        onDispose {
+            if (registered) {
+                try {
+                    resolver.unregisterContentObserver(observer)
+                } catch (_: Throwable) {
+                }
+            }
         }
     }
 

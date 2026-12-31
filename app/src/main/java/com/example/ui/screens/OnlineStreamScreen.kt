@@ -4,6 +4,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import com.example.R
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +21,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
@@ -199,6 +207,8 @@ fun OnlineStreamScreen(
         }
     }
 
+    val isImeVisible = WindowInsets.ime.asPaddingValues().calculateBottomPadding() > 0.dp
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -207,7 +217,7 @@ fun OnlineStreamScreen(
             .testTag("online_stream_screen"),
         contentPadding = PaddingValues(
             top = topNavClearance + 8.dp,
-            bottom = bottomNavClearance + 40.dp
+            bottom = if (isImeVisible) 16.dp else bottomNavClearance + 40.dp
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -376,7 +386,20 @@ fun OnlineStreamScreen(
                         )
                     }
 
-                    AnimatedVisibility(visible = showHeaders) {
+                    val reducedMotion = PrismTheme.prefersReducedMotion
+                    AnimatedVisibility(
+                        visible = showHeaders,
+                        enter = expandVertically(
+                            tween(PrismTheme.motion.duration(PrismTheme.motion.StandardMs, reducedMotion))
+                        ) + fadeIn(
+                            tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                        ),
+                        exit = shrinkVertically(
+                            tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                        ) + fadeOut(
+                            tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                        )
+                    ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             PrismTextField(
                                 value = userAgent,

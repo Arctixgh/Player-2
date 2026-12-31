@@ -2069,6 +2069,16 @@ fun PrismMediaListRow(
 fun rememberPrismShimmerBrush(spanPx: Float = 960f): Brush {
     val colors = PrismTheme.colors
     val visualStyle = PrismTheme.visualStyle
+    val reducedMotion = PrismTheme.prefersReducedMotion
+
+    val baseColor = when (visualStyle) {
+        PrismVisualStyle.GLASSY -> colors.surfaceContainer.copy(alpha = if (colors.isDark) 0.58f else 0.68f)
+        else -> colors.surfaceContainer
+    }
+    if (reducedMotion) {
+        return SolidColor(baseColor)
+    }
+
     val infiniteTransition = rememberInfiniteTransition(label = "prism_shimmer_transition")
     val progress by infiniteTransition.animateFloat(
         initialValue = 0f,
@@ -2079,11 +2089,6 @@ fun rememberPrismShimmerBrush(spanPx: Float = 960f): Brush {
         ),
         label = "prism_shimmer_progress"
     )
-
-    val baseColor = when (visualStyle) {
-        PrismVisualStyle.GLASSY -> colors.surfaceContainer.copy(alpha = if (colors.isDark) 0.58f else 0.68f)
-        else -> colors.surfaceContainer
-    }
     val highlightColor = if (colors.isDark) {
         lerp(colors.surfaceContainer, Color.White, 0.14f)
     } else {

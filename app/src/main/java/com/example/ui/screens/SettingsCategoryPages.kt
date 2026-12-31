@@ -3,6 +3,11 @@ package com.example.ui.screens
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -107,6 +112,7 @@ internal fun LazyListScope.settingsNavigationSubPage(
 ) {
     item(key = "subpage_nav_bar") {
         val colors = PrismTheme.colors
+        val reducedMotion = PrismTheme.prefersReducedMotion
         SettingsGroup(title = "Navigation Bar") {
             Row(
                 modifier = Modifier
@@ -216,7 +222,19 @@ internal fun LazyListScope.settingsNavigationSubPage(
                 )
             }
 
-            AnimatedVisibility(visible = showNavOrderEditor) {
+            AnimatedVisibility(
+                visible = showNavOrderEditor,
+                enter = expandVertically(
+                    tween(PrismTheme.motion.duration(PrismTheme.motion.StandardMs, reducedMotion))
+                ) + fadeIn(
+                    tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                ),
+                exit = shrinkVertically(
+                    tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                ) + fadeOut(
+                    tween(PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion))
+                )
+            ) {
                 val itemMap = remember { ALL_PRISM_NAV_ITEMS.associateBy { it.id } }
                 Column(
                     modifier = Modifier

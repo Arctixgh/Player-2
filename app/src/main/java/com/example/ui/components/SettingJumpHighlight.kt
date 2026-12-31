@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.PrismTheme
 
 /**
  * Provides the target setting identifier (typically matching a control's testTag / targetId)
@@ -63,27 +64,31 @@ internal fun Modifier.settingJumpHighlight(
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     var laidOutSize by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
+    val reducedMotion = PrismTheme.prefersReducedMotion
 
     val presenceAlpha by animateFloatAsState(
         targetValue = if (isHighlighted) 1f else 0f,
         animationSpec = tween(
-            durationMillis = if (isHighlighted) 260 else 550,
+            durationMillis = PrismTheme.motion.duration(
+                if (isHighlighted) PrismTheme.motion.EmphasizedMs else PrismTheme.motion.EmphasizedMs,
+                reducedMotion
+            ),
             easing = FastOutSlowInEasing
         ),
         label = "setting_jump_presence"
     )
 
     val entryScale = remember { Animatable(1f) }
-    LaunchedEffect(isHighlighted) {
-        if (isHighlighted) {
+    LaunchedEffect(isHighlighted, reducedMotion) {
+        if (isHighlighted && !reducedMotion) {
             entryScale.snapTo(1f)
             entryScale.animateTo(
                 targetValue = 1.015f,
-                animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = PrismTheme.motion.StandardMs, easing = FastOutSlowInEasing)
             )
             entryScale.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = PrismTheme.motion.EmphasizedMs, easing = FastOutSlowInEasing)
             )
         } else {
             entryScale.snapTo(1f)
@@ -106,17 +111,21 @@ internal fun Modifier.settingJumpHighlight(
     }
 
     val pulseFactor = if (isHighlighted || presenceAlpha > 0.01f) {
-        val transition = rememberInfiniteTransition(label = "setting_jump_highlight")
-        val animated by transition.animateFloat(
-            initialValue = 0.42f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 680, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "setting_jump_pulse"
-        )
-        animated
+        if (reducedMotion) {
+            1f
+        } else {
+            val transition = rememberInfiniteTransition(label = "setting_jump_highlight")
+            val animated by transition.animateFloat(
+                initialValue = 0.42f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 680, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "setting_jump_pulse"
+            )
+            animated
+        }
     } else {
         0f
     }

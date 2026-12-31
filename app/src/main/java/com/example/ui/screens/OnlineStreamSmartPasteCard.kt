@@ -162,6 +162,7 @@ internal fun SmartPastePlayCard(
     modifier: Modifier = Modifier
 ) {
     val colors = PrismTheme.colors
+    val reducedMotion = PrismTheme.prefersReducedMotion
     val parsed = remember(clipboardText) { parseClipboardStreamCandidate(clipboardText) }
     var lastDetected by remember { mutableStateOf<ParsedClipboardStream?>(null) }
     if (parsed != null) {
@@ -171,37 +172,62 @@ internal fun SmartPastePlayCard(
 
     AnimatedVisibility(
         visible = parsed != null,
-        enter = fadeIn(animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)) +
-            expandVertically(animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)),
-        exit = fadeOut(animationSpec = tween(durationMillis = 180)) +
-            shrinkVertically(animationSpec = tween(durationMillis = 180)),
+        enter = fadeIn(
+            animationSpec = tween(
+                durationMillis = PrismTheme.motion.duration(PrismTheme.motion.EmphasizedMs, reducedMotion),
+                easing = FastOutSlowInEasing
+            )
+        ) + expandVertically(
+            animationSpec = tween(
+                durationMillis = PrismTheme.motion.duration(PrismTheme.motion.EmphasizedMs, reducedMotion),
+                easing = FastOutSlowInEasing
+            )
+        ),
+        exit = fadeOut(
+            animationSpec = tween(
+                durationMillis = PrismTheme.motion.duration(PrismTheme.motion.StandardMs, reducedMotion)
+            )
+        ) + shrinkVertically(
+            animationSpec = tween(
+                durationMillis = PrismTheme.motion.duration(PrismTheme.motion.StandardMs, reducedMotion)
+            )
+        ),
         modifier = modifier
     ) {
         val activeStream = displayStream ?: return@AnimatedVisibility
 
         val badgeRevealState = remember(activeStream.url) {
-            MutableTransitionState(false).apply { targetState = true }
+            MutableTransitionState(reducedMotion).apply { targetState = true }
         }
 
-        val pulseTransition = rememberInfiniteTransition(label = "protocol_badge_pulse")
-        val pulseAlpha by pulseTransition.animateFloat(
-            initialValue = 0.45f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "protocol_badge_pulse_alpha"
-        )
-        val pulseScale by pulseTransition.animateFloat(
-            initialValue = 1.0f,
-            targetValue = 1.045f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "protocol_badge_pulse_scale"
-        )
+        val pulseAlpha: Float
+        val pulseScale: Float
+        if (reducedMotion) {
+            pulseAlpha = 1f
+            pulseScale = 1f
+        } else {
+            val pulseTransition = rememberInfiniteTransition(label = "protocol_badge_pulse")
+            val animatedAlpha by pulseTransition.animateFloat(
+                initialValue = 0.45f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "protocol_badge_pulse_alpha"
+            )
+            val animatedScale by pulseTransition.animateFloat(
+                initialValue = 1.0f,
+                targetValue = 1.045f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "protocol_badge_pulse_scale"
+            )
+            pulseAlpha = animatedAlpha
+            pulseScale = animatedScale
+        }
 
         Surface(
             onClick = { onPlayClipboard(activeStream) },
@@ -245,12 +271,23 @@ internal fun SmartPastePlayCard(
                     ) {
                         AnimatedVisibility(
                             visibleState = badgeRevealState,
-                            enter = fadeIn(animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)) +
-                                scaleIn(
-                                    initialScale = 0.86f,
-                                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
-                                ),
-                            exit = fadeOut(animationSpec = tween(durationMillis = 160))
+                            enter = fadeIn(
+                                animationSpec = tween(
+                                    durationMillis = PrismTheme.motion.duration(PrismTheme.motion.EmphasizedMs, reducedMotion),
+                                    easing = FastOutSlowInEasing
+                                )
+                            ) + scaleIn(
+                                initialScale = if (reducedMotion) 1f else 0.86f,
+                                animationSpec = tween(
+                                    durationMillis = PrismTheme.motion.duration(PrismTheme.motion.EmphasizedMs, reducedMotion),
+                                    easing = FastOutSlowInEasing
+                                )
+                            ),
+                            exit = fadeOut(
+                                animationSpec = tween(
+                                    durationMillis = PrismTheme.motion.duration(PrismTheme.motion.FastMs, reducedMotion)
+                                )
+                            )
                         ) {
                             Box(
                                 modifier = Modifier
