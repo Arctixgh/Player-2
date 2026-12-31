@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -135,6 +136,9 @@ fun FaqScreen(
                     subtitle = "Find answers, explore features and solve common problems.",
                     applyStatusBarPadding = false,
                     horizontalPadding = 0.dp,
+                    titleStyle = MaterialTheme.typography.titleLarge,
+                    titleMaxLines = 2,
+                    subtitleMaxLines = 2,
                     modifier = Modifier.testTag("faq_header"),
                     leading = {
                         PrismIconButton(
@@ -515,28 +519,57 @@ private fun FaqSupportCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(PrismSpacing.Space2)
-            ) {
-                PrismButton(
-                    text = "Share Diagnostics",
-                    icon = ImageVector.vectorResource(R.drawable.ic_m_description),
-                    onClick = onShareDiagnostics,
-                    style = PrismButtonStyle.TONAL,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("faq_share_diagnostics_button")
-                )
-                PrismButton(
-                    text = "Open GitHub",
-                    icon = ImageVector.vectorResource(R.drawable.ic_m_open_in_new),
-                    onClick = onOpenRepository,
-                    style = PrismButtonStyle.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("faq_open_github_button")
-                )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val stackVertically = maxWidth < 380.dp
+                if (stackVertically) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(PrismSpacing.Space2)
+                    ) {
+                        PrismButton(
+                            text = "Share Diagnostics",
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_description),
+                            onClick = onShareDiagnostics,
+                            style = PrismButtonStyle.TONAL,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("faq_share_diagnostics_button")
+                        )
+                        PrismButton(
+                            text = "Open GitHub",
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_open_in_new),
+                            onClick = onOpenRepository,
+                            style = PrismButtonStyle.OUTLINED,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("faq_open_github_button")
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(PrismSpacing.Space2)
+                    ) {
+                        PrismButton(
+                            text = "Share Diagnostics",
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_description),
+                            onClick = onShareDiagnostics,
+                            style = PrismButtonStyle.TONAL,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("faq_share_diagnostics_button")
+                        )
+                        PrismButton(
+                            text = "Open GitHub",
+                            icon = ImageVector.vectorResource(R.drawable.ic_m_open_in_new),
+                            onClick = onOpenRepository,
+                            style = PrismButtonStyle.OUTLINED,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("faq_open_github_button")
+                        )
+                    }
+                }
             }
 
             Text(

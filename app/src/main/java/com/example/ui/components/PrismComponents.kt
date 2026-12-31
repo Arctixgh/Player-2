@@ -131,6 +131,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -419,7 +420,10 @@ fun PrismTopBar(
     actions: @Composable RowScope.() -> Unit = {},
     modifier: Modifier = Modifier,
     applyStatusBarPadding: Boolean = true,
-    horizontalPadding: Dp = 16.dp
+    horizontalPadding: Dp = 16.dp,
+    titleStyle: TextStyle = MaterialTheme.typography.headlineMedium,
+    titleMaxLines: Int = 1,
+    subtitleMaxLines: Int = 1
 ) {
     val colors = PrismTheme.colors
     Row(
@@ -437,8 +441,8 @@ fun PrismTopBar(
             Text(
                 text = title,
                 color = colors.textPrimary,
-                style = MaterialTheme.typography.headlineMedium,
-                maxLines = 1,
+                style = titleStyle,
+                maxLines = titleMaxLines,
                 overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
@@ -446,7 +450,7 @@ fun PrismTopBar(
                     text = subtitle,
                     color = colors.textSecondary,
                     style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
+                    maxLines = subtitleMaxLines,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -847,7 +851,7 @@ fun PrismSearchField(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp),
+                .padding(start = 14.dp, end = if (value.isNotEmpty()) 0.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -884,9 +888,9 @@ fun PrismSearchField(
             if (value.isNotEmpty()) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .clickable { onValueChange("") },
+                        .clickable(role = Role.Button) { onValueChange("") },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
