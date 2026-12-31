@@ -627,6 +627,9 @@ fun VideoLibraryScreen(
                         title = "Library",
                         subtitle = librarySubtitle,
                         applyStatusBarPadding = false,
+                        titleStyle = MaterialTheme.typography.titleLarge,
+                        titleMaxLines = 2,
+                        subtitleMaxLines = 3,
                         actions = {
                             LibraryToolbarActions(
                                 showSortMenu = showSortMenu,

@@ -130,6 +130,9 @@ fun MainSubtitleSettingsScreen(
             subtitle = "${appliedFont.label} · ${settings.subtitleFontSize}sp · $weightSummary",
             applyStatusBarPadding = false,
             horizontalPadding = 0.dp,
+            titleStyle = MaterialTheme.typography.titleLarge,
+            titleMaxLines = 2,
+            subtitleMaxLines = 2,
             leading = {
                 PrismIconButton(
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
@@ -479,6 +482,9 @@ fun PipSubtitleSettingsScreen(
             subtitle = "${appliedFontOpt.label} · ${settings.pipSubtitleFontSize}sp · $activeWeightLabel",
             applyStatusBarPadding = false,
             horizontalPadding = 0.dp,
+            titleStyle = MaterialTheme.typography.titleLarge,
+            titleMaxLines = 2,
+            subtitleMaxLines = 2,
             leading = {
                 PrismIconButton(
                     icon = Icons.AutoMirrored.Filled.ArrowBack,

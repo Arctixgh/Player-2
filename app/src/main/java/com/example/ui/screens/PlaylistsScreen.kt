@@ -231,6 +231,7 @@ fun PlaylistsScreen(
             title = "Media Vault",
             subtitle = vaultSubtitle,
             applyStatusBarPadding = false,
+            subtitleMaxLines = 2,
             leading = if (showBackButton) {
                 {
                     PrismIconButton(
@@ -761,6 +762,9 @@ private fun PlaylistDetailView(
             title = playlist.name,
             subtitle = "${playlistItems.size} items",
             applyStatusBarPadding = false,
+            titleStyle = MaterialTheme.typography.titleLarge,
+            titleMaxLines = 2,
+            subtitleMaxLines = 2,
             leading = {
                 PrismIconButton(
                     icon = Icons.AutoMirrored.Filled.ArrowBack,

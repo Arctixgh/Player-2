@@ -213,6 +213,7 @@ fun PlayerControlsOverlay(
         modifier = modifier.fillMaxSize()
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val containerMaxWidth = maxWidth
             val isWideBounds = isLandscape || maxWidth > maxHeight || maxWidth >= 600.dp
             val isCompactHeight = maxHeight < 460.dp
             val horizontalPadding = if (isWideBounds) 20.dp else 14.dp
@@ -596,6 +597,15 @@ fun PlayerControlsOverlay(
                     else -> 21.dp
                 }
                 val topBarSpacing = if (isWideBounds) 8.dp else 4.dp
+                // On genuinely narrow portrait widths, move secondary controls already reachable
+                // from the overflow menu (Up Next Queue, and Cast when not actively casting) so the
+                // video title stays readable without shrinking any 48dp touch targets.
+                val showTopBarCast = HudControlId.CAST.id !in hudHiddenControls &&
+                    (isWideBounds || containerMaxWidth >= 348.dp || castState.isCastingActive)
+                val showTopBarQueue = !state.isStandaloneStreamOnly &&
+                    !isIptvActive &&
+                    HudControlId.UP_NEXT_QUEUE.id !in hudHiddenControls &&
+                    (isWideBounds || containerMaxWidth >= 380.dp)
                 val displayTitle = remember(state.title, state.uri) {
                     resolveDisplayTitle(state.title, state.uri)
                 }
@@ -688,7 +698,7 @@ fun PlayerControlsOverlay(
                             )
                         }
 
-                        if (HudControlId.CAST.id !in hudHiddenControls) {
+                        if (showTopBarCast) {
                             DisposableEffect(Unit) {
                                 onDispose { onClearTargetBounds(WalkthroughTargetId.CAST_BUTTON) }
                             }
@@ -748,7 +758,7 @@ fun PlayerControlsOverlay(
                             )
                         }
 
-                        if (!state.isStandaloneStreamOnly && !isIptvActive && HudControlId.UP_NEXT_QUEUE.id !in hudHiddenControls) {
+                        if (showTopBarQueue) {
                             DisposableEffect(Unit) {
                                 onDispose { onClearTargetBounds(WalkthroughTargetId.UP_NEXT_QUEUE_BUTTON) }
                             }

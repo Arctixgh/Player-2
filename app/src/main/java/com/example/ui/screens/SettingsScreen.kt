@@ -911,6 +911,13 @@ fun SettingsScreen(
                     subtitle = activePage.subtitle,
                     applyStatusBarPadding = false,
                     horizontalPadding = 0.dp,
+                    titleStyle = if (activePage == SettingsPage.HUB) {
+                        MaterialTheme.typography.headlineMedium
+                    } else {
+                        MaterialTheme.typography.titleLarge
+                    },
+                    titleMaxLines = if (activePage == SettingsPage.HUB) 1 else 2,
+                    subtitleMaxLines = if (activePage == SettingsPage.HUB) 1 else 2,
                     leading = {
                         PrismIconButton(
                             icon = Icons.AutoMirrored.Filled.ArrowBack,

@@ -102,6 +102,9 @@ fun CustomThemeBuilderScreen(
                     subtitle = "Dynamic live color preview & swipe navigation tuning",
                     applyStatusBarPadding = false,
                     horizontalPadding = 0.dp,
+                    titleStyle = MaterialTheme.typography.titleLarge,
+                    titleMaxLines = 2,
+                    subtitleMaxLines = 2,
                     leading = {
                         PrismIconButton(
                             icon = Icons.AutoMirrored.Filled.ArrowBack,

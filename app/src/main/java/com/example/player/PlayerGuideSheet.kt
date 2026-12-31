@@ -55,8 +55,8 @@ import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
-import com.example.ui.theme.PlayerPalette
 import com.example.ui.theme.PlusJakartaFontFamily
+import com.example.ui.theme.PrismTheme
 
 private enum class GuideAvailabilityFilter(val label: String) {
     ALL("All Detected"),
@@ -115,11 +115,13 @@ fun PlayerGuideSheet(
         }
     }
 
+    val colors = PrismTheme.colors
+
     PrismBottomSheet(
         title = "Interactive Player Guide",
         subtitle = "Verified features on your device • v${BuildConfig.VERSION_NAME}",
         onDismiss = onDismiss,
-        darkSurface = true,
+        darkSurface = false,
         scrollable = true
     ) {
         val isWide = LocalSheetWideLayout.current
@@ -133,8 +135,8 @@ fun PlayerGuideSheet(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                color = PlayerPalette.accentSoft,
-                border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.55f))
+                color = colors.accentSoft,
+                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f))
             ) {
                 Column(
                     modifier = Modifier
@@ -151,13 +153,13 @@ fun PlayerGuideSheet(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(CircleShape)
-                                .background(PlayerPalette.accent.copy(alpha = 0.22f)),
+                                .background(colors.accent.copy(alpha = if (colors.isDark) 0.22f else 0.14f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_m_help_outline),
                                 contentDescription = null,
-                                tint = PlayerPalette.accent,
+                                tint = colors.accent,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -167,14 +169,14 @@ fun PlayerGuideSheet(
                         ) {
                             Text(
                                 text = "Live HUD Walkthrough",
-                                color = PlayerPalette.textPrimary,
+                                color = colors.textPrimary,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = OutfitFontFamily
                             )
                             Text(
                                 text = "Step-by-step spotlight tour covering real controls, TV Casting (Chromecast & DLNA), IPTV Zapper & Live EPG, Up Next Queue, Video Enhancement, Playback Stats, Equalizer & Player Customization.",
-                                color = PlayerPalette.textSecondary,
+                                color = colors.textSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 20.sp,
                                 fontFamily = PlusJakartaFontFamily
@@ -191,24 +193,24 @@ fun PlayerGuideSheet(
                     ) {
                         GuideStatPill(
                             label = "${walkthroughEligible.size} Walkthrough Steps",
-                            color = PlayerPalette.accent,
+                            color = colors.accent,
                             tag = "guide_stat_steps"
                         )
                         GuideStatPill(
                             label = "$availableCount Available",
-                            color = PlayerPalette.success,
+                            color = colors.success,
                             tag = "guide_stat_available"
                         )
                         if (partialCount > 0) {
                             GuideStatPill(
                                 label = "$partialCount Limited",
-                                color = PlayerPalette.warning,
+                                color = colors.warning,
                                 tag = "guide_stat_partial"
                             )
                         }
                         GuideStatPill(
                             label = "$unavailableCount Unavailable",
-                            color = PlayerPalette.danger,
+                            color = colors.danger,
                             tag = "guide_stat_unavailable"
                         )
                     }
@@ -283,9 +285,9 @@ fun PlayerGuideSheet(
                             label = filter.label,
                             selected = active,
                             accent = when (filter) {
-                                GuideAvailabilityFilter.AVAILABLE -> PlayerPalette.success
-                                GuideAvailabilityFilter.UNAVAILABLE -> PlayerPalette.danger
-                                GuideAvailabilityFilter.ALL -> PlayerPalette.accent
+                                GuideAvailabilityFilter.AVAILABLE -> colors.success
+                                GuideAvailabilityFilter.UNAVAILABLE -> colors.danger
+                                GuideAvailabilityFilter.ALL -> colors.accent
                             },
                             onClick = { availabilityFilter = filter },
                             modifier = Modifier
@@ -299,7 +301,7 @@ fun PlayerGuideSheet(
             // 3. Verified Feature Overview Cards
             Text(
                 text = "DETECTED PLAYER FEATURES",
-                color = PlayerPalette.textMuted,
+                color = colors.textMuted,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = JetBrainsMonoFontFamily,
@@ -310,12 +312,12 @@ fun PlayerGuideSheet(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    color = PlayerPalette.surfaceSubtle,
-                    border = BorderStroke(1.dp, PlayerPalette.border)
+                    color = colors.surfaceSubtle,
+                    border = BorderStroke(1.dp, colors.borderSubtle)
                 ) {
                     Text(
                         text = "No features match the selected filter.",
-                        color = PlayerPalette.textSecondary,
+                        color = colors.textSecondary,
                         fontSize = 14.sp,
                         fontFamily = PlusJakartaFontFamily,
                         modifier = Modifier.padding(16.dp)
@@ -369,11 +371,12 @@ private fun DetectedFeatureCard(
     onStartFromFeature: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = PrismTheme.colors
     val isAvailable = feature.isWalkthroughEligible
     val statusColor = when (feature.availability) {
-        PlayerFeatureAvailability.AVAILABLE -> PlayerPalette.success
-        PlayerFeatureAvailability.PARTIAL -> PlayerPalette.warning
-        PlayerFeatureAvailability.UNAVAILABLE -> PlayerPalette.danger
+        PlayerFeatureAvailability.AVAILABLE -> colors.success
+        PlayerFeatureAvailability.PARTIAL -> colors.warning
+        PlayerFeatureAvailability.UNAVAILABLE -> colors.danger
     }
     val statusIcon = when (feature.availability) {
         PlayerFeatureAvailability.AVAILABLE -> Icons.Default.CheckCircle
@@ -388,10 +391,10 @@ private fun DetectedFeatureCard(
             .alpha(if (isAvailable) 1f else 0.72f)
             .testTag("guide_feature_card_${feature.id}"),
         shape = RoundedCornerShape(15.dp),
-        color = PlayerPalette.surfaceSubtle,
+        color = colors.surfaceSubtle,
         border = BorderStroke(
             1.dp,
-            if (isAvailable) PlayerPalette.border else PlayerPalette.danger.copy(alpha = 0.35f)
+            if (isAvailable) colors.borderSubtle else colors.danger.copy(alpha = 0.35f)
         )
     ) {
         Column(
@@ -410,14 +413,14 @@ private fun DetectedFeatureCard(
                         .size(36.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(
-                            if (isAvailable) PlayerPalette.accentSoft else PlayerPalette.surfaceElevated
+                            if (isAvailable) colors.accentSoft else colors.surface
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = iconForFeature(feature.id),
                         contentDescription = null,
-                        tint = if (isAvailable) PlayerPalette.accent else PlayerPalette.textMuted,
+                        tint = if (isAvailable) colors.accent else colors.textMuted,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -425,7 +428,7 @@ private fun DetectedFeatureCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = feature.displayName,
-                        color = PlayerPalette.textPrimary,
+                        color = colors.textPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = OutfitFontFamily,
@@ -434,7 +437,7 @@ private fun DetectedFeatureCard(
                     )
                     Text(
                         text = feature.associatedControlName,
-                        color = PlayerPalette.textMuted,
+                        color = colors.textMuted,
                         fontSize = 12.sp,
                         fontFamily = PlusJakartaFontFamily,
                         maxLines = 1,
@@ -444,7 +447,7 @@ private fun DetectedFeatureCard(
 
                 Surface(
                     shape = CircleShape,
-                    color = statusColor.copy(alpha = 0.16f),
+                    color = statusColor.copy(alpha = if (colors.isDark) 0.16f else 0.12f),
                     border = BorderStroke(1.dp, statusColor.copy(alpha = 0.55f))
                 ) {
                     Row(
@@ -478,10 +481,10 @@ private fun DetectedFeatureCard(
                 androidx.compose.material3.OutlinedButton(
                     onClick = onStartFromFeature,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, PlayerPalette.accent.copy(alpha = 0.6f)),
+                    border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.55f)),
                     colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                        containerColor = PlayerPalette.accentSoft.copy(alpha = 0.45f),
-                        contentColor = PlayerPalette.accent
+                        containerColor = colors.accentSoft.copy(alpha = if (colors.isDark) 0.45f else 0.65f),
+                        contentColor = colors.accent
                     ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier
@@ -506,7 +509,7 @@ private fun DetectedFeatureCard(
 
             Text(
                 text = feature.availabilityReason,
-                color = if (isAvailable) PlayerPalette.textMuted else PlayerPalette.danger,
+                color = if (isAvailable) colors.textMuted else colors.danger,
                 fontSize = 12.sp,
                 fontFamily = PlusJakartaFontFamily,
                 maxLines = 2,
@@ -521,6 +524,7 @@ private fun GuideDetailRow(
     badge: String,
     body: String
 ) {
+    val colors = PrismTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -528,11 +532,11 @@ private fun GuideDetailRow(
     ) {
         Surface(
             shape = RoundedCornerShape(6.dp),
-            color = PlayerPalette.surfaceSubtle
+            color = colors.accentSoft
         ) {
             Text(
                 text = badge,
-                color = PlayerPalette.accent,
+                color = colors.accent,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = JetBrainsMonoFontFamily,
@@ -541,7 +545,7 @@ private fun GuideDetailRow(
         }
         Text(
             text = body,
-            color = PlayerPalette.textSecondary,
+            color = colors.textSecondary,
             fontSize = 12.sp,
             lineHeight = 16.sp,
             fontFamily = PlusJakartaFontFamily,
@@ -556,11 +560,12 @@ private fun GuideStatPill(
     color: Color,
     tag: String
 ) {
+    val colors = PrismTheme.colors
     Surface(
         modifier = Modifier.testTag(tag),
         shape = CircleShape,
-        color = PlayerPalette.overlayPill,
-        border = BorderStroke(1.dp, color.copy(alpha = 0.55f))
+        color = colors.surface,
+        border = BorderStroke(1.dp, color.copy(alpha = if (colors.isDark) 0.55f else 0.45f))
     ) {
         Text(
             text = label,
@@ -580,14 +585,15 @@ private fun GuideFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    accent: Color = PlayerPalette.accent
+    accent: Color = PrismTheme.colors.accent
 ) {
+    val colors = PrismTheme.colors
     Surface(
         onClick = onClick,
         modifier = modifier.heightIn(min = 38.dp),
         shape = RoundedCornerShape(10.dp),
-        color = if (selected) accent.copy(alpha = 0.18f) else PlayerPalette.surfaceElevated,
-        border = BorderStroke(1.dp, if (selected) accent else PlayerPalette.border)
+        color = if (selected) accent.copy(alpha = if (colors.isDark) 0.18f else 0.12f) else colors.surfaceSubtle,
+        border = BorderStroke(1.dp, if (selected) accent else colors.borderSubtle)
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -595,7 +601,7 @@ private fun GuideFilterChip(
         ) {
             Text(
                 text = label,
-                color = if (selected) accent else PlayerPalette.textPrimary,
+                color = if (selected) accent else colors.textPrimary,
                 fontSize = 12.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 fontFamily = PlusJakartaFontFamily,

@@ -116,6 +116,9 @@ fun NavBarStyleScreen(
                     subtitle = "${settings.navStyle.label} · ${if (settings.navCompactMode) "Compact" else "Standard"}",
                     applyStatusBarPadding = false,
                     horizontalPadding = 0.dp,
+                    titleStyle = MaterialTheme.typography.titleLarge,
+                    titleMaxLines = 2,
+                    subtitleMaxLines = 2,
                     leading = {
                         PrismIconButton(
                             icon = Icons.AutoMirrored.Filled.ArrowBack,

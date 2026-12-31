@@ -39,6 +39,14 @@ import com.example.player.PlayerUiState
 import com.example.player.SubtitleTrackItem
 import com.example.player.WalkthroughSessionController
 import com.example.player.WalkthroughTargetId
+import com.example.cast.CastConnectionState
+import com.example.cast.CastDevice
+import com.example.cast.CastPlaybackUiState
+import com.example.cast.CastProtocol
+import com.example.data.preferences.StreamBufferMode
+import com.example.player.HudPreset
+import com.example.player.PlayerMenuTab
+import com.example.player.UnifiedPlayerMenuSheet
 import com.example.player.resolveDisplayFileName
 import com.example.player.resolveDisplayTitle
 import com.example.ui.components.LocalUseInWindowSheetOverlay
@@ -631,5 +639,320 @@ class EqualizerAndWalkthroughRobolectricTest {
             "Now Playing",
             resolveDisplayTitle("", "")
         )
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w320dp-h800dp")
+    fun `explicit 320dp portrait top bar keeps title readable with 48dp touch targets and routes secondary actions to overflow`() {
+        var backClicked = false
+        var lockClicked = false
+        var pipClicked = false
+        var optionsClicked = false
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                Box(modifier = Modifier.size(width = 320.dp, height = 800.dp)) {
+                    PlayerControlsOverlay(
+                        visible = true,
+                        state = PlayerUiState(
+                            title = "20 S04 Phineas And Ferb 720p WEBRiP Hindi + English",
+                            hasVideoTrack = true
+                        ),
+                        isLandscape = false,
+                        seekStepSec = 10,
+                        onBack = { backClicked = true },
+                        onPlayPause = {},
+                        onSeekTo = {},
+                        onSeekBy = {},
+                        onToggleLock = { lockClicked = true },
+                        onToggleLockedFastSpeed = {},
+                        onToggleOrientation = {},
+                        onToggleRotationLock = {},
+                        onToggleNightMode = {},
+                        onOpenAudioSheet = {},
+                        onOpenEqualizerSheet = {},
+                        onOpenSubtitleSheet = {},
+                        onOpenQualitySheet = {},
+                        onOpenSpeedSheet = {},
+                        onOpenDisplaySheet = {},
+                        onOpenToolsSheet = {},
+                        onOpenOptionsSheet = { optionsClicked = true },
+                        onOpenGuideSheet = {},
+                        onEnterPiP = { pipClicked = true },
+                        onUserInteraction = {},
+                        onSeekToLiveEdge = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Secondary controls moved to overflow on genuinely narrow 320dp portrait widths
+        composeRule.onNodeWithTag("player_queue_button", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("player_cast_button", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("player_equalizer_button", useUnmergedTree = true).assertDoesNotExist()
+
+        // Essential controls remain visible, clickable, and preserve 48dp touch targets
+        val essentialTags = listOf("player_back_button", "player_lock_button", "player_pip_button", "player_more_button")
+        essentialTags.forEach { tag ->
+            val touchBounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode().touchBoundsInRoot
+            assertTrue("$tag touch width ${touchBounds.width} < 48f", touchBounds.width >= 47.5f)
+            assertTrue("$tag touch height ${touchBounds.height} < 48f", touchBounds.height >= 47.5f)
+        }
+
+        // Video title remains readable inline between Back and Lock
+        val titleBounds = composeRule.onNodeWithTag("player_title_text", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val backBounds = composeRule.onNodeWithTag("player_back_button", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val lockBounds = composeRule.onNodeWithTag("player_lock_button", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "320dp title should stay inline between Back and Lock with generous width (got ${titleBounds.width})",
+            titleBounds.left >= backBounds.right - 1f &&
+                titleBounds.right <= lockBounds.left + 1f &&
+                titleBounds.width >= 60f
+        )
+
+        composeRule.onNodeWithTag("player_back_button", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithTag("player_lock_button", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithTag("player_pip_button", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithTag("player_more_button", useUnmergedTree = true).performClick()
+        assertTrue(backClicked && lockClicked && pipClicked && optionsClicked)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w320dp-h800dp")
+    fun `explicit 320dp portrait top bar keeps Cast visible while actively casting and hides PiP`() {
+        composeRule.setContent {
+            ApexPlayerTheme {
+                Box(modifier = Modifier.size(width = 320.dp, height = 800.dp)) {
+                    PlayerControlsOverlay(
+                        visible = true,
+                        state = PlayerUiState(
+                            title = "Feature Documentary 4K",
+                            hasVideoTrack = true
+                        ),
+                        castState = CastPlaybackUiState(
+                            connectionState = CastConnectionState.CONNECTED,
+                            activeDevice = CastDevice(
+                                id = "tv_living_room",
+                                name = "Living Room TV",
+                                protocol = CastProtocol.CHROMECAST
+                            )
+                        ),
+                        isLandscape = false,
+                        seekStepSec = 10,
+                        onBack = {},
+                        onPlayPause = {},
+                        onSeekTo = {},
+                        onSeekBy = {},
+                        onToggleLock = {},
+                        onToggleLockedFastSpeed = {},
+                        onToggleOrientation = {},
+                        onToggleRotationLock = {},
+                        onToggleNightMode = {},
+                        onOpenAudioSheet = {},
+                        onOpenEqualizerSheet = {},
+                        onOpenSubtitleSheet = {},
+                        onOpenQualitySheet = {},
+                        onOpenSpeedSheet = {},
+                        onOpenDisplaySheet = {},
+                        onOpenToolsSheet = {},
+                        onOpenOptionsSheet = {},
+                        onOpenGuideSheet = {},
+                        onEnterPiP = {},
+                        onUserInteraction = {},
+                        onSeekToLiveEdge = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("player_cast_button", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("player_pip_button", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("player_queue_button", useUnmergedTree = true).assertDoesNotExist()
+        val titleBounds = composeRule.onNodeWithTag("player_title_text", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue("320dp casting title width should stay >= 60f (got ${titleBounds.width})", titleBounds.width >= 60f)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w390dp-h800dp")
+    fun `explicit 390dp portrait top bar preserves all six controls including Queue and Cast with 48dp touch targets`() {
+        var queueClicked = false
+        var castClicked = false
+        var optionsClicked = false
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                Box(modifier = Modifier.size(width = 390.dp, height = 800.dp)) {
+                    PlayerControlsOverlay(
+                        visible = true,
+                        state = PlayerUiState(
+                            title = "20 S04 Phineas And Ferb 720p WEBRiP Hindi + English + Tamil + Telugu",
+                            hasVideoTrack = true
+                        ),
+                        isLandscape = false,
+                        seekStepSec = 10,
+                        onBack = {},
+                        onPlayPause = {},
+                        onSeekTo = {},
+                        onSeekBy = {},
+                        onToggleLock = {},
+                        onToggleLockedFastSpeed = {},
+                        onToggleOrientation = {},
+                        onToggleRotationLock = {},
+                        onToggleNightMode = {},
+                        onOpenAudioSheet = {},
+                        onOpenEqualizerSheet = {},
+                        onOpenSubtitleSheet = {},
+                        onOpenQualitySheet = {},
+                        onOpenSpeedSheet = {},
+                        onOpenDisplaySheet = {},
+                        onOpenToolsSheet = {},
+                        onOpenOptionsSheet = { optionsClicked = true },
+                        onOpenQueueDrawer = { queueClicked = true },
+                        onOpenCastPicker = { castClicked = true },
+                        onOpenGuideSheet = {},
+                        onEnterPiP = {},
+                        onUserInteraction = {},
+                        onSeekToLiveEdge = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val allSix = listOf(
+            "player_back_button",
+            "player_cast_button",
+            "player_lock_button",
+            "player_pip_button",
+            "player_queue_button",
+            "player_more_button"
+        )
+        allSix.forEach { tag ->
+            val touchBounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .fetchSemanticsNode().touchBoundsInRoot
+            assertTrue("$tag touch width ${touchBounds.width} < 48f", touchBounds.width >= 47.5f)
+            assertTrue("$tag touch height ${touchBounds.height} < 48f", touchBounds.height >= 47.5f)
+        }
+
+        val titleBounds = composeRule.onNodeWithTag("player_title_text", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue("390dp title width should stay >= 40f (got ${titleBounds.width})", titleBounds.width >= 40f)
+
+        composeRule.onNodeWithTag("player_queue_button", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithTag("player_cast_button", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithTag("player_more_button", useUnmergedTree = true).performClick()
+        assertTrue(queueClicked && castClicked && optionsClicked)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w320dp-h800dp")
+    fun `overflow menu Tools tab exposes Up Next Queue, Equalizer, and Cast actions`() {
+        var queueOpened = false
+        var eqOpened = false
+        var castOpened = false
+
+        composeRule.setContent {
+            ApexPlayerTheme {
+                CompositionLocalProvider(LocalUseInWindowSheetOverlay provides true) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        UnifiedPlayerMenuSheet(
+                            activeTab = PlayerMenuTab.TOOLS,
+                            onSelectTab = {},
+                            state = PlayerUiState(
+                                title = "Sample Video",
+                                equalizer = EqualizerState(enabled = true, preset = EqualizerPreset.ROCK)
+                            ),
+                            hudPreset = HudPreset.STANDARD,
+                            videoUnderNotch = true,
+                            streamBufferMode = StreamBufferMode.BALANCED,
+                            subtitleFontSize = 18,
+                            subtitleTextColor = "#FFFFFF",
+                            subtitleBackgroundColor = "#80000000",
+                            subtitlePosition = "bottom",
+                            subtitleEdgeType = "shadow",
+                            subtitleFont = "sans",
+                            queueCount = 4,
+                            onSelectAudioTrack = {},
+                            onToggleMute = {},
+                            onAdjustAudioDelay = {},
+                            onChangeAudioBoost = {},
+                            onOpenEqualizerSheet = { eqOpened = true },
+                            onSelectSubtitleTrack = {},
+                            onLoadExternalSubtitle = {},
+                            onLoadUrlSubtitle = {},
+                            onAdjustSubtitleDelay = {},
+                            onChangeSubtitleFontSize = {},
+                            onChangeSubtitleTextColor = {},
+                            onChangeSubtitleBackgroundColor = {},
+                            onChangeSubtitlePosition = {},
+                            onChangeSubtitleEdgeType = {},
+                            onChangeSubtitleFont = {},
+                            onSelectSpeed = {},
+                            onSelectTempSpeed = {},
+                            onSelectQuality = {},
+                            onSelectBufferMode = {},
+                            onSelectAspectRatio = {},
+                            onToggleVideoUnderNotch = {},
+                            onRotateScreen = {},
+                            onToggleRotationLock = {},
+                            onResetZoom = {},
+                            onToggleStatsOverlay = {},
+                            onOpenVideoEnhancementSheet = {},
+                            onOpenCustomizationCenter = {},
+                            onOpenQueueDrawer = { queueOpened = true },
+                            onToggleNightMode = {},
+                            onToggleAudioOnly = {},
+                            onTakeScreenshot = {},
+                            onToggleRepeat = {},
+                            onToggleLockScreen = {},
+                            onCopyUrl = {},
+                            onOpenGuide = {},
+                            onStepFrame = {},
+                            onSetPointA = {},
+                            onSetPointB = {},
+                            onClearABRepeat = {},
+                            onSetSleepTimer = {},
+                            onStartCustomSleepTimer = { _, _ -> },
+                            onTogglePauseSleepTimer = {},
+                            onResetSleepTimer = {},
+                            onCancelSleepTimer = {},
+                            onJumpToTimestamp = {},
+                            onOpenCastQuickActions = { castOpened = true },
+                            onDismiss = {}
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("tools_open_queue_tile", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithTag("tools_open_eq_tile", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithTag("tools_open_cast_quick_actions_tile", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+
+        assertTrue(queueOpened)
+        assertTrue(eqOpened)
+        assertTrue(castOpened)
     }
 }
