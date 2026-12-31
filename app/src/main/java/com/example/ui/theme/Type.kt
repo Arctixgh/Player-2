@@ -137,79 +137,102 @@ fun resolveSubtitleTypeface(
     }
 }
 
+/**
+ * Strict 4-size typography scale for the entire PrismPlay interface.
+ * Hierarchy is established through these four sizes paired with font weight,
+ * family contrast (Outfit / Plus Jakarta Sans / JetBrains Mono), tracking, and color.
+ */
+object PrismTypeScale {
+    val Caption = 12.sp
+    val Body = 14.sp
+    val Title = 18.sp
+    val Display = 32.sp
+
+    val CaptionLineHeight = 16.sp
+    val BodyLineHeight = 20.sp
+    val TitleLineHeight = 24.sp
+    val DisplayLineHeight = 40.sp
+}
+
 val Typography = Typography(
     displaySmall = TextStyle(
         fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 30.sp,
-        lineHeight = 36.sp,
-        letterSpacing = (-0.4).sp
+        fontSize = PrismTypeScale.Display,
+        lineHeight = PrismTypeScale.DisplayLineHeight,
+        letterSpacing = (-0.5).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = OutfitFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.25).sp
+        fontWeight = FontWeight.SemiBold,
+        fontSize = PrismTypeScale.Display,
+        lineHeight = PrismTypeScale.DisplayLineHeight,
+        letterSpacing = (-0.4).sp
     ),
     headlineSmall = TextStyle(
         fontFamily = OutfitFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp
+        fontWeight = FontWeight.Bold,
+        fontSize = PrismTypeScale.Title,
+        lineHeight = PrismTypeScale.TitleLineHeight,
+        letterSpacing = (-0.2).sp
     ),
     titleLarge = TextStyle(
         fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp
+        fontSize = PrismTypeScale.Title,
+        lineHeight = PrismTypeScale.TitleLineHeight,
+        letterSpacing = (-0.15).sp
     ),
     titleMedium = TextStyle(
         fontFamily = OutfitFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 21.sp
+        fontSize = PrismTypeScale.Body,
+        lineHeight = PrismTypeScale.BodyLineHeight
     ),
     titleSmall = TextStyle(
         fontFamily = PlusJakartaFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-        lineHeight = 18.sp
+        fontSize = PrismTypeScale.Body,
+        lineHeight = PrismTypeScale.BodyLineHeight
     ),
     bodyLarge = TextStyle(
         fontFamily = PlusJakartaFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp
+        fontWeight = FontWeight.Medium,
+        fontSize = PrismTypeScale.Body,
+        lineHeight = PrismTypeScale.BodyLineHeight
     ),
     bodyMedium = TextStyle(
         fontFamily = PlusJakartaFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 19.sp
+        fontSize = PrismTypeScale.Body,
+        lineHeight = PrismTypeScale.BodyLineHeight
     ),
     bodySmall = TextStyle(
         fontFamily = PlusJakartaFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 17.sp
+        fontSize = PrismTypeScale.Caption,
+        lineHeight = PrismTypeScale.CaptionLineHeight,
+        letterSpacing = 0.1.sp
     ),
     labelLarge = TextStyle(
         fontFamily = PlusJakartaFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 18.sp
+        fontSize = PrismTypeScale.Body,
+        lineHeight = PrismTypeScale.BodyLineHeight,
+        letterSpacing = 0.1.sp
     ),
     labelMedium = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 15.sp
+        fontWeight = FontWeight.SemiBold,
+        fontSize = PrismTypeScale.Caption,
+        lineHeight = PrismTypeScale.CaptionLineHeight,
+        letterSpacing = 0.2.sp
     ),
     labelSmall = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        lineHeight = 14.sp
+        fontSize = PrismTypeScale.Caption,
+        lineHeight = PrismTypeScale.CaptionLineHeight,
+        letterSpacing = 0.4.sp
     )
 )

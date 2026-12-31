@@ -281,7 +281,7 @@ internal fun UnifiedVideoTabContent(
                     Text(
                         text = streamBufferMode.description,
                         color = PlayerPalette.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         lineHeight = 16.sp,
                         fontFamily = PlusJakartaFontFamily
                     )
@@ -636,14 +636,14 @@ internal fun UnifiedToolsTabContent(
             Text(
                 text = "HUD Density Preset",
                 color = PlayerPalette.textPrimary,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = OutfitFontFamily
             )
             Text(
                 text = hudPreset.label,
                 color = PlayerPalette.accent,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = JetBrainsMonoFontFamily
             )
@@ -666,7 +666,7 @@ internal fun UnifiedToolsTabContent(
         Text(
             text = hudPreset.shortDescription,
             color = PlayerPalette.textSecondary,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontFamily = PlusJakartaFontFamily
         )
     }
@@ -815,14 +815,14 @@ internal fun UnifiedToolsTabContent(
                     Text(
                         text = "Stream Information",
                         color = PlayerPalette.textPrimary,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = OutfitFontFamily
                     )
                     Text(
                         text = "${state.stats.detectedFormat} • ${state.stats.resolution} • ${state.stats.codec}",
                         color = PlayerPalette.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontFamily = JetBrainsMonoFontFamily,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

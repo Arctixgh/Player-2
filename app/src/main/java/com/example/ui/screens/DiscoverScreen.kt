@@ -1329,7 +1329,7 @@ private fun DiscoverStreamsAndLiveView(
                                 text = bookmark.url,
                                 color = colors.textSecondary,
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

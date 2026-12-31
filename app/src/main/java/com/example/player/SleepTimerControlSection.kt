@@ -81,7 +81,7 @@ internal fun SleepTimerControlSection(
                 Text(
                     text = statusText,
                     color = statusColor,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = JetBrainsMonoFontFamily,
                     modifier = Modifier.testTag("sleep_timer_countdown_label")
@@ -138,7 +138,7 @@ internal fun SleepTimerControlSection(
                     Text(
                         text = "HOURS (0–24)",
                         color = PlayerPalette.textMuted,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = JetBrainsMonoFontFamily
                     )
@@ -159,7 +159,7 @@ internal fun SleepTimerControlSection(
                     Text(
                         text = "MINUTES (0–59)",
                         color = PlayerPalette.textMuted,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = JetBrainsMonoFontFamily
                     )
@@ -177,7 +177,7 @@ internal fun SleepTimerControlSection(
                     )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(text = " ", fontSize = 10.sp)
+                    Text(text = " ", fontSize = 12.sp)
                     PrismButton(
                         text = if (isTimerActive) "Update" else "Start",
                         onClick = {
@@ -203,7 +203,7 @@ internal fun SleepTimerControlSection(
                         "Dims only this player window in the last 30s and prevents next-track auto-play."
                 },
                 color = PlayerPalette.textMuted,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = PlusJakartaFontFamily,
                 modifier = Modifier.padding(top = 2.dp)
             )

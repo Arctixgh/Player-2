@@ -148,7 +148,7 @@ fun HomeScreen(
             .statusBarsPadding()
             .testTag("home_screen"),
         contentPadding = PaddingValues(
-            top = topNavClearance + 12.dp,
+            top = topNavClearance + 16.dp,
             bottom = bottomNavClearance + 40.dp
         ),
         verticalArrangement = Arrangement.spacedBy(24.dp)
@@ -783,19 +783,20 @@ private fun OverviewMetricCard(
     val colors = PrismTheme.colors
     PrismCard(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
+        ambientGlowColor = accent,
         onClick = onClick
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(accentSoft),
                 contentAlignment = Alignment.Center
             ) {
@@ -803,10 +804,10 @@ private fun OverviewMetricCard(
                     imageVector = icon,
                     contentDescription = null,
                     tint = accent,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (isLoadingValue) {
                     Box(
                         modifier = Modifier
@@ -815,17 +816,17 @@ private fun OverviewMetricCard(
                         contentAlignment = Alignment.CenterStart
                     ) {
                         PrismShimmerBar(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(18.dp)
+                                .height(20.dp)
                         )
                     }
                 } else {
                     Text(
                         text = value,
                         color = colors.textPrimary,
-                        fontSize = 18.sp,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         fontFamily = JetBrainsMonoFontFamily,
                         maxLines = 1
@@ -834,7 +835,7 @@ private fun OverviewMetricCard(
                 Text(
                     text = title,
                     color = colors.textSecondary,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     fontFamily = OutfitFontFamily,
                     maxLines = 1,
@@ -879,13 +880,13 @@ internal fun HomeScreenHeader(
         val isCompactWidth = maxWidth < 360.dp || fontScale >= 1.2f
         val stackActionsBelow = maxWidth < 290.dp
         val logoSize = if (isCompactWidth) 36.dp else 40.dp
-        val actionSpacing = if (isCompactWidth) 6.dp else 8.dp
-        val brandSpacing = if (isCompactWidth) 10.dp else 12.dp
+        val actionSpacing = if (isCompactWidth) 4.dp else 8.dp
+        val brandSpacing = if (isCompactWidth) 8.dp else 12.dp
 
         if (stackActionsBelow) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -898,7 +899,7 @@ internal fun HomeScreenHeader(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(logoSize)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(12.dp))
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -967,7 +968,7 @@ internal fun HomeScreenHeader(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(logoSize)
-                            .clip(RoundedCornerShape(11.dp))
+                            .clip(RoundedCornerShape(12.dp))
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(

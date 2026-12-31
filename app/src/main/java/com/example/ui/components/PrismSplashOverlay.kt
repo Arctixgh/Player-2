@@ -312,7 +312,7 @@ fun PrismSplashOverlay(
                     color = palette.textPrimary,
                     fontFamily = OutfitFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 30.sp,
+                    fontSize = 32.sp,
                     letterSpacing = (-0.4).sp,
                     modifier = Modifier.testTag("prism_splash_title")
                 )
@@ -322,7 +322,7 @@ fun PrismSplashOverlay(
                     color = palette.textSecondary,
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     letterSpacing = 1.8.sp
                 )
             }

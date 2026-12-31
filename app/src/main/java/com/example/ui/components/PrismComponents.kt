@@ -179,17 +179,33 @@ internal fun Modifier.prismVisualShadow(
     this
 }
 
+/**
+ * Elevation tiers for layered glassmorphism surfaces.
+ * Keeps translucency controlled across overlapping panels so foreground copy remains crisp.
+ */
+enum class PrismGlassTier {
+    SUBTLE,
+    ELEVATED,
+    FLOATING
+}
+
 @Composable
 internal fun styledSurfaceColor(
     baseColor: Color,
     visualStyle: PrismVisualStyle = PrismTheme.visualStyle,
-    isDark: Boolean = PrismTheme.colors.isDark
+    isDark: Boolean = PrismTheme.colors.isDark,
+    glassTier: PrismGlassTier = PrismGlassTier.SUBTLE
 ): Color = when (visualStyle) {
     PrismVisualStyle.DEFAULT -> baseColor
     PrismVisualStyle.GLASSY -> if (baseColor == Color.Transparent) {
         Color.Transparent
     } else {
-        baseColor.copy(alpha = (baseColor.alpha * if (isDark) 0.58f else 0.68f).coerceIn(0.16f, 0.88f))
+        val alphaMultiplier = when (glassTier) {
+            PrismGlassTier.SUBTLE -> if (isDark) 0.56f else 0.66f
+            PrismGlassTier.ELEVATED -> if (isDark) 0.68f else 0.78f
+            PrismGlassTier.FLOATING -> if (isDark) 0.80f else 0.88f
+        }
+        baseColor.copy(alpha = (baseColor.alpha * alphaMultiplier).coerceIn(0.16f, 0.92f))
     }
     PrismVisualStyle.NEO_BRUTALISM -> baseColor
 }
@@ -209,15 +225,15 @@ internal fun styledBorderStroke(
             val brush = if (emphasizeBorder) {
                 Brush.linearGradient(
                     colors = listOf(
-                        baseBorderColor.copy(alpha = if (isDark) 0.78f else 0.86f),
-                        Color.White.copy(alpha = if (isDark) 0.24f else 0.72f),
-                        baseBorderColor.copy(alpha = if (isDark) 0.36f else 0.42f)
+                        baseBorderColor.copy(alpha = if (isDark) 0.80f else 0.88f),
+                        Color.White.copy(alpha = if (isDark) 0.28f else 0.76f),
+                        baseBorderColor.copy(alpha = if (isDark) 0.36f else 0.44f)
                     )
                 )
             } else if (isDark) {
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.24f),
+                        Color.White.copy(alpha = 0.22f),
                         Color.White.copy(alpha = 0.08f),
                         Color.White.copy(alpha = 0.14f)
                     )
@@ -225,13 +241,13 @@ internal fun styledBorderStroke(
             } else {
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.90f),
-                        baseBorderColor.copy(alpha = 0.32f),
-                        Color.White.copy(alpha = 0.62f)
+                        Color.White.copy(alpha = 0.92f),
+                        baseBorderColor.copy(alpha = 0.30f),
+                        Color.White.copy(alpha = 0.64f)
                     )
                 )
             }
-            BorderStroke(0.85.dp, brush)
+            BorderStroke(1.dp, brush)
         }
         PrismVisualStyle.NEO_BRUTALISM -> {
             val ink = if (emphasizeBorder) {
@@ -258,6 +274,35 @@ internal fun Modifier.prismGlassBackdropBlur(
     this
 }
 
+/**
+ * Adds a restrained diffused ambient glow inside featured cards to reinforce depth
+ * without washing out text contrast.
+ */
+internal fun Modifier.prismGlassAmbientGlow(
+    glowColor: Color,
+    isDark: Boolean,
+    intensity: Float = 1f,
+    centerFraction: Offset = Offset(0.16f, 0.12f)
+): Modifier = this.drawBehind {
+    val peakAlpha = ((if (isDark) 0.14f else 0.09f) * intensity).coerceIn(0f, 0.24f)
+    if (peakAlpha > 0f) {
+        val radius = size.maxDimension * 0.78f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    glowColor.copy(alpha = peakAlpha),
+                    glowColor.copy(alpha = peakAlpha * 0.32f),
+                    Color.Transparent
+                ),
+                center = Offset(size.width * centerFraction.x, size.height * centerFraction.y),
+                radius = radius
+            ),
+            radius = radius,
+            center = Offset(size.width * centerFraction.x, size.height * centerFraction.y)
+        )
+    }
+}
+
 internal fun Modifier.prismGlassSheen(
     visualStyle: PrismVisualStyle,
     isDark: Boolean
@@ -265,10 +310,10 @@ internal fun Modifier.prismGlassSheen(
     this
         .background(
             Brush.verticalGradient(
-                0f to Color.White.copy(alpha = if (isDark) 0.10f else 0.42f),
-                0.28f to Color.White.copy(alpha = if (isDark) 0.03f else 0.16f),
-                0.62f to Color.Transparent,
-                1f to Color.Black.copy(alpha = if (isDark) 0.08f else 0.02f)
+                0f to Color.White.copy(alpha = if (isDark) 0.11f else 0.46f),
+                0.24f to Color.White.copy(alpha = if (isDark) 0.035f else 0.18f),
+                0.60f to Color.Transparent,
+                1f to Color.Black.copy(alpha = if (isDark) 0.10f else 0.02f)
             )
         )
         .drawBehind {
@@ -276,13 +321,13 @@ internal fun Modifier.prismGlassSheen(
                 brush = Brush.horizontalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        Color.White.copy(alpha = if (isDark) 0.18f else 0.58f),
+                        Color.White.copy(alpha = if (isDark) 0.22f else 0.64f),
                         Color.Transparent
                     )
                 ),
-                start = Offset(size.width * 0.10f, 0.5.dp.toPx()),
-                end = Offset(size.width * 0.90f, 0.5.dp.toPx()),
-                strokeWidth = 0.85.dp.toPx()
+                start = Offset(size.width * 0.08f, 0.5.dp.toPx()),
+                end = Offset(size.width * 0.92f, 0.5.dp.toPx()),
+                strokeWidth = 1.dp.toPx()
             )
         }
 } else {
@@ -295,20 +340,33 @@ fun PrismCard(
     shape: Shape = RoundedCornerShape(16.dp),
     containerColor: Color = PrismTheme.colors.surface,
     borderColor: Color = PrismTheme.colors.borderSubtle,
+    glassTier: PrismGlassTier = if (containerColor == PrismTheme.colors.surfaceElevated) PrismGlassTier.ELEVATED else PrismGlassTier.SUBTLE,
+    ambientGlowColor: Color? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val visualStyle = PrismTheme.visualStyle
     val colors = PrismTheme.colors
     val emphasize = borderColor == colors.accent || borderColor == colors.danger
-    val resolvedBg = styledSurfaceColor(containerColor, visualStyle, colors.isDark)
+    val resolvedBg = styledSurfaceColor(containerColor, visualStyle, colors.isDark, glassTier)
     val resolvedBorder = styledBorderStroke(borderColor, visualStyle, colors.isDark, colors.textPrimary, emphasize)
     val styledModifier = modifier.prismVisualShadow(
         visualStyle = visualStyle,
         shape = shape,
         shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
-        offsetDp = 3.dp
+        offsetDp = 4.dp
     )
+    val innerModifier = Modifier
+        .then(
+            if (ambientGlowColor != null) {
+                Modifier.prismGlassAmbientGlow(
+                    glowColor = ambientGlowColor,
+                    isDark = colors.isDark,
+                    intensity = if (visualStyle == PrismVisualStyle.GLASSY) 1f else 0.65f
+                )
+            } else Modifier
+        )
+        .prismGlassSheen(visualStyle, colors.isDark)
 
     if (onClick != null) {
         Surface(
@@ -320,7 +378,7 @@ fun PrismCard(
             tonalElevation = 0.dp
         ) {
             Column(
-                modifier = Modifier.prismGlassSheen(visualStyle, colors.isDark),
+                modifier = innerModifier,
                 content = content
             )
         }
@@ -333,7 +391,7 @@ fun PrismCard(
             tonalElevation = 0.dp
         ) {
             Column(
-                modifier = Modifier.prismGlassSheen(visualStyle, colors.isDark),
+                modifier = innerModifier,
                 content = content
             )
         }
@@ -633,7 +691,7 @@ fun PrismChip(
 ) {
     val colors = PrismTheme.colors
     val visualStyle = PrismTheme.visualStyle
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(12.dp)
     val bg = styledSurfaceColor(if (selected) colors.accentSoft else colors.surface, visualStyle, colors.isDark)
     val border = if (selected) colors.accent else colors.borderSubtle
     val fg = if (selected) colors.accent else colors.textSecondary
@@ -665,9 +723,9 @@ fun PrismChip(
                     imageVector = leadingIcon,
                     contentDescription = null,
                     tint = fg,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(16.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(8.dp))
             }
             Text(
                 text = label,
@@ -720,13 +778,13 @@ fun <T> PrismSegmentedControl(
                     onClick = { onSelect(item) },
                     modifier = Modifier
                         .weight(1f)
-                        .height(38.dp)
+                        .height(40.dp)
                         .then(
                             if (testTagPrefix != null) {
                                 Modifier.testTag("${testTagPrefix}_${label.lowercase().replace(" ", "_")}")
                             } else Modifier
                         ),
-                    shape = RoundedCornerShape(9.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = if (selected) {
                         if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) colors.accentSoft else colors.surface
                     } else Color.Transparent,
@@ -744,7 +802,7 @@ fun <T> PrismSegmentedControl(
                         Text(
                             text = label,
                             color = if (selected) colors.textPrimary else colors.textSecondary,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             fontFamily = PlusJakartaFontFamily,
                             maxLines = 1,
@@ -889,16 +947,16 @@ fun PrismTextField(
                     imageVector = leadingIcon,
                     contentDescription = null,
                     tint = textMuted,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(20.dp)
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
             }
             Box(modifier = Modifier.weight(1f)) {
                 if (value.isEmpty()) {
                     Text(
                         text = placeholder,
                         color = textMuted,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontFamily = if (useMonospace) JetBrainsMonoFontFamily else PlusJakartaFontFamily,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -910,7 +968,7 @@ fun PrismTextField(
                     singleLine = singleLine,
                     textStyle = TextStyle(
                         color = textPrimary,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontFamily = if (useMonospace) JetBrainsMonoFontFamily else PlusJakartaFontFamily
                     ),
                     cursorBrush = SolidColor(accent),
@@ -1742,7 +1800,7 @@ fun PrismMediaCard(
                     Text(
                         text = badgeLabel,
                         color = if (isStream) PlayerPalette.accent else PlayerPalette.success,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = JetBrainsMonoFontFamily
                     )
@@ -1781,7 +1839,7 @@ fun PrismMediaCard(
                     Text(
                         text = formatDuration(durationMs),
                         color = Color.White,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = JetBrainsMonoFontFamily
                     )
@@ -1926,7 +1984,7 @@ fun PrismMediaListRow(
                         Text(
                             text = formatDuration(durationMs),
                             color = Color.White,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             fontFamily = JetBrainsMonoFontFamily
                         )
                     }
@@ -2427,7 +2485,7 @@ fun PrismBadge(
         Text(
             text = text,
             color = color,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = JetBrainsMonoFontFamily,
             maxLines = 1

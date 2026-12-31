@@ -276,7 +276,7 @@ fun IptvChannelInfoOverlay(
                                     Text(
                                         text = channelNum.toString().padStart(2, '0'),
                                         color = PlayerPalette.accent,
-                                        fontSize = 16.sp,
+                                        fontSize = 18.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontFamily = JetBrainsMonoFontFamily,
                                         maxLines = 1
@@ -290,7 +290,7 @@ fun IptvChannelInfoOverlay(
                                     Text(
                                         text = channel.name,
                                         color = PlayerPalette.textPrimary,
-                                        fontSize = 15.sp,
+                                        fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = OutfitFontFamily,
                                         maxLines = 1,
@@ -308,7 +308,7 @@ fun IptvChannelInfoOverlay(
                                         Text(
                                             text = channel.groupTitle,
                                             color = PlayerPalette.textSecondary,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Medium,
                                             fontFamily = PlusJakartaFontFamily,
                                             maxLines = 1,
@@ -319,7 +319,7 @@ fun IptvChannelInfoOverlay(
                                         Text(
                                             text = "• ${sessionState.currentIndex + 1}/${sessionState.totalChannels}",
                                             color = PlayerPalette.textMuted,
-                                            fontSize = 10.sp,
+                                            fontSize = 12.sp,
                                             fontFamily = JetBrainsMonoFontFamily,
                                             maxLines = 1
                                         )
@@ -365,7 +365,7 @@ fun IptvChannelInfoOverlay(
                                     Text(
                                         text = nowProg.title,
                                         color = PlayerPalette.textPrimary,
-                                        fontSize = 13.sp,
+                                        fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         fontFamily = PlusJakartaFontFamily,
                                         maxLines = 1,
@@ -382,7 +382,7 @@ fun IptvChannelInfoOverlay(
                                         Text(
                                             text = IptvZapperLogic.formatRemainingTime(nowProg.endTimeMs, nowMs),
                                             color = PlayerPalette.accent,
-                                            fontSize = 10.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             fontFamily = JetBrainsMonoFontFamily,
                                             maxLines = 1,
@@ -403,7 +403,7 @@ fun IptvChannelInfoOverlay(
                                     Text(
                                         text = timeRange,
                                         color = PlayerPalette.textSecondary,
-                                        fontSize = 10.sp,
+                                        fontSize = 12.sp,
                                         fontFamily = JetBrainsMonoFontFamily,
                                         maxLines = 1
                                     )
@@ -427,7 +427,7 @@ fun IptvChannelInfoOverlay(
                                 Text(
                                     text = "Live Broadcast • Tap for TV Guide",
                                     color = PlayerPalette.textSecondary,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontFamily = PlusJakartaFontFamily,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -455,7 +455,7 @@ fun IptvChannelInfoOverlay(
                                 Text(
                                     text = "NEXT",
                                     color = PlayerPalette.accent,
-                                    fontSize = 9.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     letterSpacing = 0.6.sp
@@ -463,7 +463,7 @@ fun IptvChannelInfoOverlay(
                                 Text(
                                     text = nextProg.title,
                                     color = PlayerPalette.textPrimary,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
                                     fontFamily = PlusJakartaFontFamily,
                                     maxLines = 1,
@@ -473,7 +473,7 @@ fun IptvChannelInfoOverlay(
                                 Text(
                                     text = IptvZapperLogic.formatEpgTime(nextProg.startTimeMs),
                                     color = PlayerPalette.textSecondary,
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     maxLines = 1
                                 )
@@ -536,7 +536,7 @@ fun IptvChannelSwitchLoadingPill(
                         Text(
                             text = "CH $channelNumber",
                             color = PlayerPalette.accent,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = JetBrainsMonoFontFamily,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -704,7 +704,7 @@ fun IptvLiveEpgOverlay(
                                             Text(
                                                 text = "#${sessionState.currentChannelNumber}",
                                                 color = PlayerPalette.accent,
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontFamily = JetBrainsMonoFontFamily,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -713,7 +713,7 @@ fun IptvLiveEpgOverlay(
                                         Text(
                                             text = channel.name,
                                             color = PlayerPalette.textPrimary,
-                                            fontSize = 16.sp,
+                                            fontSize = 18.sp,
                                             fontWeight = FontWeight.Bold,
                                             fontFamily = OutfitFontFamily,
                                             maxLines = 1,
@@ -732,7 +732,7 @@ fun IptvLiveEpgOverlay(
                                                 sessionState.playlistName.takeIf { it.isNotBlank() }
                                             ).joinToString(" • "),
                                             color = PlayerPalette.textSecondary,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontFamily = PlusJakartaFontFamily,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -839,7 +839,7 @@ fun IptvLiveEpgOverlay(
                                             Text(
                                                 text = "No EPG Guide Available",
                                                 color = PlayerPalette.textPrimary,
-                                                fontSize = 15.sp,
+                                                fontSize = 14.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 fontFamily = OutfitFontFamily
                                             )
@@ -851,7 +851,7 @@ fun IptvLiveEpgOverlay(
                                                 },
                                                 color = PlayerPalette.textSecondary,
                                                 fontSize = 12.sp,
-                                                lineHeight = 18.sp,
+                                                lineHeight = 20.sp,
                                                 fontFamily = PlusJakartaFontFamily
                                             )
                                         }
@@ -892,7 +892,7 @@ fun IptvLiveEpgOverlay(
                                                     Text(
                                                         text = "ON AIR NOW",
                                                         color = PlayerPalette.accent,
-                                                        fontSize = 10.sp,
+                                                        fontSize = 12.sp,
                                                         fontWeight = FontWeight.ExtraBold,
                                                         fontFamily = JetBrainsMonoFontFamily,
                                                         letterSpacing = 0.8.sp
@@ -905,7 +905,7 @@ fun IptvLiveEpgOverlay(
                                                             Text(
                                                                 text = nowProg.category,
                                                                 color = PlayerPalette.textSecondary,
-                                                                fontSize = 10.sp,
+                                                                fontSize = 12.sp,
                                                                 fontFamily = PlusJakartaFontFamily,
                                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                                 maxLines = 1,
@@ -923,7 +923,7 @@ fun IptvLiveEpgOverlay(
                                                         Text(
                                                             text = IptvZapperLogic.formatRemainingTime(nowProg.endTimeMs, nowMs),
                                                             color = PlayerPalette.accent,
-                                                            fontSize = 10.sp,
+                                                            fontSize = 12.sp,
                                                             fontWeight = FontWeight.Bold,
                                                             fontFamily = JetBrainsMonoFontFamily,
                                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -936,7 +936,7 @@ fun IptvLiveEpgOverlay(
                                                 Text(
                                                     text = nowProg.title,
                                                     color = PlayerPalette.textPrimary,
-                                                    fontSize = 17.sp,
+                                                    fontSize = 18.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     fontFamily = OutfitFontFamily
                                                 )
@@ -969,7 +969,7 @@ fun IptvLiveEpgOverlay(
                                                         text = nowProg.description,
                                                         color = PlayerPalette.textSecondary,
                                                         fontSize = 12.sp,
-                                                        lineHeight = 18.sp,
+                                                        lineHeight = 20.sp,
                                                         fontFamily = PlusJakartaFontFamily,
                                                         maxLines = 4,
                                                         overflow = TextOverflow.Ellipsis
@@ -1021,7 +1021,7 @@ fun IptvLiveEpgOverlay(
                                                         Text(
                                                             text = "UP NEXT",
                                                             color = PlayerPalette.secondaryAccent,
-                                                            fontSize = 10.sp,
+                                                            fontSize = 12.sp,
                                                             fontWeight = FontWeight.ExtraBold,
                                                             fontFamily = JetBrainsMonoFontFamily,
                                                             letterSpacing = 0.7.sp
@@ -1032,7 +1032,7 @@ fun IptvLiveEpgOverlay(
                                                                 endMs = nextProg.endTimeMs
                                                             ),
                                                             color = PlayerPalette.textSecondary,
-                                                            fontSize = 11.sp,
+                                                            fontSize = 12.sp,
                                                             fontFamily = JetBrainsMonoFontFamily
                                                         )
                                                     }
@@ -1050,7 +1050,7 @@ fun IptvLiveEpgOverlay(
                                                             text = nextProg.description,
                                                             color = PlayerPalette.textSecondary,
                                                             fontSize = 12.sp,
-                                                            lineHeight = 17.sp,
+                                                            lineHeight = 20.sp,
                                                             fontFamily = PlusJakartaFontFamily,
                                                             maxLines = 2,
                                                             overflow = TextOverflow.Ellipsis
@@ -1067,7 +1067,7 @@ fun IptvLiveEpgOverlay(
                                             Text(
                                                 text = "LATER TODAY",
                                                 color = PlayerPalette.textMuted,
-                                                fontSize = 10.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 fontFamily = JetBrainsMonoFontFamily,
                                                 letterSpacing = 0.8.sp,
@@ -1091,7 +1091,7 @@ fun IptvLiveEpgOverlay(
                                                         Text(
                                                             text = IptvZapperLogic.formatEpgTime(prog.startTimeMs),
                                                             color = PlayerPalette.accent,
-                                                            fontSize = 10.sp,
+                                                            fontSize = 12.sp,
                                                             fontWeight = FontWeight.Bold,
                                                             fontFamily = JetBrainsMonoFontFamily,
                                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
@@ -1110,7 +1110,7 @@ fun IptvLiveEpgOverlay(
                                                     Text(
                                                         text = IptvZapperLogic.formatEpgTime(prog.endTimeMs),
                                                         color = PlayerPalette.textMuted,
-                                                        fontSize = 10.sp,
+                                                        fontSize = 12.sp,
                                                         fontFamily = JetBrainsMonoFontFamily,
                                                         maxLines = 1
                                                     )
@@ -1152,7 +1152,7 @@ fun IptvLiveEpgOverlay(
                                     Text(
                                         text = "Browse All Channels (${sessionState.totalChannels})",
                                         color = PlayerPalette.accent,
-                                        fontSize = 13.sp,
+                                        fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = OutfitFontFamily
                                     )
@@ -1201,7 +1201,7 @@ internal fun LiveIndicatorBadge(
             Text(
                 text = "LIVE",
                 color = PlayerPalette.danger,
-                fontSize = 9.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold,
                 fontFamily = JetBrainsMonoFontFamily,
                 letterSpacing = 0.5.sp

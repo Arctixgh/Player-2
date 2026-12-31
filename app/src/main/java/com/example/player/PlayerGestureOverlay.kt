@@ -600,8 +600,8 @@ fun PlayerGestureOverlay(
                         Text(
                             text = "Swipe ↑↓\nBrightness",
                             color = PlayerPalette.textPrimary,
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = OutfitFontFamily,
                             textAlign = TextAlign.Center
@@ -646,8 +646,8 @@ fun PlayerGestureOverlay(
                         Text(
                             text = "Swipe ↑↓\nVolume",
                             color = PlayerPalette.textPrimary,
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = OutfitFontFamily,
                             textAlign = TextAlign.Center
@@ -699,7 +699,7 @@ fun PlayerGestureOverlay(
                                 else -> "Swipe Seek • Double-Tap ±${seekStepSec}s"
                             },
                             color = PlayerPalette.textPrimary,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = OutfitFontFamily,
                             maxLines = 1
@@ -1886,14 +1886,14 @@ fun PlayerGestureOverlay(
                             text = hudText,
                             color = PlayerPalette.accent,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp,
+                            fontSize = 18.sp,
                             fontFamily = JetBrainsMonoFontFamily
                         )
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = hudSubText,
                             color = PlayerPalette.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = JetBrainsMonoFontFamily
                         )
                         Spacer(modifier = Modifier.height(10.dp))
@@ -1985,7 +1985,7 @@ fun PlayerGestureOverlay(
                         text = hudText,
                         color = PlayerPalette.textPrimary,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         fontFamily = OutfitFontFamily
                     )
                     if (hudSubText.isNotBlank()) {
@@ -2054,7 +2054,7 @@ fun PlayerGestureOverlay(
                             Text(
                                 text = hudSubText,
                                 color = PlayerPalette.textSecondary,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontFamily = OutfitFontFamily
                             )
                         }
@@ -2237,7 +2237,7 @@ private fun PrismVerticalMeter(
             Text(
                 text = valueText,
                 color = if (isBoosted || subBadge == "NIGHT") boostColor else PlayerPalette.textPrimary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = JetBrainsMonoFontFamily,
                 maxLines = 1
@@ -2246,7 +2246,7 @@ private fun PrismVerticalMeter(
                 Text(
                     text = subBadge,
                     color = boostColor,
-                    fontSize = 8.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = JetBrainsMonoFontFamily,
                     maxLines = 1
@@ -2514,7 +2514,7 @@ private fun EdgeVerticalSliderRail(
                     Text(
                         text = valueLabel,
                         color = if (isBoosted || subBadge == "NIGHT") boostColor else PlayerPalette.textPrimary,
-                        fontSize = 9.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = JetBrainsMonoFontFamily,
                         maxLines = 1
@@ -2561,7 +2561,7 @@ private fun EdgeSliderFloatingReadout(
             Text(
                 text = valueLabel,
                 color = tint,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = JetBrainsMonoFontFamily,
                 maxLines = 1
@@ -2570,7 +2570,7 @@ private fun EdgeSliderFloatingReadout(
                 Text(
                     text = subBadge,
                     color = tint,
-                    fontSize = 8.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = JetBrainsMonoFontFamily,
                     maxLines = 1
@@ -2653,7 +2653,7 @@ private fun DoubleTapSeekRipple(
                 text = text,
                 color = PlayerPalette.textPrimary,
                 fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontFamily = OutfitFontFamily,
                 textAlign = TextAlign.Center
             )

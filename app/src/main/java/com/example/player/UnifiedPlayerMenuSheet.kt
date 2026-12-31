@@ -480,7 +480,7 @@ private fun UnifiedAudioTabContent(
                         Text(
                             text = "Sync ${audioDelayMs}ms",
                             color = PlayerPalette.accent,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = JetBrainsMonoFontFamily,
                             maxLines = 1
@@ -511,7 +511,7 @@ private fun UnifiedAudioTabContent(
                         Text(
                             text = "Audio Booster",
                             color = PlayerPalette.textPrimary,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = OutfitFontFamily,
                             maxLines = 1,
@@ -604,7 +604,7 @@ private fun UnifiedAudioTabContent(
                         Text(
                             text = "10-Band Audio Equalizer",
                             color = PlayerPalette.textPrimary,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = OutfitFontFamily,
                             maxLines = 1,
@@ -617,7 +617,7 @@ private fun UnifiedAudioTabContent(
                                 "Off • Tap to tune 10 bands, presets & Bass Boost"
                             },
                             color = if (equalizer.enabled) PlayerPalette.accent else PlayerPalette.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = PlusJakartaFontFamily,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -640,7 +640,7 @@ private fun UnifiedAudioTabContent(
                     Text(
                         text = "Single default audio track detected.",
                         color = PlayerPalette.textSecondary,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontFamily = PlusJakartaFontFamily
                     )
                 }
@@ -870,7 +870,7 @@ private fun UnifiedSubtitlesTabContent(
                         Text(
                             text = if (isPendingFontApply) "Preview: ${previewOpt.label}" else "Active: ${previewOpt.label}",
                             color = if (isPendingFontApply) PlayerPalette.warning else PlayerPalette.accent,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = PlusJakartaFontFamily
                         )
                     }

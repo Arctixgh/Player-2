@@ -165,7 +165,7 @@ fun UpNextQueueDrawer(
                     Text(
                         text = queueState.sourceLabel.ifBlank { queueState.sourceType.label },
                         color = PlayerPalette.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         fontFamily = JetBrainsMonoFontFamily,
                         maxLines = 1,
@@ -283,7 +283,7 @@ fun UpNextQueueDrawer(
                                 Text(
                                     text = if (queueState.isLiveChannelQueue) "LIVE" else if (displayDur > 0L) formatDuration(displayDur) else "STREAM",
                                     color = PlayerPalette.textPrimary,
-                                    fontSize = 9.sp,
+                                    fontSize = 12.sp,
                                     fontFamily = JetBrainsMonoFontFamily
                                 )
                             }
@@ -306,7 +306,7 @@ fun UpNextQueueDrawer(
                                 Text(
                                     text = "NOW PLAYING • #${queueState.currentIndex + 1}",
                                     color = PlayerPalette.accent,
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = JetBrainsMonoFontFamily
                                 )
@@ -324,7 +324,7 @@ fun UpNextQueueDrawer(
                                 Text(
                                     text = "${formatDuration(currentPositionMs)} / ${formatDuration(displayDur)}",
                                     color = PlayerPalette.textSecondary,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontFamily = JetBrainsMonoFontFamily
                                 )
                             }
@@ -360,7 +360,7 @@ fun UpNextQueueDrawer(
                         Text(
                             text = if (queueState.isLiveChannelQueue) "No Upcoming Channels" else "Nothing Up Next",
                             color = PlayerPalette.textPrimary,
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = OutfitFontFamily
                         )
@@ -530,7 +530,7 @@ fun UpNextQueueDrawer(
                                         Text(
                                             text = item.title,
                                             color = PlayerPalette.textPrimary,
-                                            fontSize = 13.sp,
+                                            fontSize = 14.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             fontFamily = OutfitFontFamily,
                                             maxLines = 1,
@@ -543,7 +543,7 @@ fun UpNextQueueDrawer(
                                             Text(
                                                 text = "#${absoluteIndex + 1}",
                                                 color = PlayerPalette.accent,
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 fontFamily = JetBrainsMonoFontFamily
                                             )
@@ -556,7 +556,7 @@ fun UpNextQueueDrawer(
                                             Text(
                                                 text = "• $durLabel",
                                                 color = PlayerPalette.textSecondary,
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 fontFamily = JetBrainsMonoFontFamily,
                                                 maxLines = 1
                                             )
@@ -670,7 +670,7 @@ private fun AddVideosToQueueSheet(
                         Text(
                             text = "No local videos or audio files found on this device.",
                             color = PlayerPalette.textSecondary,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             fontFamily = PlusJakartaFontFamily,
                             modifier = Modifier.padding(vertical = 18.dp)
                         )
@@ -711,7 +711,7 @@ private fun AddVideosToQueueSheet(
                             Text(
                                 text = "No saved playlists yet.",
                                 color = PlayerPalette.textSecondary,
-                                fontSize = 13.sp,
+                                fontSize = 14.sp,
                                 fontFamily = PlusJakartaFontFamily,
                                 modifier = Modifier.padding(vertical = 18.dp)
                             )
@@ -817,7 +817,7 @@ private fun AddVideosToQueueSheet(
                             Text(
                                 text = "No local videos found in this playlist.",
                                 color = PlayerPalette.textSecondary,
-                                fontSize = 13.sp,
+                                fontSize = 14.sp,
                                 fontFamily = PlusJakartaFontFamily,
                                 modifier = Modifier.padding(vertical = 18.dp)
                             )
@@ -935,7 +935,7 @@ private fun PickerMediaRow(
                 Text(
                     text = title,
                     color = PlayerPalette.textPrimary,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = OutfitFontFamily,
                     maxLines = 1,
@@ -944,7 +944,7 @@ private fun PickerMediaRow(
                 Text(
                     text = subtitle,
                     color = PlayerPalette.textSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontFamily = JetBrainsMonoFontFamily,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -955,7 +955,7 @@ private fun PickerMediaRow(
                     Text(
                         text = "In Queue",
                         color = PlayerPalette.textMuted,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontFamily = JetBrainsMonoFontFamily
                     )
                 }
@@ -1037,7 +1037,7 @@ fun AutoPlayCountdownOverlay(
                         Text(
                             text = "UP NEXT",
                             color = PlayerPalette.accent,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = JetBrainsMonoFontFamily
                         )

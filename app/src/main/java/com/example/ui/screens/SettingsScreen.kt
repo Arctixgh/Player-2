@@ -937,7 +937,7 @@ fun SettingsScreen(
                             Text(
                                 text = "Search Results (${filteredSettings.size})",
                                 color = colors.textMuted,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 letterSpacing = 0.8.sp,
@@ -1529,7 +1529,7 @@ internal fun SettingsGroup(
         Text(
             text = title.uppercase(),
             color = colors.textMuted,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = JetBrainsMonoFontFamily,
             letterSpacing = 0.8.sp,

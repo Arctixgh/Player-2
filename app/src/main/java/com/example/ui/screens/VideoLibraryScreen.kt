@@ -528,7 +528,7 @@ fun VideoLibraryScreen(
                         Text(
                             text = if (selectedFolder != "All Folders") selectedFolder else "Library",
                             color = colors.textPrimary,
-                            fontSize = 16.sp,
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = OutfitFontFamily,
                             maxLines = 1,
@@ -537,7 +537,7 @@ fun VideoLibraryScreen(
                         Text(
                             text = librarySubtitle,
                             color = colors.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1266,7 +1266,7 @@ fun VideoLibraryScreen(
                                                                     text = item.title,
                                                                     color = colors.textPrimary,
                                                                     fontFamily = OutfitFontFamily,
-                                                                    fontSize = 17.sp,
+                                                                    fontSize = 18.sp,
                                                                     fontWeight = FontWeight.Bold,
                                                                     maxLines = 2,
                                                                     overflow = TextOverflow.Ellipsis
@@ -1367,7 +1367,7 @@ fun VideoLibraryScreen(
                                                     color = colors.textPrimary,
                                                     fontFamily = OutfitFontFamily,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 15.sp
+                                                    fontSize = 14.sp
                                                 )
                                                 PrismBadge(
                                                     text = "${group.items.size}",
@@ -1679,7 +1679,7 @@ private fun LibraryActiveFolderBanner(
                 Text(
                     text = "$itemCount item${if (itemCount == 1) "" else "s"}",
                     color = colors.textSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontFamily = JetBrainsMonoFontFamily
                 )
             }

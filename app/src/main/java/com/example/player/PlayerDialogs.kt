@@ -142,7 +142,7 @@ fun AudioTrackSheet(
                             Text(
                                 text = "Sync ${audioDelayMs}ms",
                                 color = PlayerPalette.accent,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 maxLines = 1
@@ -174,7 +174,7 @@ fun AudioTrackSheet(
                             Text(
                                 text = "Audio Booster",
                                 color = PlayerPalette.textPrimary,
-                                fontSize = 13.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 fontFamily = OutfitFontFamily,
                                 maxLines = 1,
@@ -267,7 +267,7 @@ fun AudioTrackSheet(
                             Text(
                                 text = "10-Band Audio Equalizer",
                                 color = PlayerPalette.textPrimary,
-                                fontSize = 13.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 fontFamily = OutfitFontFamily,
                                 maxLines = 1,
@@ -280,7 +280,7 @@ fun AudioTrackSheet(
                                     "Off • Tap to tune 10 bands, presets & Bass Boost"
                                 },
                                 color = if (equalizer.enabled) PlayerPalette.accent else PlayerPalette.textSecondary,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontFamily = PlusJakartaFontFamily,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -303,7 +303,7 @@ fun AudioTrackSheet(
                         Text(
                             text = "Single default audio track detected.",
                             color = PlayerPalette.textSecondary,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             fontFamily = PlusJakartaFontFamily
                         )
                     }
@@ -541,7 +541,7 @@ fun SubtitleSheet(
                             Text(
                                 text = if (isPendingFontApply) "Preview: ${previewOpt.label}" else "Active: ${previewOpt.label}",
                                 color = if (isPendingFontApply) PlayerPalette.warning else PlayerPalette.accent,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -729,7 +729,7 @@ fun QualitySheet(
                     Text(
                         text = streamBufferMode.description,
                         color = PlayerPalette.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         lineHeight = 16.sp,
                         fontFamily = PlusJakartaFontFamily
                     )
@@ -833,7 +833,7 @@ fun SpeedSheet(
                     Text(
                         text = "Press & hold anywhere on screen for instant fast playback (works in Lock mode too).",
                         color = PlayerPalette.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         lineHeight = 16.sp,
                         fontFamily = PlusJakartaFontFamily
                     )
@@ -1583,7 +1583,7 @@ fun PlayerOptionsSheet(
                                     Text(
                                         text = state.uri,
                                         color = PlayerPalette.textSecondary,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontFamily = JetBrainsMonoFontFamily,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -1640,7 +1640,7 @@ fun PlayerOptionsSheet(
                                 Text(
                                     text = "Learn what every button, gesture & tool does",
                                     color = PlayerPalette.textSecondary,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontFamily = PlusJakartaFontFamily,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -1781,7 +1781,7 @@ internal fun PlayerSheetSectionLabel(text: String) {
     Text(
         text = text.uppercase(),
         color = PlayerPalette.textMuted,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
         fontFamily = JetBrainsMonoFontFamily,
         letterSpacing = 0.7.sp
@@ -1846,7 +1846,7 @@ internal fun PlayerTrackRow(
                 Text(
                     text = subtitle,
                     color = PlayerPalette.textSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontFamily = JetBrainsMonoFontFamily,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1941,7 +1941,7 @@ internal fun PlayerStepButton(label: String, onClick: () -> Unit) {
             Text(
                 text = label,
                 color = PlayerPalette.textPrimary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = JetBrainsMonoFontFamily,
                 maxLines = 1

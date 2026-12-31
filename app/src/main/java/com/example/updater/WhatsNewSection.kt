@@ -866,8 +866,8 @@ internal fun WhatsNewRecentUpdatesCard(
                     Text(
                         text = catalogState.errorMessage,
                         color = colors.textSecondary,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
                         fontFamily = PlusJakartaFontFamily,
                         modifier = Modifier.weight(1f)
                     )
@@ -1005,7 +1005,7 @@ private fun RecentUpdateAccordionRow(
                             Text(
                                 text = "v${entry.version}",
                                 color = colors.textPrimary,
-                                fontSize = 13.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = JetBrainsMonoFontFamily
                             )
@@ -1019,7 +1019,7 @@ private fun RecentUpdateAccordionRow(
                             Text(
                                 text = entry.formattedDate,
                                 color = colors.textMuted,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontFamily = JetBrainsMonoFontFamily
                             )
                         }
@@ -1027,7 +1027,7 @@ private fun RecentUpdateAccordionRow(
                     Text(
                         text = entry.title,
                         color = colors.textPrimary,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = OutfitFontFamily,
                         maxLines = 1,
@@ -1037,7 +1037,7 @@ private fun RecentUpdateAccordionRow(
                         Text(
                             text = entry.summary,
                             color = colors.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             fontFamily = PlusJakartaFontFamily
@@ -1085,7 +1085,7 @@ private fun RecentUpdateAccordionRow(
                                     text = bullet,
                                     color = colors.textSecondary,
                                     fontSize = 12.sp,
-                                    lineHeight = 17.sp,
+                                    lineHeight = 20.sp,
                                     fontFamily = PlusJakartaFontFamily
                                 )
                             }
@@ -1276,7 +1276,7 @@ internal fun WhatsNewDialog(
                                     Text(
                                         text = entry.formattedDate,
                                         color = colors.textMuted,
-                                        fontSize = 10.sp,
+                                        fontSize = 12.sp,
                                         fontFamily = JetBrainsMonoFontFamily
                                     )
                                 }

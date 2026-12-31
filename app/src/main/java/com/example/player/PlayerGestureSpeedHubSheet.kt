@@ -185,7 +185,7 @@ fun PlayerGestureSpeedHubSheet(
                             Text(
                                 text = "Swipe Sensitivity",
                                 color = PlayerPalette.textPrimary,
-                                fontSize = 13.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
                                 fontFamily = OutfitFontFamily
                             )
@@ -279,14 +279,14 @@ private fun PlayerGestureToggleRow(
                 Text(
                     text = title,
                     color = PlayerPalette.textPrimary,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = OutfitFontFamily
                 )
                 Text(
                     text = subtitle,
                     color = PlayerPalette.textSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontFamily = PlusJakartaFontFamily
                 )
             }

@@ -382,7 +382,7 @@ internal fun MiniAudioPlayerBar(
                                 Text(
                                     text = timeLine,
                                     color = colors.textSecondary,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -538,7 +538,7 @@ internal fun MiniAudioPlayerBar(
                                     Text(
                                         text = "Open",
                                         color = colors.accent,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         fontFamily = JetBrainsMonoFontFamily,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -603,7 +603,7 @@ private fun MiniAudioMetaChip(
         Text(
             text = label,
             color = if (accent) colors.accent else colors.textSecondary,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = JetBrainsMonoFontFamily,
             maxLines = 1,

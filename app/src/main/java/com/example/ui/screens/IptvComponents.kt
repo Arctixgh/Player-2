@@ -293,7 +293,7 @@ internal fun IptvChannelListItem(
                             Text(
                                 text = String.format("%02d", channelNumber),
                                 color = colors.textSecondary,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.Bold
                             )
@@ -369,7 +369,7 @@ internal fun IptvChannelListItem(
                             Text(
                                 text = "From: $sourcePlaylistName",
                                 color = colors.danger,
-                                fontSize = 10.5.sp,
+                                fontSize = 12.sp,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -401,7 +401,7 @@ internal fun IptvChannelListItem(
                             Text(
                                 text = "${formatEpgTime(liveProgram.startTimeMs)}–${formatEpgTime(liveProgram.endTimeMs)}",
                                 color = colors.textMuted,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontFamily = JetBrainsMonoFontFamily
                             )
                         }
@@ -564,7 +564,7 @@ internal fun IptvChannelGridCard(
                             Text(
                                 text = String.format("#%02d", channelNumber),
                                 color = colors.textSecondary,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.Bold
                             )
@@ -580,7 +580,7 @@ internal fun IptvChannelGridCard(
                             Text(
                                 text = qualityBadge,
                                 color = colors.onAccent,
-                                fontSize = 9.sp,
+                                fontSize = 12.sp,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.Bold
                             )
@@ -659,7 +659,7 @@ internal fun IptvChannelGridCard(
                         Text(
                             text = "From: $sourcePlaylistName",
                             color = colors.danger,
-                            fontSize = 9.sp,
+                            fontSize = 12.sp,
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -1215,7 +1215,7 @@ internal fun IptvPlaylistCompactCard(
                 Text(
                     text = UriSanitizer.sanitizeUrl(playlist.sourceUri),
                     color = colors.textMuted,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontFamily = JetBrainsMonoFontFamily,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1226,7 +1226,7 @@ internal fun IptvPlaylistCompactCard(
                     Text(
                         text = formatIptvTimestamp(playlist.lastRefreshedAt),
                         color = colors.textSecondary,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontFamily = JetBrainsMonoFontFamily
                     )
                 }
@@ -1545,7 +1545,7 @@ internal fun IptvGuideChannelRow(
                         Text(
                             text = "${formatEpgTime(live.startTimeMs)} – ${formatEpgTime(live.endTimeMs)}",
                             color = colors.accent,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold
                         )
@@ -1588,7 +1588,7 @@ internal fun IptvGuideChannelRow(
                         Text(
                             text = "UP NEXT",
                             color = colors.textMuted,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold
                         )
@@ -1604,7 +1604,7 @@ internal fun IptvGuideChannelRow(
                     Text(
                         text = formatEpgTime(upcoming.startTimeMs),
                         color = colors.textMuted,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontFamily = JetBrainsMonoFontFamily
                     )
                 }
@@ -1674,7 +1674,7 @@ internal fun IptvCategoryHeading(
             Text(
                 text = "$count CH",
                 color = colors.accent,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold
             )

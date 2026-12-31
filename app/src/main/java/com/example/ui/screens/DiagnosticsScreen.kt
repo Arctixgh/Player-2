@@ -297,7 +297,7 @@ fun DiagnosticsScreen(
             Text(
                 text = "${AppLogger.formatTimestamp(entry.timestampMs)} • ${entry.component}",
                 color = colors.textSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = JetBrainsMonoFontFamily
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -321,7 +321,7 @@ fun DiagnosticsScreen(
                             if (entry.positionMs >= 0L) append("Pos: ${entry.positionMs}ms  Buf: ${entry.bufferedMs}ms")
                         },
                         color = colors.success,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontFamily = JetBrainsMonoFontFamily
                     )
                 }
@@ -336,7 +336,7 @@ fun DiagnosticsScreen(
                         Text(
                             text = entry.details,
                             color = colors.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = JetBrainsMonoFontFamily
                         )
                     }
@@ -362,7 +362,7 @@ fun DiagnosticsScreen(
             Text(
                 text = "${AppLogger.formatTimestamp(report.timestampMs)} • ${report.appVersion} (${report.buildNumber})",
                 color = colors.textSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = JetBrainsMonoFontFamily
             )
             Spacer(modifier = Modifier.height(10.dp))
@@ -386,7 +386,7 @@ fun DiagnosticsScreen(
                         "State: ${report.lastPlaybackState}" +
                         if (!report.lastPlaybackError.isNullOrBlank()) "\nLast Error: ${report.lastPlaybackError}" else "",
                     color = colors.success,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontFamily = JetBrainsMonoFontFamily
                 )
                 Box(
@@ -399,7 +399,7 @@ fun DiagnosticsScreen(
                     Text(
                         text = report.stackTrace,
                         color = colors.textSecondary,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontFamily = JetBrainsMonoFontFamily
                     )
                 }
@@ -499,7 +499,7 @@ private fun DiagnosticLogCard(
                     Text(
                         text = "${entry.category.label} • ${entry.component}",
                         color = colors.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = OutfitFontFamily
                     )
@@ -507,7 +507,7 @@ private fun DiagnosticLogCard(
                 Text(
                     text = AppLogger.formatTimestamp(entry.timestampMs).substringAfter(" "),
                     color = colors.textMuted,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontFamily = JetBrainsMonoFontFamily
                 )
             }
@@ -528,7 +528,7 @@ private fun DiagnosticLogCard(
                 Text(
                     text = meta,
                     color = colors.textSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontFamily = JetBrainsMonoFontFamily,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -575,7 +575,7 @@ private fun CrashReportCard(
                 Text(
                     text = AppLogger.formatTimestamp(report.timestampMs),
                     color = colors.textMuted,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontFamily = JetBrainsMonoFontFamily
                 )
             }
@@ -589,7 +589,7 @@ private fun CrashReportCard(
             Text(
                 text = "${report.streamingProtocol} • ${report.playbackConfig}",
                 color = colors.success,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = JetBrainsMonoFontFamily
             )
         }

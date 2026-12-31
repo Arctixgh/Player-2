@@ -553,7 +553,7 @@ fun PipSubtitleSettingsScreen(
                         Text(
                             text = if (isPendingPipFontApply) "PiP PREVIEW (${previewFontOpt.label})" else "PiP WINDOW",
                             color = colors.textMuted,
-                            fontSize = 9.sp,
+                            fontSize = 12.sp,
                             fontFamily = JetBrainsMonoFontFamily,
                             modifier = Modifier
                                 .align(Alignment.TopStart)
@@ -794,7 +794,7 @@ private fun SubtitleSectionCard(
         Text(
             text = title.uppercase(),
             color = colors.textMuted,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = JetBrainsMonoFontFamily,
             letterSpacing = 0.8.sp,
@@ -915,7 +915,7 @@ private fun SubtitleFontPickerTile(
                 Text(
                     text = fontOption.category,
                     color = colors.textMuted,
-                    fontSize = 9.sp,
+                    fontSize = 12.sp,
                     fontFamily = JetBrainsMonoFontFamily,
                     maxLines = 1
                 )

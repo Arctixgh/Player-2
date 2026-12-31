@@ -601,7 +601,7 @@ fun PlaylistsScreen(
                                             text = bookmark.url,
                                             color = colors.textSecondary,
                                             fontFamily = JetBrainsMonoFontFamily,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -832,7 +832,7 @@ private fun PlaylistDetailView(
                                     Text(
                                         text = formatDuration(item.durationMs),
                                         color = colors.textSecondary,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontFamily = JetBrainsMonoFontFamily
                                     )
                                 }
@@ -907,7 +907,7 @@ private fun PlaylistDetailView(
                                     Text(
                                         text = if (media.isStream) "${media.format} Stream" else media.folderName?.takeIf { it.isNotBlank() } ?: media.format,
                                         color = colors.textSecondary,
-                                        fontSize = 11.sp
+                                        fontSize = 12.sp
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))

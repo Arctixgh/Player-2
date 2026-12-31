@@ -607,7 +607,7 @@ fun InAppFloatingPipWindow(
                     Text(
                         text = seekFeedbackLabel.orEmpty(),
                         color = Color.Black,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = JetBrainsMonoFontFamily
                     )
@@ -785,7 +785,7 @@ fun InAppFloatingPipWindow(
                                 text = state.title.ifBlank { "Playing" },
                                 color = PlayerPalette.textPrimary,
                                 fontSize = if (isCompactWindow) 10.sp else 11.5.sp,
-                                lineHeight = 13.sp,
+                                lineHeight = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 fontFamily = OutfitFontFamily,
                                 maxLines = 1,
@@ -818,7 +818,7 @@ fun InAppFloatingPipWindow(
                                     text = timeText,
                                     color = if (state.isLiveStream) PlayerPalette.accent else PlayerPalette.textSecondary,
                                     fontSize = if (isCompactWindow) 9.sp else 10.sp,
-                                    lineHeight = 12.sp,
+                                    lineHeight = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     maxLines = 1,

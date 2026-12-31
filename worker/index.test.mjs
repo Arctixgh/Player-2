@@ -91,7 +91,7 @@ test("stripNoAutoParam removes only no_auto and preserves other params verbatim"
   assert.equal(stripNoAutoParam(""), "");
 });
 
-test("GET / renders polished landing page with APK download link", async () => {
+test("GET / renders polished landing page with APK download link and FAQ section", async () => {
   const res = await handleRequest(makeRequest("/"), createMockAssetsEnv());
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-type"), /^text\/html; charset=utf-8/i);
@@ -101,6 +101,13 @@ test("GET / renders polished landing page with APK download link", async () => {
   assert.ok(html.includes(RELEASES_LATEST_URL));
   assert.ok(html.includes("Download Latest APK"));
   assert.ok(html.includes("/prismplay/open"));
+  assert.ok(html.includes('id="faq"'), "Landing page must include FAQ section");
+  assert.ok(html.includes("Frequently Asked Questions"), "Landing page must display FAQ title");
+  assert.ok(html.includes("How do I install the PrismPlay APK on Android?"), "FAQ must cover APK installation");
+  assert.ok(html.includes("Why does Android warn that the file &quot;might be harmful&quot;?"), "FAQ must explain Play Protect / unknown app notice");
+  assert.ok(html.includes("How do PrismPlay deep links and App Links work?"), "FAQ must cover deep link usage");
+  assert.ok(html.includes("Why does a deep link open in my browser instead of the app?"), "FAQ must explain Android 12+ Open by default setup");
+  assert.ok(html.includes('href="/#faq">FAQ</a>'), "Footer must link to FAQ");
 });
 
 test("GET /open, /PrismPlay/open, and /prismplay/open return direct HTTP 200 landing pages (no 307 redirect)", async () => {

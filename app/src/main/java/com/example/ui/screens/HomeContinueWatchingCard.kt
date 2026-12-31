@@ -219,15 +219,17 @@ internal fun ResumeLastHeroCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("home_resume_last_card"),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         containerColor = colors.surfaceElevated,
-        borderColor = if (isMissing) colors.danger.copy(alpha = 0.45f) else colors.accent.copy(alpha = 0.36f),
+        borderColor = if (isMissing) colors.danger.copy(alpha = 0.45f) else colors.accent.copy(alpha = 0.40f),
+        glassTier = com.example.ui.components.PrismGlassTier.ELEVATED,
+        ambientGlowColor = if (isMissing) colors.danger else colors.accent,
         onClick = onResume
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             val isLandscapeOrWide = maxWidth >= 500.dp
 
@@ -285,7 +287,7 @@ internal fun ResumeLastHeroCard(
                                 Text(
                                     text = metrics.inlineSummary,
                                     color = colors.textSecondary,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 12.sp,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -295,7 +297,7 @@ internal fun ResumeLastHeroCard(
                                     Text(
                                         text = metrics.relativeTime,
                                         color = colors.textMuted,
-                                        fontSize = 10.5.sp,
+                                        fontSize = 12.sp,
                                         fontFamily = PlusJakartaFontFamily,
                                         maxLines = 1,
                                         modifier = Modifier.padding(start = 8.dp)
@@ -420,7 +422,7 @@ internal fun ResumeLastHeroCard(
                                 Text(
                                     text = metrics.formatHint,
                                     color = if (entry.isStream) colors.secondaryAccent else colors.success,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     maxLines = 1
@@ -429,7 +431,7 @@ internal fun ResumeLastHeroCard(
                                     Text(
                                         text = "· ${metrics.relativeTime}",
                                         color = colors.textMuted,
-                                        fontSize = 10.5.sp,
+                                        fontSize = 12.sp,
                                         fontFamily = PlusJakartaFontFamily,
                                         maxLines = 1
                                     )
@@ -454,7 +456,7 @@ internal fun ResumeLastHeroCard(
                             Text(
                                 text = metrics.inlineSummary,
                                 color = colors.textSecondary,
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 maxLines = 1,
@@ -562,7 +564,8 @@ internal fun ContinueWatchingQueueCard(
             .width(248.dp)
             .testTag("home_cw_card_$index"),
         shape = RoundedCornerShape(16.dp),
-        borderColor = if (isMissing) colors.danger.copy(alpha = 0.38f) else colors.borderSubtle,
+        borderColor = if (isMissing) colors.danger.copy(alpha = 0.40f) else colors.borderSubtle,
+        ambientGlowColor = if (isMissing) colors.danger else colors.accent.copy(alpha = 0.55f),
         onClick = onResume
     ) {
         Box(
@@ -620,7 +623,7 @@ internal fun ContinueWatchingQueueCard(
                 Text(
                     text = topBadge.first,
                     color = topBadge.second,
-                    fontSize = 9.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = JetBrainsMonoFontFamily,
                     maxLines = 1
@@ -638,7 +641,7 @@ internal fun ContinueWatchingQueueCard(
                     Text(
                         text = metrics.relativeTime,
                         color = Color.White.copy(alpha = 0.9f),
-                        fontSize = 9.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         fontFamily = PlusJakartaFontFamily
                     )
@@ -656,7 +659,7 @@ internal fun ContinueWatchingQueueCard(
                     Text(
                         text = metrics.durationBadge,
                         color = Color.White,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = JetBrainsMonoFontFamily
                     )
@@ -709,7 +712,7 @@ internal fun ContinueWatchingQueueCard(
                     Text(
                         text = metrics.inlineSummary,
                         color = colors.textSecondary,
-                        fontSize = 10.5.sp,
+                        fontSize = 12.sp,
                         fontFamily = JetBrainsMonoFontFamily,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -730,7 +733,7 @@ internal fun ContinueWatchingQueueCard(
                     Text(
                         text = "${metrics.pausedAtLabel} / ${metrics.totalLabel} · ${metrics.progressPercent}% · ${metrics.formatHint}",
                         color = colors.textMuted,
-                        fontSize = 10.5.sp,
+                        fontSize = 12.sp,
                         fontFamily = JetBrainsMonoFontFamily,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -919,7 +922,7 @@ private fun ResumeThumbnailPoster(
                 Text(
                     text = durationBadge,
                     color = Color.White,
-                    fontSize = 9.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = JetBrainsMonoFontFamily
                 )
@@ -1039,7 +1042,7 @@ private fun ResumeDetailsStrip(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         color = colors.surfaceContainer.copy(alpha = 0.85f),
         border = BorderStroke(1.dp, colors.borderSubtle)
     ) {
@@ -1068,13 +1071,13 @@ private fun ResumeDetailStat(
         Text(
             text = label,
             color = colors.textMuted,
-            fontSize = 9.5.sp,
+            fontSize = 12.sp,
             fontFamily = PlusJakartaFontFamily
         )
         Text(
             text = value,
             color = colors.textPrimary,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = JetBrainsMonoFontFamily,
             maxLines = 1

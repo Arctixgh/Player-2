@@ -88,7 +88,7 @@ fun DeepLinkOverlayHost(
                         Text(
                             text = event.label,
                             color = colors.textPrimary,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = OutfitFontFamily
                         )
@@ -96,7 +96,7 @@ fun DeepLinkOverlayHost(
                             Text(
                                 text = target,
                                 color = colors.textMuted,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -139,7 +139,7 @@ fun DeepLinkOverlayHost(
                     Text(
                         text = feedbackBanner,
                         color = colors.textPrimary,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         fontFamily = PlusJakartaFontFamily,
                         maxLines = 2,
@@ -234,7 +234,7 @@ fun DeepLinkOverlayHost(
                         Text(
                             text = UriSanitizer.sanitizeUrl(first.uri),
                             color = colors.textMuted,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = JetBrainsMonoFontFamily,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -340,7 +340,7 @@ fun DeepLinkOverlayHost(
                         Text(
                             text = UriSanitizer.sanitizeUrl(event.uri),
                             color = colors.textMuted,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = JetBrainsMonoFontFamily,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -515,7 +515,7 @@ fun DeepLinkOverlayHost(
                         Text(
                             text = event.sanitizedTarget,
                             color = colors.textMuted,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = JetBrainsMonoFontFamily,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,

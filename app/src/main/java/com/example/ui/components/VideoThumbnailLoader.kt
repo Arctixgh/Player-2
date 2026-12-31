@@ -11,18 +11,24 @@ import android.provider.MediaStore
 import android.util.LruCache
 import android.util.Size
 import com.example.BuildConfig
-import com.example.streaming.StreamingHttpClientFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.net.URI
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 
 object VideoThumbnailLoader {
+    internal data class RetrieverVideoInfo(
+        val width: Int,
+        val height: Int,
+        val durationMs: Long,
+        val mimeType: String
+    )
+
     private val maxMemoryBytes = (Runtime.getRuntime().maxMemory() * 0.12).toInt().coerceIn(8 * 1024 * 1024, 32 * 1024 * 1024)
     private val cache = object : LruCache<String, Bitmap>(maxMemoryBytes) {
         override fun sizeOf(key: String, value: Bitmap): Int {
@@ -30,19 +36,20 @@ object VideoThumbnailLoader {
         }
     }
     private val failedTimestamps = ConcurrentHashMap<String, Long>()
-    private const val FAILURE_RETRY_COOLDOWN_MS = 12_000L
+    private val inFlightLoads = ConcurrentHashMap<String, Deferred<Bitmap?>>()
+    private const val FAILURE_RETRY_COOLDOWN_MS = 60_000L
+    private const val EOF_SAFETY_MARGIN_MS = 250L
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val thumbDispatcher = Dispatchers.IO.limitedParallelism(3)
+    private val loaderScope = CoroutineScope(SupervisorJob() + thumbDispatcher)
 
-    private val httpClient: OkHttpClient by lazy {
-        StreamingHttpClientFactory.baseClient.newBuilder()
-            .connectTimeout(4, TimeUnit.SECONDS)
-            .readTimeout(5, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .build()
-    }
+    private val unsupportedRemoteExtensions = arrayOf(
+        ".m3u8", ".mpd", ".m4s", ".mp4s", ".cmfv", ".ts", ".m2ts", ".mts",
+        ".mp3", ".aac", ".m4a", ".ogg", ".opus", ".flac", ".wav", ".wma"
+    )
+
+    private val unsupportedRemotePathSegments = arrayOf("/live/", "/hls/", "/dash/")
 
     fun getCached(uri: String, isAudio: Boolean): Bitmap? {
         if (uri.isBlank()) return null
@@ -59,6 +66,71 @@ object VideoThumbnailLoader {
             failedTimestamps.clear()
         } else {
             cache.trimToSize(maxMemoryBytes / 2)
+        }
+    }
+
+    /**
+     * Checks whether a remote URL is a playlist, live stream, fragmented segment, or audio file
+     * where MediaMetadataRetriever frame decoding routinely fails with NULL videoFrame pointers.
+     */
+    internal fun shouldSkipRemoteThumbnailExtraction(url: String): Boolean {
+        val clean = url.trim().lowercase(Locale.US).substringBefore('?').substringBefore('#')
+        if (clean.isEmpty()) return true
+        if (unsupportedRemoteExtensions.any { clean.endsWith(it) }) return true
+        if (unsupportedRemotePathSegments.any { clean.contains(it) }) return true
+        return false
+    }
+
+    /**
+     * Selects a single conservative frame timestamp guaranteed to stay within [0, durationMs - margin].
+     */
+    internal fun resolveSafeFrameTimeUs(durationMs: Long): Long {
+        if (durationMs <= 2_000L) return 0L
+        val targetMs = (durationMs / 4L).coerceIn(500L, 4_500L)
+        return clampFrameTimeUs(targetMs * 1_000L, durationMs)
+    }
+
+    /**
+     * Clamps any requested timestamp (in microseconds) to stay safely inside media duration.
+     */
+    internal fun clampFrameTimeUs(requestedTimeUs: Long, durationMs: Long): Long {
+        val nonNegative = requestedTimeUs.coerceAtLeast(0L)
+        if (durationMs <= 0L) return nonNegative
+        val maxSafeMs = (durationMs - EOF_SAFETY_MARGIN_MS).coerceAtLeast(0L)
+        return nonNegative.coerceAtMost(maxSafeMs * 1_000L)
+    }
+
+    /**
+     * Validates that the attached MediaMetadataRetriever actually exposes a decodable video track
+     * with positive dimensions before invoking native getFrameAtTime/getScaledFrameAtTime.
+     */
+    internal fun inspectVideoTrack(retriever: MediaMetadataRetriever): RetrieverVideoInfo? {
+        return try {
+            val hasVideoMeta = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)
+            if (hasVideoMeta.equals("no", ignoreCase = true)) return null
+
+            val mimeType = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE).orEmpty()
+            if (mimeType.startsWith("audio/", ignoreCase = true)) return null
+
+            val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+
+            val isConfirmedVideo = hasVideoMeta.equals("yes", ignoreCase = true) ||
+                mimeType.startsWith("video/", ignoreCase = true)
+
+            if (!isConfirmedVideo || width <= 0 || height <= 0) {
+                return null
+            }
+
+            RetrieverVideoInfo(
+                width = width,
+                height = height,
+                durationMs = durationMs.coerceAtLeast(0L),
+                mimeType = mimeType
+            )
+        } catch (_: Throwable) {
+            null
         }
     }
 
@@ -83,29 +155,42 @@ object VideoThumbnailLoader {
             uriString.startsWith("http://", ignoreCase = true) ||
             uriString.startsWith("https://", ignoreCase = true)
 
-        val result = withContext(thumbDispatcher) {
-            withTimeoutOrNull(if (isRemote) 4500L else 5500L) {
+        if (isRemote && (isAudio || shouldSkipRemoteThumbnailExtraction(uriString))) {
+            failedTimestamps[key] = System.currentTimeMillis()
+            return null
+        }
+
+        val appContext = context.applicationContext ?: context
+        val deferred = inFlightLoads.computeIfAbsent(key) {
+            loaderScope.async {
                 try {
-                    val bmp = when {
-                        isAudio && !isRemote -> extractLocalAudioArt(context, uriString, albumId)
-                        isAudio && isRemote -> null
-                        isRemote -> extractRemoteVideoFrame(uriString, headers)
-                        else -> extractLocalVideoFrame(context, uriString)
+                    val result = withTimeoutOrNull(if (isRemote) 4500L else 5500L) {
+                        try {
+                            val bmp = when {
+                                isAudio -> extractLocalAudioArt(appContext, uriString, albumId)
+                                isRemote -> extractRemoteVideoFrame(uriString, headers)
+                                else -> extractLocalVideoFrame(appContext, uriString)
+                            }
+                            bmp?.let { scaleDownIfNeeded(it, 480, 270) }
+                        } catch (_: Throwable) {
+                            null
+                        }
                     }
-                    bmp?.let { scaleDownIfNeeded(it, 480, 270) }
-                } catch (_: Throwable) {
-                    null
+
+                    if (result != null) {
+                        failedTimestamps.remove(key)
+                        cache.put(key, result)
+                    } else {
+                        failedTimestamps[key] = System.currentTimeMillis()
+                    }
+                    result
+                } finally {
+                    inFlightLoads.remove(key)
                 }
             }
         }
 
-        if (result != null) {
-            failedTimestamps.remove(key)
-            cache.put(key, result)
-        } else {
-            failedTimestamps[key] = System.currentTimeMillis()
-        }
-        return result
+        return deferred.await()
     }
 
     private fun extractLocalAudioArt(
@@ -125,7 +210,7 @@ object VideoThumbnailLoader {
             }
         }
 
-        // 2. Embedded picture via MediaMetadataRetriever (direct + ParcelFileDescriptor fallback)
+        // 2. Embedded picture via MediaMetadataRetriever (direct + fresh ParcelFileDescriptor fallback)
         extractEmbeddedAudioPicture(context, uriString, parsed)?.let { return it }
 
         // 3. Album Art URI lookup via MediaStore Album ID
@@ -163,46 +248,40 @@ object VideoThumbnailLoader {
         uriString: String,
         parsed: Uri
     ): Bitmap? {
-        val retriever = MediaMetadataRetriever()
-        try {
-            val attached = try {
-                when {
-                    parsed.scheme == "file" -> {
-                        retriever.setDataSource(parsed.path ?: uriString)
-                        true
-                    }
-                    uriString.startsWith("/") -> {
-                        retriever.setDataSource(uriString)
-                        true
-                    }
-                    else -> {
-                        retriever.setDataSource(context, parsed)
-                        true
-                    }
-                }
-            } catch (_: Throwable) {
-                false
-            }
-
-            if (!attached && parsed.scheme == "content") {
-                try {
-                    context.contentResolver.openFileDescriptor(parsed, "r")?.use { pfd ->
-                        retriever.setDataSource(pfd.fileDescriptor)
-                    }
-                } catch (_: Throwable) {
-                    return null
-                }
-            }
-
-            val bytes = retriever.embeddedPicture ?: return null
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        val primary = MediaMetadataRetriever()
+        val attachedPrimary = try {
+            setLocalDataSource(primary, context, uriString, parsed)
+            true
         } catch (_: Throwable) {
-            return null
-        } finally {
-            try {
-                retriever.release()
+            false
+        }
+
+        if (attachedPrimary) {
+            return try {
+                val bytes = primary.embeddedPicture ?: return null
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             } catch (_: Throwable) {
+                null
+            } finally {
+                safeRelease(primary)
             }
+        }
+
+        safeRelease(primary)
+        if (parsed.scheme != "content") return null
+
+        val fallback = MediaMetadataRetriever()
+        return try {
+            val bytes = context.contentResolver.openFileDescriptor(parsed, "r")?.use { pfd ->
+                if (pfd.statSize == 0L) return null
+                fallback.setDataSource(pfd.fileDescriptor)
+                fallback.embeddedPicture
+            } ?: return null
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            safeRelease(fallback)
         }
     }
 
@@ -238,7 +317,7 @@ object VideoThumbnailLoader {
             }
         }
 
-        // 2. Universal extraction via MediaMetadataRetriever (direct URI + ParcelFileDescriptor fallback)
+        // 2. Validated extraction via MediaMetadataRetriever
         extractVideoFrameWithRetriever(context, uriString, parsed)?.let { return it }
 
         // 3. Legacy MediaStore fallback for content://media URIs
@@ -264,49 +343,55 @@ object VideoThumbnailLoader {
         uriString: String,
         parsed: Uri
     ): Bitmap? {
-        val retriever = MediaMetadataRetriever()
-        try {
-            val attached = try {
-                when {
-                    parsed.scheme == "file" -> {
-                        retriever.setDataSource(parsed.path ?: uriString)
-                        true
-                    }
-                    uriString.startsWith("/") -> {
-                        retriever.setDataSource(uriString)
-                        true
-                    }
-                    else -> {
-                        retriever.setDataSource(context, parsed)
-                        true
-                    }
-                }
-            } catch (_: Throwable) {
-                false
-            }
-
-            if (attached) {
-                extractScaledFrame(retriever)?.let { return it }
-            }
-
-            // Secondary attempt via FileDescriptor (essential for some SAF/Downloads/OEM URIs)
-            if (parsed.scheme == "content") {
-                try {
-                    context.contentResolver.openFileDescriptor(parsed, "r")?.use { pfd ->
-                        retriever.setDataSource(pfd.fileDescriptor)
-                        extractScaledFrame(retriever)?.let { return it }
-                    }
-                } catch (_: Throwable) {
-                }
-            }
-            return null
+        val primary = MediaMetadataRetriever()
+        val attachedPrimary = try {
+            setLocalDataSource(primary, context, uriString, parsed)
+            true
         } catch (_: Throwable) {
-            return null
-        } finally {
-            try {
-                retriever.release()
+            false
+        }
+
+        if (attachedPrimary) {
+            return try {
+                val info = inspectVideoTrack(primary) ?: return null
+                extractScaledFrame(primary, info)
             } catch (_: Throwable) {
+                null
+            } finally {
+                safeRelease(primary)
             }
+        }
+
+        safeRelease(primary)
+
+        // Only fall back to ParcelFileDescriptor when direct setDataSource failed to attach
+        if (parsed.scheme != "content") return null
+
+        val fallback = MediaMetadataRetriever()
+        return try {
+            context.contentResolver.openFileDescriptor(parsed, "r")?.use { pfd ->
+                if (pfd.statSize == 0L) return null
+                fallback.setDataSource(pfd.fileDescriptor)
+                val info = inspectVideoTrack(fallback) ?: return null
+                extractScaledFrame(fallback, info)
+            }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            safeRelease(fallback)
+        }
+    }
+
+    private fun setLocalDataSource(
+        retriever: MediaMetadataRetriever,
+        context: Context,
+        uriString: String,
+        parsed: Uri
+    ) {
+        when {
+            parsed.scheme == "file" -> retriever.setDataSource(parsed.path ?: uriString)
+            uriString.startsWith("/") -> retriever.setDataSource(uriString)
+            else -> retriever.setDataSource(context, parsed)
         }
     }
 
@@ -314,27 +399,14 @@ object VideoThumbnailLoader {
         url: String,
         customHeaders: Map<String, String>
     ): Bitmap? {
+        if (shouldSkipRemoteThumbnailExtraction(url)) return null
+
         val headers = HashMap<String, String>(customHeaders.size + 1).apply {
             put("User-Agent", "PrismPlay/${BuildConfig.VERSION_NAME} (Android)")
             putAll(customHeaders)
         }
 
-        val lower = url.lowercase()
-        val isM3u8 = lower.contains(".m3u8")
-        val isMpd = lower.contains(".mpd")
-
-        if (!isM3u8 && !isMpd) {
-            extractFromRemoteDataSource(url, headers)?.let { return it }
-        }
-
-        if (isM3u8) {
-            val firstSegmentUrl = resolveFirstHlsSegmentUrl(url, headers)
-            if (firstSegmentUrl != null) {
-                extractFromRemoteDataSource(firstSegmentUrl, headers)?.let { return it }
-            }
-        }
-
-        return null
+        return extractFromRemoteDataSource(url, headers)
     }
 
     private fun extractFromRemoteDataSource(
@@ -344,51 +416,79 @@ object VideoThumbnailLoader {
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(url, headers)
-            extractScaledFrame(retriever)
+            val info = inspectVideoTrack(retriever) ?: return null
+            extractScaledFrame(retriever, info)
         } catch (_: Throwable) {
             null
         } finally {
-            try {
-                retriever.release()
-            } catch (_: Throwable) {
-            }
+            safeRelease(retriever)
         }
     }
 
-    private fun extractScaledFrame(retriever: MediaMetadataRetriever): Bitmap? {
-        val timestampsUs = longArrayOf(4_500_000L, 1_500_000L, 500_000L, 0L)
-        for (timeUs in timestampsUs) {
-            try {
-                val bmp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                    retriever.getScaledFrameAtTime(
-                        timeUs,
-                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                        480,
-                        270
-                    )
-                } else {
-                    retriever.getFrameAtTime(
-                        timeUs,
-                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-                    )
+    /**
+     * Extracts at most one primary safe keyframe, aborting immediately if the native decoder
+     * returns NULL so we never burst repeated MediaMetadataRetrieverJNI NULL pointer errors.
+     * Only probes a second mid-video keyframe when the first decoded bitmap was non-null but dark.
+     */
+    private fun extractScaledFrame(
+        retriever: MediaMetadataRetriever,
+        info: RetrieverVideoInfo
+    ): Bitmap? {
+        val primaryTimeUs = resolveSafeFrameTimeUs(info.durationMs)
+        val firstBitmap = decodeFrameSafely(retriever, primaryTimeUs) ?: return null
+
+        if (!isMostlyBlackFrame(firstBitmap)) {
+            return firstBitmap
+        }
+
+        if (info.durationMs > 4_000L) {
+            val midTimeUs = clampFrameTimeUs(
+                (info.durationMs / 2L).coerceIn(1_000L, 12_000L) * 1_000L,
+                info.durationMs
+            )
+            if (kotlin.math.abs(midTimeUs - primaryTimeUs) >= 1_000_000L) {
+                val secondBitmap = decodeFrameSafely(retriever, midTimeUs)
+                if (secondBitmap != null) {
+                    if (!isMostlyBlackFrame(secondBitmap)) {
+                        if (!firstBitmap.isRecycled) firstBitmap.recycle()
+                        return secondBitmap
+                    } else if (!secondBitmap.isRecycled) {
+                        secondBitmap.recycle()
+                    }
                 }
-                if (bmp != null && !isMostlyBlackFrame(bmp)) return bmp
-            } catch (_: Throwable) {
             }
         }
-        // Fallback to unscaled default keyframe (works on codecs where getScaledFrameAtTime fails)
-        for (timeUs in timestampsUs) {
-            try {
-                val bmp = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                if (bmp != null && !isMostlyBlackFrame(bmp)) return bmp
-            } catch (_: Throwable) {
-            }
-        }
+
+        return firstBitmap
+    }
+
+    private fun decodeFrameSafely(
+        retriever: MediaMetadataRetriever,
+        timeUs: Long
+    ): Bitmap? {
         return try {
-            val bmp = retriever.frameAtTime
-            if (bmp != null && !isMostlyBlackFrame(bmp)) bmp else null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                retriever.getScaledFrameAtTime(
+                    timeUs,
+                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    480,
+                    270
+                )
+            } else {
+                retriever.getFrameAtTime(
+                    timeUs,
+                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                )
+            }
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    private fun safeRelease(retriever: MediaMetadataRetriever) {
+        try {
+            retriever.release()
+        } catch (_: Throwable) {
         }
     }
 
@@ -414,51 +514,6 @@ object VideoThumbnailLoader {
             sampleCount > 0 && (totalLuma / sampleCount) < 16.0
         } catch (_: Throwable) {
             false
-        }
-    }
-
-    private fun resolveFirstHlsSegmentUrl(
-        playlistUrl: String,
-        headers: Map<String, String>
-    ): String? {
-        val body = fetchText(playlistUrl, headers) ?: return null
-        val lines = body.lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.startsWith("#") }
-            .toList()
-        val firstEntry = lines.firstOrNull() ?: return null
-        val resolved = resolveUrl(playlistUrl, firstEntry) ?: return null
-
-        if (resolved.contains(".m3u8", ignoreCase = true)) {
-            val variantBody = fetchText(resolved, headers) ?: return null
-            val firstSeg = variantBody.lineSequence()
-                .map { it.trim() }
-                .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
-                ?: return null
-            return resolveUrl(resolved, firstSeg)
-        }
-
-        return resolved
-    }
-
-    private fun fetchText(url: String, headers: Map<String, String>): String? {
-        return try {
-            val reqBuilder = Request.Builder().url(url)
-            headers.forEach { (k, v) -> reqBuilder.addHeader(k, v) }
-            httpClient.newCall(reqBuilder.build()).execute().use { resp ->
-                if (!resp.isSuccessful) return null
-                resp.body?.string()
-            }
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
-    private fun resolveUrl(baseUrl: String, relative: String): String? {
-        return try {
-            URI(baseUrl).resolve(relative).toString()
-        } catch (_: Throwable) {
-            null
         }
     }
 

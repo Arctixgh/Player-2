@@ -512,7 +512,7 @@ private fun ResumeLastChannelCard(
                         Text(
                             text = "Resume",
                             color = colors.onAccent,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = JetBrainsMonoFontFamily
                         )

@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.LruCache
 import com.example.BuildConfig
+import com.example.ui.components.VideoThumbnailLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,6 +42,7 @@ object TimelineScrubThumbnailProvider {
 
     private var activeRetriever: MediaMetadataRetriever? = null
     private var activeRetrieverUri: String = ""
+    private var activeRetrieverDurationMs: Long = 0L
     private var idleReleaseJob: Job? = null
 
     data class ScrubEligibility(
@@ -118,7 +120,8 @@ object TimelineScrubThumbnailProvider {
             withTimeoutOrNull(if (isRemote) 2500L else 1500L) {
                 try {
                     val retriever = getOrCreateRetriever(context, uriString, headers) ?: return@withTimeoutOrNull null
-                    val timeUs = quantizedMs * 1000L
+                    val effectiveDurationMs = if (activeRetrieverDurationMs > 0L) activeRetrieverDurationMs else durationMs
+                    val timeUs = VideoThumbnailLoader.clampFrameTimeUs(quantizedMs * 1000L, effectiveDurationMs)
                     val bmp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                         retriever.getScaledFrameAtTime(
                             timeUs,
@@ -166,7 +169,7 @@ object TimelineScrubThumbnailProvider {
 
         releaseActiveRetriever()
 
-        val retriever = MediaMetadataRetriever()
+        var retriever = MediaMetadataRetriever()
         try {
             val parsed = Uri.parse(uriString)
             val isRemote = uriString.startsWith("http://", ignoreCase = true) ||
@@ -183,19 +186,46 @@ object TimelineScrubThumbnailProvider {
             } else if (uriString.startsWith("/")) {
                 retriever.setDataSource(uriString)
             } else {
-                try {
+                val attachedPrimary = try {
                     retriever.setDataSource(context, parsed)
+                    true
                 } catch (_: Throwable) {
-                    context.contentResolver.openFileDescriptor(parsed, "r")?.use { pfd ->
+                    false
+                }
+                if (!attachedPrimary) {
+                    try { retriever.release() } catch (_: Throwable) {}
+                    if (parsed.scheme != "content") {
+                        failureCounts[uriString] = MAX_CONSECUTIVE_FAILURES
+                        return null
+                    }
+                    retriever = MediaMetadataRetriever()
+                    val attachedFallback = context.contentResolver.openFileDescriptor(parsed, "r")?.use { pfd ->
+                        if (pfd.statSize == 0L) return@use false
                         retriever.setDataSource(pfd.fileDescriptor)
+                        true
+                    } ?: false
+                    if (!attachedFallback) {
+                        try { retriever.release() } catch (_: Throwable) {}
+                        failureCounts[uriString] = MAX_CONSECUTIVE_FAILURES
+                        return null
                     }
                 }
             }
+
+            val videoInfo = VideoThumbnailLoader.inspectVideoTrack(retriever)
+            if (videoInfo == null) {
+                try { retriever.release() } catch (_: Throwable) {}
+                failureCounts[uriString] = MAX_CONSECUTIVE_FAILURES
+                return null
+            }
+
             activeRetriever = retriever
             activeRetrieverUri = uriString
+            activeRetrieverDurationMs = videoInfo.durationMs
             return retriever
         } catch (_: Throwable) {
             try { retriever.release() } catch (_: Throwable) {}
+            failureCounts[uriString] = MAX_CONSECUTIVE_FAILURES
             return null
         }
     }
@@ -209,6 +239,7 @@ object TimelineScrubThumbnailProvider {
         }
         activeRetriever = null
         activeRetrieverUri = ""
+        activeRetrieverDurationMs = 0L
     }
 
     private fun scheduleIdleRelease() {

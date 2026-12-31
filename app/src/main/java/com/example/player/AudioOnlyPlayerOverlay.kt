@@ -835,7 +835,7 @@ private fun AudioDetailsGlassPanel(
                 Text(
                     text = "AUDIO DETAILS",
                     color = PlayerPalette.accent,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = JetBrainsMonoFontFamily,
                     letterSpacing = 0.8.sp
@@ -848,7 +848,7 @@ private fun AudioDetailsGlassPanel(
                 Text(
                     text = "${formatQuickSpeedLabel(playbackSpeed)} • ${repeatOption.shortLabel}$sleepSummary",
                     color = PlayerPalette.textSecondary,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontFamily = JetBrainsMonoFontFamily,
                     maxLines = 1
                 )
@@ -870,14 +870,14 @@ private fun AudioDetailsGlassPanel(
                             Text(
                                 text = label,
                                 color = PlayerPalette.textMuted,
-                                fontSize = 9.5.sp,
+                                fontSize = 12.sp,
                                 fontFamily = OutfitFontFamily,
                                 maxLines = 1
                             )
                             Text(
                                 text = value,
                                 color = PlayerPalette.textPrimary,
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 maxLines = 1,
@@ -946,7 +946,7 @@ private fun QuickAudioActionChip(
             Text(
                 text = label,
                 color = if (active) PlayerPalette.accent else PlayerPalette.textPrimary,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = JetBrainsMonoFontFamily,
                 maxLines = 1
@@ -1014,7 +1014,7 @@ private fun AudioFormatBadge(
             Text(
                 text = label,
                 color = if (isPlaying) PlayerPalette.success else PlayerPalette.textSecondary,
-                fontSize = 10.5.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = JetBrainsMonoFontFamily,
                 maxLines = 1,

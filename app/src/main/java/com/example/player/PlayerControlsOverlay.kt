@@ -302,7 +302,7 @@ fun PlayerControlsOverlay(
                             Text(
                                 text = "Screen Locked",
                                 color = PlayerPalette.textPrimary,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 fontFamily = PlusJakartaFontFamily
                             )
@@ -325,7 +325,7 @@ fun PlayerControlsOverlay(
                                 else -> lockUnlockMode.instruction
                             },
                             color = PlayerPalette.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             fontFamily = PlusJakartaFontFamily,
                             modifier = Modifier.testTag("locked_unlock_instruction")
@@ -428,7 +428,7 @@ fun PlayerControlsOverlay(
                                     Text(
                                         text = unlockLabel,
                                         color = PlayerPalette.textPrimary,
-                                        fontSize = 13.sp,
+                                        fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         fontFamily = PlusJakartaFontFamily,
                                         maxLines = 1,
@@ -860,7 +860,7 @@ fun PlayerControlsOverlay(
                                         Text(
                                             text = epgSubtitle,
                                             color = PlayerPalette.textPrimary,
-                                            fontSize = 10.5.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Medium,
                                             fontFamily = PlusJakartaFontFamily,
                                             maxLines = 1,
@@ -881,7 +881,7 @@ fun PlayerControlsOverlay(
                                 Text(
                                     text = metaLine,
                                     color = PlayerPalette.textSecondary.copy(alpha = 0.85f),
-                                    fontSize = 10.5.sp,
+                                    fontSize = 12.sp,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1592,7 +1592,7 @@ private fun IptvZapperSegmentButton(
                     accent -> PlayerPalette.accent
                     else -> PlayerPalette.textPrimary
                 },
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = if (accent) FontWeight.Bold else FontWeight.SemiBold,
                 fontFamily = OutfitFontFamily,
                 maxLines = 1,
@@ -1674,7 +1674,7 @@ private fun PlayerDockAction(
             Text(
                 text = label,
                 color = if (active) tint else PlayerPalette.textSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                 fontFamily = PlusJakartaFontFamily,
                 maxLines = 1,
@@ -1702,7 +1702,7 @@ private fun PlayerDockAction(
             Text(
                 text = label,
                 color = if (active) tint else PlayerPalette.textSecondary,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                 fontFamily = PlusJakartaFontFamily,
                 maxLines = 1,
@@ -1892,7 +1892,7 @@ private fun PlayerStatusPill(
         Text(
             text = text,
             color = tint,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = JetBrainsMonoFontFamily,
             maxLines = 1,
@@ -1942,7 +1942,7 @@ internal fun TimelineScrubPreviewBubble(
         Text(
             text = formatDuration(timestampMs),
             color = Color.White,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = JetBrainsMonoFontFamily
         )

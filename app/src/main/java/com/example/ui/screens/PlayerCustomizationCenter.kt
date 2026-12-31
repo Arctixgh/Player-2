@@ -313,7 +313,7 @@ private fun HudCustomizationTab(
                     "${activePreset.label}: ${activePreset.shortDescription}"
                 },
                 color = palette.textSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = PlusJakartaFontFamily
             )
             Row(
@@ -344,7 +344,7 @@ private fun HudCustomizationTab(
                         Text(
                             text = preset.label,
                             color = if (selected) palette.onAccent else palette.textPrimary,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                             fontFamily = OutfitFontFamily,
                             maxLines = 1
@@ -366,7 +366,7 @@ private fun HudCustomizationTab(
             Text(
                 text = "Reorder or hide controls shown on the player dock. Changes apply immediately.",
                 color = palette.textSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = PlusJakartaFontFamily
             )
             visibleDockControls.forEachIndexed { idx, control ->
@@ -385,7 +385,7 @@ private fun HudCustomizationTab(
                     Text(
                         text = control.label,
                         color = palette.textPrimary,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         fontFamily = OutfitFontFamily,
                         maxLines = 1,
@@ -448,14 +448,14 @@ private fun HudCustomizationTab(
                 Text(
                     text = "Hidden controls — tap to add them to the bottom bar.",
                     color = palette.textSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontFamily = PlusJakartaFontFamily
                 )
                 if (invisibleDockControls.isEmpty()) {
                     Text(
                         text = "All bottom bar options are currently visible.",
                         color = palette.textMuted,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontFamily = PlusJakartaFontFamily
                     )
                 } else {
@@ -475,7 +475,7 @@ private fun HudCustomizationTab(
                             Text(
                                 text = control.label,
                                 color = palette.textMuted,
-                                fontSize = 13.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
                                 fontFamily = OutfitFontFamily,
                                 maxLines = 1,
@@ -764,7 +764,7 @@ private fun LockCustomizationTab(
             Text(
                 text = activeUnlockMode.instruction,
                 color = palette.textSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = PlusJakartaFontFamily
             )
             CustomizationSwitchRow(
@@ -790,7 +790,7 @@ private fun LockCustomizationTab(
             Text(
                 text = "System Android navigation bars remain accessible even while locked.",
                 color = palette.textSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = PlusJakartaFontFamily
             )
             LockedAllowedControl.entries.forEach { control ->
@@ -920,7 +920,7 @@ private fun ResetAndBackupTab(
                 Text(
                     text = "Reset All Player Customizations",
                     color = palette.danger,
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = OutfitFontFamily
                 )

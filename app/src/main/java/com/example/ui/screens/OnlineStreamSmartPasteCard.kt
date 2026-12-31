@@ -291,7 +291,7 @@ internal fun SmartPastePlayCard(
                         Text(
                             text = "Clipboard Stream Ready",
                             color = colors.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             fontFamily = OutfitFontFamily,
                             maxLines = 1,

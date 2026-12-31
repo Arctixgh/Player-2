@@ -83,12 +83,52 @@ private fun buildMaterialColorScheme(palette: ThemeColorPalette): ColorScheme {
     }
 }
 
+/**
+ * Strict 8-point layout spacing grid with 4-point micro-increments.
+ * Use multiples of 8.dp for major layout rhythm, margins, and card padding;
+ * reserve 4.dp and 12.dp for fine intra-component alignment.
+ */
+object PrismSpacing {
+    val Space1 = 4.dp
+    val Space2 = 8.dp
+    val Space3 = 12.dp
+    val Space4 = 16.dp
+    val Space5 = 20.dp
+    val Space6 = 24.dp
+    val Space8 = 32.dp
+    val Space10 = 40.dp
+    val Space12 = 48.dp
+}
+
+/**
+ * 4-point component sizing, iconography, border, and corner-radius tokens.
+ * Avoids arbitrary off-grid dimensions (such as 10.dp, 14.dp, or 18.dp).
+ */
+object PrismSizing {
+    val IconXs = 12.dp
+    val IconSm = 16.dp
+    val IconMd = 20.dp
+    val IconLg = 24.dp
+    val IconXl = 32.dp
+    val IconBox = 40.dp
+    val TouchTarget = 48.dp
+
+    val RadiusSm = 8.dp
+    val RadiusMd = 12.dp
+    val RadiusLg = 16.dp
+    val RadiusXl = 20.dp
+    val Radius2xl = 24.dp
+
+    val BorderHairline = 1.dp
+    val BorderEmphasis = 2.dp
+}
+
 val PrismShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    extraSmall = RoundedCornerShape(PrismSizing.RadiusSm),
+    small = RoundedCornerShape(PrismSizing.RadiusMd),
+    medium = RoundedCornerShape(PrismSizing.RadiusLg),
+    large = RoundedCornerShape(PrismSizing.RadiusXl),
+    extraLarge = RoundedCornerShape(PrismSizing.Radius2xl)
 )
 
 object PrismTheme {
@@ -106,6 +146,10 @@ object PrismTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalVisualStyle.current
+
+    val spacing: PrismSpacing = PrismSpacing
+    val sizing: PrismSizing = PrismSizing
+    val typeScale: PrismTypeScale = PrismTypeScale
 }
 
 @Composable

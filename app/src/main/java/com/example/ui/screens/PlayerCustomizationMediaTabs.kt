@@ -380,7 +380,7 @@ internal fun AudioCustomizationTab(
             Text(
                 text = trackMode.description,
                 color = palette.textSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = PlusJakartaFontFamily
             )
             CustomizationChipGroup(
@@ -618,7 +618,7 @@ internal fun PlaybackCustomizationTab(
             Text(
                 text = decoderPref.description,
                 color = palette.textSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = PlusJakartaFontFamily
             )
             CustomizationChipGroup(
@@ -728,7 +728,7 @@ internal fun CustomizationCard(
                 Text(
                     text = title.uppercase(),
                     color = palette.textMuted,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = JetBrainsMonoFontFamily,
                     letterSpacing = 0.7.sp,
@@ -752,7 +752,7 @@ internal fun CustomizationCard(
                                 Text(
                                     text = summaryBadge,
                                     color = palette.textSecondary,
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     maxLines = 1
@@ -824,7 +824,7 @@ internal fun CustomizationSwitchRow(
             Text(
                 text = title,
                 color = palette.textPrimary,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = OutfitFontFamily,
                 maxLines = 1,
@@ -834,7 +834,7 @@ internal fun CustomizationSwitchRow(
                 Text(
                     text = subtitle,
                     color = palette.textSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontFamily = PlusJakartaFontFamily,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -954,7 +954,7 @@ internal fun CustomizationSliderRow(
             Text(
                 text = label,
                 color = palette.textPrimary,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 fontFamily = OutfitFontFamily
             )
@@ -1018,14 +1018,14 @@ internal fun CustomizationNavigationRow(
             Text(
                 text = title,
                 color = palette.textPrimary,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = OutfitFontFamily
             )
             Text(
                 text = subtitle,
                 color = palette.textSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = PlusJakartaFontFamily,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -1074,7 +1074,7 @@ internal fun CustomizationResetRow(
         Text(
             text = label,
             color = palette.textPrimary,
-            fontSize = 13.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = OutfitFontFamily
         )

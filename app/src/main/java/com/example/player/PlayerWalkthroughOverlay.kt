@@ -909,7 +909,7 @@ fun InteractiveWalkthroughOverlay(
                                 Text(
                                     text = "$stepNumber of $total",
                                     color = PlayerPalette.accent,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     modifier = Modifier
@@ -925,7 +925,7 @@ fun InteractiveWalkthroughOverlay(
                                 Text(
                                     text = currentFeature.category.label,
                                     color = PlayerPalette.textSecondary,
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
                                     fontFamily = PlusJakartaFontFamily,
                                     maxLines = 1,
@@ -982,7 +982,7 @@ fun InteractiveWalkthroughOverlay(
                                 Text(
                                     text = currentFeature.associatedControlName,
                                     color = PlayerPalette.accent,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     maxLines = 1,
@@ -1211,7 +1211,7 @@ private fun WalkthroughDetailRow(
             Text(
                 text = badge,
                 color = PlayerPalette.accent,
-                fontSize = 9.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = JetBrainsMonoFontFamily,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -1288,7 +1288,7 @@ private fun WalkthroughCompletionOverlay(
                 Text(
                     text = "Interactive Guide Complete",
                     color = PlayerPalette.textPrimary,
-                    fontSize = 20.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = OutfitFontFamily,
                     textAlign = TextAlign.Center
@@ -1297,8 +1297,8 @@ private fun WalkthroughCompletionOverlay(
                     text = "You toured $completedCount of $totalVerified verified player features" +
                         if (skippedCount > 0) " ($skippedCount skipped)." else ".",
                     color = PlayerPalette.textSecondary,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
                     fontFamily = PlusJakartaFontFamily,
                     textAlign = TextAlign.Center
                 )
@@ -1344,7 +1344,7 @@ private fun WalkthroughCompletionOverlay(
                         Text(
                             text = "Replay",
                             color = PlayerPalette.textPrimary,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = PlusJakartaFontFamily
                         )
@@ -1364,7 +1364,7 @@ private fun WalkthroughCompletionOverlay(
                     ) {
                         Text(
                             text = "Done",
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = PlusJakartaFontFamily
                         )
@@ -1385,14 +1385,14 @@ private fun CompletionStat(
         Text(
             text = value,
             color = tint,
-            fontSize = 16.sp,
+            fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = JetBrainsMonoFontFamily
         )
         Text(
             text = label,
             color = PlayerPalette.textSecondary,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             fontFamily = PlusJakartaFontFamily
         )
     }

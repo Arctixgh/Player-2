@@ -942,7 +942,7 @@ private fun CategorySheetRow(
             Text(
                 text = "$count CH",
                 color = if (selected) colors.accent else colors.textSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold
             )
@@ -1668,7 +1668,7 @@ fun IptvChannelDetailSheet(
                         Text(
                             text = "TVG-ID: ${channel.tvgId}",
                             color = colors.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = JetBrainsMonoFontFamily,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1745,7 +1745,7 @@ fun IptvChannelDetailSheet(
                     Text(
                         text = "${relevantPrograms.size} slots",
                         color = colors.textMuted,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontFamily = JetBrainsMonoFontFamily
                     )
                 }
@@ -1786,7 +1786,7 @@ fun IptvChannelDetailSheet(
                                     Text(
                                         text = "${formatEpgTime(prog.startTimeMs)} – ${formatEpgTime(prog.endTimeMs)}",
                                         color = if (isLive) colors.accent else colors.textSecondary,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontWeight = FontWeight.Bold
                                     )

@@ -259,7 +259,7 @@ fun PlaybackStatsOverlay(
                         color = Color.White.copy(alpha = 0.92f),
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         letterSpacing = 0.6.sp
                     )
                 }
@@ -348,7 +348,7 @@ fun PlaybackStatsOverlay(
                                         color = if (enabled) Color.White else Color.White.copy(alpha = 0.5f),
                                         fontFamily = OutfitFontFamily,
                                         fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Normal,
-                                        fontSize = 10.sp,
+                                        fontSize = 12.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -366,7 +366,7 @@ fun PlaybackStatsOverlay(
                         text = "Tap tune icon to choose metrics",
                         color = Color.White.copy(alpha = 0.65f),
                         fontFamily = OutfitFontFamily,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
                 } else {
@@ -389,7 +389,7 @@ fun PlaybackStatsOverlay(
                                     text = entry.label,
                                     color = Color.White.copy(alpha = 0.65f),
                                     fontFamily = OutfitFontFamily,
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     maxLines = 1,
                                     modifier = Modifier.padding(end = 6.dp)
                                 )
@@ -398,7 +398,7 @@ fun PlaybackStatsOverlay(
                                     color = if (entry.value == "N/A") Color.White.copy(alpha = 0.45f) else Color.White,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontWeight = FontWeight.Medium,
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )

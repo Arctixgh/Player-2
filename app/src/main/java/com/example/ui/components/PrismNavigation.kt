@@ -575,7 +575,7 @@ private fun FloatingPillNav(
                                 Text(
                                     text = item.label,
                                     color = itemTint,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     fontFamily = PlusJakartaFontFamily,
                                     maxLines = 1,
@@ -889,7 +889,7 @@ private fun ExpandableSwitcherNav(
                         Text(
                             text = activeItem.label,
                             color = colors.accent,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = PlusJakartaFontFamily
                         )
@@ -1234,7 +1234,7 @@ private fun NeonHorizonNav(
                                 Text(
                                     text = item.label,
                                     color = itemTint,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     fontFamily = PlusJakartaFontFamily,
                                     maxLines = 1,
@@ -1547,7 +1547,7 @@ private fun ElevatedOrbitNav(
                                     Text(
                                         text = item.label,
                                         color = labelTint,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                         fontFamily = PlusJakartaFontFamily,
                                         maxLines = 1,
@@ -1694,7 +1694,7 @@ private fun MinimalLineNav(
                                     Text(
                                         text = item.label,
                                         color = tint,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                         fontFamily = PlusJakartaFontFamily,
                                         maxLines = 1,
@@ -1832,7 +1832,7 @@ private fun CyberBracketNav(
                                 Text(
                                     text = item.label,
                                     color = tint,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     fontFamily = PlusJakartaFontFamily,
                                     maxLines = 1,
@@ -1968,7 +1968,7 @@ private fun HaloRingNav(
                                 Text(
                                     text = item.label,
                                     color = itemTint,
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     fontFamily = PlusJakartaFontFamily,
                                     maxLines = 1,
@@ -2115,7 +2115,7 @@ private fun SplitDockNav(
                                         Text(
                                             text = item.label,
                                             color = fgTint,
-                                            fontSize = 10.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                             fontFamily = PlusJakartaFontFamily,
                                             maxLines = 1,
@@ -2288,7 +2288,7 @@ private fun CurvedWaveNav(
                                 Text(
                                     text = item.label,
                                     color = tint,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     fontFamily = PlusJakartaFontFamily,
                                     maxLines = 1,
@@ -2434,7 +2434,7 @@ private fun AnimatedGlassCapsuleNav(
                                 Text(
                                     text = item.label,
                                     color = fgColor,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     fontFamily = PlusJakartaFontFamily,
                                     maxLines = 1,
@@ -2546,7 +2546,7 @@ private fun MinimalUnderlineNav(
                                 Text(
                                     text = item.label,
                                     color = fgColor,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     fontFamily = PlusJakartaFontFamily,
                                     maxLines = 1,
@@ -2771,7 +2771,7 @@ private fun FloatingRoundedNav(
                                 Text(
                                     text = item.label,
                                     color = fgColor,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     fontFamily = PlusJakartaFontFamily,
                                     maxLines = 1,
@@ -3006,7 +3006,7 @@ private fun ModernFrostNav(
                                 Text(
                                     text = item.label,
                                     color = fgColor,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     fontFamily = PlusJakartaFontFamily,
                                     maxLines = 1,

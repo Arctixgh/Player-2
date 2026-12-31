@@ -193,7 +193,7 @@ fun AppUpdateNotificationDialog(
                             Text(
                                 text = "INSTALLED",
                                 color = colors.textMuted,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = JetBrainsMonoFontFamily
                             )
@@ -211,7 +211,7 @@ fun AppUpdateNotificationDialog(
                             Text(
                                 text = "NEW RELEASE",
                                 color = colors.textMuted,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = JetBrainsMonoFontFamily
                             )
@@ -228,7 +228,7 @@ fun AppUpdateNotificationDialog(
                             Text(
                                 text = "RELEASE DATE",
                                 color = colors.textMuted,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = JetBrainsMonoFontFamily
                             )
@@ -278,7 +278,7 @@ fun AppUpdateNotificationDialog(
                                         Text(
                                             text = formatFileSizeMb(asset.sizeBytes),
                                             color = colors.textSecondary,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             fontFamily = JetBrainsMonoFontFamily
                                         )
@@ -288,7 +288,7 @@ fun AppUpdateNotificationDialog(
                             Text(
                                 text = asset.name,
                                 color = colors.textMuted,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -301,7 +301,7 @@ fun AppUpdateNotificationDialog(
                         Text(
                             text = "WHAT'S NEW IN THIS RELEASE",
                             color = colors.textMuted,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = JetBrainsMonoFontFamily,
                             letterSpacing = 0.6.sp
@@ -584,7 +584,7 @@ internal fun UpdateStatusCompactCard(
                     Text(
                         text = detailText,
                         color = colors.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontFamily = JetBrainsMonoFontFamily,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -657,7 +657,7 @@ internal fun UpdateStatusCompactCard(
                         Text(
                             text = "${formatFileSizeMb(status.resumableBytes)} ready to resume",
                             color = colors.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = JetBrainsMonoFontFamily
                         )
                     }
@@ -701,7 +701,7 @@ internal fun UpdateStatusCompactCard(
                     Text(
                         text = "Installation Permission Required",
                         color = colors.textPrimary,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = OutfitFontFamily
                     )
@@ -710,7 +710,7 @@ internal fun UpdateStatusCompactCard(
                     text = "Enable 'Allow from this source' for PrismPlay in Android Settings. Your app data and playlists stay safe.",
                     color = colors.textSecondary,
                     fontSize = 12.sp,
-                    lineHeight = 17.sp,
+                    lineHeight = 20.sp,
                     fontFamily = PlusJakartaFontFamily
                 )
                 if (onOpenInstallPermissionSettings != null) {
@@ -785,7 +785,7 @@ internal fun UpdateStatusCompactCard(
                         Text(
                             text = status.errorKind.shortLabel,
                             color = colors.textPrimary,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = OutfitFontFamily,
                             maxLines = 1,
@@ -812,7 +812,7 @@ internal fun UpdateStatusCompactCard(
                     text = status.errorMessage,
                     color = colors.textSecondary,
                     fontSize = 12.sp,
-                    lineHeight = 17.sp,
+                    lineHeight = 20.sp,
                     fontFamily = PlusJakartaFontFamily,
                     modifier = Modifier.testTag(
                         if (useDialogTags) "update_dialog_error_message" else "settings_update_error_message"
@@ -879,7 +879,7 @@ internal fun UpdateStatusCompactCard(
                     Text(
                         text = "No Compatible APK Found",
                         color = colors.textPrimary,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = OutfitFontFamily
                     )
@@ -888,7 +888,7 @@ internal fun UpdateStatusCompactCard(
                     text = status.reason,
                     color = colors.textSecondary,
                     fontSize = 12.sp,
-                    lineHeight = 17.sp,
+                    lineHeight = 20.sp,
                     fontFamily = PlusJakartaFontFamily
                 )
                 if (onOpenGitHubRelease != null) {
@@ -1060,7 +1060,7 @@ fun SettingsUpdateSectionCard(
                     Text(
                         text = "INSTALLED VERSION",
                         color = colors.textMuted,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = JetBrainsMonoFontFamily
                     )
@@ -1078,7 +1078,7 @@ fun SettingsUpdateSectionCard(
                     Text(
                         text = "LATEST AVAILABLE",
                         color = colors.textMuted,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = JetBrainsMonoFontFamily
                     )
@@ -1140,7 +1140,7 @@ fun SettingsUpdateSectionCard(
                     Text(
                         text = currentHighlights.summary,
                         color = colors.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         fontFamily = PlusJakartaFontFamily
@@ -1208,7 +1208,7 @@ fun SettingsUpdateSectionCard(
                             Text(
                                 text = release.title,
                                 color = colors.textPrimary,
-                                fontSize = 13.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = OutfitFontFamily,
                                 maxLines = 1,
@@ -1219,7 +1219,7 @@ fun SettingsUpdateSectionCard(
                             Text(
                                 text = release.formattedReleaseDate,
                                 color = colors.accent,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontFamily = JetBrainsMonoFontFamily
                             )
                         }

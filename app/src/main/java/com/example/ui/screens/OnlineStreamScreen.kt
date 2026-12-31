@@ -681,7 +681,7 @@ private fun StreamEntryRow(
             Text(
                 text = url,
                 color = colors.textSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = JetBrainsMonoFontFamily,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -763,7 +763,7 @@ private fun RecentStreamUrlsStrip(
             Text(
                 text = "Tap to reload",
                 color = colors.textSecondary.copy(alpha = 0.78f),
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = OutfitFontFamily
             )
         }
@@ -808,7 +808,7 @@ private fun RecentStreamUrlsStrip(
                         Text(
                             text = compactUrl,
                             color = if (isSelected) colors.textPrimary else colors.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             fontFamily = JetBrainsMonoFontFamily,
                             maxLines = 1,

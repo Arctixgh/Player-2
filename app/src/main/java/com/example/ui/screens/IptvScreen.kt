@@ -1630,7 +1630,7 @@ internal fun IptvCommandDeckHeader(
                                 Text(
                                     text = "ACTIVE TUNER SOURCE",
                                     color = colors.textMuted,
-                                    fontSize = 9.sp,
+                                    fontSize = 12.sp,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -1776,7 +1776,7 @@ private fun LiveDeckStatusPill(isBusy: Boolean) {
         Text(
             text = if (isBusy) "SYNCING" else "LIVE DECK",
             color = if (isBusy) colors.warning else colors.success,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
@@ -1882,7 +1882,7 @@ private fun IptvMetricTile(
         Text(
             text = label,
             color = if (highlighted) colors.accent else colors.textMuted,
-            fontSize = 9.sp,
+            fontSize = 12.sp,
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,

@@ -243,8 +243,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 170)
-        assertEquals("4.18.0", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 174)
+        assertEquals("4.21.0", BuildConfig.VERSION_NAME)
         assertEquals("4K UHD", com.example.ui.screens.extractChannelQualityBadge("Cinema 4K Live"))
         assertEquals("FHD", com.example.ui.screens.extractChannelQualityBadge("Sports 1080p Stream"))
         assertEquals("HD", com.example.ui.screens.extractChannelQualityBadge("World News HD"))
@@ -587,6 +587,59 @@ class ExampleRobolectricTest {
         assertNotNull(poster)
         assertEquals(480, poster?.width)
         assertEquals(270, poster?.height)
+    }
+
+    @Test
+    fun `test video thumbnail loader skips playlists segments audio and clamps timestamps safely`() {
+        val loader = com.example.ui.components.VideoThumbnailLoader
+        assertTrue(loader.shouldSkipRemoteThumbnailExtraction("https://cdn.example.com/live/master.m3u8?token=abc"))
+        assertTrue(loader.shouldSkipRemoteThumbnailExtraction("https://cdn.example.com/manifest.mpd"))
+        assertTrue(loader.shouldSkipRemoteThumbnailExtraction("https://cdn.example.com/chunk_001.m4s"))
+        assertTrue(loader.shouldSkipRemoteThumbnailExtraction("https://cdn.example.com/seg_01.ts"))
+        assertTrue(loader.shouldSkipRemoteThumbnailExtraction("https://cdn.example.com/track.mp3"))
+        assertTrue(loader.shouldSkipRemoteThumbnailExtraction("https://cdn.example.com/live/channel1"))
+        assertFalse(loader.shouldSkipRemoteThumbnailExtraction("https://cdn.example.com/movie.mp4?token=abc"))
+
+        // Short clips stay at 0us; longer clips stay strictly below EOF margin
+        assertEquals(0L, loader.resolveSafeFrameTimeUs(0L))
+        assertEquals(0L, loader.resolveSafeFrameTimeUs(1_500L))
+        assertEquals(750_000L, loader.resolveSafeFrameTimeUs(3_000L))
+        assertEquals(4_500_000L, loader.resolveSafeFrameTimeUs(60_000L))
+        assertEquals(2_750_000L, loader.clampFrameTimeUs(5_000_000L, 3_000L))
+        assertEquals(0L, loader.clampFrameTimeUs(-500L, 3_000L))
+    }
+
+    @Test
+    fun `test typography strictly uses four canonical font sizes`() {
+        val type = com.example.ui.theme.Typography
+        val scale = com.example.ui.theme.PrismTypeScale
+        val allowedSizes = setOf(scale.Caption, scale.Body, scale.Title, scale.Display)
+        assertEquals(4, allowedSizes.size)
+
+        val allStyles = listOf(
+            type.displaySmall,
+            type.headlineMedium,
+            type.headlineSmall,
+            type.titleLarge,
+            type.titleMedium,
+            type.titleSmall,
+            type.bodyLarge,
+            type.bodyMedium,
+            type.bodySmall,
+            type.labelLarge,
+            type.labelMedium,
+            type.labelSmall
+        )
+        allStyles.forEach { style ->
+            assertTrue(
+                "Expected fontSize in $allowedSizes but found ${style.fontSize}",
+                style.fontSize in allowedSizes
+            )
+            assertTrue(
+                "Expected lineHeight > fontSize for ${style.fontSize}, found ${style.lineHeight}",
+                style.lineHeight > style.fontSize
+            )
+        }
     }
 
     @Test

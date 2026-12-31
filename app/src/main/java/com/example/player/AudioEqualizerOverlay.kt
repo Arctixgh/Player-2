@@ -152,7 +152,7 @@ fun AudioEqualizerSheet(
                         Text(
                             text = "Preset: ${equalizerState.preset.label}",
                             color = PlayerPalette.textPrimary,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = OutfitFontFamily,
                             maxLines = 1,
@@ -166,7 +166,7 @@ fun AudioEqualizerSheet(
                                 else -> equalizerState.dspBackendLabel
                             },
                             color = if (isMuted) PlayerPalette.warning else PlayerPalette.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = PlusJakartaFontFamily,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -211,7 +211,7 @@ fun AudioEqualizerSheet(
                 Text(
                     text = "EQUALIZER PRESETS",
                     color = PlayerPalette.textMuted,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = JetBrainsMonoFontFamily,
                     letterSpacing = 0.7.sp
@@ -288,7 +288,7 @@ fun AudioEqualizerSheet(
                                 Text(
                                     text = "10-Band Frequency Curve",
                                     color = PlayerPalette.textPrimary,
-                                    fontSize = 13.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFamily = OutfitFontFamily
                                 )
@@ -296,7 +296,7 @@ fun AudioEqualizerSheet(
                             Text(
                                 text = "+12 dB / -12 dB",
                                 color = PlayerPalette.textMuted,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontFamily = JetBrainsMonoFontFamily
                             )
                         }
@@ -380,7 +380,7 @@ fun AudioEqualizerSheet(
                                 Text(
                                     text = "Bass Booster",
                                     color = PlayerPalette.textPrimary,
-                                    fontSize = 13.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFamily = OutfitFontFamily
                                 )
@@ -429,7 +429,7 @@ fun AudioEqualizerSheet(
                                         Text(
                                             text = "$presetPct%",
                                             color = if (selected) chipColor else PlayerPalette.textPrimary,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                             fontFamily = JetBrainsMonoFontFamily,
                                             maxLines = 1
@@ -495,7 +495,7 @@ private fun EqualizerBandSliderColumn(
         Text(
             text = AudioEqualizerMath.formatGainDb(gainDb),
             color = if (enabled && kotlin.math.abs(gainDb) > 0.05f) activeAccent else PlayerPalette.textSecondary,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = JetBrainsMonoFontFamily,
             textAlign = TextAlign.Center,
@@ -604,7 +604,7 @@ private fun EqualizerBandSliderColumn(
         Text(
             text = frequencyLabel,
             color = PlayerPalette.textMuted,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             fontFamily = JetBrainsMonoFontFamily,
             textAlign = TextAlign.Center,

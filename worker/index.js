@@ -318,17 +318,46 @@ async function fetchLatestReleaseInfo(env, fetchImpl) {
 const SHARED_STYLES = `
   :root {
     color-scheme: dark;
-    --bg: #07090f;
-    --bg-radial-1: rgba(99, 102, 241, 0.24);
-    --bg-radial-2: rgba(236, 72, 153, 0.16);
-    --surface: rgba(17, 22, 34, 0.84);
-    --surface-border: rgba(148, 163, 184, 0.18);
-    --surface-soft: rgba(30, 41, 59, 0.55);
+    /* 8-point spacing grid & 4-point micro-increments */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --space-10: 40px;
+    --space-12: 48px;
+    /* 4-size typography scale (12px / 14px / 18px / 32px) */
+    --text-caption: 0.75rem;
+    --text-body: 0.875rem;
+    --text-title: 1.125rem;
+    --text-display: 2rem;
+    /* 4-point corner radii */
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-xl: 20px;
+    --radius-2xl: 24px;
+    --radius-pill: 999px;
+    /* Surface & ambient palette */
+    --bg: #05070d;
+    --ambient-key: rgba(99, 102, 241, 0.26);
+    --ambient-zenith: rgba(255, 255, 255, 0.05);
+    --ambient-rim: rgba(56, 189, 248, 0.10);
+    --ambient-counter: rgba(236, 72, 153, 0.18);
+    --surface-card: rgba(15, 20, 32, 0.68);
+    --surface-layer: rgba(26, 35, 52, 0.52);
+    --surface-layer-hover: rgba(34, 46, 68, 0.68);
+    --border-glass: rgba(255, 255, 255, 0.12);
+    --border-glass-strong: rgba(129, 140, 248, 0.42);
+    --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    --specular-subtle: inset 0 1px 0 rgba(255, 255, 255, 0.08);
     --text: #f8fafc;
+    --text-secondary: #cbd5e1;
     --muted: #94a3b8;
     --accent: #6366f1;
     --accent-2: #a855f7;
-    --accent-pink: #ec4899;
     --success: #34d399;
     --warning: #fbbf24;
     --danger: #f87171;
@@ -342,8 +371,11 @@ const SHARED_STYLES = `
     color: var(--text);
     background-color: var(--bg);
     background-image:
-      radial-gradient(ellipse 70% 50% at 15% 10%, var(--bg-radial-1), transparent 65%),
-      radial-gradient(ellipse 65% 45% at 85% 90%, var(--bg-radial-2), transparent 60%);
+      radial-gradient(ellipse 68% 48% at 12% 8%, var(--ambient-key), transparent 64%),
+      radial-gradient(ellipse 52% 36% at 50% -4%, var(--ambient-zenith), transparent 60%),
+      radial-gradient(ellipse 48% 40% at 94% 36%, var(--ambient-rim), transparent 62%),
+      radial-gradient(ellipse 64% 48% at 84% 92%, var(--ambient-counter), transparent 62%);
+    background-attachment: fixed;
     -webkit-font-smoothing: antialiased;
   }
   .page {
@@ -352,66 +384,86 @@ const SHARED_STYLES = `
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 24px 16px 32px;
+    padding: var(--space-6) var(--space-4) var(--space-8);
   }
   .card {
+    position: relative;
     width: 100%;
-    max-width: 520px;
-    background: var(--surface);
-    border: 1px solid var(--surface-border);
-    border-radius: 24px;
-    padding: 32px 28px;
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    box-shadow: 0 28px 60px rgba(0, 0, 0, 0.45);
+    max-width: 544px;
+    background: linear-gradient(165deg, rgba(22, 29, 46, 0.78), var(--surface-card) 56%);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--radius-2xl);
+    padding: var(--space-8);
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+    box-shadow:
+      0 32px 64px -16px rgba(0, 0, 0, 0.56),
+      0 8px 24px -8px rgba(79, 70, 229, 0.14),
+      var(--specular-top);
+    overflow: hidden;
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(circle at 14% 0%, rgba(129, 140, 248, 0.14), transparent 46%);
+  }
+  .card > * {
+    position: relative;
+    z-index: 1;
   }
   .brand {
     display: flex;
     align-items: center;
-    gap: 14px;
-    margin-bottom: 20px;
+    gap: var(--space-4);
+    margin-bottom: var(--space-6);
   }
   .logo {
-    width: 48px;
-    height: 48px;
-    border-radius: 14px;
-    background: linear-gradient(135deg, #4f46e5, #9333ea 55%, #ec4899);
+    width: var(--space-12);
+    height: var(--space-12);
+    border-radius: var(--radius-md);
+    background: linear-gradient(135deg, #4f46e5, #9333ea 56%, #ec4899);
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 10px 26px rgba(124, 58, 237, 0.35);
+    box-shadow:
+      0 12px 24px -4px rgba(124, 58, 237, 0.44),
+      var(--specular-top);
     flex-shrink: 0;
   }
   .brand-text h1 {
     margin: 0;
-    font-size: 1.45rem;
+    font-size: var(--text-display);
     font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.2;
+    letter-spacing: -0.03em;
+    line-height: 40px;
   }
   .brand-sub {
     color: var(--muted);
-    font-size: 0.85rem;
-    margin-top: 2px;
+    font-size: var(--text-body);
+    line-height: 20px;
   }
   .badge-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 18px;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
   }
   .badge {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 5px 11px;
-    border-radius: 999px;
-    font-size: 0.78rem;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-caption);
+    line-height: 16px;
     font-weight: 600;
-    letter-spacing: 0.01em;
+    letter-spacing: 0.02em;
     background: rgba(99, 102, 241, 0.16);
     border: 1px solid rgba(129, 140, 248, 0.32);
     color: #c7d2fe;
+    box-shadow: var(--specular-subtle);
   }
   .badge.ok {
     background: rgba(52, 211, 153, 0.14);
@@ -420,43 +472,45 @@ const SHARED_STYLES = `
   }
   .badge.warn {
     background: rgba(251, 191, 36, 0.14);
-    border-color: rgba(251, 191, 36, 0.35);
+    border-color: rgba(251, 191, 36, 0.36);
     color: #fde68a;
   }
   .badge.err {
     background: rgba(248, 113, 113, 0.14);
-    border-color: rgba(248, 113, 113, 0.35);
+    border-color: rgba(248, 113, 113, 0.36);
     color: #fecaca;
   }
   h2 {
-    margin: 0 0 8px;
-    font-size: 1.2rem;
-    font-weight: 650;
-    letter-spacing: -0.01em;
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-title);
+    line-height: 24px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
   }
   p.lead {
-    margin: 0 0 20px;
-    color: var(--muted);
-    font-size: 0.96rem;
-    line-height: 1.55;
+    margin: 0 0 var(--space-6);
+    color: var(--text-secondary);
+    font-size: var(--text-body);
+    line-height: 24px;
   }
   .status-banner {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 12px 14px;
-    border-radius: 14px;
-    background: rgba(99, 102, 241, 0.12);
-    border: 1px solid rgba(129, 140, 248, 0.25);
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-lg);
+    background: rgba(99, 102, 241, 0.14);
+    border: 1px solid rgba(129, 140, 248, 0.28);
     color: #e0e7ff;
-    font-size: 0.88rem;
-    line-height: 1.45;
-    margin-bottom: 18px;
+    font-size: var(--text-body);
+    line-height: 20px;
+    margin-bottom: var(--space-4);
+    box-shadow: var(--specular-subtle);
   }
   .spinner {
-    width: 16px;
-    height: 16px;
-    border: 2px solid rgba(199, 210, 254, 0.35);
+    width: var(--space-4);
+    height: var(--space-4);
+    border: 2px solid rgba(199, 210, 254, 0.32);
     border-top-color: #c7d2fe;
     border-radius: 50%;
     flex-shrink: 0;
@@ -466,24 +520,25 @@ const SHARED_STYLES = `
     to { transform: rotate(360deg); }
   }
   .meta-box {
-    background: var(--surface-soft);
-    border: 1px solid rgba(148, 163, 184, 0.14);
-    border-radius: 14px;
-    padding: 14px 16px;
-    margin-bottom: 20px;
-    font-size: 0.86rem;
+    background: var(--surface-layer);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: var(--radius-lg);
+    padding: var(--space-4);
+    margin-bottom: var(--space-6);
+    font-size: var(--text-body);
+    box-shadow: var(--specular-subtle);
   }
   .meta-row {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    gap: 12px;
-    padding: 4px 0;
+    gap: var(--space-3);
+    padding: var(--space-1) 0;
   }
   .meta-row + .meta-row {
-    border-top: 1px solid rgba(148, 163, 184, 0.1);
-    margin-top: 4px;
-    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    margin-top: var(--space-1);
+    padding-top: var(--space-2);
   }
   .meta-key {
     color: var(--muted);
@@ -495,121 +550,137 @@ const SHARED_STYLES = `
     text-align: right;
     word-break: break-word;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 0.81rem;
+    font-size: var(--text-caption);
+    line-height: 16px;
   }
   .actions {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-3);
   }
   .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: var(--space-2);
     width: 100%;
-    min-height: 48px;
-    padding: 12px 18px;
-    border-radius: 14px;
+    min-height: var(--space-12);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-lg);
     border: 1px solid transparent;
-    font-size: 0.96rem;
+    font-size: var(--text-body);
+    line-height: 20px;
     font-weight: 600;
     text-decoration: none;
     cursor: pointer;
-    transition: transform 0.12s ease, opacity 0.15s ease, background-color 0.15s ease;
+    transition: transform 0.14s ease, opacity 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
   }
   .btn:active { transform: scale(0.985); }
   .btn-primary {
     background: linear-gradient(135deg, var(--accent), var(--accent-2));
     color: #ffffff;
-    box-shadow: 0 10px 24px rgba(99, 102, 241, 0.3);
+    box-shadow:
+      0 12px 24px -4px rgba(99, 102, 241, 0.42),
+      var(--specular-top);
   }
   .btn-primary:hover { opacity: 0.94; }
   .btn-secondary {
-    background: rgba(30, 41, 59, 0.85);
-    border-color: rgba(148, 163, 184, 0.28);
+    background: var(--surface-layer);
+    border-color: var(--border-glass);
     color: #f8fafc;
+    box-shadow: var(--specular-subtle);
   }
-  .btn-secondary:hover { background: rgba(51, 65, 85, 0.9); }
+  .btn-secondary:hover {
+    background: var(--surface-layer-hover);
+    border-color: rgba(255, 255, 255, 0.22);
+  }
   .btn-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 10px;
+    gap: var(--space-3);
   }
   .btn-ghost {
     background: transparent;
-    border-color: rgba(148, 163, 184, 0.22);
-    color: #cbd5e1;
-    font-size: 0.88rem;
-    min-height: 44px;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: var(--text-secondary);
+    font-size: var(--text-body);
+    min-height: var(--space-12);
   }
   .btn-ghost:hover {
-    background: rgba(30, 41, 59, 0.6);
+    background: rgba(255, 255, 255, 0.06);
     color: #ffffff;
   }
   .routes-grid {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin: 16px 0 6px;
+    gap: var(--space-2);
+    margin: var(--space-4) 0 var(--space-2);
   }
   .route-chip {
     display: inline-block;
-    padding: 5px 10px;
-    border-radius: 8px;
-    background: rgba(30, 41, 59, 0.72);
-    border: 1px solid rgba(148, 163, 184, 0.16);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--surface-layer);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     color: #e2e8f0;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 0.78rem;
+    font-size: var(--text-caption);
+    line-height: 16px;
     text-decoration: none;
+    box-shadow: var(--specular-subtle);
+    transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
   }
   .route-chip:hover {
-    border-color: rgba(129, 140, 248, 0.5);
+    background: var(--surface-layer-hover);
+    border-color: var(--border-glass-strong);
     color: #ffffff;
   }
   .features {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
-    margin: 18px 0 22px;
+    gap: var(--space-3);
+    margin: 0 0 var(--space-6);
   }
   .feature {
-    background: var(--surface-soft);
-    border: 1px solid rgba(148, 163, 184, 0.12);
-    border-radius: 14px;
-    padding: 12px 10px;
+    background: var(--surface-layer);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: var(--radius-lg);
+    padding: var(--space-3);
     text-align: center;
+    box-shadow: var(--specular-subtle);
   }
   .feature strong {
     display: block;
-    font-size: 0.84rem;
+    font-size: var(--text-body);
+    line-height: 20px;
     color: var(--text);
-    margin-bottom: 3px;
+    margin-bottom: var(--space-1);
   }
   .feature span {
     display: block;
-    font-size: 0.75rem;
+    font-size: var(--text-caption);
+    line-height: 16px;
     color: var(--muted);
   }
   .helper-note {
-    margin-top: 14px;
+    margin: var(--space-4) 0 0;
     color: var(--muted);
-    font-size: 0.82rem;
-    line-height: 1.5;
+    font-size: var(--text-caption);
+    line-height: 16px;
     text-align: center;
   }
   footer {
-    margin-top: 18px;
+    margin-top: var(--space-6);
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 14px;
-    font-size: 0.8rem;
+    gap: var(--space-4);
+    font-size: var(--text-caption);
+    line-height: 16px;
     color: var(--muted);
   }
   footer a {
-    color: #cbd5e1;
+    color: var(--text-secondary);
     text-decoration: none;
   }
   footer a:hover {
@@ -617,12 +688,112 @@ const SHARED_STYLES = `
     text-decoration: underline;
   }
   .hidden { display: none !important; }
+  .faq-section {
+    margin-top: var(--space-6);
+    padding-top: var(--space-6);
+    border-top: 1px solid rgba(255, 255, 255, 0.10);
+  }
+  .faq-title {
+    margin: 0 0 var(--space-4);
+    font-size: var(--text-title);
+    line-height: 24px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .faq-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .faq-item {
+    background: var(--surface-layer);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: var(--specular-subtle);
+    transition: border-color 0.16s ease, background-color 0.16s ease;
+  }
+  .faq-item[open] {
+    border-color: var(--border-glass-strong);
+    background: var(--surface-layer-hover);
+  }
+  .faq-summary {
+    min-height: var(--space-12);
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--text-body);
+    line-height: 20px;
+    font-weight: 600;
+    color: var(--text);
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-3);
+    user-select: none;
+  }
+  .faq-summary::-webkit-details-marker {
+    display: none;
+  }
+  .faq-summary::after {
+    content: "";
+    width: var(--space-2);
+    height: var(--space-2);
+    border-right: 2px solid var(--muted);
+    border-bottom: 2px solid var(--muted);
+    transform: rotate(45deg);
+    transition: transform 0.2s ease, border-color 0.2s ease;
+    flex-shrink: 0;
+  }
+  .faq-item[open] .faq-summary::after {
+    transform: rotate(-135deg);
+    border-color: var(--accent);
+  }
+  .faq-content {
+    padding: 0 var(--space-4) var(--space-4);
+    color: var(--text-secondary);
+    font-size: var(--text-body);
+    line-height: 20px;
+  }
+  .faq-content p {
+    margin: 0 0 var(--space-2);
+  }
+  .faq-content p:last-child {
+    margin-bottom: 0;
+  }
+  .faq-content code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: var(--text-caption);
+    line-height: 16px;
+    background: rgba(5, 7, 13, 0.56);
+    padding: 2px var(--space-2);
+    border-radius: var(--radius-sm);
+    color: #c7d2fe;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    word-break: break-all;
+  }
+  .faq-content ol, .faq-content ul {
+    margin: var(--space-2) 0;
+    padding-left: var(--space-5);
+  }
+  .faq-content li {
+    margin-bottom: var(--space-1);
+  }
+  .faq-content strong {
+    color: var(--text);
+  }
   @media (max-width: 480px) {
-    .card { padding: 24px 18px; border-radius: 20px; }
-    .features { grid-template-columns: 1fr; text-align: left; }
-    .feature { display: flex; justify-content: space-between; align-items: center; }
+    .card { padding: var(--space-6) var(--space-4); border-radius: var(--radius-xl); }
+    .features { grid-template-columns: 1fr; text-align: left; gap: var(--space-2); }
+    .feature { display: flex; justify-content: space-between; align-items: center; padding: var(--space-3) var(--space-4); }
     .feature strong { margin-bottom: 0; }
     .btn-row { grid-template-columns: 1fr; }
+    .faq-summary { padding: var(--space-3); }
+    .faq-content { padding: 0 var(--space-3) var(--space-3); }
   }
 `;
 
@@ -658,6 +829,7 @@ function renderPageShell({ title, bodyHtml, scriptText, nonce }) {
     </section>
     <footer>
       <a href="/">Home</a>
+      <a href="/#faq">FAQ</a>
       <a href="/open">Deep Links</a>
       <a href="${escapeHtml(RELEASES_LATEST_URL)}" rel="noopener noreferrer">GitHub Releases</a>
       <a href="/.well-known/assetlinks.json">Asset Links JSON</a>
@@ -708,6 +880,84 @@ function renderHomePage({ userAgent, releaseInfo, nonce }) {
     <p class="helper-note">
       Supported routes: play, stream, watch, queue, playlist, iptv, m3u, subtitle, history, and settings.
     </p>
+    <section class="faq-section" id="faq" aria-labelledby="faq-heading">
+      <h2 id="faq-heading" class="faq-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="flex-shrink:0;">
+          <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="12" cy="17" r="1" fill="currentColor"/>
+        </svg>
+        Frequently Asked Questions
+      </h2>
+      <div class="faq-list">
+        <details class="faq-item" open>
+          <summary class="faq-summary">How do I install the PrismPlay APK on Android?</summary>
+          <div class="faq-content">
+            <ol>
+              <li>Tap <strong>${downloadLabel}</strong> above to download the latest release APK from GitHub.</li>
+              <li>When downloaded, open the notification or find the file in your browser's <strong>Downloads</strong>.</li>
+              <li>If Android warns about <em>Install unknown apps</em>, tap <strong>Settings</strong>, toggle <strong>Allow from this source</strong> for your browser, and tap <strong>Install</strong>.</li>
+            </ol>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary class="faq-summary">Why does Android warn that the file &quot;might be harmful&quot;?</summary>
+          <div class="faq-content">
+            <p>Android displays this standard Google Play Protect notice for <strong>any APK downloaded outside the Google Play Store</strong> (sideloaded). PrismPlay is 100% open-source, contains zero trackers or ads, and requests only necessary media permissions. Tap <strong>Download anyway</strong> and <strong>Install anyway</strong> to proceed.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary class="faq-summary">Which APK build should I choose (Universal vs arm64)?</summary>
+          <div class="faq-content">
+            <p>The <strong>Universal APK</strong> includes native decoding libraries for all Android architectures (phones, tablets, Android TV, and emulators). If specific architecture builds are listed on GitHub, <strong>arm64-v8a</strong> is recommended for modern smartphones for optimal storage efficiency.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary class="faq-summary">How do updates work with sideloaded APKs?</summary>
+          <div class="faq-content">
+            <p>Simply download the newer APK and install it directly over the existing installation. Android updates the app in-place — all your watch history, favorites, saved streams, and custom themes are safely preserved.</p>
+          </div>
+        </details>
+
+        <details class="faq-item" open>
+          <summary class="faq-summary">How do PrismPlay deep links and App Links work?</summary>
+          <div class="faq-content">
+            <p>PrismPlay supports verified <strong>Android App Links</strong> (e.g., <code>https://prismplay.arctixapis.workers.dev/open/...</code>) and custom URI schemes (<code>prismplay://...</code>). When you tap a supported link on Android, it automatically opens in PrismPlay and begins streaming or importing the media without having to copy-paste URLs.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary class="faq-summary">Why does a deep link open in my browser instead of the app?</summary>
+          <div class="faq-content">
+            <p>On Android 12 and newer, verified web links must be associated with the app:</p>
+            <ol>
+              <li>Go to device <strong>Settings &gt; Apps &gt; PrismPlay &gt; Open by default</strong>.</li>
+              <li>Ensure <strong>Open supported links</strong> is turned <strong>ON</strong>.</li>
+              <li>Tap <strong>Add link</strong> and confirm that <code>prismplay.arctixapis.workers.dev</code> is checked.</li>
+            </ol>
+            <p>Alternatively, tapping <strong>Open in PrismPlay</strong> on any fallback landing page will trigger Android's app intent directly.</p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary class="faq-summary">What deep link routes and parameters are supported?</summary>
+          <div class="faq-content">
+            <p>PrismPlay supports parameters for direct media streaming, queue management, subtitles, and configuration:</p>
+            <ul>
+              <li><code>/open/play?url=&lt;url&gt;&amp;t=&lt;seconds&gt;&amp;title=&lt;title&gt;</code> — Play media at an optional timestamp.</li>
+              <li><code>/open/stream?url=&lt;url&gt;</code> — Stream live HLS (<code>.m3u8</code>), DASH (<code>.mpd</code>), or RTSP streams.</li>
+              <li><code>/open/playlist?url=&lt;url&gt;</code> or <code>/open/iptv?url=&lt;url&gt;</code> — Import M3U IPTV channels and EPG feeds.</li>
+              <li><code>/open/subtitle?url=&lt;url&gt;</code> — Attach external SRT, VTT, TTML, or ASS/SSA subtitles.</li>
+              <li><code>/open/queue?url=&lt;url&gt;</code> — Append an item to the playback queue.</li>
+              <li><code>/open/settings</code> — Jump straight into playback and audio booster settings.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </section>
   `;
 
   return renderPageShell({

@@ -240,7 +240,7 @@ private fun LiveInAppNavBarPreviewCard(
                     Text(
                         text = "LIVE IN-APP PREVIEW",
                         color = colors.accent,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = JetBrainsMonoFontFamily,
                         letterSpacing = 0.8.sp
@@ -313,7 +313,7 @@ private fun LiveInAppNavBarPreviewCard(
                                 Text(
                                     text = "Tap tabs on the bar below to preview motion",
                                     color = colors.textSecondary,
-                                    fontSize = 10.sp
+                                    fontSize = 12.sp
                                 )
                             }
                         }
@@ -337,7 +337,7 @@ private fun LiveInAppNavBarPreviewCard(
                             Text(
                                 text = "4K HDR",
                                 color = colors.textSecondary,
-                                fontSize = 9.sp,
+                                fontSize = 12.sp,
                                 fontFamily = JetBrainsMonoFontFamily
                             )
                         }

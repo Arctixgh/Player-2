@@ -583,7 +583,7 @@ fun VideoEnhancementSheet(
                                     Text(
                                         text = "Slide any control left or right for unobstructed live preview",
                                         color = PlayerPalette.textSecondary,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontFamily = PlusJakartaFontFamily,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -642,7 +642,7 @@ fun VideoEnhancementSheet(
                                         text = capability.pipelineLabel,
                                         color = PlayerPalette.textSecondary,
                                         fontFamily = OutfitFontFamily,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium
                                     )
                                 }
@@ -817,13 +817,13 @@ fun VideoEnhancementSheet(
                                         color = PlayerPalette.textPrimary,
                                         fontFamily = OutfitFontFamily,
                                         fontWeight = FontWeight.Medium,
-                                        fontSize = 13.sp
+                                        fontSize = 14.sp
                                     )
                                     Text(
                                         text = "Keep color profile for future videos",
                                         color = PlayerPalette.textSecondary,
                                         fontFamily = OutfitFontFamily,
-                                        fontSize = 11.sp
+                                        fontSize = 12.sp
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -919,7 +919,7 @@ private fun ImmersiveEnhancementSliderRow(
                     color = if (enabled) PlayerPalette.textPrimary else PlayerPalette.textMuted,
                     fontFamily = OutfitFontFamily,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 13.sp
+                    fontSize = 14.sp
                 )
             }
             Text(
@@ -1018,7 +1018,7 @@ private fun ImmersiveEnhancementSliderRow(
                 text = helperText,
                 color = PlayerPalette.textMuted,
                 fontFamily = OutfitFontFamily,
-                fontSize = 10.sp
+                fontSize = 12.sp
             )
         }
     }
@@ -1115,7 +1115,7 @@ private fun NightModeEnhancementCard(
                         text = statusText,
                         color = if (isActive) PlayerPalette.accent else PlayerPalette.textSecondary,
                         fontFamily = PlusJakartaFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1189,7 +1189,7 @@ private fun NightModeEnhancementCard(
                             else -> PlayerPalette.textSecondary
                         },
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         maxLines = 1
                     )
                 }
@@ -1402,7 +1402,7 @@ private fun FloatingHorizontalEnhancementSlider(
                         color = Color.White.copy(alpha = 0.94f),
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

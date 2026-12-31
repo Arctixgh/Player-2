@@ -170,7 +170,7 @@ fun CastQuickActionsSheet(
                                 Text(
                                     text = netLine,
                                     color = PlayerPalette.textSecondary,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -201,7 +201,7 @@ fun CastQuickActionsSheet(
                             Text(
                                 text = castState.castMediaTitle,
                                 color = PlayerPalette.textPrimary,
-                                fontSize = 12.5.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
                                 fontFamily = PlusJakartaFontFamily,
                                 maxLines = 1,
@@ -229,13 +229,13 @@ fun CastQuickActionsSheet(
                                     Text(
                                         text = formatDuration(castState.positionMs),
                                         color = PlayerPalette.textSecondary,
-                                        fontSize = 10.5.sp,
+                                        fontSize = 12.sp,
                                         fontFamily = JetBrainsMonoFontFamily
                                     )
                                     Text(
                                         text = formatDuration(castState.durationMs),
                                         color = PlayerPalette.textMuted,
-                                        fontSize = 10.5.sp,
+                                        fontSize = 12.sp,
                                         fontFamily = JetBrainsMonoFontFamily
                                     )
                                 }
@@ -244,7 +244,7 @@ fun CastQuickActionsSheet(
                             Text(
                                 text = "LIVE STREAM • ${castState.connectionState.label}",
                                 color = PlayerPalette.accent,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = JetBrainsMonoFontFamily
                             )
@@ -315,14 +315,14 @@ fun CastQuickActionsSheet(
                                     Text(
                                         text = if (hasActiveMedia) "Ready to cast active media" else "Open any video or channel to cast",
                                         color = PlayerPalette.textPrimary,
-                                        fontSize = 13.sp,
+                                        fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         fontFamily = PlusJakartaFontFamily
                                     )
                                     Text(
                                         text = "${castState.discoveredDevices.size} receiver(s) cached on Wi-Fi",
                                         color = PlayerPalette.textSecondary,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontFamily = PlusJakartaFontFamily
                                     )
                                 }
@@ -367,7 +367,7 @@ fun CastQuickActionsSheet(
                                 Text(
                                     text = "TV Receiver Volume",
                                     color = PlayerPalette.textPrimary,
-                                    fontSize = 13.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFamily = PlusJakartaFontFamily
                                 )
@@ -380,7 +380,7 @@ fun CastQuickActionsSheet(
                                 Text(
                                     text = if (volumeMuted) "MUTED" else "$volPercentInt%",
                                     color = if (volumeInteractive) PlayerPalette.accent else PlayerPalette.textMuted,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = JetBrainsMonoFontFamily
                                 )
@@ -425,7 +425,7 @@ fun CastQuickActionsSheet(
                                             } else {
                                                 PlayerPalette.textPrimary
                                             },
-                                            fontSize = 11.5.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             fontFamily = PlusJakartaFontFamily
                                         )
@@ -454,7 +454,7 @@ fun CastQuickActionsSheet(
                                     "This receiver does not expose remote volume; use your TV remote."
                                 },
                                 color = PlayerPalette.textMuted,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontFamily = PlusJakartaFontFamily
                             )
                         }
@@ -468,7 +468,7 @@ fun CastQuickActionsSheet(
                         Text(
                             text = "Discovery Priority",
                             color = PlayerPalette.textPrimary,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = OutfitFontFamily
                         )
@@ -490,7 +490,7 @@ fun CastQuickActionsSheet(
                         Text(
                             text = preferredProtocol.description,
                             color = PlayerPalette.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = PlusJakartaFontFamily
                         )
                         }
@@ -501,7 +501,7 @@ fun CastQuickActionsSheet(
                         Text(
                             text = "On Disconnect Behavior",
                             color = PlayerPalette.textPrimary,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = OutfitFontFamily
                         )
@@ -523,7 +523,7 @@ fun CastQuickActionsSheet(
                         Text(
                             text = disconnectBehavior.description,
                             color = PlayerPalette.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = PlusJakartaFontFamily
                         )
                         }
@@ -643,7 +643,7 @@ private fun CastTransportPillButton(
                     primary -> PlayerPalette.onAccent
                     else -> PlayerPalette.textPrimary
                 },
-                fontSize = 12.5.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = PlusJakartaFontFamily,
                 maxLines = 1,

@@ -274,7 +274,7 @@ fun PrismProceduralThumbnail(
                                 color = Color.White,
                                 fontFamily = OutfitFontFamily,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 13.sp,
+                                fontSize = 14.sp,
                                 letterSpacing = 0.8.sp
                             )
                         }
@@ -284,7 +284,7 @@ fun PrismProceduralThumbnail(
                             color = palette.accentPrimary.copy(alpha = 0.92f),
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 9.sp,
+                            fontSize = 12.sp,
                             letterSpacing = 1.sp
                         )
                     }
@@ -312,7 +312,7 @@ fun PrismProceduralThumbnail(
                             color = Color.White.copy(alpha = 0.95f),
                             fontFamily = OutfitFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             letterSpacing = 1.sp
                         )
                     }

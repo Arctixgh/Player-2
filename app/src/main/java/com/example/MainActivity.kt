@@ -1084,41 +1084,65 @@ fun MainContent(
             .fillMaxSize()
             .background(rootBackground)
     ) {
-        if (showGlassBackdrop) {
-            val primaryGlow = themeColors.accent.copy(alpha = if (themeColors.isDark) 0.13f else 0.11f)
-            val secondaryGlow = themeColors.secondaryAccent.copy(alpha = if (themeColors.isDark) 0.09f else 0.08f)
-            val tertiaryGlow = themeColors.accent.copy(alpha = if (themeColors.isDark) 0.055f else 0.045f)
+        if (currentDestination != AppDestination.PLAYER) {
+            val isDarkSurface = themeColors.isDark
+            val intensity = if (showGlassBackdrop) 1f else 0.42f
+            val keyGlow = themeColors.accent.copy(alpha = (if (isDarkSurface) 0.16f else 0.12f) * intensity)
+            val zenithGlow = Color.White.copy(alpha = (if (isDarkSurface) 0.045f else 0.24f) * intensity)
+            val rimGlow = themeColors.accent.copy(alpha = (if (isDarkSurface) 0.075f else 0.055f) * intensity)
+            val counterGlow = themeColors.secondaryAccent.copy(alpha = (if (isDarkSurface) 0.11f else 0.09f) * intensity)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .prismGlassBackdropBlur(radius = 64.dp)
+                    .prismGlassBackdropBlur(radius = 72.dp)
                     .drawBehind {
+                        // Primary ambient key light (top-left)
+                        val keyRadius = size.maxDimension * 0.60f
+                        val keyCenter = Offset(size.width * 0.12f, size.height * 0.08f)
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(primaryGlow, Color.Transparent),
-                                center = Offset(size.width * 0.14f, size.height * 0.10f),
-                                radius = size.maxDimension * 0.56f
+                                colors = listOf(keyGlow, keyGlow.copy(alpha = keyGlow.alpha * 0.35f), Color.Transparent),
+                                center = keyCenter,
+                                radius = keyRadius
                             ),
-                            radius = size.maxDimension * 0.56f,
-                            center = Offset(size.width * 0.14f, size.height * 0.10f)
+                            radius = keyRadius,
+                            center = keyCenter
                         )
+                        // Subtle zenith overhead light wash for vertical depth
+                        val zenithRadius = size.maxDimension * 0.48f
+                        val zenithCenter = Offset(size.width * 0.50f, -size.height * 0.06f)
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(tertiaryGlow, Color.Transparent),
-                                center = Offset(size.width * 0.88f, size.height * 0.36f),
-                                radius = size.maxDimension * 0.44f
+                                colors = listOf(zenithGlow, Color.Transparent),
+                                center = zenithCenter,
+                                radius = zenithRadius
                             ),
-                            radius = size.maxDimension * 0.44f,
-                            center = Offset(size.width * 0.88f, size.height * 0.36f)
+                            radius = zenithRadius,
+                            center = zenithCenter
                         )
+                        // Mid-edge diffused rim wash (right)
+                        val rimRadius = size.maxDimension * 0.46f
+                        val rimCenter = Offset(size.width * 0.92f, size.height * 0.38f)
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(secondaryGlow, Color.Transparent),
-                                center = Offset(size.width * 0.80f, size.height * 0.86f),
-                                radius = size.maxDimension * 0.54f
+                                colors = listOf(rimGlow, Color.Transparent),
+                                center = rimCenter,
+                                radius = rimRadius
                             ),
-                            radius = size.maxDimension * 0.54f,
-                            center = Offset(size.width * 0.80f, size.height * 0.86f)
+                            radius = rimRadius,
+                            center = rimCenter
+                        )
+                        // Secondary counter-glow (bottom-right)
+                        val counterRadius = size.maxDimension * 0.58f
+                        val counterCenter = Offset(size.width * 0.84f, size.height * 0.90f)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(counterGlow, counterGlow.copy(alpha = counterGlow.alpha * 0.30f), Color.Transparent),
+                                center = counterCenter,
+                                radius = counterRadius
+                            ),
+                            radius = counterRadius,
+                            center = counterCenter
                         )
                     }
             )

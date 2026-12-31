@@ -575,7 +575,7 @@ internal fun LibraryBingeContinueCard(
                 Text(
                     text = eyebrow,
                     color = if (isUpNextOnly) colors.success else colors.accent,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = JetBrainsMonoFontFamily,
                     letterSpacing = 0.7.sp,
@@ -693,7 +693,7 @@ internal fun LibraryBingeContinueCard(
                         Text(
                             text = detailLine,
                             color = colors.textSecondary,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             fontFamily = JetBrainsMonoFontFamily,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -703,7 +703,7 @@ internal fun LibraryBingeContinueCard(
                         Text(
                             text = "Up next: ${suggestion.nextItem.title}",
                             color = colors.textMuted,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = PlusJakartaFontFamily,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -896,7 +896,7 @@ internal fun CinematicMediaGridCard(
                         Text(
                             text = topBadge,
                             color = if (isCompleted) PlayerPalette.success else Color.White,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = JetBrainsMonoFontFamily
                         )
@@ -953,7 +953,7 @@ internal fun CinematicMediaGridCard(
                             Text(
                                 text = "RESUME",
                                 color = colors.onAccent,
-                                fontSize = 9.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = JetBrainsMonoFontFamily
                             )
@@ -973,7 +973,7 @@ internal fun CinematicMediaGridCard(
                         Text(
                             text = durationBadge,
                             color = Color.White,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = JetBrainsMonoFontFamily
                         )
@@ -1014,7 +1014,7 @@ internal fun CinematicMediaGridCard(
                         color = colors.textPrimary,
                         style = MaterialTheme.typography.titleMedium,
                         fontSize = if (compactMeta) 13.5.sp else 14.5.sp,
-                        lineHeight = 18.sp,
+                        lineHeight = 20.sp,
                         maxLines = if (compactMeta) 1 else 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1023,7 +1023,7 @@ internal fun CinematicMediaGridCard(
                             text = subtitleText,
                             color = colors.textSecondary,
                             style = MaterialTheme.typography.bodySmall,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1225,7 +1225,7 @@ internal fun LibraryFolderCard(
                         Text(
                             text = "${summary.items.size}",
                             color = Color.White,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = JetBrainsMonoFontFamily
                         )
@@ -1489,7 +1489,7 @@ internal fun LibrarySelectionActionBar(
                     Text(
                         text = sizeSummary,
                         color = colors.textSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontFamily = JetBrainsMonoFontFamily,
                         maxLines = 1
                     )
@@ -1599,7 +1599,7 @@ internal fun DeleteMediaConfirmationDialog(
                         Text(
                             text = if (items.size == 1) sizeSummary else "$sizeSummary total",
                             color = colors.textSecondary,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             fontFamily = JetBrainsMonoFontFamily
                         )
                     }
@@ -1644,7 +1644,7 @@ internal fun DeleteMediaConfirmationDialog(
                             Text(
                                 text = single.title,
                                 color = colors.textPrimary,
-                                fontSize = 13.5.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 fontFamily = OutfitFontFamily,
                                 maxLines = 2,
@@ -1654,7 +1654,7 @@ internal fun DeleteMediaConfirmationDialog(
                                 Text(
                                     text = metaLine,
                                     color = colors.textSecondary,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -1675,7 +1675,7 @@ internal fun DeleteMediaConfirmationDialog(
                             Text(
                                 text = "• ${preview.title}",
                                 color = colors.textPrimary,
-                                fontSize = 12.5.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
                                 fontFamily = PlusJakartaFontFamily,
                                 maxLines = 1,
@@ -1686,7 +1686,7 @@ internal fun DeleteMediaConfirmationDialog(
                             Text(
                                 text = "+ $remainingCount more selected",
                                 color = colors.textSecondary,
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 fontFamily = JetBrainsMonoFontFamily
                             )
                         }
@@ -1698,7 +1698,7 @@ internal fun DeleteMediaConfirmationDialog(
                 text = detailText,
                 color = colors.textSecondary,
                 style = MaterialTheme.typography.bodySmall,
-                lineHeight = 18.sp
+                lineHeight = 20.sp
             )
 
             if (showTrashOption) {

@@ -150,7 +150,7 @@ fun IptvZapperDiscoveryHubSheet(
             Text(
                 text = "CHANNELS (${filteredChannels.size})",
                 color = mutedColor,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = JetBrainsMonoFontFamily
             )
@@ -165,7 +165,7 @@ fun IptvZapperDiscoveryHubSheet(
                     Text(
                         text = "No channels match your current filter.",
                         color = secondaryColor,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontFamily = PlusJakartaFontFamily,
                         modifier = Modifier.padding(14.dp)
                     )
@@ -215,7 +215,7 @@ fun IptvZapperDiscoveryHubSheet(
                                     Text(
                                         text = channel.name,
                                         color = titleColor,
-                                        fontSize = 13.sp,
+                                        fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         fontFamily = OutfitFontFamily,
                                         maxLines = 1,
@@ -226,7 +226,7 @@ fun IptvZapperDiscoveryHubSheet(
                                     Text(
                                         text = subText,
                                         color = secondaryColor,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontFamily = PlusJakartaFontFamily,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis

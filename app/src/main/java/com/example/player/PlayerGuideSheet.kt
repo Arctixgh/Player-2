@@ -168,7 +168,7 @@ fun PlayerGuideSheet(
                             Text(
                                 text = "Live HUD Walkthrough",
                                 color = PlayerPalette.textPrimary,
-                                fontSize = 16.sp,
+                                fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = OutfitFontFamily
                             )
@@ -176,7 +176,7 @@ fun PlayerGuideSheet(
                                 text = "Step-by-step spotlight tour covering real controls, TV Casting (Chromecast & DLNA), IPTV Zapper & Live EPG, Up Next Queue, Video Enhancement, Playback Stats, Equalizer & Player Customization.",
                                 color = PlayerPalette.textSecondary,
                                 fontSize = 12.sp,
-                                lineHeight = 17.sp,
+                                lineHeight = 20.sp,
                                 fontFamily = PlusJakartaFontFamily
                             )
                         }
@@ -300,7 +300,7 @@ fun PlayerGuideSheet(
             Text(
                 text = "DETECTED PLAYER FEATURES",
                 color = PlayerPalette.textMuted,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = JetBrainsMonoFontFamily,
                 letterSpacing = 0.7.sp
@@ -316,7 +316,7 @@ fun PlayerGuideSheet(
                     Text(
                         text = "No features match the selected filter.",
                         color = PlayerPalette.textSecondary,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontFamily = PlusJakartaFontFamily,
                         modifier = Modifier.padding(16.dp)
                     )
@@ -435,7 +435,7 @@ private fun DetectedFeatureCard(
                     Text(
                         text = feature.associatedControlName,
                         color = PlayerPalette.textMuted,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontFamily = PlusJakartaFontFamily,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -461,7 +461,7 @@ private fun DetectedFeatureCard(
                         Text(
                             text = feature.availability.label,
                             color = statusColor,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = JetBrainsMonoFontFamily,
                             maxLines = 1
@@ -507,7 +507,7 @@ private fun DetectedFeatureCard(
             Text(
                 text = feature.availabilityReason,
                 color = if (isAvailable) PlayerPalette.textMuted else PlayerPalette.danger,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = PlusJakartaFontFamily,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -533,7 +533,7 @@ private fun GuideDetailRow(
             Text(
                 text = badge,
                 color = PlayerPalette.accent,
-                fontSize = 9.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = JetBrainsMonoFontFamily,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -565,7 +565,7 @@ private fun GuideStatPill(
         Text(
             text = label,
             color = color,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = JetBrainsMonoFontFamily,
             maxLines = 1,
@@ -596,7 +596,7 @@ private fun GuideFilterChip(
             Text(
                 text = label,
                 color = if (selected) accent else PlayerPalette.textPrimary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 fontFamily = PlusJakartaFontFamily,
                 maxLines = 1,

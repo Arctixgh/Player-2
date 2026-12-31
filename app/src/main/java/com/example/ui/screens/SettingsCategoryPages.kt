@@ -862,7 +862,7 @@ internal fun LazyListScope.settingsUpdatesSubPage(
             Text(
                 text = "SOFTWARE UPDATES",
                 color = colors.textMuted,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = JetBrainsMonoFontFamily,
                 letterSpacing = 0.8.sp,
@@ -896,7 +896,7 @@ internal fun LazyListScope.settingsUpdatesSubPage(
             Text(
                 text = "RECENT UPDATES & CHANGELOG",
                 color = colors.textMuted,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = JetBrainsMonoFontFamily,
                 letterSpacing = 0.8.sp,

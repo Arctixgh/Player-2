@@ -126,7 +126,7 @@ fun AboutScreen(
                             Text(
                                 text = "VERSION ${BuildConfig.VERSION_NAME} • BUILD ${BuildConfig.VERSION_CODE}",
                                 color = colors.accent,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = JetBrainsMonoFontFamily
                             )
@@ -219,7 +219,7 @@ fun AboutScreen(
                                 Text(
                                     text = "LEAD CREATOR",
                                     color = colors.success,
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = JetBrainsMonoFontFamily
                                 )
@@ -282,7 +282,7 @@ fun AboutScreen(
                                     Text(
                                         text = "github.com/sarbeswarbhol",
                                         color = colors.accent,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontFamily = JetBrainsMonoFontFamily
                                     )
                                 }
@@ -305,7 +305,7 @@ fun AboutScreen(
                 Text(
                     text = "CORE CAPABILITIES",
                     color = colors.textMuted,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = JetBrainsMonoFontFamily,
                     letterSpacing = 0.8.sp,

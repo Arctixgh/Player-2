@@ -15,6 +15,7 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import com.example.ui.components.VideoThumbnailLoader
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -1501,7 +1502,7 @@ fun ApexVideoPlayerView(
                                 Text(
                                     text = if (state.isBuffering) "Buffering…" else "Loading…",
                                     color = PlayerPalette.textPrimary,
-                                    fontSize = 13.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Medium,
                                     fontFamily = PlusJakartaFontFamily,
                                     maxLines = 1
@@ -1936,7 +1937,7 @@ fun ApexVideoPlayerView(
                         Text(
                             text = badgeLine,
                             color = PlayerPalette.warning,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = JetBrainsMonoFontFamily
                         )
                     }
@@ -1944,8 +1945,8 @@ fun ApexVideoPlayerView(
                     Text(
                         text = state.errorMessage,
                         color = PlayerPalette.textSecondary,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
                         fontFamily = PlusJakartaFontFamily
                     )
                     Spacer(modifier = Modifier.height(18.dp))
@@ -2711,11 +2712,18 @@ private suspend fun captureVideoFrame(
 
     // Fallback via MediaMetadataRetriever for local media
     return withContext(Dispatchers.IO) {
-        if (uriString.isBlank() || uriString.startsWith("http")) return@withContext null
+        if (uriString.isBlank() || uriString.startsWith("http", ignoreCase = true)) return@withContext null
         val retriever = MediaMetadataRetriever()
         try {
-            retriever.setDataSource(context, Uri.parse(uriString))
-            retriever.getFrameAtTime(positionMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            val parsed = Uri.parse(uriString)
+            when {
+                parsed.scheme == "file" -> retriever.setDataSource(parsed.path ?: uriString)
+                uriString.startsWith("/") -> retriever.setDataSource(uriString)
+                else -> retriever.setDataSource(context, parsed)
+            }
+            val info = VideoThumbnailLoader.inspectVideoTrack(retriever) ?: return@withContext null
+            val safeTimeUs = VideoThumbnailLoader.clampFrameTimeUs(positionMs * 1000L, info.durationMs)
+            retriever.getFrameAtTime(safeTimeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
         } catch (_: Exception) {
             null
         } finally {

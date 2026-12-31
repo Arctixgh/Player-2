@@ -237,7 +237,7 @@ fun IptvChannelBrowserDrawer(
                                 Text(
                                     text = "Channel Guide",
                                     color = PlayerPalette.textPrimary,
-                                    fontSize = 16.sp,
+                                    fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = OutfitFontFamily,
                                     maxLines = 1,
@@ -251,7 +251,7 @@ fun IptvChannelBrowserDrawer(
                                     Text(
                                         text = "${displayedChannels.size}",
                                         color = PlayerPalette.accent,
-                                        fontSize = 10.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = JetBrainsMonoFontFamily,
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
@@ -262,7 +262,7 @@ fun IptvChannelBrowserDrawer(
                                 Text(
                                     text = sessionState.playlistName,
                                     color = PlayerPalette.textSecondary,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontFamily = PlusJakartaFontFamily,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -314,7 +314,7 @@ fun IptvChannelBrowserDrawer(
                             Text(
                                 text = "Search channel name, group, or #",
                                 color = PlayerPalette.textMuted,
-                                fontSize = 13.sp,
+                                fontSize = 14.sp,
                                 fontFamily = PlusJakartaFontFamily,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -326,7 +326,7 @@ fun IptvChannelBrowserDrawer(
                             singleLine = true,
                             textStyle = TextStyle(
                                 color = PlayerPalette.textPrimary,
-                                fontSize = 13.sp,
+                                fontSize = 14.sp,
                                 fontFamily = PlusJakartaFontFamily
                             ),
                             cursorBrush = SolidColor(PlayerPalette.accent),
@@ -396,7 +396,7 @@ fun IptvChannelBrowserDrawer(
                                     Text(
                                         text = shortTabLabel,
                                         color = if (isSelected) PlayerPalette.accent else PlayerPalette.textSecondary,
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                         fontFamily = OutfitFontFamily,
                                         maxLines = 1,
@@ -649,7 +649,7 @@ private fun CategoryFilterChip(
             Text(
                 text = label,
                 color = if (selected) PlayerPalette.accent else PlayerPalette.textSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 fontFamily = PlusJakartaFontFamily,
                 maxLines = 1
@@ -741,7 +741,7 @@ private fun ChannelBrowserRow(
                             Text(
                                 text = channelNumber.toString().padStart(2, '0'),
                                 color = if (isCurrent) PlayerPalette.accent else PlayerPalette.textMuted,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 maxLines = 1,
@@ -751,7 +751,7 @@ private fun ChannelBrowserRow(
                         Text(
                             text = channel.name,
                             color = if (isCurrent) PlayerPalette.accent else PlayerPalette.textPrimary,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = OutfitFontFamily,
                             maxLines = 1,
@@ -767,7 +767,7 @@ private fun ChannelBrowserRow(
                         Text(
                             text = nowProgram.title,
                             color = PlayerPalette.textSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = PlusJakartaFontFamily,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -781,7 +781,7 @@ private fun ChannelBrowserRow(
                         Text(
                             text = channel.groupTitle.ifBlank { "Live Channel" },
                             color = PlayerPalette.textMuted,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontFamily = PlusJakartaFontFamily,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis

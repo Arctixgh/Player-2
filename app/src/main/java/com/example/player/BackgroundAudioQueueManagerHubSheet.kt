@@ -130,7 +130,7 @@ fun BackgroundAudioQueueManagerHubSheet(
                                         "No active playback"
                                     },
                                     color = PlayerPalette.textPrimary,
-                                    fontSize = 13.5.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFamily = OutfitFontFamily,
                                     maxLines = 1,
@@ -146,7 +146,7 @@ fun BackgroundAudioQueueManagerHubSheet(
                                 Text(
                                     text = modeStatus,
                                     color = PlayerPalette.textSecondary,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontFamily = PlusJakartaFontFamily,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -362,7 +362,7 @@ fun BackgroundAudioQueueManagerHubSheet(
                                     text = "No tracks queued yet. Play a folder, playlist, or media list to manage background playback order.",
                                     color = PlayerPalette.textSecondary,
                                     fontSize = 12.sp,
-                                    lineHeight = 18.sp,
+                                    lineHeight = 20.sp,
                                     fontFamily = PlusJakartaFontFamily
                                 )
                             }
@@ -410,7 +410,7 @@ fun BackgroundAudioQueueManagerHubSheet(
                                                     Text(
                                                         text = "${index + 1}",
                                                         color = PlayerPalette.textPrimary,
-                                                        fontSize = 11.sp,
+                                                        fontSize = 12.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         fontFamily = JetBrainsMonoFontFamily
                                                     )
@@ -420,7 +420,7 @@ fun BackgroundAudioQueueManagerHubSheet(
                                                 Text(
                                                     text = item.title.ifBlank { "Track ${index + 1}" },
                                                     color = if (isCurrent) PlayerPalette.accent else PlayerPalette.textPrimary,
-                                                    fontSize = 12.5.sp,
+                                                    fontSize = 14.sp,
                                                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                                                     fontFamily = PlusJakartaFontFamily,
                                                     maxLines = 1,
@@ -436,7 +436,7 @@ fun BackgroundAudioQueueManagerHubSheet(
                                                 Text(
                                                     text = meta,
                                                     color = PlayerPalette.textSecondary,
-                                                    fontSize = 10.5.sp,
+                                                    fontSize = 12.sp,
                                                     fontFamily = JetBrainsMonoFontFamily,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
@@ -505,7 +505,7 @@ private fun HubModeActionRow(
             Text(
                 text = title,
                 color = PlayerPalette.textPrimary,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = OutfitFontFamily,
                 maxLines = 1,
@@ -514,8 +514,8 @@ private fun HubModeActionRow(
             Text(
                 text = subtitle,
                 color = PlayerPalette.textSecondary,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
                 fontFamily = PlusJakartaFontFamily,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis

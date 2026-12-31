@@ -214,7 +214,7 @@ fun CastDevicePickerDialog(
                                     else -> "${castState.discoveredDevices.size} TV Receiver(s) Ready"
                                 },
                                 color = PlayerPalette.textPrimary,
-                                fontSize = 13.5.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = OutfitFontFamily,
                                 maxLines = 1,
@@ -224,7 +224,7 @@ fun CastDevicePickerDialog(
                             Text(
                                 text = "$lanLabel • ${castState.serverStatus.displaySummary()}",
                                 color = PlayerPalette.textSecondary,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -389,7 +389,7 @@ fun CastDevicePickerDialog(
                                 Text(
                                     text = "${castState.connectionState.label} • ${castState.castMediaTitle.ifBlank { mediaTitle }}",
                                     color = PlayerPalette.accent,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
                                     fontFamily = PlusJakartaFontFamily,
                                     maxLines = 1,
@@ -584,8 +584,8 @@ private fun CastCompatibilityStrip(
                     Text(
                         text = detail,
                         color = PlayerPalette.textSecondary,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
                         fontFamily = PlusJakartaFontFamily
                     )
                 }
@@ -644,7 +644,7 @@ private fun CastProtocolSectionCard(
                             "DLNA / UPnP Smart TVs"
                         },
                         color = PlayerPalette.textPrimary,
-                        fontSize = 13.5.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = OutfitFontFamily
                     )
@@ -656,7 +656,7 @@ private fun CastProtocolSectionCard(
                 Text(
                     text = "Google Play Services Cast is unavailable on this device. DLNA Smart TVs still work over LAN.",
                     color = PlayerPalette.textSecondary,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     lineHeight = 16.sp,
                     fontFamily = PlusJakartaFontFamily
                 )
@@ -674,7 +674,7 @@ private fun CastProtocolSectionCard(
                     },
                     color = PlayerPalette.textMuted,
                     fontSize = 12.sp,
-                    lineHeight = 17.sp,
+                    lineHeight = 20.sp,
                     fontFamily = PlusJakartaFontFamily,
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
@@ -743,7 +743,7 @@ private fun CastDeviceRow(
                 Text(
                     text = device.name,
                     color = if (enabled) PlayerPalette.textPrimary else PlayerPalette.textMuted,
-                    fontSize = 13.5.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = PlusJakartaFontFamily,
                     maxLines = 1,
@@ -756,7 +756,7 @@ private fun CastDeviceRow(
                 Text(
                     text = subtitleParts.joinToString(" • ").ifBlank { device.protocol.label },
                     color = PlayerPalette.textSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontFamily = JetBrainsMonoFontFamily,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -800,7 +800,7 @@ internal fun CastProtocolBadge(protocol: CastProtocol) {
         Text(
             text = protocol.badge,
             color = tint,
-            fontSize = 9.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.ExtraBold,
             fontFamily = JetBrainsMonoFontFamily,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -841,14 +841,14 @@ private fun CastFeedbackBanner(
                 Text(
                     text = title,
                     color = tint,
-                    fontSize = 12.5.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = PlusJakartaFontFamily
                 )
                 Text(
                     text = message,
                     color = PlayerPalette.textSecondary,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     lineHeight = 16.sp,
                     fontFamily = PlusJakartaFontFamily
                 )
@@ -985,7 +985,7 @@ fun ActiveCastSurfaceOverlay(
                                 Text(
                                     text = "Casting to ${activeDevice.name}",
                                     color = PlayerPalette.textPrimary,
-                                    fontSize = 12.5.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFamily = OutfitFontFamily,
                                     maxLines = 1,
@@ -1001,7 +1001,7 @@ fun ActiveCastSurfaceOverlay(
                             Text(
                                 text = subline,
                                 color = PlayerPalette.textSecondary,
-                                fontSize = 10.5.sp,
+                                fontSize = 12.sp,
                                 fontFamily = PlusJakartaFontFamily,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -1032,7 +1032,7 @@ fun ActiveCastSurfaceOverlay(
                                     Text(
                                         text = "Controls",
                                         color = PlayerPalette.accent,
-                                        fontSize = 11.5.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = PlusJakartaFontFamily
                                     )
@@ -1056,7 +1056,7 @@ fun ActiveCastSurfaceOverlay(
                                 Text(
                                     text = "Disconnect",
                                     color = PlayerPalette.danger,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = PlusJakartaFontFamily
                                 )
@@ -1264,7 +1264,7 @@ private fun CastHeroIdentityHeader(
                 Text(
                     text = "Casting to ${activeDevice.name}",
                     color = PlayerPalette.textPrimary,
-                    fontSize = 16.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = OutfitFontFamily,
                     maxLines = 1,
@@ -1277,7 +1277,7 @@ private fun CastHeroIdentityHeader(
             Text(
                 text = "TV Casting Interrupted",
                 color = PlayerPalette.danger,
-                fontSize = 16.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = OutfitFontFamily
             )
@@ -1287,7 +1287,7 @@ private fun CastHeroIdentityHeader(
             Text(
                 text = castState.castMediaTitle,
                 color = PlayerPalette.textSecondary,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 fontFamily = PlusJakartaFontFamily,
                 maxLines = 2,
@@ -1358,7 +1358,7 @@ private fun CastHeroTelemetryBlock(
             Text(
                 text = extraNote,
                 color = PlayerPalette.textMuted,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = PlusJakartaFontFamily,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
