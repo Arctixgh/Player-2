@@ -336,6 +336,7 @@ object MediaFormatDetector {
         }
     }
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun sniffBinaryContainer(bytes: ByteArray): Pair<DetectedMediaFormat, String?>? {
         if (bytes.size < 4) return null
 

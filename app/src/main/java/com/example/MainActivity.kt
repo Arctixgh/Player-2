@@ -1228,7 +1228,7 @@ fun MainContent(
                             hasMediaPermission = hasMediaPermission,
                             onRequestMediaPermission = onRequestMediaPermission,
                             onToggleTheme = {
-                                viewModel.toggleThemeQuick()
+                                triggerThemeReveal { viewModel.toggleThemeQuick() }
                             },
                             onPlayMedia = { uri, title, startPos, isStream, dur ->
                                 viewModel.playMedia(
@@ -2263,7 +2263,7 @@ fun MainContent(
  * Ensures the native PiP window displays 100% video fitted with the correct aspect ratio
  * and renders independent PiP subtitles synchronized across resizing and orientation changes.
  */
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun NativePipVideoView(
     playerManager: ApexPlayerManager,

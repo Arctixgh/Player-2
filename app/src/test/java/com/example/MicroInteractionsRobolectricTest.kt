@@ -121,7 +121,33 @@ class MicroInteractionsRobolectricTest {
             recordedOrigins.add(captured)
         }
 
-        // Verify dynamic radius covers farthest corner from top-right tap
+        // Verify exact dynamic radius matches farthest corner for all four corners
+        val vw = controller.viewportSize.width.toFloat()
+        val vh = controller.viewportSize.height.toFloat()
+        assertTrue("Expected positive viewport size", vw > 0f && vh > 0f)
+        corners.forEach { pt ->
+            val expectedRadius = kotlin.math.hypot(
+                kotlin.math.max(pt.x, vw - pt.x).toDouble(),
+                kotlin.math.max(pt.y, vh - pt.y).toDouble()
+            ).toFloat() + 12f
+            composeRule.runOnIdle {
+                val scope = kotlinx.coroutines.MainScope()
+                scope.launch {
+                    controller.triggerReveal(
+                        origin = pt,
+                        prefersReducedMotion = false,
+                        applyTheme = { theme = PrismColorTheme.MinimalWhite }
+                    )
+                }
+            }
+            composeRule.mainClock.advanceTimeBy(500L)
+            composeRule.waitForIdle()
+            assertEquals("Radius mismatch for corner $pt", expectedRadius, controller.targetMaxRadiusPx, 1f)
+            assertTrue("Expected overlay animation to finish cleanly", !controller.isAnimating)
+            assertEquals("Expected snapshotBitmap to be cleared after finish", null, controller.snapshotBitmap)
+        }
+
+        // Verify rapid repeated switches end cleanly on latest theme with no stuck overlay
         composeRule.runOnIdle {
             val scope = kotlinx.coroutines.MainScope()
             scope.launch {
@@ -142,7 +168,31 @@ class MicroInteractionsRobolectricTest {
         composeRule.mainClock.advanceTimeBy(600L)
         composeRule.waitForIdle()
         assertEquals(PrismColorTheme.AmoledMidnight, theme)
-        assertTrue("Expected dynamic radius to exceed viewport height", controller.targetMaxRadiusPx >= 880f)
+        assertTrue("Expected dynamic radius to exceed viewport height", controller.targetMaxRadiusPx >= vh)
+        assertTrue("Expected overlay to be cleared after rapid switch", !controller.isAnimating)
+        assertEquals("Expected snapshotBitmap to be cleared after rapid switch", null, controller.snapshotBitmap)
+
+        // Verify reduced motion skips animation and snaps immediately
+        composeRule.runOnIdle {
+            val scope = kotlinx.coroutines.MainScope()
+            scope.launch {
+                controller.triggerReveal(
+                    origin = Offset(12f, 12f),
+                    prefersReducedMotion = true,
+                    applyTheme = { theme = PrismColorTheme.PrismPlayBrand }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(PrismColorTheme.PrismPlayBrand, theme)
+        assertTrue("Expected reduced motion to skip animation", !controller.isAnimating)
+        assertEquals("Expected snapshotBitmap null under reduced motion", null, controller.snapshotBitmap)
+
+        // Verify resource cleanup helper clears layer reference cleanly
+        val layerRef = controller.captureLayer
+        assertNotNull("Expected captureLayer attached while hosted", layerRef)
+        controller.clearResources(layerRef)
+        assertEquals(null, controller.captureLayer)
     }
 
     @Test

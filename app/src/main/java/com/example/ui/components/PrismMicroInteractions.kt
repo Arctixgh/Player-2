@@ -40,6 +40,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -171,6 +172,10 @@ class ThemeRevealController {
         targetMaxRadiusPx = hypot(maxX.toDouble(), maxY.toDouble()).toFloat() + 12f
 
         val layer = captureLayer
+        // Clear any prior active overlay before suspending to capture the new frame
+        // so rapid repeated taps never flash the old snapshot at the new origin/radius.
+        isAnimating = false
+        snapshotBitmap = null
         val captured = if (layer != null) {
             try {
                 layer.toImageBitmap()
@@ -212,6 +217,14 @@ class ThemeRevealController {
             }
         }
     }
+
+    internal fun clearResources(disposedLayer: GraphicsLayer?) {
+        if (captureLayer === disposedLayer) {
+            captureLayer = null
+        }
+        isAnimating = false
+        snapshotBitmap = null
+    }
 }
 
 val LocalThemeRevealController = staticCompositionLocalOf<ThemeRevealController?> { null }
@@ -245,6 +258,11 @@ fun ThemeRevealHost(
 ) {
     val graphicsLayer = rememberGraphicsLayer()
     controller.captureLayer = graphicsLayer
+    DisposableEffect(controller, graphicsLayer) {
+        onDispose {
+            controller.clearResources(graphicsLayer)
+        }
+    }
     val clipPath = remember { Path() }
 
     Box(
@@ -449,6 +467,12 @@ fun PrismSwipeToActionRow(
     val offsetX = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
 
+    LaunchedEffect(enabled) {
+        if (!enabled && offsetX.value != 0f) {
+            offsetX.snapTo(0f)
+        }
+    }
+
     val closeRow: () -> Unit = remember(scope, reducedMotion) {
         {
             scope.launch {
@@ -619,13 +643,14 @@ fun PrismHoldToConfirmButton(
                 .heightIn(min = 48.dp),
             contentAlignment = Alignment.Center
         ) {
-            // Smooth GPU progress fill left-to-right (or start-to-end)
+            // Smooth GPU progress fill start-to-end (RTL-aware)
+            val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             Box(
                 modifier = Modifier
                     .matchParentSize()
                     .graphicsLayer {
                         scaleX = progress.value
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (isRtl) 1f else 0f, 0.5f)
                     }
                     .background(colors.danger)
             )

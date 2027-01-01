@@ -62,6 +62,7 @@ import com.example.data.model.WatchHistoryEntity
 import com.example.data.preferences.StartupUiHints
 import com.example.player.QueueSourceType
 import com.example.player.formatDuration
+import com.example.ui.components.LocalThemeRevealController
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
 import com.example.ui.components.PrismCard
@@ -72,6 +73,7 @@ import com.example.ui.components.PrismMediaCard
 import com.example.ui.components.PrismMediaSectionShimmerRow
 import com.example.ui.components.PrismSectionHeader
 import com.example.ui.components.PrismShimmerBar
+import com.example.ui.components.captureThemeRevealOrigin
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PrismColorTheme
@@ -857,6 +859,7 @@ internal fun HomeScreenHeader(
     userStoreTheme: PrismColorTheme = PrismColorTheme.default
 ) {
     val colors = PrismTheme.colors
+    val revealController = LocalThemeRevealController.current
     val fontScale = LocalDensity.current.fontScale
     val activeSlot = ThemeProvider.quickSlotForTheme(selectedColorTheme)
     val themeToggleIcon = when (activeSlot) {
@@ -940,7 +943,9 @@ internal fun HomeScreenHeader(
                         containerColor = if (isCustomSlot) colors.accentSoft else colors.surfaceElevated,
                         contentColor = if (isCustomSlot) colors.accent else colors.textPrimary,
                         borderColor = if (isCustomSlot) colors.accent.copy(alpha = 0.35f) else colors.borderSubtle,
-                        modifier = Modifier.testTag("home_theme_toggle")
+                        modifier = Modifier
+                            .captureThemeRevealOrigin(revealController)
+                            .testTag("home_theme_toggle")
                     )
                     PrismIconButton(
                         icon = Icons.Default.Settings,
@@ -1013,7 +1018,9 @@ internal fun HomeScreenHeader(
                         containerColor = if (isCustomSlot) colors.accentSoft else colors.surfaceElevated,
                         contentColor = if (isCustomSlot) colors.accent else colors.textPrimary,
                         borderColor = if (isCustomSlot) colors.accent.copy(alpha = 0.35f) else colors.borderSubtle,
-                        modifier = Modifier.testTag("home_theme_toggle")
+                        modifier = Modifier
+                            .captureThemeRevealOrigin(revealController)
+                            .testTag("home_theme_toggle")
                     )
                     PrismIconButton(
                         icon = Icons.Default.Settings,

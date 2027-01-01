@@ -1110,7 +1110,7 @@ fun VideoLibraryScreen(
                                         val isSelected = item.uri in selectedUris
                                         PrismSwipeToActionRow(
                                             enabled = !isSelectionMode,
-                                            endActionsWidthDp = 104f,
+                                            endActionsWidthDp = 112f,
                                             accessibilityActions = listOf(
                                                 CustomAccessibilityAction(
                                                     label = if (isFav) "Remove favorite" else "Add to favorites"
