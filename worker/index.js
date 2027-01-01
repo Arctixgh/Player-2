@@ -12,7 +12,7 @@
  *   - Clean HTML 400 / 404 / 405 / 500 error pages with accurate HTTP status codes
  */
 
-export const APP_PACKAGE = "com.aistudio.apexplayer.vqxlyt";
+export const APP_PACKAGE = "com.prismplay";
 export const CUSTOM_SCHEME = "prismplay";
 export const APP_LINK_HOST = "prismplay.arctixapis.workers.dev";
 export const GITHUB_REPO = "Arctixgh/PrismPlay";

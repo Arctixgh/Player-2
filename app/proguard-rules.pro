@@ -7,23 +7,23 @@
 # ---------------------------------------------------------------------------
 # App entry points & Android Manifest components
 # ---------------------------------------------------------------------------
--keep public class com.example.MainActivity {
+-keep public class com.prismplay.MainActivity {
     public <init>();
 }
--keep public class com.example.player.PrismPlaybackService {
+-keep public class com.prismplay.player.PrismPlaybackService {
     public <init>();
 }
--keep public class com.example.updater.AppUpdateBackgroundJobService {
+-keep public class com.prismplay.updater.AppUpdateBackgroundJobService {
     public <init>();
 }
--keep public class com.example.updater.AppUpdateBootReceiver {
+-keep public class com.prismplay.updater.AppUpdateBootReceiver {
     public <init>();
 }
 
 # ---------------------------------------------------------------------------
 # Google Cast SDK (referenced via AndroidManifest <meta-data>)
 # ---------------------------------------------------------------------------
--keep public class com.example.cast.PrismCastOptionsProvider {
+-keep public class com.prismplay.cast.PrismCastOptionsProvider {
     public <init>();
     public com.google.android.gms.cast.framework.CastOptions getCastOptions(android.content.Context);
     public java.util.List getAdditionalSessionProviders(android.content.Context);

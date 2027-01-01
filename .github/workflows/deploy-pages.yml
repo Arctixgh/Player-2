@@ -36,7 +36,7 @@ jobs:
           entry = data[0]
           assert "delegate_permission/common.handle_all_urls" in entry["relation"]
           assert entry["target"]["namespace"] == "android_app"
-          assert entry["target"]["package_name"] == "com.aistudio.apexplayer.vqxlyt"
+          assert entry["target"]["package_name"] == "com.prismplay"
           fps = entry["target"]["sha256_cert_fingerprints"]
           assert len(fps) >= 1 and all("REPLACE_" not in fp for fp in fps)
           print("Validated docs/.well-known/assetlinks.json successfully.")
