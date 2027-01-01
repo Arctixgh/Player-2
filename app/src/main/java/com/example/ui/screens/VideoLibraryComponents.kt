@@ -1,13 +1,19 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import com.example.ui.theme.PrismMotion
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1476,15 +1482,30 @@ internal fun LibrarySelectionActionBar(
             )
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "$selectedCount selected",
-                    color = colors.textPrimary,
-                    fontSize = if (isLandscapeCompact) 14.sp else 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = OutfitFontFamily,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                val reducedMotion = PrismTheme.prefersReducedMotion
+                AnimatedContent(
+                    targetState = selectedCount,
+                    transitionSpec = {
+                        if (reducedMotion) {
+                            fadeIn(tween(0)).togetherWith(fadeOut(tween(0)))
+                        } else {
+                            val dir = if (targetState >= initialState) 1 else -1
+                            (slideInVertically(tween(PrismMotion.FastMs)) { it * dir } + fadeIn(tween(PrismMotion.FastMs)))
+                                .togetherWith(slideOutVertically(tween(PrismMotion.FastMs)) { -it * dir } + fadeOut(tween(PrismMotion.FastMs)))
+                        }
+                    },
+                    label = "selection_count_animation"
+                ) { count ->
+                    Text(
+                        text = "$count selected",
+                        color = colors.textPrimary,
+                        fontSize = if (isLandscapeCompact) 14.sp else 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = OutfitFontFamily,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 if (sizeSummary.isNotBlank()) {
                     Text(
                         text = sizeSummary,

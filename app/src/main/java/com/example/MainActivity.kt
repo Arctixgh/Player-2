@@ -109,14 +109,19 @@ import com.example.player.ApexPlayerManager
 import com.example.player.ApexVideoPlayerView
 import com.example.player.PlayerUiState
 import com.example.ui.components.InAppFloatingPipWindow
+import com.example.ui.components.LocalThemeRevealController
 import com.example.ui.components.MINI_AUDIO_BAR_CLEARANCE_DP
 import com.example.ui.components.MiniAudioPlayerBar
 import com.example.ui.components.PrismNavigationBar
 import com.example.ui.components.PrismSplashOverlay
+import com.example.ui.components.ThemeRevealController
+import com.example.ui.components.ThemeRevealHost
 import com.example.ui.components.VideoThumbnailLoader
 import com.example.ui.components.prismNavClearance
 import com.example.ui.components.resolveVisibleNavItems
 import com.example.ui.components.swipeScreenPageEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberCoroutineScope
 import com.example.ui.theme.PrismTheme
 import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.CloudSyncHubScreen
@@ -496,33 +501,36 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val themeRevealController = remember { ThemeRevealController() }
             ApexPlayerTheme(
                 colorTheme = selectedColorTheme,
                 visualStyle = selectedVisualStyle,
                 themeProvider = viewModel.themeProvider,
                 forceDarkSystemBars = showSplashOverlay || currentDest == AppDestination.PLAYER
             ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    MainContent(
-                        viewModel = viewModel,
-                        isDarkTheme = isDarkTheme,
-                        isInPiP = isInPiPMode,
-                        hasMediaPermission = hasMediaPermission,
-                        onRequestMediaPermission = {
-                            permissionLauncher.launch(requiredMediaPermissions())
-                        },
-                        onEnterPiP = { viewModel.enterInAppPip() },
-                        onVideoBoundsChanged = { rect ->
-                            pipSourceRect = rect
-                            updatePiPParamsIfNeeded(
-                                viewModel.playerState.value.isPlaying
+                CompositionLocalProvider(LocalThemeRevealController provides themeRevealController) {
+                    ThemeRevealHost(controller = themeRevealController) {
+                        MainContent(
+                            viewModel = viewModel,
+                            isDarkTheme = isDarkTheme,
+                            isInPiP = isInPiPMode,
+                            hasMediaPermission = hasMediaPermission,
+                            onRequestMediaPermission = {
+                                permissionLauncher.launch(requiredMediaPermissions())
+                            },
+                            onEnterPiP = { viewModel.enterInAppPip() },
+                            onVideoBoundsChanged = { rect ->
+                                pipSourceRect = rect
+                                updatePiPParamsIfNeeded(
+                                    viewModel.playerState.value.isPlaying
+                                )
+                            }
+                        )
+                        if (showSplashOverlay) {
+                            PrismSplashOverlay(
+                                onFinished = { showSplashOverlay = false }
                             )
                         }
-                    )
-                    if (showSplashOverlay) {
-                        PrismSplashOverlay(
-                            onFinished = { showSplashOverlay = false }
-                        )
                     }
                 }
             }
@@ -991,6 +999,22 @@ fun MainContent(
     var showGestureSpeedHub by remember { mutableStateOf(false) }
     var showCastQuickActionsHub by remember { mutableStateOf(false) }
     var showGlobalCastPicker by remember { mutableStateOf(false) }
+    val themeRevealController = LocalThemeRevealController.current
+    val themeRevealScope = rememberCoroutineScope()
+    val prefersReducedMotion = PrismTheme.prefersReducedMotion
+    val triggerThemeReveal: (() -> Unit) -> Unit = { applyBlock ->
+        if (themeRevealController != null) {
+            themeRevealScope.launch {
+                themeRevealController.triggerReveal(
+                    origin = null,
+                    prefersReducedMotion = prefersReducedMotion,
+                    applyTheme = applyBlock
+                )
+            }
+        } else {
+            applyBlock()
+        }
+    }
     LaunchedEffect(isInPiP) {
         if (isInPiP) {
             showBackgroundQueueHub = false
@@ -1795,10 +1819,10 @@ fun MainContent(
                                 viewModel.clearThemeError()
                             },
                             onResetDefaults = {
-                                viewModel.resetThemeDefaults()
+                                triggerThemeReveal { viewModel.resetThemeDefaults() }
                             },
-                            onSelectTheme = {
-                                viewModel.updateColorTheme(it)
+                            onSelectTheme = { theme ->
+                                triggerThemeReveal { viewModel.updateColorTheme(theme) }
                             },
                             onSelectVisualStyle = {
                                 viewModel.updateVisualStyle(it)
@@ -1817,8 +1841,8 @@ fun MainContent(
                             selectedTheme = selectedColorTheme,
                             selectedVisualStyle = selectedVisualStyle,
                             settings = settings,
-                            onSelectTheme = {
-                                viewModel.updateColorTheme(it)
+                            onSelectTheme = { theme ->
+                                triggerThemeReveal { viewModel.updateColorTheme(theme) }
                             },
                             onUpdateSettings = {
                                 // settings updates if needed

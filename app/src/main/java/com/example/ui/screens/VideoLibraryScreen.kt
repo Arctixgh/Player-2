@@ -15,11 +15,13 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -110,14 +112,17 @@ import com.example.ui.components.PrismIconButton
 import com.example.ui.components.PrismMediaListRow
 import com.example.ui.components.PrismMediaListRowSkeleton
 import com.example.ui.components.PrismPopupMenu
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import com.example.ui.components.PrismSearchField
 import com.example.ui.components.PrismSegmentedControl
+import com.example.ui.components.PrismSwipeToActionRow
 import com.example.ui.components.PrismTopBar
 import com.example.ui.components.VideoThumbnailPreview
 import com.example.ui.components.rememberPrismShimmerBrush
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlusJakartaFontFamily
+import com.example.ui.theme.PrismMotion
 import com.example.ui.theme.PrismTheme
 
 private data class LibrarySearchEntry(
@@ -477,9 +482,16 @@ fun VideoLibraryScreen(
             confirmDeleteItems = items
         }
 
+        val reducedMotion = PrismTheme.prefersReducedMotion
         Column(modifier = Modifier.fillMaxSize()) {
-            // Contextual Selection Action Bar replaces the top header during multi-select
-            if (isSelectionMode) {
+            // Contextual Selection Action Bar animates in/out cleanly during multi-select
+            AnimatedVisibility(
+                visible = isSelectionMode,
+                enter = expandVertically(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion))) +
+                    fadeIn(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion))),
+                exit = shrinkVertically(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion))) +
+                    fadeOut(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion)))
+            ) {
                 LibrarySelectionActionBar(
                     selectedCount = selectedItems.size,
                     totalCount = filteredItems.size,
@@ -501,6 +513,9 @@ fun VideoLibraryScreen(
                         requestDeleteItems(selectedItems)
                     }
                 )
+            }
+            if (isSelectionMode) {
+                // Header replaced by animated selection bar above
             } else if (isLandscapeCompact) {
                 Row(
                     modifier = Modifier
@@ -775,9 +790,17 @@ fun VideoLibraryScreen(
             AnimatedContent(
                 targetState = contentStateKey,
                 transitionSpec = {
-                    (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
-                        scaleIn(initialScale = 0.98f, animationSpec = spring(stiffness = Spring.StiffnessMedium)))
-                        .togetherWith(fadeOut(spring(stiffness = Spring.StiffnessMedium)))
+                    if (reducedMotion) {
+                        fadeIn(tween(0)).togetherWith(fadeOut(tween(0)))
+                    } else {
+                        (fadeIn(tween(PrismMotion.EmphasizedMs)) +
+                            slideInVertically(
+                                initialOffsetY = { 18 },
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                            ) +
+                            scaleIn(initialScale = 0.985f, animationSpec = spring(stiffness = Spring.StiffnessMedium)))
+                            .togetherWith(fadeOut(tween(PrismMotion.FastMs)))
+                    }
                 },
                 label = "library_content_transition",
                 modifier = Modifier.weight(1f)
@@ -1085,68 +1108,118 @@ fun VideoLibraryScreen(
                                         var menuOpen by remember(item.uri) { mutableStateOf(false) }
 
                                         val isSelected = item.uri in selectedUris
-                                        PrismMediaListRow(
-                                            title = item.title,
-                                            subtitle = rowMeta.second,
-                                            uriString = item.uri,
-                                            durationMs = item.durationMs,
-                                            isStream = false,
-                                            isAudio = item.isAudio,
-                                            progressFraction = progress,
-                                            isFavorite = isFav,
-                                            isSelectionMode = isSelectionMode,
-                                            isSelected = isSelected,
-                                            onLongClick = { enterSelectionWith(item.uri) },
-                                            onFavoriteClick = { onToggleFavorite(item) },
-                                            onMoreClick = { menuOpen = true },
-                                            trailing = {
-                                                MediaItemOverflowMenu(
-                                                    expanded = menuOpen,
-                                                    onDismiss = { menuOpen = false },
-                                                    isFavorite = isFav,
-                                                    canResume = entry != null && !entry.isCompleted && entry.lastPositionMs > 0L,
-                                                    onPlayNow = {
-                                                        menuOpen = false
-                                                        val (srcType, srcLabel) = resolveSourceContext()
-                                                        launchPlayback(filteredItems, index, srcType, srcLabel, explicitStartPosMs = 0L)
-                                                    },
-                                                    onResume = {
-                                                        menuOpen = false
+                                        PrismSwipeToActionRow(
+                                            enabled = !isSelectionMode,
+                                            endActionsWidthDp = 104f,
+                                            accessibilityActions = listOf(
+                                                CustomAccessibilityAction(
+                                                    label = if (isFav) "Remove favorite" else "Add to favorites"
+                                                ) {
+                                                    onToggleFavorite(item)
+                                                    true
+                                                },
+                                                CustomAccessibilityAction(label = "Delete") {
+                                                    requestDeleteItems(listOf(item))
+                                                    true
+                                                }
+                                            ),
+                                            backgroundActions = { closeRow ->
+                                                Row(
+                                                    modifier = Modifier
+                                                        .padding(end = 6.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    PrismIconButton(
+                                                        icon = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                                        contentDescription = if (isFav) "Remove favorite" else "Add to favorites",
+                                                        onClick = {
+                                                            closeRow()
+                                                            onToggleFavorite(item)
+                                                        },
+                                                        containerColor = colors.accentSoft,
+                                                        contentColor = colors.accent,
+                                                        borderColor = colors.accent.copy(alpha = 0.3f),
+                                                        size = 48.dp
+                                                    )
+                                                    PrismIconButton(
+                                                        icon = Icons.Default.Delete,
+                                                        contentDescription = "Delete item",
+                                                        onClick = {
+                                                            closeRow()
+                                                            requestDeleteItems(listOf(item))
+                                                        },
+                                                        containerColor = colors.dangerSoft,
+                                                        contentColor = colors.danger,
+                                                        borderColor = colors.danger.copy(alpha = 0.35f),
+                                                        size = 48.dp
+                                                    )
+                                                }
+                                            }
+                                        ) {
+                                            PrismMediaListRow(
+                                                title = item.title,
+                                                subtitle = rowMeta.second,
+                                                uriString = item.uri,
+                                                durationMs = item.durationMs,
+                                                isStream = false,
+                                                isAudio = item.isAudio,
+                                                progressFraction = progress,
+                                                isFavorite = isFav,
+                                                isSelectionMode = isSelectionMode,
+                                                isSelected = isSelected,
+                                                onLongClick = { enterSelectionWith(item.uri) },
+                                                onFavoriteClick = { onToggleFavorite(item) },
+                                                onMoreClick = { menuOpen = true },
+                                                trailing = {
+                                                    MediaItemOverflowMenu(
+                                                        expanded = menuOpen,
+                                                        onDismiss = { menuOpen = false },
+                                                        isFavorite = isFav,
+                                                        canResume = entry != null && !entry.isCompleted && entry.lastPositionMs > 0L,
+                                                        onPlayNow = {
+                                                            menuOpen = false
+                                                            val (srcType, srcLabel) = resolveSourceContext()
+                                                            launchPlayback(filteredItems, index, srcType, srcLabel, explicitStartPosMs = 0L)
+                                                        },
+                                                        onResume = {
+                                                            menuOpen = false
+                                                            val (srcType, srcLabel) = resolveSourceContext()
+                                                            launchPlayback(filteredItems, index, srcType, srcLabel)
+                                                        },
+                                                        onAddToPlaylist = {
+                                                            menuOpen = false
+                                                            playlistTargetMedia = item
+                                                        },
+                                                        onToggleFavorite = {
+                                                            menuOpen = false
+                                                            onToggleFavorite(item)
+                                                        },
+                                                        onShare = {
+                                                            menuOpen = false
+                                                            launchShareMediaChooser(context, listOf(item))
+                                                        },
+                                                        onSelect = {
+                                                            menuOpen = false
+                                                            enterSelectionWith(item.uri)
+                                                        },
+                                                        onDelete = {
+                                                            menuOpen = false
+                                                            requestDeleteItems(listOf(item))
+                                                        }
+                                                    )
+                                                },
+                                                onClick = {
+                                                    if (isSelectionMode) {
+                                                        toggleSelection(item.uri)
+                                                    } else {
                                                         val (srcType, srcLabel) = resolveSourceContext()
                                                         launchPlayback(filteredItems, index, srcType, srcLabel)
-                                                    },
-                                                    onAddToPlaylist = {
-                                                        menuOpen = false
-                                                        playlistTargetMedia = item
-                                                    },
-                                                    onToggleFavorite = {
-                                                        menuOpen = false
-                                                        onToggleFavorite(item)
-                                                    },
-                                                    onShare = {
-                                                        menuOpen = false
-                                                        launchShareMediaChooser(context, listOf(item))
-                                                    },
-                                                    onSelect = {
-                                                        menuOpen = false
-                                                        enterSelectionWith(item.uri)
-                                                    },
-                                                    onDelete = {
-                                                        menuOpen = false
-                                                        requestDeleteItems(listOf(item))
                                                     }
-                                                )
-                                            },
-                                            onClick = {
-                                                if (isSelectionMode) {
-                                                    toggleSelection(item.uri)
-                                                } else {
-                                                    val (srcType, srcLabel) = resolveSourceContext()
-                                                    launchPlayback(filteredItems, index, srcType, srcLabel)
-                                                }
-                                            },
-                                            modifier = Modifier.testTag("library_list_item_${index}")
-                                        )
+                                                },
+                                                modifier = Modifier.testTag("library_list_item_${index}")
+                                            )
+                                        }
                                     }
                                 }
 

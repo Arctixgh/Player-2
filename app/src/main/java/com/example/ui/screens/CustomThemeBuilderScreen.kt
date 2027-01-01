@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.preferences.PlayerSettings
 import com.example.data.preferences.SwipeScreenStyle
+import com.example.ui.components.LocalThemeRevealController
 import com.example.ui.components.PrismBadge
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
@@ -50,6 +51,8 @@ import com.example.ui.components.PrismCard
 import com.example.ui.components.PrismChip
 import com.example.ui.components.PrismIconButton
 import com.example.ui.components.PrismTopBar
+import com.example.ui.components.captureThemeRevealOrigin
+import com.example.ui.components.prismElasticOverscroll
 import com.example.ui.theme.PrismColorTheme
 import com.example.ui.theme.PrismTheme
 import com.example.ui.theme.PrismVisualStyle
@@ -67,6 +70,7 @@ fun CustomThemeBuilderScreen(
     BackHandler { onBack() }
 
     val colors = PrismTheme.colors
+    val revealController = LocalThemeRevealController.current
     var selectedPresetId by rememberSaveable { mutableStateOf(selectedTheme.id) }
 
     val presets = listOf(
@@ -92,6 +96,7 @@ fun CustomThemeBuilderScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .prismElasticOverscroll()
                 .testTag("custom_theme_builder_screen"),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -257,6 +262,7 @@ fun CustomThemeBuilderScreen(
                                 PrismCard(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .captureThemeRevealOrigin(revealController)
                                         .testTag("theme_preset_${theme.id.lowercase()}"),
                                     shape = RoundedCornerShape(14.dp),
                                     containerColor = if (isSelected) colors.accentSoft else colors.surface,

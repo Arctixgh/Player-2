@@ -7,16 +7,25 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -29,6 +38,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -117,6 +127,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -155,6 +166,7 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlayerPalette
 import com.example.ui.theme.PlusJakartaFontFamily
+import com.example.ui.theme.PrismMotion
 import com.example.ui.theme.PrismTheme
 import com.example.ui.theme.PrismVisualStyle
 
@@ -850,7 +862,20 @@ fun PrismSearchField(
 ) {
     val colors = PrismTheme.colors
     val visualStyle = PrismTheme.visualStyle
+    val reducedMotion = PrismTheme.prefersReducedMotion
     val shape = RoundedCornerShape(12.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val borderColor by animateColorAsState(
+        targetValue = if (isFocused) colors.accent else colors.borderSubtle,
+        animationSpec = tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion)),
+        label = "search_border_color"
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (isFocused) colors.accent else colors.textMuted,
+        animationSpec = tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion)),
+        label = "search_icon_tint"
+    )
     Surface(
         modifier = modifier
             .prismVisualShadow(
@@ -863,7 +888,7 @@ fun PrismSearchField(
             .height(48.dp),
         shape = shape,
         color = styledSurfaceColor(colors.surface, visualStyle, colors.isDark),
-        border = styledBorderStroke(colors.borderSubtle, visualStyle, colors.isDark, colors.textPrimary)
+        border = styledBorderStroke(borderColor, visualStyle, colors.isDark, colors.textPrimary, emphasizeBorder = isFocused)
     ) {
         Row(
             modifier = Modifier
@@ -874,7 +899,7 @@ fun PrismSearchField(
             Icon(
                 imageVector = Icons.Default.Search,
                 contentDescription = null,
-                tint = colors.textMuted,
+                tint = iconTint,
                 modifier = Modifier.size(19.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
@@ -893,6 +918,7 @@ fun PrismSearchField(
                     value = value,
                     onValueChange = onValueChange,
                     singleLine = true,
+                    interactionSource = interactionSource,
                     textStyle = TextStyle(
                         color = colors.textPrimary,
                         fontSize = 14.sp,
@@ -902,7 +928,13 @@ fun PrismSearchField(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            if (value.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = value.isNotEmpty(),
+                enter = fadeIn(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion))) +
+                    scaleIn(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion)), initialScale = 0.8f),
+                exit = fadeOut(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion))) +
+                    scaleOut(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion)), targetScale = 0.8f)
+            ) {
                 Box(
                     modifier = Modifier
                         .size(48.dp)
@@ -934,74 +966,131 @@ fun PrismTextField(
     useMonospace: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
-    darkSurface: Boolean = false
+    darkSurface: Boolean = false,
+    isError: Boolean = false,
+    isSuccess: Boolean = false,
+    supportingText: String? = null
 ) {
     val visualStyle = PrismTheme.visualStyle
+    val reducedMotion = PrismTheme.prefersReducedMotion
     val isDarkSurface = darkSurface || PrismTheme.colors.isDark
     val bg = styledSurfaceColor(
         if (darkSurface) PlayerPalette.surfaceSubtle else PrismTheme.colors.surfaceSubtle,
         visualStyle,
         isDarkSurface
     )
-    val border = if (darkSurface) PlayerPalette.border else PrismTheme.colors.border
+    val baseBorder = if (darkSurface) PlayerPalette.border else PrismTheme.colors.border
     val textPrimary = if (darkSurface) PlayerPalette.textPrimary else PrismTheme.colors.textPrimary
     val textMuted = if (darkSurface) PlayerPalette.textMuted else PrismTheme.colors.textMuted
     val accent = if (darkSurface) PlayerPalette.accent else PrismTheme.colors.accent
+    val errorColor = PrismTheme.colors.danger
+    val successColor = PrismTheme.colors.success
     val shape = RoundedCornerShape(12.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (singleLine) Modifier.height(48.dp) else Modifier),
-        shape = shape,
-        color = bg,
-        border = styledBorderStroke(border, visualStyle, isDarkSurface, textPrimary)
-    ) {
-        Row(
+    val targetBorder = when {
+        isError -> errorColor
+        isSuccess -> successColor
+        isFocused -> accent
+        else -> baseBorder
+    }
+    val border by animateColorAsState(
+        targetValue = targetBorder,
+        animationSpec = tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion)),
+        label = "textfield_border_color"
+    )
+    val leadingTint by animateColorAsState(
+        targetValue = when {
+            isError -> errorColor
+            isSuccess -> successColor
+            isFocused -> accent
+            else -> textMuted
+        },
+        animationSpec = tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion)),
+        label = "textfield_icon_tint"
+    )
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = if (singleLine) 0.dp else 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .then(if (singleLine) Modifier.height(48.dp) else Modifier),
+            shape = shape,
+            color = bg,
+            border = styledBorderStroke(
+                border,
+                visualStyle,
+                isDarkSurface,
+                textPrimary,
+                emphasizeBorder = isFocused || isError || isSuccess
+            )
         ) {
-            if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    tint = textMuted,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-            Box(modifier = Modifier.weight(1f)) {
-                if (value.isEmpty()) {
-                    Text(
-                        text = placeholder,
-                        color = textMuted,
-                        fontSize = 14.sp,
-                        fontFamily = if (useMonospace) JetBrainsMonoFontFamily else PlusJakartaFontFamily,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = if (singleLine) 0.dp else 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (leadingIcon != null) {
+                    Icon(
+                        imageVector = leadingIcon,
+                        contentDescription = null,
+                        tint = leadingTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            color = textMuted,
+                            fontSize = 14.sp,
+                            fontFamily = if (useMonospace) JetBrainsMonoFontFamily else PlusJakartaFontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        singleLine = singleLine,
+                        interactionSource = interactionSource,
+                        textStyle = TextStyle(
+                            color = textPrimary,
+                            fontSize = 14.sp,
+                            fontFamily = if (useMonospace) JetBrainsMonoFontFamily else PlusJakartaFontFamily
+                        ),
+                        cursorBrush = SolidColor(if (isError) errorColor else accent),
+                        keyboardOptions = keyboardOptions,
+                        keyboardActions = keyboardActions,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    singleLine = singleLine,
-                    textStyle = TextStyle(
-                        color = textPrimary,
-                        fontSize = 14.sp,
-                        fontFamily = if (useMonospace) JetBrainsMonoFontFamily else PlusJakartaFontFamily
-                    ),
-                    cursorBrush = SolidColor(accent),
-                    keyboardOptions = keyboardOptions,
-                    keyboardActions = keyboardActions,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (trailing != null) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    trailing()
+                }
             }
-            if (trailing != null) {
-                Spacer(modifier = Modifier.width(6.dp))
-                trailing()
-            }
+        }
+        AnimatedVisibility(
+            visible = !supportingText.isNullOrBlank(),
+            enter = expandVertically(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion))) +
+                fadeIn(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion))),
+            exit = shrinkVertically(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion))) +
+                fadeOut(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion)))
+        ) {
+            Text(
+                text = supportingText.orEmpty(),
+                color = when {
+                    isError -> errorColor
+                    isSuccess -> successColor
+                    else -> textMuted
+                },
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+            )
         }
     }
 }
@@ -1545,9 +1634,29 @@ fun PrismEmptyState(
     onActionClick: (() -> Unit)? = null
 ) {
     val colors = PrismTheme.colors
+    val reducedMotion = PrismTheme.prefersReducedMotion
+    val entranceProgress = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    LaunchedEffect(reducedMotion) {
+        if (reducedMotion) {
+            entranceProgress.snapTo(1f)
+        } else {
+            entranceProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = PrismMotion.EmphasizedMs, easing = FastOutSlowInEasing)
+            )
+        }
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                val t = entranceProgress.value
+                alpha = t
+                val s = 0.96f + 0.04f * t
+                scaleX = s
+                scaleY = s
+                translationY = (1f - t) * 14f
+            }
             .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1925,10 +2034,30 @@ fun PrismMediaListRow(
     onLongClick: (() -> Unit)? = null
 ) {
     val colors = PrismTheme.colors
+    val reducedMotion = PrismTheme.prefersReducedMotion
     val rowShape = RoundedCornerShape(14.dp)
+    val selectionScale by animateFloatAsState(
+        targetValue = if (isSelected) 0.985f else 1f,
+        animationSpec = if (reducedMotion) tween(0) else spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+        label = "media_row_selection_scale"
+    )
+    val animatedContainerColor by animateColorAsState(
+        targetValue = if (isSelected) colors.accentSoft.copy(alpha = 0.28f) else colors.surface,
+        animationSpec = tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion)),
+        label = "media_row_selection_bg"
+    )
+    val animatedBorderColor by animateColorAsState(
+        targetValue = if (isSelected) colors.accent else colors.borderSubtle,
+        animationSpec = tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion)),
+        label = "media_row_selection_border"
+    )
     PrismCard(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = selectionScale
+                scaleY = selectionScale
+            }
             .then(
                 if (onLongClick != null) {
                     Modifier
@@ -1940,8 +2069,8 @@ fun PrismMediaListRow(
                 } else Modifier
             ),
         shape = rowShape,
-        containerColor = if (isSelected) colors.accentSoft.copy(alpha = 0.28f) else colors.surface,
-        borderColor = if (isSelected) colors.accent else colors.borderSubtle,
+        containerColor = animatedContainerColor,
+        borderColor = animatedBorderColor,
         onClick = if (onLongClick == null) onClick else null
     ) {
         Row(
@@ -1951,7 +2080,13 @@ fun PrismMediaListRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (isSelectionMode) {
+            AnimatedVisibility(
+                visible = isSelectionMode,
+                enter = fadeIn(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion))) +
+                    scaleIn(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion)), initialScale = 0.7f),
+                exit = fadeOut(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion))) +
+                    scaleOut(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion)), targetScale = 0.7f)
+            ) {
                 Box(
                     modifier = Modifier
                         .size(24.dp)
@@ -1964,7 +2099,13 @@ fun PrismMediaListRow(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (isSelected) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = isSelected,
+                        enter = scaleIn(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion)), initialScale = 0.5f) +
+                            fadeIn(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion))),
+                        exit = scaleOut(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion)), targetScale = 0.5f) +
+                            fadeOut(tween(PrismMotion.duration(PrismMotion.FastMs, reducedMotion)))
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = "Selected",

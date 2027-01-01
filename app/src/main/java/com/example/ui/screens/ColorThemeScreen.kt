@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.LocalThemeRevealController
 import com.example.ui.components.PrismBadge
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
@@ -69,6 +70,8 @@ import com.example.ui.components.PrismIconButton
 import com.example.ui.components.PrismSegmentedControl
 import com.example.ui.components.PrismTextField
 import com.example.ui.components.PrismTopBar
+import com.example.ui.components.captureThemeRevealOrigin
+import com.example.ui.components.prismElasticOverscroll
 import com.example.ui.theme.PrismColorTheme
 import com.example.ui.theme.PrismTheme
 import com.example.ui.theme.PrismVisualStyle
@@ -93,6 +96,7 @@ fun ColorThemeScreen(
 
     val colors = PrismTheme.colors
     val focusManager = LocalFocusManager.current
+    val revealController = LocalThemeRevealController.current
     var activeCategoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var collapsedCategoryNames by rememberSaveable { mutableStateOf(setOf<String>()) }
@@ -149,6 +153,7 @@ fun ColorThemeScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .prismElasticOverscroll()
                 .testTag("color_theme_screen"),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -176,7 +181,9 @@ fun ColorThemeScreen(
                                 icon = Icons.Default.Refresh,
                                 contentDescription = "Reset theme and visual style to default",
                                 onClick = onResetDefaults,
-                                modifier = Modifier.testTag("theme_reset_default_button")
+                                modifier = Modifier
+                                    .captureThemeRevealOrigin(revealController)
+                                    .testTag("theme_reset_default_button")
                             )
                         }
                     }
@@ -619,10 +626,12 @@ private fun ColorThemeOptionCard(
 ) {
     val colors = PrismTheme.colors
     val preview = theme.palette
+    val revealController = LocalThemeRevealController.current
 
     PrismCard(
         modifier = modifier
             .heightIn(min = 90.dp)
+            .captureThemeRevealOrigin(revealController)
             .testTag("color_theme_${theme.id.lowercase()}"),
         shape = RoundedCornerShape(14.dp),
         containerColor = if (selected) colors.accentSoft else colors.surface,

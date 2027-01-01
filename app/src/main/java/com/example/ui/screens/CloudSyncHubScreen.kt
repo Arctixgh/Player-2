@@ -44,12 +44,17 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.ConnectedProgressState
+import com.example.ui.components.ParticleBurstController
 import com.example.ui.components.PrismBadge
 import com.example.ui.components.PrismButton
 import com.example.ui.components.PrismButtonStyle
 import com.example.ui.components.PrismCard
+import com.example.ui.components.PrismConnectedProgressBar
 import com.example.ui.components.PrismIconButton
+import com.example.ui.components.PrismParticleBurstOverlay
 import com.example.ui.components.PrismTopBar
+import com.example.ui.components.prismElasticOverscroll
 import com.example.ui.theme.PrismTheme
 
 @Composable
@@ -74,6 +79,12 @@ fun CloudSyncHubScreen(
     val context = LocalContext.current
     val colors = PrismTheme.colors
     var statusBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    val burstController = remember { ParticleBurstController() }
+
+    val progressState = when (val b = statusBanner) {
+        null -> ConnectedProgressState.Idle
+        else -> if (b.first) ConnectedProgressState.Success else ConnectedProgressState.Failure
+    }
 
     val exportSettingsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -81,6 +92,7 @@ fun CloudSyncHubScreen(
         if (uri != null) {
             onExportSettings(uri) { ok, message ->
                 statusBanner = ok to message
+                if (ok) burstController.trigger()
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
         }
@@ -92,6 +104,7 @@ fun CloudSyncHubScreen(
         if (uri != null) {
             onImportSettings(uri) { ok, message ->
                 statusBanner = ok to message
+                if (ok) burstController.trigger()
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
         }
@@ -103,6 +116,7 @@ fun CloudSyncHubScreen(
         if (uri != null) {
             onExportM3uLinks(uri) { ok, message ->
                 statusBanner = ok to message
+                if (ok) burstController.trigger()
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
         }
@@ -114,20 +128,23 @@ fun CloudSyncHubScreen(
         if (uri != null) {
             onImportM3uLinks(uri) { ok, message ->
                 statusBanner = ok to message
+                if (ok) burstController.trigger()
                 Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             }
         }
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .testTag("cloud_sync_hub_screen"),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .prismElasticOverscroll()
+                .testTag("cloud_sync_hub_screen"),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
         item {
             PrismTopBar(
                 title = "Local Backup & Restore",
@@ -232,6 +249,10 @@ fun CloudSyncHubScreen(
                         containerColor = softColor
                     )
                 }
+                PrismConnectedProgressBar(
+                    state = progressState,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                )
             }
         }
 
@@ -320,6 +341,8 @@ fun CloudSyncHubScreen(
                 }
             }
         }
+        }
+        PrismParticleBurstOverlay(controller = burstController)
     }
 }
 

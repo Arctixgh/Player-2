@@ -731,13 +731,8 @@ fun IptvScreen(
                         // Background sort / language indexing progress indicator + channel shimmers for large playlists
                         if (isSortingChannels) {
                             item(key = "iptv_sorting_indicator") {
-                                LinearProgressIndicator(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(3.dp)
-                                        .clip(RoundedCornerShape(2.dp)),
-                                    color = colors.accent,
-                                    trackColor = colors.surfaceContainer
+                                com.example.ui.components.PrismConnectedProgressBar(
+                                    state = com.example.ui.components.ConnectedProgressState.Loading()
                                 )
                             }
                             if (filteredChannels.isEmpty()) {

@@ -63,6 +63,7 @@ import com.example.ui.components.PrismCard
 import com.example.ui.components.PrismChip
 import com.example.ui.components.PrismDialog
 import com.example.ui.components.PrismEmptyState
+import com.example.ui.components.PrismHoldToConfirmButton
 import com.example.ui.components.PrismIconButton
 import com.example.ui.components.PrismSearchField
 import com.example.ui.components.PrismTopBar
@@ -451,10 +452,11 @@ fun DiagnosticsScreen(
                     onClick = { showClearConfirm = false },
                     modifier = Modifier.weight(1f)
                 )
-                PrismButton(
-                    text = "Clear All",
-                    style = PrismButtonStyle.DESTRUCTIVE,
-                    onClick = {
+                PrismHoldToConfirmButton(
+                    text = "Hold to Clear All",
+                    holdingText = "Clearing…",
+                    holdDurationMs = 900,
+                    onConfirm = {
                         showClearConfirm = false
                         onClearLogs()
                     },
