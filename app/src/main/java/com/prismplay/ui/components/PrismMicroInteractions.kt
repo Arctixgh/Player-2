@@ -72,6 +72,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -113,6 +114,9 @@ class ThemeRevealController {
     internal var lastRootOrigin by mutableStateOf<Offset?>(null)
         private set
 
+    internal var lastLocalOrigin by mutableStateOf<Offset?>(null)
+        private set
+
     internal var activeOrigin by mutableStateOf<Offset?>(null)
         private set
 
@@ -132,14 +136,33 @@ class ThemeRevealController {
 
     internal var captureLayer: GraphicsLayer? = null
     internal var viewportSize: IntSize = IntSize.Zero
+    internal var hostPositionInRoot: Offset = Offset.Zero
 
     /** Records exact root-window pointer coordinates before invoking a theme switch. */
     fun recordTapOrigin(rootOffset: Offset) {
         lastRootOrigin = rootOffset
+        lastLocalOrigin = rootOffset - hostPositionInRoot
+    }
+
+    /** Records exact ThemeRevealHost-local pointer coordinates (zero offset error under scroll/transforms). */
+    fun recordHostLocalOrigin(localOffset: Offset) {
+        lastLocalOrigin = localOffset
+        lastRootOrigin = localOffset + hostPositionInRoot
     }
 
     /**
-     * Triggers a circular reveal expanding from [origin] (in root coordinates) while
+     * Synchronously captures and clears the most recent tap origin in ThemeRevealHost-local
+     * coordinates at click time so coroutine scheduling cannot overwrite it.
+     */
+    fun consumePendingOrigin(): Offset? {
+        val resolved = lastLocalOrigin ?: lastRootOrigin?.let { it - hostPositionInRoot }
+        lastLocalOrigin = null
+        lastRootOrigin = null
+        return resolved
+    }
+
+    /**
+     * Triggers a circular reveal expanding from [origin] (in host-local coordinates) while
      * running [applyTheme]. Rapid repeated calls increment [revealGeneration] so the
      * latest theme wins cleanly without flickering or stuck overlays.
      */
@@ -148,12 +171,13 @@ class ThemeRevealController {
         prefersReducedMotion: Boolean,
         applyTheme: () -> Unit
     ) {
-        val resolvedOrigin = origin ?: lastRootOrigin ?: Offset(
-            viewportSize.width * 0.5f,
-            viewportSize.height * 0.5f
-        )
+        val resolvedOrigin = origin
+            ?: consumePendingOrigin()
+            ?: Offset(
+                viewportSize.width * 0.5f,
+                viewportSize.height * 0.5f
+            )
         activeOrigin = resolvedOrigin
-        lastRootOrigin = null
 
         val myGen = revealGeneration + 1
         revealGeneration = myGen
@@ -176,7 +200,7 @@ class ThemeRevealController {
         // so rapid repeated taps never flash the old snapshot at the new origin/radius.
         isAnimating = false
         snapshotBitmap = null
-        val captured = if (layer != null) {
+        val captured = if (layer != null && layer.size.width > 0 && layer.size.height > 0) {
             try {
                 layer.toImageBitmap()
             } catch (_: Throwable) {
@@ -233,19 +257,26 @@ val LocalThemeRevealController = staticCompositionLocalOf<ThemeRevealController?
  * Captures the pointer coordinate in root space on pointer down (Initial pass) without
  * consuming the event, so downstream click handlers retain normal ripple and tap behavior.
  */
+private class CoordinatesHolder {
+    var value: LayoutCoordinates? = null
+}
+
 fun Modifier.captureThemeRevealOrigin(
     controller: ThemeRevealController?
 ): Modifier = composed {
     if (controller == null) return@composed this
-    var positionInRoot by remember { mutableStateOf(Offset.Zero) }
+    val coordsHolder = remember { CoordinatesHolder() }
     this
         .onGloballyPositioned { coords ->
-            positionInRoot = coords.positionInRoot()
+            coordsHolder.value = coords
         }
         .pointerInput(controller) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                controller.recordTapOrigin(positionInRoot + down.position)
+                val coords = coordsHolder.value
+                if (coords != null && coords.isAttached) {
+                    controller.recordTapOrigin(coords.localToRoot(down.position))
+                }
             }
         }
 }
@@ -270,6 +301,13 @@ fun ThemeRevealHost(
             .fillMaxSize()
             .onGloballyPositioned { coords ->
                 controller.viewportSize = coords.size
+                controller.hostPositionInRoot = coords.positionInRoot()
+            }
+            .pointerInput(controller) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    controller.recordHostLocalOrigin(down.position)
+                }
             }
             .drawWithContent {
                 graphicsLayer.record {
@@ -292,7 +330,10 @@ fun ThemeRevealHost(
                         )
                     )
                     clipPath(clipPath, clipOp = ClipOp.Difference) {
-                        drawImage(image = bitmap)
+                        drawImage(
+                            image = bitmap,
+                            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())
+                        )
                     }
                 }
             }

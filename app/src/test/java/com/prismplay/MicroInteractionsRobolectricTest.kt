@@ -3,6 +3,7 @@ package com.prismplay
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -343,4 +344,39 @@ class MicroInteractionsRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Empty RTL").assertIsDisplayed()
     }
+
+    @Test
+    fun `ThemeRevealHost captures exact host-local click spot even when offset from root`() {
+        val controller = ThemeRevealController()
+        composeRule.setContent {
+            ApexPlayerTheme(colorTheme = PrismColorTheme.PrismPlayBrand) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 24.dp, top = 60.dp)
+                ) {
+                    ThemeRevealHost(controller = controller) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("inner_host_target")
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val tapLocal = Offset(137f, 249f)
+        composeRule.onNodeWithTag("inner_host_target").performTouchInput { click(tapLocal) }
+        composeRule.waitForIdle()
+
+        val consumed = controller.consumePendingOrigin()
+        assertNotNull("Expected host-local origin captured on tap", consumed)
+        assertEquals(tapLocal.x, consumed!!.x, 2f)
+        assertEquals(tapLocal.y, consumed.y, 2f)
+        assertEquals("Expected pending origin cleared after consume", null, controller.consumePendingOrigin())
+        assertTrue("Expected hostPositionInRoot offset to be non-zero", controller.hostPositionInRoot.x > 0f && controller.hostPositionInRoot.y > 0f)
+    }
 }
+

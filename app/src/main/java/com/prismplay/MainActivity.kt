@@ -1004,9 +1004,10 @@ fun MainContent(
     val prefersReducedMotion = PrismTheme.prefersReducedMotion
     val triggerThemeReveal: (() -> Unit) -> Unit = { applyBlock ->
         if (themeRevealController != null) {
+            val capturedOrigin = themeRevealController.consumePendingOrigin()
             themeRevealScope.launch {
                 themeRevealController.triggerReveal(
-                    origin = null,
+                    origin = capturedOrigin,
                     prefersReducedMotion = prefersReducedMotion,
                     applyTheme = applyBlock
                 )
@@ -1825,7 +1826,7 @@ fun MainContent(
                                 triggerThemeReveal { viewModel.updateColorTheme(theme) }
                             },
                             onSelectVisualStyle = {
-                                viewModel.updateVisualStyle(it)
+                                triggerThemeReveal { viewModel.updateVisualStyle(it) }
                             },
                             onOpenThemeBuilder = {
                                 viewModel.navigateTo(AppDestination.CUSTOM_THEME_BUILDER)

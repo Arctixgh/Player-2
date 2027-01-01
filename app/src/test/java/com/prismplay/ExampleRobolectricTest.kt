@@ -243,8 +243,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 183)
-        assertEquals("4.25.1", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 184)
+        assertEquals("4.25.2", BuildConfig.VERSION_NAME)
         assertEquals("4K UHD", com.prismplay.ui.screens.extractChannelQualityBadge("Cinema 4K Live"))
         assertEquals("FHD", com.prismplay.ui.screens.extractChannelQualityBadge("Sports 1080p Stream"))
         assertEquals("HD", com.prismplay.ui.screens.extractChannelQualityBadge("World News HD"))
