@@ -1,76 +1,126 @@
-# PrismPlay — Android Media & IPTV Streaming Player
+<div align="center">
 
-> **⚠️ MANDATORY AI AGENT & DEVELOPER INSTRUCTION: AUTOMATIC VERSION MANAGEMENT**
->
-> Whenever **any** change, bug fix, UI tweak, refactor, or new feature is made to this project, the AI agent **MUST** update the application version in `app/build.gradle.kts` before completing the task:
->
-> 1. **Always Increment `versionCode`**:
->    - Increment `versionCode` by `+1` on every update (never reuse or decrease a `versionCode`).
-> 2. **Update `versionName` Following Semantic Versioning (`MAJOR.MINOR.PATCH`)**:
->    - **PATCH (`X.Y.Z` → `X.Y.(Z+1)`)**: Bug fixes, UI alignment/padding fixes, performance tuning, documentation, or small refinements.
->    - **MINOR (`X.Y.Z` → `X.(Y+1).0`)**: New features, new screens, new navigation bar styles, new gestures, or new player tools.
->    - **MAJOR (`X.Y.Z` → `(X+1).0.0`)**: Major architectural rewrites, database-wide overhauls, or complete app redesigns.
-> 3. **Keep Tests & Feature Guide in Sync**:
->    - Update the version assertion in `app/src/test/java/com/example/ExampleRobolectricTest.kt` (`BuildConfig.VERSION_CODE` and `BuildConfig.VERSION_NAME`).
->    - If user-facing features or gestures are added or changed, update `PlayerGuideSheet` in `app/src/main/java/com/prismplay/player/PlayerDialogs.kt`.
+# PrismPlay
+
+**Modern Android Media, IPTV & Universal Streaming Player**
+
+[![Android](https://img.shields.io/badge/Platform-Android%207.0%2B%20(API%2024%E2%80%9336)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose%20%2B%20Material%203-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Media3](https://img.shields.io/badge/Engine-AndroidX%20Media3%20%2B%20FFmpeg-4285F4?style=flat-square)](https://developer.android.com/media/media3)
+[![Package](https://img.shields.io/badge/Package-com.prismplay-0EA5E9?style=flat-square)](#project-configuration)
+
+</div>
 
 ---
 
-## Versioning Quick Reference (`app/build.gradle.kts`)
+## Overview
 
-```kotlin
-android {
-    defaultConfig {
-        applicationId = "com.prismplay"
-        minSdk = 24
-        targetSdk = 36
-        versionCode = 72        // MUST increment (+1) on every change
-        versionName = "3.28.2"  // MUST bump MAJOR.MINOR.PATCH per change type
-    }
-}
+**PrismPlay** (`com.prismplay`) is a Jetpack Compose Android media player built around **AndroidX Media3 (ExoPlayer)** and a bundled **Jellyfin FFmpeg audio decoder**. It combines local library playback, universal HTTP/HTTPS/RTSP stream resolution, IPTV M3U/M3U8 & XMLTV EPG support, Google Cast / DLNA casting, rich gesture controls, and verified Android App Links.
+
+---
+
+## Features
+
+### Playback & Streaming Engine (`com.prismplay.player`, `com.prismplay.streaming`)
+- **Media3 + FFmpeg**: Plays `MP4`, `MKV`, `WebM`, `AVI`, `MOV`, `M4V`, `3GP`, `TS`, `FLV`, `MP3`, `M4A`, `AAC`, `FLAC`, `WAV`, `OGG`, `OPUS`, plus `HLS (.m3u8)`, `MPEG-DASH (.mpd)`, `SmoothStreaming (.ism)`, and `RTSP`. Bundled FFmpeg decoding handles `E-AC-3`, `AC-3`, `DTS`, and `FLAC`.
+- **Universal Stream Resolution**: `UniversalStreamResolver` and `MediaFormatDetector` follow multi-hop HTTP redirects (`301`/`302`/`303`/`307`/`308`) and inspect headers + bounded 16 KB body signatures to resolve extensionless, shortened, and tokenized stream URLs while rejecting HTML pages.
+- **DRM Support**: `DrmSupportManager` supports Widevine, W3C ClearKey (local JWK / hex `kid:key` and remote servers), and PlayReady where device-supported.
+- **Audio & Playback Tools**: 200% `LoudnessEnhancer` booster, multi-band audio equalizer, custom hours/minutes Sleep Timer, A-B repeat, frame stepping, playback speed controls, background audio queue, and Picture-in-Picture (PiP).
+
+### Gesture HUD & Customization (`com.prismplay.ui`)
+- **Interactive Gestures**: Double-tap seek, vertical brightness and volume/200%-boost edge sliders, horizontal timeline scrubbing with preview thumbnails, pinch-to-zoom/pan, and hold + downward swipe for 2× speed.
+- **Themes & Navigation**: Jetpack Compose + Material 3 with curated color palettes, custom theme builder, visual styles (`Default`, `Glassy`, `Neo Brutalism`), animated theme reveal, and customizable navigation bar styles with horizontal swipe navigation.
+
+### IPTV, Casting & Deep Links (`com.prismplay.iptv`, `com.prismplay.cast`, `com.prismplay.deeplink`)
+- **IPTV & EPG**: Parses local and remote `.m3u`/`.m3u8` playlists and XMLTV EPG feeds, deduplicates channels, refreshes remote playlists with offline caching, and configures ClearKey DRM (`#KODIPROP`).
+- **Casting**: Supports Google Cast (`Play Services Cast Framework`) and DLNA/UPnP (`SSDP` + `AVTransport`) with a local media server for local files.
+- **Deep Links & App Links**: Integrates with Android `ACTION_VIEW`, `ACTION_SEND`, `ACTION_SEND_MULTIPLE`, `prismplay://` custom URIs, and verified HTTPS App Links via Cloudflare Workers.
+- **In-App Updates**: Checks GitHub Releases (`Arctixgh/PrismPlay`), verifies downloaded APKs, and installs updates via `FileProvider`.
+
+---
+
+## Project Configuration
+
+| Property | Value |
+| :--- | :--- |
+| **Application ID** | `com.prismplay` |
+| **Namespace** | `com.prismplay` |
+| **Min SDK / Target SDK / Compile SDK** | `24` / `36` / `36` |
+| **Current Version** | `4.25.0` (`versionCode = 182`) |
+| **Build System** | Gradle `9.3.1` (Kotlin DSL + Version Catalog) |
+
+---
+
+## Repository Structure
+
+```text
+PrismPlay/
+├── app/
+│   ├── build.gradle.kts                 # Android app configuration & dependencies
+│   ├── proguard-rules.pro               # R8 keep rules for release builds
+│   └── src/
+│       ├── main/java/com/prismplay/     # App source (ui, player, streaming, iptv, cast, deeplink, data, updater)
+│       ├── test/java/com/prismplay/     # JUnit & Robolectric unit/UI tests
+│       └── androidTest/java/com/prismplay/
+├── worker/
+│   ├── index.js                         # Cloudflare Worker (App Links router & /.well-known/assetlinks.json)
+│   └── index.test.mjs                   # Node test suite for the Worker
+├── docs/
+│   ├── .well-known/assetlinks.json      # Digital Asset Links JSON
+│   └── open/, prismplay/open/           # Static fallback pages
+├── .github/workflows/
+│   ├── build-apk.yml                    # CI release/debug APK & AAB build + GitHub Release publishing
+│   └── deploy-pages.yml                 # GitHub Pages fallback & assetlinks.json validation
+└── wrangler.jsonc                       # Cloudflare Workers Static Assets config
 ```
 
-### Decision Matrix for AI Updates
+---
 
-| Type of Change Made | `versionCode` Action | `versionName` Action | Example (`3.6.0` / `13`) |
-| :--- | :--- | :--- | :--- |
-| Bug fix, padding/layout fix, copy/docs update | `versionCode + 1` | Increment **PATCH** | `versionCode = 14`, `versionName = "3.6.1"` |
-| New feature, new bar style, new dialog/tool | `versionCode + 1` | Increment **MINOR**, reset PATCH to `0` | `versionCode = 14`, `versionName = "3.7.0"` |
-| Major architecture or breaking redesign | `versionCode + 1` | Increment **MAJOR**, reset MINOR & PATCH to `0` | `versionCode = 14`, `versionName = "4.0.0"` |
+## Deep Links & App Links
+
+- **Custom Scheme**: `prismplay://`
+  - `prismplay://play?url=<encoded-url>&t=<seconds>`
+  - `prismplay://stream?url=<encoded-url>`
+  - `prismplay://playlist?url=<encoded-url>`
+  - `prismplay://queue?url=<encoded-url>`
+  - `prismplay://subtitle?url=<encoded-url>`
+  - `prismplay://history` · `prismplay://settings`
+- **Verified HTTPS App Links**: `https://prismplay.arctixapis.workers.dev/open/<route>` (also `/PrismPlay/open` and `/prismplay/open`), backed by `/.well-known/assetlinks.json`.
+
+Verify App Links on a connected device:
+
+```bash
+adb shell pm verify-app-links --re-verify com.prismplay
+adb shell pm get-app-links com.prismplay
+```
 
 ---
 
-## Core Architecture Overview
+## Building & Testing
 
-- **UI & Navigation (`com.prismplay.ui`)**:
-  - Jetpack Compose + Material 3 with 54 curated color themes and 3 visual styles (`Default`, `Glassy`, `Neo Brutalism`).
-  - `PrismNavigationBar` supports 18 customizable navigation bar styles and interactive horizontal finger-tracking swipe navigation.
-- **Universal Streaming Pipeline (`com.prismplay.streaming`)**:
-  - `UniversalStreamResolver` & `MediaFormatDetector` automatically follow multi-hop HTTP redirects (`301`/`302`/`303`/`307`/`308`, relative `Location`, loop detection) and inspect headers + bounded 16 KB body signatures to resolve extensionless, shortened, and tokenized stream links (HLS, DASH, SmoothStreaming, MPEG-TS, MP4/MKV/WebM, audio, M3U playlists, SRT/VTT/TTML/ASS subtitles) while rejecting HTML pages.
-  - `StreamingHttpClientFactory` powers Media3 playback with `OkHttpDataSource.Factory` (shared HTTP/2 connection pool, domain-scoped session cookies, and host-scoped `Authorization`/`Cookie` protection across redirects).
-  - `DrmSupportManager` supports device-capable Widevine (multi-session key rotation + license headers), W3C ClearKey (local JWK / hex `kid:key` & remote servers), and PlayReady where supported, with honest diagnostics for FairPlay/unsupported DRM.
-- **Media3 Playback Engine (`com.prismplay.player`)**:
-  - `ApexPlayerManager` & `PrismPlaybackService` wrap AndroidX Media3 ExoPlayer (`HLS`, `DASH`, `SmoothStreaming`, `RTSP`, progressive HTTP/HTTPS) with bundled FFmpeg audio decoding (`E-AC-3`, `AC-3`, `DTS`, `FLAC`), live-edge catch-up & auto-reconnect, non-fatal subtitle error isolation, 200% LoudnessEnhancer booster, custom hours/minutes Sleep Timer, A-B repeat, frame stepping, and Picture-in-Picture.
-  - `PlayerGestureOverlay` handles double-tap seek, incremental vertical brightness/volume + 200% boost slides with interactive on-overlay edge sliders, horizontal timeline scrubbing, pinch-to-zoom/pan, and hold + downward swipe for 2x playback speed (with upward swipe or release restoring the exact prior playback speed).
-- **IPTV M3U/M3U8, XMLTV EPG & ClearKey DRM (`com.prismplay.iptv`)**:
-  - `IptvM3uParser` & `IptvRepository` parse remote and local `.m3u` / `.m3u8` playlists, deduplicate channels while merging metadata, automatically refresh remote playlists on app startup while preserving cached channels offline, and configure W3C ClearKey DRM (`#KODIPROP`) for MPEG-DASH streams.
-- **Universal Deep Links & Android Intent Integration (`com.prismplay.deeplink`)**:
-  - Supports `ACTION_VIEW`, `ACTION_SEND`, and `ACTION_SEND_MULTIPLE` for Android Open With and Sharesheet integration.
-  - Custom URI scheme: **`prismplay://`**
-    - `prismplay://play?url=https%3A%2F%2Fexample.com%2Fvideo.mp4`
-    - `prismplay://play?url=https%3A%2F%2Fexample.com%2Fvideo.mp4%3Ftoken%3Dabc&t=120`
-    - `prismplay://stream?url=https%3A%2F%2Fexample.com%2Flive%2Fmaster.m3u8`
-    - `prismplay://playlist?url=https%3A%2F%2Fexample.com%2Fchannels.m3u`
-    - `prismplay://queue?url=https%3A%2F%2Fexample.com%2Fepisode2.mkv`
-    - `prismplay://subtitle?url=https%3A%2F%2Fexample.com%2Fsubs.srt`
-    - `prismplay://history`
-    - `prismplay://settings`
-  - **Supported Media Formats**: Video (`MP4`, `MKV`, `WebM`, `AVI`, `MOV`, `M4V`, `3GP`, `TS`, `FLV`), Audio (`MP3`, `M4A`, `AAC`, `FLAC`, `WAV`, `OGG`, `OPUS`), Streaming (`HLS / .m3u8`, `MPEG-DASH / .mpd`, `SmoothStreaming / .ism`, `RTSP`, `MPEG-TS`, progressive HTTP/HTTPS, and shortened/redirected URLs), Playlists (`.m3u`, `.m3u8`), and Subtitles (`.srt`, `.vtt`, `.ttml`, `.dfxp`, `.ass`, `.ssa`).
-  - **Limitations**: Does not support Apple FairPlay DRM, RTMP/RTMPS (native RTMP library intentionally omitted), FTP, or Telegram channel/message links (`tg://`, `t.me`).
-  - **Verified Android App Links (`https://prismplay.arctixapis.workers.dev/open/<route>`)**:
-    - Configured with `android:autoVerify="true"` for host `prismplay.arctixapis.workers.dev` and path prefixes `/open`, `/PrismPlay/open`, and `/prismplay/open`.
-    - Live Digital Asset Links endpoint (served via Cloudflare Workers Static Assets from `wrangler.jsonc` + `docs/`): `https://prismplay.arctixapis.workers.dev/.well-known/assetlinks.json` (HTTP `200 OK`, `application/json; charset=utf-8`, package `com.prismplay`, SHA-256 `71:A7:5C:FE:E3:C5:5A:B3:E1:53:7D:C4:BD:76:63:09:E0:A0:2D:7E:08:09:C6:55:23:62:E5:E5:63:04:6F:10`).
-    - On-device verification commands after installing the updated APK:
-      - `adb shell pm verify-app-links --re-verify com.prismplay`
-      - `adb shell pm get-app-links com.prismplay`
-    - The `prismplay://` custom URI scheme remains completely independent and always functional.
+### Android App
+Requires JDK 17+ and an Android SDK (`ANDROID_HOME` or `local.properties` `sdk.dir`).
+
+```bash
+# Build Debug APK
+./gradlew :app:assembleDebug
+
+# Build Release APKs (arm64-v8a, armeabi-v7a, universal)
+./gradlew :app:assembleRelease
+
+# Run Unit & Robolectric Tests
+./gradlew :app:testDebugUnitTest
+```
+
+### Cloudflare Worker
+
+```bash
+node --test worker/index.test.mjs
+```
+
+---
+
+## Versioning & Releases
+
+- Release builds are automated via [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) on pushes to `main` or manual dispatch.
+- Update `versionCode` (+1) and `versionName` (`MAJOR.MINOR.PATCH`) in [`app/build.gradle.kts`](app/build.gradle.kts) alongside the version assertion in [`ExampleRobolectricTest.kt`](app/src/test/java/com/prismplay/ExampleRobolectricTest.kt).
