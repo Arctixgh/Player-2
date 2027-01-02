@@ -2,6 +2,7 @@ package com.prismplay.ui.components
 
 import android.graphics.Color as AndroidColor
 import android.graphics.Rect
+import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
@@ -76,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.prismplay.R
 import com.prismplay.data.preferences.PipSubtitleStyle
@@ -213,9 +215,11 @@ fun InAppFloatingPipWindow(
     onSeekBy: ((Long) -> Unit)? = null,
     onPlayPause: (() -> Unit)? = null,
     renderVideoSurface: Boolean = true,
-    onOpenQueueHub: (() -> Unit)? = null
+    onOpenQueueHub: (() -> Unit)? = null,
+    suppressChrome: Boolean = false,
+    initialShowControls: Boolean = true
 ) {
-    var showControls by remember { mutableStateOf(true) }
+    var showControls by remember(initialShowControls) { mutableStateOf(initialShowControls && !suppressChrome) }
     var userInteractedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var savedRelX by rememberSaveable { mutableFloatStateOf(initialPosition.relativeX) }
     var savedRelY by rememberSaveable { mutableFloatStateOf(initialPosition.relativeY) }
@@ -224,6 +228,22 @@ fun InAppFloatingPipWindow(
     var seekFeedbackLabel by remember { mutableStateOf<String?>(null) }
     var seekFeedbackToken by remember { mutableLongStateOf(0L) }
     var isDragging by remember { mutableStateOf(false) }
+    var lastContainerRect by remember { mutableStateOf<Rect?>(null) }
+    val latestOnVideoBoundsChanged by rememberUpdatedState(onVideoBoundsChanged)
+    LaunchedEffect(state.videoWidthPx, state.videoHeightPx, lastContainerRect) {
+        val rect = lastContainerRect ?: return@LaunchedEffect
+        val callback = latestOnVideoBoundsChanged ?: return@LaunchedEffect
+        if (!rect.isEmpty) {
+            callback(
+                com.prismplay.computeFittedVideoRectInWindow(
+                    containerRect = rect,
+                    videoWidthPx = state.videoWidthPx,
+                    videoHeightPx = state.videoHeightPx,
+                    fitContent = true
+                )
+            )
+        }
+    }
 
     val performPlayPause: () -> Unit = {
         if (onPlayPause != null) {
@@ -247,9 +267,16 @@ fun InAppFloatingPipWindow(
         }
     }
 
+    LaunchedEffect(suppressChrome) {
+        if (suppressChrome) {
+            showControls = false
+            seekFeedbackLabel = null
+        }
+    }
+
     // Auto-hide controls after 3 seconds
-    LaunchedEffect(showControls, userInteractedAt, state.isPlaying, isDragging) {
-        if (showControls && state.isPlaying && !isDragging) {
+    LaunchedEffect(showControls, userInteractedAt, state.isPlaying, isDragging, suppressChrome) {
+        if (showControls && state.isPlaying && !isDragging && !suppressChrome) {
             delay(3000L)
             showControls = false
         }
@@ -411,8 +438,15 @@ fun InAppFloatingPipWindow(
                     )
                 }
                 .size(width = windowWidthDp, height = windowHeightDp)
-                .shadow(elevation = 16.dp, shape = RoundedCornerShape(16.dp))
-                .clip(RoundedCornerShape(16.dp))
+                .then(
+                    if (suppressChrome) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .shadow(elevation = 16.dp, shape = RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(16.dp))
+                    }
+                )
                 .background(Color.Black)
                 .pointerInput(Unit) {
                     detectDragGestures(
@@ -491,12 +525,19 @@ fun InAppFloatingPipWindow(
                     if (onVideoBoundsChanged != null) {
                         val bounds = coordinates.boundsInWindow()
                         if (bounds.width > 0f && bounds.height > 0f) {
+                            val containerRect = Rect(
+                                bounds.left.roundToInt(),
+                                bounds.top.roundToInt(),
+                                bounds.right.roundToInt(),
+                                bounds.bottom.roundToInt()
+                            )
+                            lastContainerRect = containerRect
                             onVideoBoundsChanged(
-                                Rect(
-                                    bounds.left.roundToInt(),
-                                    bounds.top.roundToInt(),
-                                    bounds.right.roundToInt(),
-                                    bounds.bottom.roundToInt()
+                                com.prismplay.computeFittedVideoRectInWindow(
+                                    containerRect = containerRect,
+                                    videoWidthPx = state.videoWidthPx,
+                                    videoHeightPx = state.videoHeightPx,
+                                    fitContent = true
                                 )
                             )
                         }
@@ -505,43 +546,63 @@ fun InAppFloatingPipWindow(
                 .testTag("in_app_pip_window")
         ) {
             if (renderVideoSurface) {
-                AndroidView(
-                    factory = { ctx ->
-                        PlayerView(ctx).apply {
-                            layoutParams = FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                            useController = false
-                            isClickable = false
-                            isFocusable = false
-                            setShutterBackgroundColor(AndroidColor.TRANSPARENT)
-                            player = playerManager.player
+                val isDrmProtected = state.stats.drmStatus != "None" &&
+                    state.stats.drmStatus.isNotBlank() &&
+                    state.stats.drmStatus != "N/A"
+                androidx.compose.runtime.key(isDrmProtected) {
+                    AndroidView(
+                        factory = { ctx ->
+                            val createdView = if (!isDrmProtected) {
+                                runCatching {
+                                    LayoutInflater.from(ctx).inflate(
+                                        R.layout.prism_texture_player_view,
+                                        null,
+                                        false
+                                    ) as? PlayerView
+                                }.getOrNull() ?: PlayerView(ctx)
+                            } else {
+                                PlayerView(ctx)
+                            }
+                            createdView.apply {
+                                layoutParams = FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                                useController = false
+                                isClickable = false
+                                isFocusable = false
+                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                                setShutterBackgroundColor(if (isDrmProtected) AndroidColor.BLACK else AndroidColor.TRANSPARENT)
+                                player = playerManager.player
+                                configurePlayerViewSubtitles(
+                                    subtitleView = subtitleView,
+                                    isInPiP = true,
+                                    hasBitmapOnlyCues = state.hasBitmapSubtitleCues && state.currentSubtitleText.isBlank(),
+                                    pipStyle = pipSubtitleStyle,
+                                    context = ctx,
+                                    useComposeOverlayInPiP = state.currentSubtitleText.isNotBlank()
+                                )
+                            }
+                        },
+                        update = { pv ->
+                            if (pv.player != playerManager.player) {
+                                pv.player = playerManager.player
+                            }
+                            pv.setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                            pv.setShutterBackgroundColor(if (isDrmProtected) AndroidColor.BLACK else AndroidColor.TRANSPARENT)
                             configurePlayerViewSubtitles(
-                                subtitleView = subtitleView,
+                                subtitleView = pv.subtitleView,
                                 isInPiP = true,
                                 hasBitmapOnlyCues = state.hasBitmapSubtitleCues && state.currentSubtitleText.isBlank(),
                                 pipStyle = pipSubtitleStyle,
-                                context = ctx,
+                                context = pv.context,
                                 useComposeOverlayInPiP = state.currentSubtitleText.isNotBlank()
                             )
-                        }
-                    },
-                    update = { pv ->
-                        if (pv.player != playerManager.player) {
-                            pv.player = playerManager.player
-                        }
-                        configurePlayerViewSubtitles(
-                            subtitleView = pv.subtitleView,
-                            isInPiP = true,
-                            hasBitmapOnlyCues = state.hasBitmapSubtitleCues && state.currentSubtitleText.isBlank(),
-                            pipStyle = pipSubtitleStyle,
-                            context = pv.context,
-                            useComposeOverlayInPiP = state.currentSubtitleText.isNotBlank()
-                        )
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
 
             // Independent Night Mode low-brightness dimming in floating PiP (beneath subtitles & controls)
@@ -569,28 +630,32 @@ fun InAppFloatingPipWindow(
             }
 
             // Slim non-interactive PiP playback progress indicator
-            PipPlaybackProgressIndicator(
-                positionMs = state.currentPositionMs,
-                durationMs = state.durationMs,
-                isLiveStream = state.isLiveStream,
-                isPlaying = state.isPlaying,
-                isBuffering = state.isBuffering,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-            )
+            if (!suppressChrome) {
+                PipPlaybackProgressIndicator(
+                    positionMs = state.currentPositionMs,
+                    durationMs = state.durationMs,
+                    isLiveStream = state.isLiveStream,
+                    isPlaying = state.isPlaying,
+                    isBuffering = state.isBuffering,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                )
+            }
 
-            // Sleek Outer Border
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                shape = RoundedCornerShape(16.dp),
-                color = Color.Transparent,
-                border = BorderStroke(1.5.dp, PlayerPalette.accent.copy(alpha = 0.55f))
-            ) {}
+            // Sleek Outer Border (hidden during system PiP transition for clean video morph)
+            if (!suppressChrome) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.5.dp, PlayerPalette.accent.copy(alpha = 0.55f))
+                ) {}
+            }
 
             // Transient seek feedback badge (double-tap or seek button)
             AnimatedVisibility(
-                visible = seekFeedbackLabel != null,
+                visible = !suppressChrome && seekFeedbackLabel != null,
                 enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.9f),
                 exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.9f),
                 modifier = Modifier
@@ -614,13 +679,14 @@ fun InAppFloatingPipWindow(
                 }
             }
 
-            // Controls Overlay
-            AnimatedVisibility(
-                visible = showControls,
-                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.96f, animationSpec = tween(180)),
-                exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.96f, animationSpec = tween(220)),
-                modifier = Modifier.fillMaxSize()
-            ) {
+            // Controls Overlay (removed immediately when suppressChrome is active so OS PiP morph is pure video)
+            if (!suppressChrome) {
+                AnimatedVisibility(
+                    visible = showControls,
+                    enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.96f, animationSpec = tween(180)),
+                    exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.96f, animationSpec = tween(220)),
+                    modifier = Modifier.fillMaxSize()
+                ) {
                 val isCompactWindow = sizePreset == PipWindowSizePreset.COMPACT || windowHeightDp < 145.dp
                 val topBtnVisualSize = if (isCompactWindow) 26.dp else 30.dp
                 val topBtnIconSize = if (isCompactWindow) 13.dp else 15.dp
@@ -828,6 +894,7 @@ fun InAppFloatingPipWindow(
                         }
                     }
                 }
+            }
             }
         }
     }

@@ -82,7 +82,7 @@
 | **Application ID** | `com.prismplay` |
 | **Namespace** | `com.prismplay` |
 | **Min SDK / Target SDK / Compile SDK** | `24` / `36` / `36` |
-| **Current Version** | `4.28.0` (`versionCode = 188`) |
+| **Current Version** | `4.28.2` (`versionCode = 190`) |
 | **Build System** | Gradle `9.3.1` (Kotlin DSL + Version Catalog) |
 
 ---

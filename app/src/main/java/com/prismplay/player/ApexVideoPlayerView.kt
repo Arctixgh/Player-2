@@ -161,6 +161,7 @@ fun ApexVideoPlayerView(
     onUpdateStreamBufferMode: (StreamBufferMode) -> Unit,
     onBack: () -> Unit,
     onEnterPiP: () -> Unit,
+    suppressChromeForSystemPiP: Boolean = false,
     onVideoBoundsChanged: ((android.graphics.Rect) -> Unit)? = null,
     externalWalkthroughToken: Long? = null,
     externalWalkthroughFeatureId: String? = null,
@@ -668,11 +669,30 @@ fun ApexVideoPlayerView(
         onEnterPiP()
     }
 
-    LaunchedEffect(isInPiP) {
-        if (isInPiP) {
+    LaunchedEffect(isInPiP, suppressChromeForSystemPiP) {
+        if (isInPiP || suppressChromeForSystemPiP) {
             controlsVisible = false
             closeAllPlayerSheets()
             showStatsOverlay = false
+        }
+    }
+
+    var lastVideoContainerRect by remember { mutableStateOf<android.graphics.Rect?>(null) }
+    val latestOnVideoBoundsChanged by androidx.compose.runtime.rememberUpdatedState(onVideoBoundsChanged)
+    LaunchedEffect(state.videoWidthPx, state.videoHeightPx, state.aspectRatio, isInPiP, lastVideoContainerRect) {
+        val rect = lastVideoContainerRect ?: return@LaunchedEffect
+        val callback = latestOnVideoBoundsChanged ?: return@LaunchedEffect
+        if (!isInPiP && !rect.isEmpty) {
+            val shouldFit = state.aspectRatio == AspectRatioMode.BEST_FIT ||
+                state.aspectRatio == AspectRatioMode.CENTER
+            callback(
+                com.prismplay.computeFittedVideoRectInWindow(
+                    containerRect = rect,
+                    videoWidthPx = state.videoWidthPx,
+                    videoHeightPx = state.videoHeightPx,
+                    fitContent = shouldFit
+                )
+            )
         }
     }
 
@@ -1075,12 +1095,21 @@ fun ApexVideoPlayerView(
                         if (!isInPiP && onVideoBoundsChanged != null) {
                             val b = coords.boundsInWindow()
                             if (b.width > 0f && b.height > 0f) {
+                                val containerRect = android.graphics.Rect(
+                                    b.left.roundToInt(),
+                                    b.top.roundToInt(),
+                                    b.right.roundToInt(),
+                                    b.bottom.roundToInt()
+                                )
+                                val shouldFit = state.aspectRatio == AspectRatioMode.BEST_FIT ||
+                                    state.aspectRatio == AspectRatioMode.CENTER
+                                lastVideoContainerRect = containerRect
                                 onVideoBoundsChanged(
-                                    android.graphics.Rect(
-                                        b.left.roundToInt(),
-                                        b.top.roundToInt(),
-                                        b.right.roundToInt(),
-                                        b.bottom.roundToInt()
+                                    com.prismplay.computeFittedVideoRectInWindow(
+                                        containerRect = containerRect,
+                                        videoWidthPx = state.videoWidthPx,
+                                        videoHeightPx = state.videoHeightPx,
+                                        fitContent = shouldFit
                                     )
                                 )
                             }
@@ -1514,7 +1543,7 @@ fun ApexVideoPlayerView(
             }
 
             PlayerControlsOverlay(
-                visible = controlsVisible && !isVideoEnhancementImmersive,
+                visible = controlsVisible && !isVideoEnhancementImmersive && !suppressChromeForSystemPiP,
                 state = state,
                 isLandscape = isLandscape,
                 seekStepSec = settings.seekDurationSec,

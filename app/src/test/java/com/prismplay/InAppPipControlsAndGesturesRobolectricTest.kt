@@ -398,6 +398,109 @@ class InAppPipControlsAndGesturesRobolectricTest {
             manager.release()
         }
     }
+
+    @Test
+    fun `computeFittedVideoRectInWindow removes portrait letterbox bars for 16 by 9 video`() {
+        val portraitContainer = android.graphics.Rect(0, 0, 1080, 2400)
+        val fitted = computeFittedVideoRectInWindow(
+            containerRect = portraitContainer,
+            videoWidthPx = 1280,
+            videoHeightPx = 720,
+            fitContent = true
+        )
+        assertEquals(android.graphics.Rect(0, 896, 1080, 1504), fitted)
+
+        val uncropped = computeFittedVideoRectInWindow(
+            containerRect = portraitContainer,
+            videoWidthPx = 1280,
+            videoHeightPx = 720,
+            fitContent = false
+        )
+        assertEquals(portraitContainer, uncropped)
+    }
+
+    @Test
+    fun `resolvePiPSourceRectHint clamps bounds and center crops mismatched aspect ratios`() {
+        val raw = android.graphics.Rect(-50, 0, 1130, 2400)
+        val resolved = resolvePiPSourceRectHint(
+            rawRect = raw,
+            targetAspectRatio = 16f / 9f,
+            maxWidth = 1080,
+            maxHeight = 2400
+        )
+        assertEquals(android.graphics.Rect(0, 896, 1080, 1504), resolved)
+    }
+
+    @Test
+    fun `floating pip suppresses chrome and buttons when transitioning to system pip`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = ApexPlayerManager(context)
+        try {
+            composeRule.setContent {
+                ApexPlayerTheme {
+                    InAppFloatingPipWindow(
+                        playerManager = manager,
+                        state = PlayerUiState(
+                            uri = "https://stream.example.com/live/cartoon.m3u8",
+                            title = "Cartoon Live",
+                            isPlaying = true,
+                            isLiveStream = true,
+                            videoWidthPx = 1280,
+                            videoHeightPx = 720
+                        ),
+                        bottomClearance = 80.dp,
+                        onExpand = {},
+                        onClose = {},
+                        suppressChrome = true,
+                        renderVideoSurface = false
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("in_app_pip_window", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithTag("in_app_pip_play_pause", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("in_app_pip_close", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("in_app_pip_expand", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("in_app_pip_resize", useUnmergedTree = true).assertDoesNotExist()
+        } finally {
+            manager.release()
+        }
+    }
+
+    @Test
+    fun `floating pip keeps controls hidden initially when returning from system pip`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = ApexPlayerManager(context)
+        try {
+            composeRule.setContent {
+                ApexPlayerTheme {
+                    InAppFloatingPipWindow(
+                        playerManager = manager,
+                        state = PlayerUiState(
+                            uri = "https://stream.example.com/live/cartoon.m3u8",
+                            title = "Cartoon Live",
+                            isPlaying = true,
+                            isLiveStream = true,
+                            videoWidthPx = 1280,
+                            videoHeightPx = 720
+                        ),
+                        bottomClearance = 80.dp,
+                        onExpand = {},
+                        onClose = {},
+                        initialShowControls = false,
+                        renderVideoSurface = false
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("in_app_pip_window", useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithTag("in_app_pip_play_pause", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("in_app_pip_close", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("in_app_pip_expand", useUnmergedTree = true).assertDoesNotExist()
+        } finally {
+            manager.release()
+        }
+    }
 }
-
-

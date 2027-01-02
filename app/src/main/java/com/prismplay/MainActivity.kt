@@ -20,6 +20,7 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -48,6 +49,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.pager.HorizontalPager
@@ -107,6 +109,7 @@ import com.prismplay.diagnostics.LogCategory
 import com.prismplay.diagnostics.LogViewerFilter
 import com.prismplay.player.ApexPlayerManager
 import com.prismplay.player.ApexVideoPlayerView
+import com.prismplay.player.AspectRatioMode
 import com.prismplay.player.PlayerUiState
 import com.prismplay.ui.components.InAppFloatingPipWindow
 import com.prismplay.ui.components.LocalThemeRevealController
@@ -186,6 +189,86 @@ internal fun shouldStopPlaybackOnPiPExit(
     return isFinishing || isStoppedState
 }
 
+/**
+ * Computes the actual rendered video content rectangle inside a [PlayerView] container
+ * (in window coordinates) so Android 12+ PiP [sourceRectHint] excludes letterbox black bars.
+ */
+internal fun computeFittedVideoRectInWindow(
+    containerRect: Rect,
+    videoWidthPx: Int,
+    videoHeightPx: Int,
+    fitContent: Boolean
+): Rect {
+    if (containerRect.isEmpty || containerRect.width() <= 0 || containerRect.height() <= 0) {
+        return containerRect
+    }
+    if (!fitContent || videoWidthPx <= 0 || videoHeightPx <= 0) {
+        return Rect(containerRect)
+    }
+    val containerW = containerRect.width().toFloat()
+    val containerH = containerRect.height().toFloat()
+    val videoAspect = (videoWidthPx.toFloat() / videoHeightPx.toFloat()).coerceIn(0.42f, 2.39f)
+    val containerAspect = containerW / containerH
+
+    return if (videoAspect > containerAspect) {
+        val fittedH = (containerW / videoAspect).roundToInt().coerceIn(1, containerRect.height())
+        val top = containerRect.top + (containerRect.height() - fittedH) / 2
+        Rect(containerRect.left, top, containerRect.right, top + fittedH)
+    } else {
+        val fittedW = (containerH * videoAspect).roundToInt().coerceIn(1, containerRect.width())
+        val left = containerRect.left + (containerRect.width() - fittedW) / 2
+        Rect(left, containerRect.top, left + fittedW, containerRect.bottom)
+    }
+}
+
+/**
+ * Clamps [rawRect] to the window bounds and guarantees its aspect ratio matches
+ * [targetAspectRatio] so Android 12+ seamless PiP transitions never stretch or show letterboxes.
+ */
+internal fun resolvePiPSourceRectHint(
+    rawRect: Rect?,
+    targetAspectRatio: Float,
+    maxWidth: Int,
+    maxHeight: Int
+): Rect? {
+    if (rawRect == null || rawRect.isEmpty || maxWidth <= 0 || maxHeight <= 0) return null
+    val clamped = Rect(
+        rawRect.left.coerceIn(0, maxWidth),
+        rawRect.top.coerceIn(0, maxHeight),
+        rawRect.right.coerceIn(0, maxWidth),
+        rawRect.bottom.coerceIn(0, maxHeight)
+    )
+    if (clamped.isEmpty || clamped.width() <= 0 || clamped.height() <= 0) return null
+
+    val safeTargetAspect = targetAspectRatio.coerceIn(0.42f, 2.39f)
+    val rectAspect = clamped.width().toFloat() / clamped.height().toFloat()
+    val mismatch = abs(rectAspect - safeTargetAspect) / safeTargetAspect
+    if (mismatch <= 0.08f) {
+        return clamped
+    }
+
+    val cw = clamped.width().toFloat()
+    val ch = clamped.height().toFloat()
+    val fitted = if (safeTargetAspect > rectAspect) {
+        val targetH = (cw / safeTargetAspect).roundToInt().coerceIn(1, clamped.height())
+        val top = clamped.top + (clamped.height() - targetH) / 2
+        Rect(clamped.left, top, clamped.right, top + targetH)
+    } else {
+        val targetW = (ch * safeTargetAspect).roundToInt().coerceIn(1, clamped.width())
+        val left = clamped.left + (clamped.width() - targetW) / 2
+        Rect(left, clamped.top, left + targetW, clamped.bottom)
+    }
+    return fitted.takeIf { !it.isEmpty && it.width() > 0 && it.height() > 0 }
+}
+
+private fun hasMeaningfulRectDelta(oldRect: Rect?, newRect: Rect, thresholdPx: Int = 2): Boolean {
+    if (oldRect == null) return true
+    return abs(oldRect.left - newRect.left) >= thresholdPx ||
+        abs(oldRect.top - newRect.top) >= thresholdPx ||
+        abs(oldRect.right - newRect.right) >= thresholdPx ||
+        abs(oldRect.bottom - newRect.bottom) >= thresholdPx
+}
+
 private fun requiredMediaPermissions(): Array<String> {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         arrayOf(
@@ -233,10 +316,13 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: PlayerViewModel by viewModels()
     private var isInPiPMode by mutableStateOf(false)
+    private var isExitingToSystemPiP by mutableStateOf(false)
+    private var suppressInAppPipControlsAfterSystemPiP by mutableStateOf(false)
     private var wasInPiPMode = false
     private var pipSwitchingToBackgroundAudio = false
     private var manualPiPEntryInProgressUntilMs: Long = 0L
     private var pipSourceRect: Rect? = null
+    private var lastSubmittedPiPSourceRect: Rect? = null
     private var playbackStopRequested = false
 
     internal fun dismissSystemPiPWindowIfActive() {
@@ -492,6 +578,10 @@ class MainActivity : ComponentActivity() {
             ) {
                 if (currentDest != AppDestination.PLAYER && !isInAppPip) {
                     pipSourceRect = null
+                    lastSubmittedPiPSourceRect = null
+                    if (!isInPiPMode) {
+                        suppressInAppPipControlsAfterSystemPiP = false
+                    }
                 }
 
                 if (isInPiPMode && playerState.uri.isBlank()) {
@@ -514,16 +604,22 @@ class MainActivity : ComponentActivity() {
                             viewModel = viewModel,
                             isDarkTheme = isDarkTheme,
                             isInPiP = isInPiPMode,
+                            isExitingToSystemPiP = isExitingToSystemPiP,
+                            suppressInAppPipInitialControls = suppressInAppPipControlsAfterSystemPiP,
                             hasMediaPermission = hasMediaPermission,
                             onRequestMediaPermission = {
                                 permissionLauncher.launch(requiredMediaPermissions())
                             },
                             onEnterPiP = { viewModel.enterInAppPip() },
                             onVideoBoundsChanged = { rect ->
+                                val changed = hasMeaningfulRectDelta(lastSubmittedPiPSourceRect, rect)
                                 pipSourceRect = rect
-                                updatePiPParamsIfNeeded(
-                                    viewModel.playerState.value.isPlaying
-                                )
+                                if (changed) {
+                                    lastSubmittedPiPSourceRect = Rect(rect)
+                                    updatePiPParamsIfNeeded(
+                                        viewModel.playerState.value.isPlaying
+                                    )
+                                }
                             }
                         )
                         if (showSplashOverlay) {
@@ -740,21 +836,21 @@ class MainActivity : ComponentActivity() {
 
         val isInAppPip = viewModel.isInAppPip.value
         val shouldIncludeHint = includeSourceRectHint && (currentDest == AppDestination.PLAYER || isInAppPip)
+        val aspectRatioFloat = aspectRatio.toFloat()
+        var resolvedHint: Rect? = null
 
         if (shouldIncludeHint) {
-            pipSourceRect?.let { rawRect ->
-                val decorView = window?.decorView
-                val maxW = decorView?.width?.takeIf { it > 0 } ?: Int.MAX_VALUE
-                val maxH = decorView?.height?.takeIf { it > 0 } ?: Int.MAX_VALUE
-                val clamped = Rect(
-                    rawRect.left.coerceIn(0, maxW),
-                    rawRect.top.coerceIn(0, maxH),
-                    rawRect.right.coerceIn(0, maxW),
-                    rawRect.bottom.coerceIn(0, maxH)
-                )
-                if (!clamped.isEmpty && clamped.width() > 0 && clamped.height() > 0) {
-                    builder.setSourceRectHint(clamped)
-                }
+            val decorView = window?.decorView
+            val maxW = decorView?.width?.takeIf { it > 0 } ?: Int.MAX_VALUE
+            val maxH = decorView?.height?.takeIf { it > 0 } ?: Int.MAX_VALUE
+            resolvedHint = resolvePiPSourceRectHint(
+                rawRect = pipSourceRect,
+                targetAspectRatio = aspectRatioFloat,
+                maxWidth = maxW,
+                maxHeight = maxH
+            )
+            if (resolvedHint != null) {
+                builder.setSourceRectHint(resolvedHint)
             }
         }
 
@@ -771,7 +867,7 @@ class MainActivity : ComponentActivity() {
                 pState,
                 isInAppPip = isInAppPip,
                 isCastingActive = isCasting
-            )
+            ) && resolvedHint != null
 
             builder.setAutoEnterEnabled(canAutoEnter)
             builder.setSeamlessResizeEnabled(canSeamlessResize)
@@ -814,6 +910,7 @@ class MainActivity : ComponentActivity() {
 
         manualPiPEntryInProgressUntilMs = System.currentTimeMillis() + 3000L
         playbackStopRequested = false
+        isExitingToSystemPiP = true
 
         try {
             val entered = enterPictureInPictureMode(
@@ -822,7 +919,9 @@ class MainActivity : ComponentActivity() {
             if (entered) {
                 isInPiPMode = true
                 wasInPiPMode = true
+                suppressInAppPipControlsAfterSystemPiP = isInAppPip
             } else {
+                isExitingToSystemPiP = false
                 moveTaskToBack(true)
             }
         } catch (_: Exception) {
@@ -833,11 +932,14 @@ class MainActivity : ComponentActivity() {
                 if (enteredFallback) {
                     isInPiPMode = true
                     wasInPiPMode = true
+                    suppressInAppPipControlsAfterSystemPiP = isInAppPip
                 } else {
+                    isExitingToSystemPiP = false
                     moveTaskToBack(true)
                 }
             } catch (e: Exception) {
                 manualPiPEntryInProgressUntilMs = 0L
+                isExitingToSystemPiP = false
                 AppLogger.warn(LogCategory.PLAYER, "MainActivity", "Failed to enter Picture-in-Picture", e.message.orEmpty())
                 moveTaskToBack(true)
             }
@@ -867,6 +969,7 @@ class MainActivity : ComponentActivity() {
         playbackStopRequested = false
         pipSwitchingToBackgroundAudio = false
         manualPiPEntryInProgressUntilMs = 0L
+        isExitingToSystemPiP = false
         val inPipNow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
         if (!inPipNow) {
             isInPiPMode = false
@@ -897,12 +1000,14 @@ class MainActivity : ComponentActivity() {
         )
 
         isInPiPMode = isInPictureInPictureMode
+        isExitingToSystemPiP = false
 
         if (isInPictureInPictureMode) {
             wasInPiPMode = true
             manualPiPEntryInProgressUntilMs = 0L
             pipSwitchingToBackgroundAudio = false
             playbackStopRequested = false
+            suppressInAppPipControlsAfterSystemPiP = viewModel.isInAppPip.value
             viewModel.playerManager.onAppForegrounded()
             updatePiPParamsIfNeeded(viewModel.playerState.value.isPlaying)
         } else {
@@ -939,6 +1044,8 @@ fun MainContent(
     viewModel: PlayerViewModel,
     isDarkTheme: Boolean,
     isInPiP: Boolean,
+    isExitingToSystemPiP: Boolean = false,
+    suppressInAppPipInitialControls: Boolean = false,
     hasMediaPermission: Boolean = true,
     onRequestMediaPermission: () -> Unit = {},
     onEnterPiP: () -> Unit,
@@ -2000,6 +2107,7 @@ fun MainContent(
                             viewModel = viewModel,
                             settings = settings,
                             isInPiP = isInPiP,
+                            suppressChromeForSystemPiP = isExitingToSystemPiP,
                             onEnterPiP = onEnterPiP,
                             onOpenBackgroundQueueHub = {
                                 showBackgroundQueueHub = true
@@ -2096,6 +2204,8 @@ fun MainContent(
                 pipSubtitleStyle = settings.toPipSubtitleStyle(),
                 nightModeDimAlpha = pipNightModeDimAlpha,
                 bottomClearance = bottomNavClearance,
+                suppressChrome = isExitingToSystemPiP,
+                initialShowControls = !suppressInAppPipInitialControls,
                 onOpenQueueHub = { showBackgroundQueueHub = true },
                 onVideoBoundsChanged = onVideoBoundsChanged
             )
@@ -2308,6 +2418,9 @@ fun NativePipVideoView(
     nightModeDimAlpha: Float = 0f
 ) {
     val playerState by playerManager.uiState.collectAsState()
+    val isDrmProtected = playerState.stats.drmStatus != "None" &&
+        playerState.stats.drmStatus.isNotBlank() &&
+        playerState.stats.drmStatus != "N/A"
     val targetDimAlpha = if (!playerState.isAudioOnlyMode) {
         nightModeDimAlpha.coerceIn(0f, com.prismplay.player.VideoEnhancementEngine.MAX_NIGHT_MODE_REDUCTION)
     } else {
@@ -2320,43 +2433,57 @@ fun NativePipVideoView(
             .testTag("native_pip_video_view"),
         contentAlignment = Alignment.Center
     ) {
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    layoutParams = FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                    useController = false
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    setShutterBackgroundColor(AndroidColor.BLACK)
-                    player = playerManager.player
+        androidx.compose.runtime.key(isDrmProtected) {
+            AndroidView(
+                factory = { ctx ->
+                    val createdView = if (!isDrmProtected) {
+                        runCatching {
+                            LayoutInflater.from(ctx).inflate(
+                                R.layout.prism_texture_player_view,
+                                null,
+                                false
+                            ) as? PlayerView
+                        }.getOrNull() ?: PlayerView(ctx)
+                    } else {
+                        PlayerView(ctx)
+                    }
+                    createdView.apply {
+                        layoutParams = FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        useController = false
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                        setShutterBackgroundColor(if (isDrmProtected) AndroidColor.BLACK else AndroidColor.TRANSPARENT)
+                        player = playerManager.player
+                        com.prismplay.player.configurePlayerViewSubtitles(
+                            subtitleView = subtitleView,
+                            isInPiP = true,
+                            hasBitmapOnlyCues = playerState.hasBitmapSubtitleCues && playerState.currentSubtitleText.isBlank(),
+                            pipStyle = pipSubtitleStyle,
+                            context = ctx,
+                            useComposeOverlayInPiP = playerState.currentSubtitleText.isNotBlank()
+                        )
+                    }
+                },
+                update = { pv ->
+                    if (pv.player != playerManager.player) {
+                        pv.player = playerManager.player
+                    }
+                    pv.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     com.prismplay.player.configurePlayerViewSubtitles(
-                        subtitleView = subtitleView,
+                        subtitleView = pv.subtitleView,
                         isInPiP = true,
                         hasBitmapOnlyCues = playerState.hasBitmapSubtitleCues && playerState.currentSubtitleText.isBlank(),
                         pipStyle = pipSubtitleStyle,
-                        context = ctx,
+                        context = pv.context,
                         useComposeOverlayInPiP = playerState.currentSubtitleText.isNotBlank()
                     )
-                }
-            },
-            update = { pv ->
-                if (pv.player != playerManager.player) {
-                    pv.player = playerManager.player
-                }
-                pv.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                com.prismplay.player.configurePlayerViewSubtitles(
-                    subtitleView = pv.subtitleView,
-                    isInPiP = true,
-                    hasBitmapOnlyCues = playerState.hasBitmapSubtitleCues && playerState.currentSubtitleText.isBlank(),
-                    pipStyle = pipSubtitleStyle,
-                    context = pv.context,
-                    useComposeOverlayInPiP = playerState.currentSubtitleText.isNotBlank()
-                )
-            },
-            modifier = Modifier.fillMaxSize()
-        )
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
         // Hardware-composited Night Mode low-brightness filter in native System PiP (strictly beneath subtitles & progress bar)
         if (targetDimAlpha > 0.001f) {
@@ -2485,6 +2612,7 @@ private fun PlayerScreenDestination(
     viewModel: PlayerViewModel,
     settings: PlayerSettings,
     isInPiP: Boolean,
+    suppressChromeForSystemPiP: Boolean = false,
     onEnterPiP: () -> Unit,
     onOpenBackgroundQueueHub: () -> Unit,
     onVideoBoundsChanged: (Rect) -> Unit
@@ -2515,6 +2643,7 @@ private fun PlayerScreenDestination(
         state = playerState,
         settings = settings,
         isInPiP = isInPiP,
+        suppressChromeForSystemPiP = suppressChromeForSystemPiP,
         onUpdateTempSpeed = { viewModel.updateTempSpeed(it) },
         onUpdateSubtitleFontSize = { viewModel.updateSubtitleFontSize(it) },
         onUpdateSubtitleTextColor = { viewModel.updateSubtitleTextColor(it) },
@@ -2592,6 +2721,8 @@ private fun InAppFloatingPipHost(
     pipSubtitleStyle: com.prismplay.data.preferences.PipSubtitleStyle,
     nightModeDimAlpha: Float,
     bottomClearance: Dp,
+    suppressChrome: Boolean,
+    initialShowControls: Boolean,
     onOpenQueueHub: () -> Unit,
     onVideoBoundsChanged: (Rect) -> Unit
 ) {
@@ -2609,7 +2740,9 @@ private fun InAppFloatingPipHost(
             nightModeDimAlpha = nightModeDimAlpha,
             initialPosition = pipFloatingPosition,
             onPositionChanged = { viewModel.updatePipFloatingPosition(it) },
-            onVideoBoundsChanged = onVideoBoundsChanged
+            onVideoBoundsChanged = onVideoBoundsChanged,
+            suppressChrome = suppressChrome,
+            initialShowControls = initialShowControls
         )
     }
 }
