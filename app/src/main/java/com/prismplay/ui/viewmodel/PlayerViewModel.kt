@@ -16,6 +16,7 @@ import com.prismplay.cast.CastPlaybackUiState
 import com.prismplay.cast.CastProtocol
 import com.prismplay.cast.CastProtocolPreference
 import com.prismplay.data.backup.PrismBackupSerializer
+import com.prismplay.data.backup.PrismLibraryBackupSerializer
 import com.prismplay.data.local.LocalMediaSnapshotCache
 import com.prismplay.deeplink.DeepLinkConfig
 import com.prismplay.deeplink.DeepLinkParser
@@ -2244,7 +2245,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val currentSettings = repository.settings.first().copy(
                 userStoreTheme = themeProvider.userStoreTheme.value
             )
-            val json = PrismBackupSerializer.encodeSettingsToJson(currentSettings)
+            val json = PrismBackupSerializer.encodeSettingsToJson(
+                settings = currentSettings,
+                updateNotificationsEnabled = updateManager.uiState.value.updateNotificationsEnabled
+            )
             val writeResult = withContext(Dispatchers.IO) {
                 PrismBackupSerializer.writeTextToUri(context, uri, json)
             }
@@ -2286,6 +2290,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
 
             repository.applyImportedSettings(decoded)
+            PrismBackupSerializer.decodeUpdateNotificationsEnabled(rawJson)?.let { enabled ->
+                updateManager.setUpdateNotificationsEnabled(enabled)
+            }
             playerManager.setTemporarySpeedValue(decoded.temporarySpeed)
             playerManager.setSubtitleFontSize(decoded.subtitleFontSize)
             playerManager.setSubtitleDelayMs(decoded.defaultSubtitleDelayMs)
@@ -2361,6 +2368,78 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         onResult: (Boolean, String) -> Unit
     ) {
         iptv.importM3uLinksFromUri(context, uri, onResult)
+    }
+
+    fun exportLibraryBackupToUri(
+        context: Context,
+        uri: Uri,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val backup = repository.exportLibraryBackup()
+            if (backup.isEmpty()) {
+                onResult(false, "No playlists, IPTV channels, bookmarks, favorites, or history to export yet.")
+                return@launch
+            }
+            val json = withContext(Dispatchers.IO) {
+                PrismLibraryBackupSerializer.encodeLibraryBackupToJson(backup)
+            }
+            val writeResult = withContext(Dispatchers.IO) {
+                PrismBackupSerializer.writeTextToUri(context, uri, json)
+            }
+            writeResult.fold(
+                onSuccess = {
+                    val msg = "Exported library backup (${backup.totalItems} item(s))"
+                    AppLogger.info(
+                        category = LogCategory.SYSTEM,
+                        component = "Backup",
+                        message = msg
+                    )
+                    onResult(true, msg)
+                },
+                onFailure = { err ->
+                    onResult(false, "Failed to export library backup: ${err.message ?: "storage error"}")
+                }
+            )
+        }
+    }
+
+    fun importLibraryBackupFromUri(
+        context: Context,
+        uri: Uri,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val readResult = withContext(Dispatchers.IO) {
+                PrismBackupSerializer.readTextFromUri(context, uri)
+            }
+            val rawText = readResult.getOrElse { err ->
+                onResult(false, "Could not read backup file: ${err.message ?: "unknown error"}")
+                return@launch
+            }
+
+            val parsed = PrismLibraryBackupSerializer.decodeLibraryBackup(rawText)
+                .getOrElse { err ->
+                    onResult(false, err.message ?: "Invalid library backup file.")
+                    return@launch
+                }
+
+            val summary = repository.importLibraryBackup(
+                backup = parsed,
+                iptvRepository = iptv.repository
+            )
+            val msg = summary.toUserMessage()
+            if (summary.totalImported > 0) {
+                AppLogger.info(
+                    category = LogCategory.SYSTEM,
+                    component = "Backup",
+                    message = msg
+                )
+                onResult(true, msg)
+            } else {
+                onResult(false, msg)
+            }
+        }
     }
 
     // ==========================================

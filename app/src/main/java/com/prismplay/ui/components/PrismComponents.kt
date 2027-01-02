@@ -215,11 +215,11 @@ internal fun styledSurfaceColor(
         Color.Transparent
     } else {
         val alphaMultiplier = when (glassTier) {
-            PrismGlassTier.SUBTLE -> if (isDark) 0.56f else 0.66f
-            PrismGlassTier.ELEVATED -> if (isDark) 0.68f else 0.78f
-            PrismGlassTier.FLOATING -> if (isDark) 0.80f else 0.88f
+            PrismGlassTier.SUBTLE -> if (isDark) 0.50f else 0.62f
+            PrismGlassTier.ELEVATED -> if (isDark) 0.64f else 0.76f
+            PrismGlassTier.FLOATING -> if (isDark) 0.78f else 0.88f
         }
-        baseColor.copy(alpha = (baseColor.alpha * alphaMultiplier).coerceIn(0.16f, 0.92f))
+        baseColor.copy(alpha = (baseColor.alpha * alphaMultiplier).coerceIn(0.16f, 0.94f))
     }
     PrismVisualStyle.NEO_BRUTALISM -> baseColor
 }
@@ -230,38 +230,55 @@ internal fun styledBorderStroke(
     visualStyle: PrismVisualStyle = PrismTheme.visualStyle,
     isDark: Boolean = PrismTheme.colors.isDark,
     brutalInkColor: Color = PrismTheme.colors.textPrimary,
-    emphasizeBorder: Boolean = false
+    emphasizeBorder: Boolean = false,
+    glassTier: PrismGlassTier = PrismGlassTier.SUBTLE
 ): BorderStroke? {
     if (baseBorderColor == Color.Transparent && visualStyle != PrismVisualStyle.NEO_BRUTALISM) return null
     return when (visualStyle) {
         PrismVisualStyle.DEFAULT -> BorderStroke(1.dp, baseBorderColor)
         PrismVisualStyle.GLASSY -> {
+            val topHighlight = when (glassTier) {
+                PrismGlassTier.SUBTLE -> if (isDark) 0.22f else 0.86f
+                PrismGlassTier.ELEVATED -> if (isDark) 0.30f else 0.94f
+                PrismGlassTier.FLOATING -> if (isDark) 0.38f else 0.98f
+            }
+            val midAlpha = when (glassTier) {
+                PrismGlassTier.SUBTLE -> if (isDark) 0.08f else 0.26f
+                PrismGlassTier.ELEVATED -> if (isDark) 0.11f else 0.34f
+                PrismGlassTier.FLOATING -> if (isDark) 0.15f else 0.42f
+            }
+            val bottomRim = when (glassTier) {
+                PrismGlassTier.SUBTLE -> if (isDark) 0.12f else 0.56f
+                PrismGlassTier.ELEVATED -> if (isDark) 0.18f else 0.68f
+                PrismGlassTier.FLOATING -> if (isDark) 0.22f else 0.78f
+            }
+            val strokeWidth = if (glassTier == PrismGlassTier.FLOATING || emphasizeBorder) 1.15.dp else 1.dp
             val brush = if (emphasizeBorder) {
                 Brush.linearGradient(
                     colors = listOf(
-                        baseBorderColor.copy(alpha = if (isDark) 0.80f else 0.88f),
-                        Color.White.copy(alpha = if (isDark) 0.28f else 0.76f),
-                        baseBorderColor.copy(alpha = if (isDark) 0.36f else 0.44f)
+                        Color.White.copy(alpha = if (isDark) 0.42f else 0.92f),
+                        baseBorderColor.copy(alpha = if (isDark) 0.78f else 0.84f),
+                        baseBorderColor.copy(alpha = if (isDark) 0.34f else 0.40f)
                     )
                 )
             } else if (isDark) {
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.22f),
-                        Color.White.copy(alpha = 0.08f),
-                        Color.White.copy(alpha = 0.14f)
+                        Color.White.copy(alpha = topHighlight),
+                        Color.White.copy(alpha = midAlpha),
+                        Color.White.copy(alpha = bottomRim)
                     )
                 )
             } else {
                 Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.92f),
-                        baseBorderColor.copy(alpha = 0.30f),
-                        Color.White.copy(alpha = 0.64f)
+                        Color.White.copy(alpha = topHighlight),
+                        baseBorderColor.copy(alpha = midAlpha),
+                        Color.White.copy(alpha = bottomRim)
                     )
                 )
             }
-            BorderStroke(1.dp, brush)
+            BorderStroke(strokeWidth, brush)
         }
         PrismVisualStyle.NEO_BRUTALISM -> {
             val ink = if (emphasizeBorder) {
@@ -319,29 +336,80 @@ internal fun Modifier.prismGlassAmbientGlow(
 
 internal fun Modifier.prismGlassSheen(
     visualStyle: PrismVisualStyle,
-    isDark: Boolean
+    isDark: Boolean,
+    glassTier: PrismGlassTier = PrismGlassTier.SUBTLE
 ): Modifier = if (visualStyle == PrismVisualStyle.GLASSY) {
+    val topWashAlpha = when (glassTier) {
+        PrismGlassTier.SUBTLE -> if (isDark) 0.10f else 0.42f
+        PrismGlassTier.ELEVATED -> if (isDark) 0.14f else 0.52f
+        PrismGlassTier.FLOATING -> if (isDark) 0.18f else 0.60f
+    }
+    val midWashAlpha = when (glassTier) {
+        PrismGlassTier.SUBTLE -> if (isDark) 0.03f else 0.14f
+        PrismGlassTier.ELEVATED -> if (isDark) 0.045f else 0.20f
+        PrismGlassTier.FLOATING -> if (isDark) 0.06f else 0.24f
+    }
+    val bottomShadowAlpha = when (glassTier) {
+        PrismGlassTier.SUBTLE -> if (isDark) 0.08f else 0.02f
+        PrismGlassTier.ELEVATED -> if (isDark) 0.12f else 0.035f
+        PrismGlassTier.FLOATING -> if (isDark) 0.16f else 0.05f
+    }
+    val topEdgeAlpha = when (glassTier) {
+        PrismGlassTier.SUBTLE -> if (isDark) 0.20f else 0.62f
+        PrismGlassTier.ELEVATED -> if (isDark) 0.30f else 0.78f
+        PrismGlassTier.FLOATING -> if (isDark) 0.38f else 0.88f
+    }
+    val bottomEdgeColor = if (isDark) {
+        Color.White.copy(
+            alpha = when (glassTier) {
+                PrismGlassTier.SUBTLE -> 0.06f
+                PrismGlassTier.ELEVATED -> 0.09f
+                PrismGlassTier.FLOATING -> 0.12f
+            }
+        )
+    } else {
+        Color.Black.copy(
+            alpha = when (glassTier) {
+                PrismGlassTier.SUBTLE -> 0.03f
+                PrismGlassTier.ELEVATED -> 0.045f
+                PrismGlassTier.FLOATING -> 0.06f
+            }
+        )
+    }
     this
         .background(
             Brush.verticalGradient(
-                0f to Color.White.copy(alpha = if (isDark) 0.11f else 0.46f),
-                0.24f to Color.White.copy(alpha = if (isDark) 0.035f else 0.18f),
-                0.60f to Color.Transparent,
-                1f to Color.Black.copy(alpha = if (isDark) 0.10f else 0.02f)
+                0f to Color.White.copy(alpha = topWashAlpha),
+                0.24f to Color.White.copy(alpha = midWashAlpha),
+                0.62f to Color.Transparent,
+                1f to Color.Black.copy(alpha = bottomShadowAlpha)
             )
         )
         .drawBehind {
+            val strokePx = 1.dp.toPx()
             drawLine(
                 brush = Brush.horizontalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        Color.White.copy(alpha = if (isDark) 0.22f else 0.64f),
+                        Color.White.copy(alpha = topEdgeAlpha),
                         Color.Transparent
                     )
                 ),
-                start = Offset(size.width * 0.08f, 0.5.dp.toPx()),
-                end = Offset(size.width * 0.92f, 0.5.dp.toPx()),
-                strokeWidth = 1.dp.toPx()
+                start = Offset(size.width * 0.06f, strokePx * 0.5f),
+                end = Offset(size.width * 0.94f, strokePx * 0.5f),
+                strokeWidth = strokePx
+            )
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        bottomEdgeColor,
+                        Color.Transparent
+                    )
+                ),
+                start = Offset(size.width * 0.12f, size.height - strokePx * 0.5f),
+                end = Offset(size.width * 0.88f, size.height - strokePx * 0.5f),
+                strokeWidth = strokePx * 0.8f
             )
         }
 } else {
@@ -363,7 +431,7 @@ fun PrismCard(
     val colors = PrismTheme.colors
     val emphasize = borderColor == colors.accent || borderColor == colors.danger
     val resolvedBg = styledSurfaceColor(containerColor, visualStyle, colors.isDark, glassTier)
-    val resolvedBorder = styledBorderStroke(borderColor, visualStyle, colors.isDark, colors.textPrimary, emphasize)
+    val resolvedBorder = styledBorderStroke(borderColor, visualStyle, colors.isDark, colors.textPrimary, emphasize, glassTier)
     val styledModifier = modifier.prismVisualShadow(
         visualStyle = visualStyle,
         shape = shape,
@@ -380,7 +448,7 @@ fun PrismCard(
                 )
             } else Modifier
         )
-        .prismGlassSheen(visualStyle, colors.isDark)
+        .prismGlassSheen(visualStyle, colors.isDark, glassTier)
 
     if (onClick != null) {
         Surface(
@@ -677,7 +745,8 @@ fun PrismIconButton(
     contentColor: Color = PrismTheme.colors.textPrimary,
     borderColor: Color = PrismTheme.colors.borderSubtle,
     size: Dp = 44.dp,
-    iconSize: Dp = 20.dp
+    iconSize: Dp = 20.dp,
+    glassTier: PrismGlassTier = PrismGlassTier.SUBTLE
 ) {
     val colors = PrismTheme.colors
     val visualStyle = PrismTheme.visualStyle
@@ -694,13 +763,13 @@ fun PrismIconButton(
             )
             .size(size),
         shape = shape,
-        color = styledSurfaceColor(containerColor, visualStyle, colors.isDark),
+        color = styledSurfaceColor(containerColor, visualStyle, colors.isDark, glassTier),
         border = if (borderColor != Color.Transparent) {
-            styledBorderStroke(borderColor, visualStyle, colors.isDark, colors.textPrimary)
+            styledBorderStroke(borderColor, visualStyle, colors.isDark, colors.textPrimary, glassTier = glassTier)
         } else null
     ) {
         Box(
-            modifier = Modifier.prismGlassSheen(visualStyle, colors.isDark),
+            modifier = Modifier.prismGlassSheen(visualStyle, colors.isDark, glassTier),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1154,7 +1223,8 @@ fun PrismDialog(
     val bg = styledSurfaceColor(
         if (darkSurface) PlayerPalette.surface else PrismTheme.colors.surfaceElevated,
         visualStyle,
-        isDarkSurface
+        isDarkSurface,
+        PrismGlassTier.FLOATING
     )
     val border = if (darkSurface) PlayerPalette.border else PrismTheme.colors.border
     val dialogShape = RoundedCornerShape(22.dp)
@@ -1199,13 +1269,13 @@ fun PrismDialog(
                     ),
                 shape = dialogShape,
                 color = bg,
-                border = styledBorderStroke(border, visualStyle, isDarkSurface, inkColor),
+                border = styledBorderStroke(border, visualStyle, isDarkSurface, inkColor, glassTier = PrismGlassTier.FLOATING),
                 shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 12.dp
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .prismGlassSheen(visualStyle, isDarkSurface)
+                        .prismGlassSheen(visualStyle, isDarkSurface, PrismGlassTier.FLOATING)
                         .padding(22.dp),
                     content = content
                 )
@@ -1437,7 +1507,7 @@ private fun PrismBottomSheetContent(
 
                 val visualStyle = PrismTheme.visualStyle
                 val isDarkSurface = darkSurface || PrismTheme.colors.isDark
-                val sheetBg = styledSurfaceColor(bg, visualStyle, isDarkSurface)
+                val sheetBg = styledSurfaceColor(bg, visualStyle, isDarkSurface, PrismGlassTier.FLOATING)
                 val sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 
                 Surface(
@@ -1488,13 +1558,13 @@ private fun PrismBottomSheetContent(
                         .testTag("prism_bottom_sheet_surface"),
                     shape = sheetShape,
                     color = sheetBg,
-                    border = styledBorderStroke(border, visualStyle, isDarkSurface, textPrimary),
+                    border = styledBorderStroke(border, visualStyle, isDarkSurface, textPrimary, glassTier = PrismGlassTier.FLOATING),
                     shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 16.dp
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .prismGlassSheen(visualStyle, isDarkSurface)
+                            .prismGlassSheen(visualStyle, isDarkSurface, PrismGlassTier.FLOATING)
                             .padding(bottom = sheetBottomInset)
                             .padding(
                                 horizontal = if (isLandscape) 18.dp else 20.dp,
@@ -1819,7 +1889,8 @@ fun VideoThumbnailPreview(
     isAudio: Boolean = false,
     title: String = "",
     modifier: Modifier = Modifier,
-    contentDescription: String? = null
+    contentDescription: String? = null,
+    showMonogramBadge: Boolean = true
 ) {
     val context = LocalContext.current
     var bitmap by remember(uriString, isAudio) {
@@ -1860,6 +1931,7 @@ fun VideoThumbnailPreview(
                 title = title,
                 uriString = uriString,
                 kind = kind,
+                showMonogramBadge = showMonogramBadge,
                 modifier = Modifier.fillMaxSize()
             )
         }

@@ -5,14 +5,24 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.prismplay.data.backup.M3uPlaylistLinkBackup
 import com.prismplay.data.backup.PrismBackupSerializer
+import com.prismplay.data.backup.PrismLibraryBackupSerializer
 import com.prismplay.data.local.ApexPlayerDatabase
+import com.prismplay.data.model.FavoriteVideoEntity
+import com.prismplay.data.model.IptvChannelEntity
+import com.prismplay.data.model.IptvFavoriteEntity
 import com.prismplay.data.model.IptvPlaylistEntity
+import com.prismplay.data.model.IptvRecentChannelEntity
 import com.prismplay.data.model.IptvSourceType
+import com.prismplay.data.model.PlaylistEntity
+import com.prismplay.data.model.PlaylistItemEntity
+import com.prismplay.data.model.StreamBookmarkEntity
+import com.prismplay.data.model.WatchHistoryEntity
 import com.prismplay.data.preferences.NavigationPosition
 import com.prismplay.data.preferences.NavigationStyle
 import com.prismplay.data.preferences.PlayerPreferences
 import com.prismplay.data.preferences.PlayerSettings
 import com.prismplay.data.preferences.StreamBufferMode
+import com.prismplay.data.repository.PlayerRepository
 import com.prismplay.data.preferences.StreamingQualityLimit
 import com.prismplay.iptv.IptvFetchResult
 import com.prismplay.iptv.IptvHttpFetcher
@@ -99,6 +109,21 @@ class BackupAndIptvLinkRobolectricTest {
         assertEquals(setOf("ONLINE"), persisted.navHiddenItems)
         assertEquals(SubtitleFontOption.ANTON.id, persisted.subtitleFont)
 
+        // Verify scrub thumbnails import bug fix and optional updateNotificationsEnabled field
+        val withScrubOff = original.copy(enableScrubThumbnails = false)
+        val scrubJson = PrismBackupSerializer.encodeSettingsToJson(
+            settings = withScrubOff,
+            exportedAtMs = 1700000000001L,
+            updateNotificationsEnabled = false
+        )
+        val decodedScrub = PrismBackupSerializer.decodeSettingsFromJson(scrubJson).getOrThrow()
+        assertEquals(withScrubOff, decodedScrub)
+        assertFalse(decodedScrub.enableScrubThumbnails)
+        assertEquals(false, PrismBackupSerializer.decodeUpdateNotificationsEnabled(scrubJson))
+        assertEquals(null, PrismBackupSerializer.decodeUpdateNotificationsEnabled(exportedJson))
+        prefs.applySettings(decodedScrub)
+        assertFalse(prefs.settings.first().enableScrubThumbnails)
+
         // Invalid or empty JSON fails gracefully
         assertTrue(PrismBackupSerializer.decodeSettingsFromJson("").isFailure)
         assertTrue(PrismBackupSerializer.decodeSettingsFromJson("{not-json").isFailure)
@@ -117,7 +142,8 @@ class BackupAndIptvLinkRobolectricTest {
                 userAgent = "PrismAgent/1.0",
                 referer = "https://portal.example.com",
                 authHeader = "Bearer tok",
-                customHeadersRaw = "X-Region: US"
+                customHeadersRaw = "X-Region: US",
+                isFavorite = true
             ),
             IptvPlaylistEntity(
                 id = 2L,
@@ -141,6 +167,7 @@ class BackupAndIptvLinkRobolectricTest {
         assertEquals("https://portal.example.com", parsedFromJson[0].referer)
         assertEquals("Bearer tok", parsedFromJson[0].authHeader)
         assertEquals("X-Region: US", parsedFromJson[0].customHeadersRaw)
+        assertTrue(parsedFromJson[0].isFavorite)
 
         val plainText = """
             # Comment line
@@ -251,6 +278,190 @@ class BackupAndIptvLinkRobolectricTest {
             assertTrue(allAfterImport.any { it.sourceUri == "https://offline.example.com/backup.m3u8" })
         } finally {
             db.close()
+        }
+    }
+
+    @Test
+    fun `full v2 library backup round-trips all IPTV, playlist, bookmark, favorite, and watch history data`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val sourceDb = Room.inMemoryDatabaseBuilder(context, ApexPlayerDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val targetDb = Room.inMemoryDatabaseBuilder(context, ApexPlayerDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+
+        val offlineFetcher = object : IptvHttpFetcher {
+            override fun openStream(url: String, headers: Map<String, String>, maxBytes: Long): IptvFetchResult {
+                return IptvFetchResult.NetworkError("Offline in test")
+            }
+        }
+
+        try {
+            val sourceRepo = PlayerRepository(context, sourceDb)
+            val targetRepo = PlayerRepository(context, targetDb)
+            val targetIptvRepo = IptvRepository(context, targetDb.iptvDao(), offlineFetcher)
+
+            // Seed remote IPTV playlist (favorite)
+            val remoteId = sourceDb.iptvDao().insertPlaylist(
+                IptvPlaylistEntity(
+                    name = "Global News",
+                    sourceType = IptvSourceType.REMOTE_URL,
+                    sourceUri = "https://iptv.example.com/global.m3u8",
+                    epgUrl = "https://iptv.example.com/global.xml",
+                    userAgent = "PrismUA/2",
+                    isFavorite = true
+                )
+            )
+            // Seed local IPTV playlist (favorite) with cached channel + VLC headers + DRM
+            val localId = sourceDb.iptvDao().insertPlaylist(
+                IptvPlaylistEntity(
+                    name = "Local File List",
+                    sourceType = IptvSourceType.LOCAL_FILE,
+                    sourceUri = "content://docs/local_channels.m3u",
+                    isFavorite = true,
+                    channelCount = 1
+                )
+            )
+            sourceDb.iptvDao().insertChannels(
+                listOf(
+                    IptvChannelEntity(
+                        playlistId = localId,
+                        channelKey = "ch_local_1",
+                        name = "Cinema One",
+                        streamUrl = "https://cdn.example.com/cinema.mpd",
+                        groupTitle = "Movies",
+                        tvgId = "cinema.1",
+                        vlcUserAgent = "CinemaUA",
+                        vlcReferer = "https://cinema.example.com",
+                        vlcOrigin = "https://cinema.example.com",
+                        drmLicenseType = "org.w3.clearkey",
+                        drmLicenseKey = "abc:def",
+                        orderIndex = 0
+                    )
+                )
+            )
+            sourceDb.iptvDao().upsertFavorite(
+                IptvFavoriteEntity(
+                    streamUrl = "https://cdn.example.com/cinema.mpd",
+                    channelKey = "ch_local_1",
+                    playlistId = localId,
+                    name = "Cinema One",
+                    groupTitle = "Movies",
+                    drmLicenseType = "org.w3.clearkey",
+                    drmLicenseKey = "abc:def",
+                    addedAt = 1000L
+                )
+            )
+            sourceDb.iptvDao().upsertRecentChannel(
+                IptvRecentChannelEntity(
+                    streamUrl = "https://iptv.example.com/news.m3u8",
+                    channelKey = "ch_news_1",
+                    playlistId = remoteId,
+                    name = "News HD",
+                    groupTitle = "News",
+                    watchedAt = 2000L
+                )
+            )
+            // Seed custom playlist & ordered items
+            val customPlId = sourceDb.playlistDao().createPlaylist(PlaylistEntity(name = "Weekend Watch", createdAt = 3000L))
+            sourceDb.playlistDao().insertItem(
+                PlaylistItemEntity(playlistId = customPlId, uri = "https://cdn.example.com/a.mp4", title = "Movie A", durationMs = 60000L, orderIndex = 0)
+            )
+            sourceDb.playlistDao().insertItem(
+                PlaylistItemEntity(playlistId = customPlId, uri = "https://cdn.example.com/b.mp4", title = "Movie B", durationMs = 120000L, orderIndex = 1)
+            )
+            // Seed stream bookmark, favorite video, and watch history
+            sourceDb.streamBookmarkDao().insert(
+                StreamBookmarkEntity(
+                    url = "https://live.example.com/event.m3u8",
+                    title = "Live Event",
+                    format = "HLS",
+                    userAgent = "EventUA",
+                    createdAt = 4000L
+                )
+            )
+            sourceDb.favoriteVideoDao().insert(
+                FavoriteVideoEntity(
+                    uri = "https://cdn.example.com/fav.mp4",
+                    title = "Fav Video",
+                    durationMs = 90000L,
+                    resolution = "1080p",
+                    isStream = true,
+                    addedAt = 5000L
+                )
+            )
+            sourceDb.watchHistoryDao().upsert(
+                WatchHistoryEntity(
+                    uri = "https://cdn.example.com/a.mp4",
+                    title = "Movie A",
+                    durationMs = 60000L,
+                    lastPositionMs = 15000L,
+                    updatedAt = 6000L,
+                    isCompleted = false,
+                    isStream = true
+                )
+            )
+
+            // Export -> JSON -> Decode -> Import into clean DB
+            val backup = sourceRepo.exportLibraryBackup()
+            val json = PrismLibraryBackupSerializer.encodeLibraryBackupToJson(backup, exportedAtMs = 9999L)
+            assertTrue(json.contains("\"type\": \"prismplay_library_backup\""))
+            assertTrue(json.contains("local_channels.m3u"))
+
+            val decoded = PrismLibraryBackupSerializer.decodeLibraryBackup(json).getOrThrow()
+            val summary = targetRepo.importLibraryBackup(decoded, targetIptvRepo)
+            assertEquals(1, summary.remoteSavedOfflineCount)
+            assertEquals(1, summary.localPlaylistsImported)
+            assertEquals(1, summary.localChannelsImported)
+            assertEquals(1, summary.iptvFavoritesImported)
+            assertEquals(1, summary.iptvRecentsImported)
+            assertEquals(1, summary.customPlaylistsImported)
+            assertEquals(2, summary.customPlaylistItemsImported)
+            assertEquals(1, summary.bookmarksImported)
+            assertEquals(1, summary.favoritesImported)
+            assertEquals(1, summary.historyImported)
+
+            // Verify restored data integrity + remapped playlistIds + favorite flags
+            val targetPlaylists = targetDb.iptvDao().getAllPlaylistsOnce()
+            val restoredRemote = targetPlaylists.first { it.sourceType == IptvSourceType.REMOTE_URL }
+            val restoredLocal = targetPlaylists.first { it.sourceType == IptvSourceType.LOCAL_FILE }
+            assertTrue(restoredRemote.isFavorite)
+            assertTrue(restoredLocal.isFavorite)
+            val restoredChannels = targetDb.iptvDao().getChannelsForPlaylistOnce(restoredLocal.id)
+            assertEquals(1, restoredChannels.size)
+            assertEquals("CinemaUA", restoredChannels[0].vlcUserAgent)
+            assertEquals("org.w3.clearkey", restoredChannels[0].drmLicenseType)
+            assertEquals("abc:def", restoredChannels[0].drmLicenseKey)
+            val restoredIptvFavs = targetDb.iptvDao().getAllFavoritesOnce()
+            assertEquals(1, restoredIptvFavs.size)
+            assertEquals(restoredLocal.id, restoredIptvFavs[0].playlistId)
+            val restoredIptvRecents = targetDb.iptvDao().getAllRecentChannelsOnce()
+            assertEquals(1, restoredIptvRecents.size)
+            assertEquals(restoredRemote.id, restoredIptvRecents[0].playlistId)
+            val restoredCustomPlaylists = targetDb.playlistDao().getAllPlaylistsOnce()
+            assertEquals(1, restoredCustomPlaylists.size)
+            assertEquals(2, targetDb.playlistDao().getItemsForPlaylistOnce(restoredCustomPlaylists[0].id).size)
+            assertEquals(1, targetDb.streamBookmarkDao().getAllBookmarksOnce().size)
+            assertEquals(1, targetDb.favoriteVideoDao().getAllFavoritesOnce().size)
+            assertEquals(15000L, targetDb.watchHistoryDao().getByUri("https://cdn.example.com/a.mp4")?.lastPositionMs)
+
+            // Re-importing should NOT duplicate custom playlist items
+            val reimport = targetRepo.importLibraryBackup(decoded, targetIptvRepo)
+            assertEquals(0, reimport.customPlaylistItemsImported)
+            assertEquals(2, targetDb.playlistDao().getItemsForPlaylistOnce(restoredCustomPlaylists[0].id).size)
+
+            // Backward compatibility: decodeLibraryBackup reads v1 JSON & plain-text URLs
+            val v1Json = PrismBackupSerializer.encodeM3uLinksToJson(listOf(restoredRemote))
+            val fromV1 = PrismLibraryBackupSerializer.decodeLibraryBackup(v1Json).getOrThrow()
+            assertEquals(1, fromV1.remotePlaylists.size)
+            assertTrue(fromV1.remotePlaylists[0].isFavorite)
+            val fromPlain = PrismLibraryBackupSerializer.decodeLibraryBackup("Sports | https://example.com/s.m3u8").getOrThrow()
+            assertEquals(1, fromPlain.remotePlaylists.size)
+            assertEquals("Sports", fromPlain.remotePlaylists[0].name)
+        } finally {
+            sourceDb.close()
+            targetDb.close()
         }
     }
 }

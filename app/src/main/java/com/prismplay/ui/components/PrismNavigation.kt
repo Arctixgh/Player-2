@@ -647,8 +647,8 @@ private fun DockedNavBar(
     }
 
     val visualStyle = PrismTheme.visualStyle
-    val dockTopColor = styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark)
-    val dockBottomColor = styledSurfaceColor(colors.surface, visualStyle, colors.isDark)
+    val dockTopColor = styledSurfaceColor(colors.surfaceElevated, visualStyle, colors.isDark, PrismGlassTier.FLOATING)
+    val dockBottomColor = styledSurfaceColor(colors.surface, visualStyle, colors.isDark, PrismGlassTier.ELEVATED)
 
     Surface(
         modifier = Modifier
@@ -660,7 +660,8 @@ private fun DockedNavBar(
             colors.border.copy(alpha = if (colors.isDark) 0.85f else 0.7f),
             visualStyle,
             colors.isDark,
-            colors.textPrimary
+            colors.textPrimary,
+            glassTier = PrismGlassTier.FLOATING
         ),
         shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 14.dp
     ) {
@@ -672,7 +673,7 @@ private fun DockedNavBar(
                         colors = listOf(dockTopColor, dockBottomColor)
                     )
                 )
-                .prismGlassSheen(visualStyle, colors.isDark)
+                .prismGlassSheen(visualStyle, colors.isDark, PrismGlassTier.FLOATING)
                 .then(internalInsetModifier),
             contentAlignment = Alignment.Center
         ) {
@@ -2913,24 +2914,24 @@ private fun ModernFrostNav(
             .height(height)
             .testTag("prism_nav_modern_frost"),
         shape = shape,
-        color = styledSurfaceColor(colors.surfaceElevated, PrismVisualStyle.GLASSY, colors.isDark),
+        color = styledSurfaceColor(colors.surfaceElevated, PrismVisualStyle.GLASSY, colors.isDark, PrismGlassTier.FLOATING),
         border = BorderStroke(
-            0.85.dp,
+            1.dp,
             Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (colors.isDark) 0.28f else 0.82f),
-                    colors.accent.copy(alpha = if (colors.isDark) 0.28f else 0.24f),
-                    Color.White.copy(alpha = if (colors.isDark) 0.14f else 0.56f)
+                    Color.White.copy(alpha = if (colors.isDark) 0.36f else 0.90f),
+                    colors.accent.copy(alpha = if (colors.isDark) 0.30f else 0.26f),
+                    Color.White.copy(alpha = if (colors.isDark) 0.18f else 0.64f)
                 )
             )
         ),
-        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 12.dp
+        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 14.dp
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(height)
-                .prismGlassSheen(PrismVisualStyle.GLASSY, colors.isDark)
+                .prismGlassSheen(PrismVisualStyle.GLASSY, colors.isDark, PrismGlassTier.FLOATING)
         ) {
             if (items.isNotEmpty()) {
                 Canvas(

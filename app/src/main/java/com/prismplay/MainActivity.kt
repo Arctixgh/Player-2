@@ -981,6 +981,8 @@ fun MainContent(
     val castState by viewModel.castState.collectAsState()
     val hasCompletedWalkthrough by viewModel.hasCompletedWalkthrough.collectAsState()
     val iptvPlaylists by viewModel.iptv.playlists.collectAsState()
+    val iptvFavorites by viewModel.iptv.favorites.collectAsState()
+    val iptvRecentChannels by viewModel.iptv.recentChannels.collectAsState()
     val iptvChannels by viewModel.iptv.allChannels.collectAsState()
     val sessionVideoEnhancement by viewModel.sessionVideoEnhancement.collectAsState()
     val effectiveEnhancementConfig = if (settings.rememberVideoAdjustments) {
@@ -994,6 +996,23 @@ fun MainContent(
     )
     val remoteM3uPlaylistCount = remember(iptvPlaylists) {
         iptvPlaylists.count { it.sourceType == com.prismplay.data.model.IptvSourceType.REMOTE_URL }
+    }
+    val libraryBackupItemCount = remember(
+        iptvPlaylists,
+        iptvFavorites,
+        iptvRecentChannels,
+        playlists,
+        bookmarks,
+        favorites,
+        history
+    ) {
+        iptvPlaylists.size +
+            iptvFavorites.size +
+            iptvRecentChannels.size +
+            playlists.size +
+            bookmarks.size +
+            favorites.size +
+            history.size
     }
     var showBackgroundQueueHub by remember { mutableStateOf(false) }
     var showGestureSpeedHub by remember { mutableStateOf(false) }
@@ -1113,11 +1132,11 @@ fun MainContent(
     ) {
         if (currentDestination != AppDestination.PLAYER) {
             val isDarkSurface = themeColors.isDark
-            val intensity = if (showGlassBackdrop) 1f else 0.42f
-            val keyGlow = themeColors.accent.copy(alpha = (if (isDarkSurface) 0.16f else 0.12f) * intensity)
-            val zenithGlow = Color.White.copy(alpha = (if (isDarkSurface) 0.045f else 0.24f) * intensity)
-            val rimGlow = themeColors.accent.copy(alpha = (if (isDarkSurface) 0.075f else 0.055f) * intensity)
-            val counterGlow = themeColors.secondaryAccent.copy(alpha = (if (isDarkSurface) 0.11f else 0.09f) * intensity)
+            val intensity = if (showGlassBackdrop) 1.22f else 0.48f
+            val keyGlow = themeColors.accent.copy(alpha = ((if (isDarkSurface) 0.18f else 0.14f) * intensity).coerceAtMost(0.28f))
+            val zenithGlow = Color.White.copy(alpha = ((if (isDarkSurface) 0.055f else 0.26f) * intensity).coerceAtMost(0.34f))
+            val rimGlow = themeColors.accent.copy(alpha = ((if (isDarkSurface) 0.09f else 0.065f) * intensity).coerceAtMost(0.18f))
+            val counterGlow = themeColors.secondaryAccent.copy(alpha = ((if (isDarkSurface) 0.13f else 0.10f) * intensity).coerceAtMost(0.22f))
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1742,6 +1761,7 @@ fun MainContent(
                                 viewModel.updateManager.openGitHubReleaseInBrowser(url)
                             },
                             remoteM3uPlaylistCount = remoteM3uPlaylistCount,
+                            libraryBackupItemCount = libraryBackupItemCount,
                             onExportSettings = { uri, callback ->
                                 viewModel.exportSettingsToUri(context, uri, callback)
                             },
@@ -1749,10 +1769,10 @@ fun MainContent(
                                 viewModel.importSettingsFromUri(context, uri, callback)
                             },
                             onExportM3uLinks = { uri, callback ->
-                                viewModel.exportM3uLinksToUri(context, uri, callback)
+                                viewModel.exportLibraryBackupToUri(context, uri, callback)
                             },
                             onImportM3uLinks = { uri, callback ->
-                                viewModel.importM3uLinksFromUri(context, uri, callback)
+                                viewModel.importLibraryBackupFromUri(context, uri, callback)
                             },
                             playerState = settingsPlayerState,
                             hasCompletedWalkthrough = hasCompletedWalkthrough,
@@ -1939,6 +1959,7 @@ fun MainContent(
                         CloudSyncHubScreen(
                             onBack = { viewModel.navigateBack() },
                             remoteM3uPlaylistCount = remoteM3uPlaylistCount,
+                            libraryBackupItemCount = libraryBackupItemCount,
                             onExportSettings = { uri, callback ->
                                 viewModel.exportSettingsToUri(context, uri, callback)
                             },
@@ -1946,10 +1967,10 @@ fun MainContent(
                                 viewModel.importSettingsFromUri(context, uri, callback)
                             },
                             onExportM3uLinks = { uri, callback ->
-                                viewModel.exportM3uLinksToUri(context, uri, callback)
+                                viewModel.exportLibraryBackupToUri(context, uri, callback)
                             },
                             onImportM3uLinks = { uri, callback ->
-                                viewModel.importM3uLinksFromUri(context, uri, callback)
+                                viewModel.importLibraryBackupFromUri(context, uri, callback)
                             }
                         )
                     }

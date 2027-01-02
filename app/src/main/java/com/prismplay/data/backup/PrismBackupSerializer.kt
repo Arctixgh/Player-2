@@ -44,7 +44,8 @@ data class M3uPlaylistLinkBackup(
     val userAgent: String? = null,
     val referer: String? = null,
     val authHeader: String? = null,
-    val customHeadersRaw: String? = null
+    val customHeadersRaw: String? = null,
+    val isFavorite: Boolean = false
 )
 
 data class M3uLinksImportSummary(
@@ -68,11 +69,12 @@ object PrismBackupSerializer {
     const val SCHEMA_VERSION = 1
     const val TYPE_SETTINGS = "prismplay_settings"
     const val TYPE_M3U_LINKS = "prismplay_m3u_links"
-    private const val MAX_IMPORT_BYTES = 5 * 1024 * 1024 // 5 MB safety limit
+    private const val MAX_IMPORT_BYTES = 20 * 1024 * 1024 // 20 MB safety limit
 
     fun encodeSettingsToJson(
         settings: PlayerSettings,
-        exportedAtMs: Long = System.currentTimeMillis()
+        exportedAtMs: Long = System.currentTimeMillis(),
+        updateNotificationsEnabled: Boolean? = null
     ): String {
         val settingsObj = JSONObject().apply {
             put("themeMode", settings.themeMode.name)
@@ -168,6 +170,7 @@ object PrismBackupSerializer {
             put("castStopDiscoveryOnClose", settings.castStopDiscoveryOnClose)
             put("castPreferredProtocol", CastProtocolPreference.fromId(settings.castPreferredProtocol).id)
             put("castDisconnectBehavior", CastDisconnectBehavior.fromId(settings.castDisconnectBehavior).id)
+            updateNotificationsEnabled?.let { put("updateNotificationsEnabled", it) }
         }
 
         val root = JSONObject().apply {
@@ -453,6 +456,26 @@ object PrismBackupSerializer {
         }
     }
 
+    /**
+     * Reads optional GitHub update notification preference stored outside [PlayerSettings]
+     * so full settings backups preserve it without altering [PlayerSettings] equality.
+     */
+    fun decodeUpdateNotificationsEnabled(rawJson: String): Boolean? {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty() || !trimmed.startsWith("{")) return null
+        return try {
+            val root = JSONObject(trimmed)
+            val s = root.optJSONObject("settings") ?: root
+            if (s.has("updateNotificationsEnabled") && !s.isNull("updateNotificationsEnabled")) {
+                s.optBoolean("updateNotificationsEnabled")
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun encodeM3uLinksToJson(
         playlists: List<IptvPlaylistEntity>,
         exportedAtMs: Long = System.currentTimeMillis()
@@ -471,6 +494,7 @@ object PrismBackupSerializer {
                     pl.referer?.takeIf { it.isNotBlank() }?.let { put("referer", it.trim()) }
                     pl.authHeader?.takeIf { it.isNotBlank() }?.let { put("authHeader", it.trim()) }
                     pl.customHeadersRaw?.takeIf { it.isNotBlank() }?.let { put("customHeadersRaw", it.trim()) }
+                    put("isFavorite", pl.isFavorite)
                 }
             )
         }
@@ -528,7 +552,8 @@ object PrismBackupSerializer {
                                         userAgent = item.optString("userAgent", "").trim().takeIf { it.isNotEmpty() },
                                         referer = item.optString("referer", "").trim().takeIf { it.isNotEmpty() },
                                         authHeader = item.optString("authHeader", "").trim().takeIf { it.isNotEmpty() },
-                                        customHeadersRaw = item.optString("customHeadersRaw", "").trim().takeIf { it.isNotEmpty() }
+                                        customHeadersRaw = item.optString("customHeadersRaw", "").trim().takeIf { it.isNotEmpty() },
+                                        isFavorite = item.optBoolean("isFavorite", false)
                                     )
                                 )
                             }
@@ -579,7 +604,7 @@ object PrismBackupSerializer {
         }
     }
 
-    private fun deduplicateLinks(links: List<M3uPlaylistLinkBackup>): List<M3uPlaylistLinkBackup> {
+    internal fun deduplicateLinks(links: List<M3uPlaylistLinkBackup>): List<M3uPlaylistLinkBackup> {
         val seen = LinkedHashMap<String, M3uPlaylistLinkBackup>()
         for (link in links) {
             val key = link.url.trim().lowercase()
@@ -626,7 +651,7 @@ object PrismBackupSerializer {
                     if (read == -1) break
                     total += read
                     if (total > MAX_IMPORT_BYTES) {
-                        return Result.failure(IllegalArgumentException("Backup file is too large (max 5 MB)."))
+                        return Result.failure(IllegalArgumentException("Backup file is too large (max 20 MB)."))
                     }
                     out.write(buf, 0, read)
                 }

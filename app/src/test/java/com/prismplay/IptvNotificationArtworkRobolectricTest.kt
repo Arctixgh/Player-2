@@ -374,10 +374,12 @@ class IptvNotificationArtworkRobolectricTest {
         override suspend fun deleteChannelsByIds(channelIds: List<Long>) {}
         override suspend fun syncPlaylistChannelCount(playlistId: Long) {}
         override fun getAllFavorites(): Flow<List<IptvFavoriteEntity>> = favoritesFlow
+        override suspend fun getAllFavoritesOnce(): List<IptvFavoriteEntity> = favoritesFlow.value
         override suspend fun isFavorite(streamUrl: String): Boolean = false
         override suspend fun upsertFavorite(favorite: IptvFavoriteEntity) {}
         override suspend fun deleteFavoriteByUrl(streamUrl: String) {}
         override fun getRecentChannels(): Flow<List<IptvRecentChannelEntity>> = recentFlow
+        override suspend fun getAllRecentChannelsOnce(): List<IptvRecentChannelEntity> = recentFlow.value
         override suspend fun upsertRecentChannel(recent: IptvRecentChannelEntity) {}
         override suspend fun deleteRecentByUrl(streamUrl: String) {}
         override suspend fun clearRecentChannels() {}

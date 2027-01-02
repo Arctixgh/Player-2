@@ -705,6 +705,7 @@ internal fun LazyListScope.settingsBackupDiagnosticsSubPage(
     backupBanner: Pair<Boolean, String>?,
     onDismissBackupBanner: () -> Unit,
     remoteM3uPlaylistCount: Int,
+    libraryBackupItemCount: Int = remoteM3uPlaylistCount,
     onLaunchExportSettings: () -> Unit,
     onLaunchImportSettings: () -> Unit,
     onLaunchExportM3uLinks: () -> Unit,
@@ -755,7 +756,7 @@ internal fun LazyListScope.settingsBackupDiagnosticsSubPage(
 
             SettingsActionRow(
                 title = "Export Settings",
-                subtitle = "Save theme, HUD presets, playback, gestures & subtitles to JSON",
+                subtitle = "Save theme, HUD, gestures, subtitles, scrub thumbnails & update alerts",
                 icon = ImageVector.vectorResource(R.drawable.ic_m_upload),
                 accent = colors.accent,
                 accentSoft = colors.accentSoft,
@@ -774,17 +775,17 @@ internal fun LazyListScope.settingsBackupDiagnosticsSubPage(
             )
             PrismDivider()
             SettingsActionRow(
-                title = "Export M3U Playlist Links",
-                subtitle = if (remoteM3uPlaylistCount > 0) {
-                    "Save $remoteM3uPlaylistCount remote IPTV M3U link(s), EPG & headers"
+                title = "Export Playlists & Library",
+                subtitle = if (libraryBackupItemCount > 0) {
+                    "Save $libraryBackupItemCount item(s): IPTV, local channels, playlists, bookmarks & history"
                 } else {
-                    "No remote M3U links added yet"
+                    "No playlists, bookmarks, favorites, or history saved yet"
                 },
                 icon = ImageVector.vectorResource(R.drawable.ic_m_link),
                 accent = colors.secondaryAccent,
                 accentSoft = colors.secondaryAccent.copy(alpha = 0.16f),
                 onClick = {
-                    if (remoteM3uPlaylistCount == 0) {
+                    if (libraryBackupItemCount == 0) {
                         onShowEmptyM3uNotice()
                     } else {
                         onLaunchExportM3uLinks()
@@ -794,8 +795,8 @@ internal fun LazyListScope.settingsBackupDiagnosticsSubPage(
             )
             PrismDivider()
             SettingsActionRow(
-                title = "Import M3U Playlist Links",
-                subtitle = "Load remote M3U URLs from JSON backup or plain-text list",
+                title = "Import Playlists & Library",
+                subtitle = "Load v2 library backup, v1 M3U JSON, or plain-text link list",
                 icon = ImageVector.vectorResource(R.drawable.ic_m_cloud_download),
                 accent = colors.accent,
                 accentSoft = colors.accentSoft,

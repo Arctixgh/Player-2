@@ -12,6 +12,9 @@ interface StreamBookmarkDao {
     @Query("SELECT * FROM stream_bookmarks ORDER BY createdAt DESC")
     fun getAllBookmarks(): Flow<List<StreamBookmarkEntity>>
 
+    @Query("SELECT * FROM stream_bookmarks ORDER BY createdAt DESC")
+    suspend fun getAllBookmarksOnce(): List<StreamBookmarkEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(bookmark: StreamBookmarkEntity): Long
 

@@ -876,6 +876,9 @@ class IptvRepository(
             )
             when (addResult) {
                 is IptvOperationResult.Success -> {
+                    if (link.isFavorite) {
+                        iptvDao.setPlaylistFavorite(addResult.data.id, true)
+                    }
                     syncedCount++
                 }
                 is IptvOperationResult.Failure -> {
@@ -895,6 +898,9 @@ class IptvRepository(
                             customHeadersRaw = link.customHeadersRaw?.trim()?.takeIf { it.isNotEmpty() },
                             epgUrl = cleanEpg
                         )
+                        if (link.isFavorite) {
+                            iptvDao.setPlaylistFavorite(existing.id, true)
+                        }
                         iptvDao.markPlaylistError(existing.id, addResult.errorMessage)
                     } else {
                         iptvDao.insertPlaylist(
@@ -908,6 +914,7 @@ class IptvRepository(
                                 customHeadersRaw = link.customHeadersRaw?.trim()?.takeIf { it.isNotEmpty() },
                                 epgUrl = cleanEpg,
                                 channelCount = 0,
+                                isFavorite = link.isFavorite,
                                 lastRefreshedAt = 0L,
                                 lastError = addResult.errorMessage,
                                 createdAt = now

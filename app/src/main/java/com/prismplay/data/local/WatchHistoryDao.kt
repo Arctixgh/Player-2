@@ -13,6 +13,9 @@ interface WatchHistoryDao {
     @Query("SELECT * FROM watch_history ORDER BY updatedAt DESC")
     fun getAllHistory(): Flow<List<WatchHistoryEntity>>
 
+    @Query("SELECT * FROM watch_history ORDER BY updatedAt DESC")
+    suspend fun getAllHistoryOnce(): List<WatchHistoryEntity>
+
     @Query("SELECT * FROM watch_history WHERE isCompleted = 0 AND lastPositionMs > 1000 ORDER BY updatedAt DESC LIMIT 10")
     fun getContinueWatching(): Flow<List<WatchHistoryEntity>>
 

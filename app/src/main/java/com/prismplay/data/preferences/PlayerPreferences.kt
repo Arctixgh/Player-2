@@ -1702,6 +1702,7 @@ class PlayerPreferences(private val context: Context) {
             prefs[KEY_AUTO_RESUME] = imported.autoResumeOnReopen
             prefs[KEY_AUTO_PLAY_NEXT] = imported.autoPlayNextEnabled
             prefs[KEY_DECODER_PREF] = DecoderPreference.fromId(imported.decoderPreference).id
+            prefs[KEY_ENABLE_SCRUB_THUMBNAILS] = imported.enableScrubThumbnails
             prefs[KEY_IPTV_SWIPE_CHANNEL_SWITCH] = imported.iptvSwipeChannelSwitch
             prefs[KEY_IPTV_CHANNEL_INFO_DURATION] = imported.iptvChannelInfoDurationSec.coerceIn(2, 10)
             prefs[KEY_CAST_DISCOVERY_ENABLED] = imported.castDiscoveryEnabled

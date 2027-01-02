@@ -172,6 +172,7 @@ fun SettingsScreen(
     onLoadMoreWhatsNew: () -> Unit = {},
     onOpenWhatsNewReleaseUrl: (String) -> Unit = {},
     remoteM3uPlaylistCount: Int = 0,
+    libraryBackupItemCount: Int = remoteM3uPlaylistCount,
     onExportSettings: (Uri, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
     onImportSettings: (Uri, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
     onExportM3uLinks: (Uri, (Boolean, String) -> Unit) -> Unit = { _, _ -> },
@@ -1451,16 +1452,17 @@ fun SettingsScreen(
                     backupBanner = backupBanner,
                     onDismissBackupBanner = { backupBanner = null },
                     remoteM3uPlaylistCount = remoteM3uPlaylistCount,
+                    libraryBackupItemCount = libraryBackupItemCount,
                     onLaunchExportSettings = { exportSettingsLauncher.launch("prismplay_settings.json") },
                     onLaunchImportSettings = {
                         importSettingsLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     },
-                    onLaunchExportM3uLinks = { exportM3uLinksLauncher.launch("prismplay_m3u_links.json") },
+                    onLaunchExportM3uLinks = { exportM3uLinksLauncher.launch("prismplay_library_backup.json") },
                     onLaunchImportM3uLinks = {
                         importM3uLinksLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     },
                     onShowEmptyM3uNotice = {
-                        val msg = "No remote M3U playlist links to export. Add an M3U link in IPTV first."
+                        val msg = "No playlists, IPTV channels, bookmarks, favorites, or history to export yet."
                         backupBanner = false to msg
                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     },

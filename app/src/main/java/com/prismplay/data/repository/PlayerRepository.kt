@@ -3,13 +3,34 @@ package com.prismplay.data.repository
 import android.content.ContentUris
 import android.content.Context
 import android.provider.MediaStore
+import com.prismplay.data.backup.CustomPlaylistBackup
+import com.prismplay.data.backup.CustomPlaylistItemBackup
+import com.prismplay.data.backup.FavoriteVideoBackup
+import com.prismplay.data.backup.IptvChannelBackup
+import com.prismplay.data.backup.IptvFavoriteBackup
+import com.prismplay.data.backup.IptvRecentChannelBackup
+import com.prismplay.data.backup.LibraryBackupImportSummary
+import com.prismplay.data.backup.LocalIptvPlaylistBackup
+import com.prismplay.data.backup.M3uPlaylistLinkBackup
+import com.prismplay.data.backup.PrismLibraryBackup
+import com.prismplay.data.backup.StreamBookmarkBackup
+import com.prismplay.data.backup.WatchHistoryBackup
 import com.prismplay.data.local.ApexPlayerDatabase
+import com.prismplay.data.local.IptvDao
 import com.prismplay.data.model.FavoriteVideoEntity
+import com.prismplay.data.model.IptvChannelEntity
+import com.prismplay.data.model.IptvFavoriteEntity
+import com.prismplay.data.model.IptvPlaylistEntity
+import com.prismplay.data.model.IptvRecentChannelEntity
+import com.prismplay.data.model.IptvSourceType
 import com.prismplay.data.model.MediaItemModel
 import com.prismplay.data.model.PlaylistEntity
 import com.prismplay.data.model.PlaylistItemEntity
 import com.prismplay.data.model.StreamBookmarkEntity
 import com.prismplay.data.model.WatchHistoryEntity
+import com.prismplay.iptv.IptvM3uParser
+import com.prismplay.iptv.IptvOperationResult
+import com.prismplay.iptv.IptvRepository
 import com.prismplay.ui.theme.AppThemeMode
 import com.prismplay.ui.theme.PrismColorTheme
 import com.prismplay.data.preferences.NavigationPosition
@@ -203,6 +224,433 @@ class PlayerRepository(
         distinctUris.chunked(500).forEach { chunk ->
             database.playlistDao().deleteItemsByUris(chunk)
         }
+    }
+
+    /**
+     * Collects a complete snapshot of user-authored Room data across IPTV playlists,
+     * local IPTV channel caches, IPTV favorites/recents, custom playlists, stream bookmarks,
+     * favorite videos, and watch history for portable JSON backup export.
+     */
+    suspend fun exportLibraryBackup(
+        iptvDao: IptvDao = database.iptvDao()
+    ): PrismLibraryBackup = withContext(Dispatchers.IO) {
+        val allIptvPlaylists = iptvDao.getAllPlaylistsOnce()
+        val playlistUriById = allIptvPlaylists.associate { it.id to it.sourceUri.trim() }
+
+        val remotePlaylists = allIptvPlaylists
+            .filter { it.sourceType == IptvSourceType.REMOTE_URL && IptvM3uParser.isSafeHttpUrl(it.sourceUri.trim()) }
+            .map { pl ->
+                M3uPlaylistLinkBackup(
+                    name = pl.name,
+                    url = pl.sourceUri.trim(),
+                    epgUrl = pl.epgUrl,
+                    userAgent = pl.userAgent,
+                    referer = pl.referer,
+                    authHeader = pl.authHeader,
+                    customHeadersRaw = pl.customHeadersRaw,
+                    isFavorite = pl.isFavorite
+                )
+            }
+
+        val localIptvPlaylists = allIptvPlaylists
+            .filter { it.sourceType == IptvSourceType.LOCAL_FILE }
+            .map { pl ->
+                val channels = iptvDao.getChannelsForPlaylistOnce(pl.id).map { ch ->
+                    IptvChannelBackup(
+                        channelKey = ch.channelKey,
+                        name = ch.name,
+                        streamUrl = ch.streamUrl,
+                        logoUrl = ch.logoUrl,
+                        groupTitle = ch.groupTitle,
+                        tvgId = ch.tvgId,
+                        tvgName = ch.tvgName,
+                        country = ch.country,
+                        language = ch.language,
+                        vlcUserAgent = ch.vlcUserAgent,
+                        vlcReferer = ch.vlcReferer,
+                        vlcOrigin = ch.vlcOrigin,
+                        drmLicenseType = ch.drmLicenseType,
+                        drmLicenseKey = ch.drmLicenseKey,
+                        orderIndex = ch.orderIndex
+                    )
+                }
+                LocalIptvPlaylistBackup(
+                    name = pl.name,
+                    sourceUri = pl.sourceUri,
+                    epgUrl = pl.epgUrl,
+                    userAgent = pl.userAgent,
+                    referer = pl.referer,
+                    authHeader = pl.authHeader,
+                    customHeadersRaw = pl.customHeadersRaw,
+                    isFavorite = pl.isFavorite,
+                    createdAt = pl.createdAt,
+                    channels = channels
+                )
+            }
+
+        val iptvFavorites = iptvDao.getAllFavoritesOnce().map { fav ->
+            IptvFavoriteBackup(
+                streamUrl = fav.streamUrl,
+                channelKey = fav.channelKey,
+                name = fav.name,
+                playlistSourceUri = playlistUriById[fav.playlistId]?.takeIf { it.isNotEmpty() },
+                logoUrl = fav.logoUrl,
+                groupTitle = fav.groupTitle,
+                tvgId = fav.tvgId,
+                country = fav.country,
+                language = fav.language,
+                drmLicenseType = fav.drmLicenseType,
+                drmLicenseKey = fav.drmLicenseKey,
+                addedAt = fav.addedAt
+            )
+        }
+
+        val iptvRecents = iptvDao.getAllRecentChannelsOnce().map { rec ->
+            IptvRecentChannelBackup(
+                streamUrl = rec.streamUrl,
+                channelKey = rec.channelKey,
+                name = rec.name,
+                playlistSourceUri = playlistUriById[rec.playlistId]?.takeIf { it.isNotEmpty() },
+                logoUrl = rec.logoUrl,
+                groupTitle = rec.groupTitle,
+                tvgId = rec.tvgId,
+                country = rec.country,
+                language = rec.language,
+                drmLicenseType = rec.drmLicenseType,
+                drmLicenseKey = rec.drmLicenseKey,
+                watchedAt = rec.watchedAt
+            )
+        }
+
+        val customPlaylists = database.playlistDao().getAllPlaylistsOnce().map { pl ->
+            val items = database.playlistDao().getItemsForPlaylistOnce(pl.id).map { item ->
+                CustomPlaylistItemBackup(
+                    uri = item.uri,
+                    title = item.title,
+                    durationMs = item.durationMs,
+                    orderIndex = item.orderIndex
+                )
+            }
+            CustomPlaylistBackup(
+                name = pl.name,
+                createdAt = pl.createdAt,
+                items = items
+            )
+        }
+
+        val bookmarks = database.streamBookmarkDao().getAllBookmarksOnce().map { bm ->
+            StreamBookmarkBackup(
+                url = bm.url,
+                title = bm.title,
+                format = bm.format,
+                userAgent = bm.userAgent,
+                referer = bm.referer,
+                authHeader = bm.authHeader,
+                createdAt = bm.createdAt
+            )
+        }
+
+        val favoriteVideos = database.favoriteVideoDao().getAllFavoritesOnce().map { fv ->
+            FavoriteVideoBackup(
+                uri = fv.uri,
+                title = fv.title,
+                durationMs = fv.durationMs,
+                resolution = fv.resolution,
+                isStream = fv.isStream,
+                addedAt = fv.addedAt
+            )
+        }
+
+        val watchHistory = database.watchHistoryDao().getAllHistoryOnce().map { h ->
+            WatchHistoryBackup(
+                uri = h.uri,
+                title = h.title,
+                durationMs = h.durationMs,
+                lastPositionMs = h.lastPositionMs,
+                updatedAt = h.updatedAt,
+                isCompleted = h.isCompleted,
+                mimeType = h.mimeType,
+                thumbnailUri = h.thumbnailUri,
+                isStream = h.isStream
+            )
+        }
+
+        PrismLibraryBackup(
+            remotePlaylists = remotePlaylists,
+            localIptvPlaylists = localIptvPlaylists,
+            iptvFavorites = iptvFavorites,
+            iptvRecentChannels = iptvRecents,
+            customPlaylists = customPlaylists,
+            streamBookmarks = bookmarks,
+            favoriteVideos = favoriteVideos,
+            watchHistory = watchHistory
+        )
+    }
+
+    /**
+     * Merges a decoded [PrismLibraryBackup] into Room idempotently without losing
+     * existing data or duplicating playlist items.
+     */
+    suspend fun importLibraryBackup(
+        backup: PrismLibraryBackup,
+        iptvRepository: IptvRepository,
+        iptvDao: IptvDao = database.iptvDao()
+    ): LibraryBackupImportSummary = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        var remoteSyncedCount = 0
+        var remoteSavedOfflineCount = 0
+        var remoteSkippedInvalidCount = 0
+
+        if (backup.remotePlaylists.isNotEmpty()) {
+            when (val res = iptvRepository.importRemotePlaylistLinks(backup.remotePlaylists)) {
+                is IptvOperationResult.Success -> {
+                    remoteSyncedCount = res.data.syncedCount
+                    remoteSavedOfflineCount = res.data.savedOfflineCount
+                    remoteSkippedInvalidCount = res.data.skippedInvalidCount
+                }
+                is IptvOperationResult.Failure -> {
+                    remoteSkippedInvalidCount = backup.remotePlaylists.size
+                }
+            }
+        }
+
+        var localPlaylistsImported = 0
+        var localChannelsImported = 0
+        val existingIptv = iptvDao.getAllPlaylistsOnce().toMutableList()
+        for (localPl in backup.localIptvPlaylists) {
+            val match = existingIptv.firstOrNull { pl ->
+                pl.sourceType == IptvSourceType.LOCAL_FILE && (
+                    (localPl.sourceUri.isNotBlank() && pl.sourceUri.trim().equals(localPl.sourceUri.trim(), ignoreCase = true)) ||
+                        pl.name.trim().equals(localPl.name.trim(), ignoreCase = true)
+                    )
+            }
+            val playlistId = if (match != null) {
+                iptvDao.renamePlaylist(match.id, localPl.name)
+                iptvDao.updatePlaylistConfig(
+                    playlistId = match.id,
+                    userAgent = localPl.userAgent,
+                    referer = localPl.referer,
+                    authHeader = localPl.authHeader,
+                    customHeadersRaw = localPl.customHeadersRaw,
+                    epgUrl = localPl.epgUrl
+                )
+                if (localPl.isFavorite) {
+                    iptvDao.setPlaylistFavorite(match.id, true)
+                }
+                match.id
+            } else {
+                val inserted = IptvPlaylistEntity(
+                    name = localPl.name,
+                    sourceType = IptvSourceType.LOCAL_FILE,
+                    sourceUri = localPl.sourceUri,
+                    userAgent = localPl.userAgent,
+                    referer = localPl.referer,
+                    authHeader = localPl.authHeader,
+                    customHeadersRaw = localPl.customHeadersRaw,
+                    epgUrl = localPl.epgUrl,
+                    channelCount = localPl.channels.size,
+                    isFavorite = localPl.isFavorite,
+                    lastRefreshedAt = if (localPl.channels.isNotEmpty()) now else 0L,
+                    createdAt = if (localPl.createdAt > 0L) localPl.createdAt else now
+                )
+                val newId = iptvDao.insertPlaylist(inserted)
+                existingIptv.add(inserted.copy(id = newId))
+                newId
+            }
+
+            if (localPl.channels.isNotEmpty()) {
+                val entities = localPl.channels.mapIndexed { idx, ch ->
+                    IptvChannelEntity(
+                        playlistId = playlistId,
+                        channelKey = ch.channelKey.ifBlank { ch.streamUrl },
+                        name = ch.name.ifBlank { ch.streamUrl },
+                        streamUrl = ch.streamUrl,
+                        logoUrl = ch.logoUrl,
+                        groupTitle = ch.groupTitle.ifBlank { "Uncategorized" },
+                        tvgId = ch.tvgId,
+                        tvgName = ch.tvgName,
+                        country = ch.country,
+                        language = ch.language,
+                        vlcUserAgent = ch.vlcUserAgent,
+                        vlcReferer = ch.vlcReferer,
+                        vlcOrigin = ch.vlcOrigin,
+                        drmLicenseType = ch.drmLicenseType,
+                        drmLicenseKey = ch.drmLicenseKey,
+                        orderIndex = if (ch.orderIndex >= 0) ch.orderIndex else idx
+                    )
+                }
+                iptvDao.replaceChannelsForPlaylist(playlistId, entities)
+                iptvDao.markPlaylistRefreshed(playlistId, entities.size, now)
+                localChannelsImported += entities.size
+            }
+            localPlaylistsImported++
+        }
+
+        val playlistIdBySourceUri = iptvDao.getAllPlaylistsOnce()
+            .filter { it.sourceUri.isNotBlank() }
+            .associate { it.sourceUri.trim().lowercase() to it.id }
+
+        var iptvFavoritesImported = 0
+        for (fav in backup.iptvFavorites) {
+            if (fav.streamUrl.isBlank()) continue
+            val resolvedPlaylistId = fav.playlistSourceUri?.trim()?.lowercase()?.let { playlistIdBySourceUri[it] } ?: 0L
+            iptvDao.upsertFavorite(
+                IptvFavoriteEntity(
+                    streamUrl = fav.streamUrl,
+                    channelKey = fav.channelKey.ifBlank { fav.streamUrl },
+                    playlistId = resolvedPlaylistId,
+                    name = fav.name.ifBlank { fav.streamUrl },
+                    logoUrl = fav.logoUrl,
+                    groupTitle = fav.groupTitle.ifBlank { "Uncategorized" },
+                    tvgId = fav.tvgId,
+                    country = fav.country,
+                    language = fav.language,
+                    drmLicenseType = fav.drmLicenseType,
+                    drmLicenseKey = fav.drmLicenseKey,
+                    addedAt = if (fav.addedAt > 0L) fav.addedAt else now
+                )
+            )
+            iptvFavoritesImported++
+        }
+
+        var iptvRecentsImported = 0
+        for (rec in backup.iptvRecentChannels) {
+            if (rec.streamUrl.isBlank()) continue
+            val resolvedPlaylistId = rec.playlistSourceUri?.trim()?.lowercase()?.let { playlistIdBySourceUri[it] } ?: 0L
+            iptvDao.upsertRecentChannel(
+                IptvRecentChannelEntity(
+                    streamUrl = rec.streamUrl,
+                    channelKey = rec.channelKey.ifBlank { rec.streamUrl },
+                    playlistId = resolvedPlaylistId,
+                    name = rec.name.ifBlank { rec.streamUrl },
+                    logoUrl = rec.logoUrl,
+                    groupTitle = rec.groupTitle.ifBlank { "Uncategorized" },
+                    tvgId = rec.tvgId,
+                    country = rec.country,
+                    language = rec.language,
+                    drmLicenseType = rec.drmLicenseType,
+                    drmLicenseKey = rec.drmLicenseKey,
+                    watchedAt = if (rec.watchedAt > 0L) rec.watchedAt else now
+                )
+            )
+            iptvRecentsImported++
+        }
+
+        var customPlaylistsImported = 0
+        var customPlaylistItemsImported = 0
+        val playlistDao = database.playlistDao()
+        val existingCustomByName = playlistDao.getAllPlaylistsOnce()
+            .associateBy { it.name.trim().lowercase() }
+            .toMutableMap()
+
+        for (pl in backup.customPlaylists) {
+            val key = pl.name.trim().lowercase()
+            if (key.isEmpty()) continue
+            val existing = existingCustomByName[key]
+            val playlistId = if (existing != null) {
+                existing.id
+            } else {
+                val entity = PlaylistEntity(
+                    name = pl.name.trim(),
+                    createdAt = if (pl.createdAt > 0L) pl.createdAt else now
+                )
+                val newId = playlistDao.createPlaylist(entity)
+                existingCustomByName[key] = entity.copy(id = newId)
+                newId
+            }
+            val existingItems = playlistDao.getItemsForPlaylistOnce(playlistId)
+            val existingUris = existingItems.map { it.uri }.toMutableSet()
+            var nextOrder = (existingItems.maxOfOrNull { it.orderIndex } ?: -1) + 1
+            for (item in pl.items.sortedBy { it.orderIndex }) {
+                if (item.uri.isBlank() || item.uri in existingUris) continue
+                playlistDao.insertItem(
+                    PlaylistItemEntity(
+                        playlistId = playlistId,
+                        uri = item.uri,
+                        title = item.title.ifBlank { item.uri },
+                        durationMs = item.durationMs.coerceAtLeast(0L),
+                        orderIndex = if (existingItems.isEmpty()) item.orderIndex else nextOrder++
+                    )
+                )
+                existingUris.add(item.uri)
+                customPlaylistItemsImported++
+            }
+            customPlaylistsImported++
+        }
+
+        var bookmarksImported = 0
+        val bookmarkDao = database.streamBookmarkDao()
+        for (bm in backup.streamBookmarks) {
+            if (bm.url.isBlank()) continue
+            bookmarkDao.insert(
+                StreamBookmarkEntity(
+                    url = bm.url,
+                    title = bm.title.ifBlank { bm.url },
+                    format = bm.format.ifBlank { "AUTO" },
+                    userAgent = bm.userAgent,
+                    referer = bm.referer,
+                    authHeader = bm.authHeader,
+                    createdAt = if (bm.createdAt > 0L) bm.createdAt else now
+                )
+            )
+            bookmarksImported++
+        }
+
+        var favoritesImported = 0
+        val favVideoDao = database.favoriteVideoDao()
+        for (fv in backup.favoriteVideos) {
+            if (fv.uri.isBlank()) continue
+            favVideoDao.insert(
+                FavoriteVideoEntity(
+                    uri = fv.uri,
+                    title = fv.title.ifBlank { fv.uri },
+                    durationMs = fv.durationMs.coerceAtLeast(0L),
+                    resolution = fv.resolution,
+                    isStream = fv.isStream,
+                    addedAt = if (fv.addedAt > 0L) fv.addedAt else now
+                )
+            )
+            favoritesImported++
+        }
+
+        var historyImported = 0
+        val historyDao = database.watchHistoryDao()
+        for (h in backup.watchHistory) {
+            if (h.uri.isBlank()) continue
+            val existing = historyDao.getByUri(h.uri)
+            if (existing == null || h.updatedAt >= existing.updatedAt) {
+                historyDao.upsert(
+                    WatchHistoryEntity(
+                        id = existing?.id ?: 0L,
+                        uri = h.uri,
+                        title = h.title.ifBlank { existing?.title ?: "Media" },
+                        durationMs = maxOf(h.durationMs, existing?.durationMs ?: 0L),
+                        lastPositionMs = h.lastPositionMs.coerceAtLeast(0L),
+                        updatedAt = if (h.updatedAt > 0L) h.updatedAt else now,
+                        isCompleted = h.isCompleted,
+                        mimeType = h.mimeType ?: existing?.mimeType,
+                        thumbnailUri = h.thumbnailUri ?: existing?.thumbnailUri,
+                        isStream = h.isStream
+                    )
+                )
+                historyImported++
+            }
+        }
+
+        LibraryBackupImportSummary(
+            remoteSyncedCount = remoteSyncedCount,
+            remoteSavedOfflineCount = remoteSavedOfflineCount,
+            remoteSkippedInvalidCount = remoteSkippedInvalidCount,
+            localPlaylistsImported = localPlaylistsImported,
+            localChannelsImported = localChannelsImported,
+            iptvFavoritesImported = iptvFavoritesImported,
+            iptvRecentsImported = iptvRecentsImported,
+            customPlaylistsImported = customPlaylistsImported,
+            customPlaylistItemsImported = customPlaylistItemsImported,
+            bookmarksImported = bookmarksImported,
+            favoritesImported = favoritesImported,
+            historyImported = historyImported
+        )
     }
 
     // Setting delegates

@@ -61,6 +61,7 @@ import com.prismplay.ui.theme.PrismTheme
 fun CloudSyncHubScreen(
     onBack: () -> Unit,
     remoteM3uPlaylistCount: Int = 0,
+    libraryBackupItemCount: Int = remoteM3uPlaylistCount,
     onExportSettings: (Uri, (Boolean, String) -> Unit) -> Unit = { _, cb ->
         cb(false, "Backup export is unavailable in this preview.")
     },
@@ -148,7 +149,7 @@ fun CloudSyncHubScreen(
         item {
             PrismTopBar(
                 title = "Local Backup & Restore",
-                subtitle = "Export or import settings and IPTV links on this device",
+                subtitle = "Export or import settings, IPTV, playlists, bookmarks & history on this device",
                 applyStatusBarPadding = false,
                 horizontalPadding = 0.dp,
                 titleStyle = MaterialTheme.typography.titleLarge,
@@ -260,7 +261,7 @@ fun CloudSyncHubScreen(
         item {
             BackupActionCard(
                 title = "App Settings Backup",
-                description = "Save or restore theme, visual style, subtitle styles, gestures, audio equalizer, decoder, buffer, and playback preferences (prismplay_settings.json).",
+                description = "Save or restore theme, visual style, subtitles, gestures, equalizer, decoder, scrub thumbnails, update alerts, and playback preferences (prismplay_settings.json).",
                 badgeText = "JSON",
                 primaryLabel = "Export Settings",
                 secondaryLabel = "Import Settings",
@@ -273,28 +274,28 @@ fun CloudSyncHubScreen(
             )
         }
 
-        // IPTV M3U Links Export / Import Card
+        // Full Playlists, IPTV & Library Backup Card
         item {
-            val m3uBadge = if (remoteM3uPlaylistCount == 1) "1 LINK" else "$remoteM3uPlaylistCount LINKS"
+            val backupBadge = if (libraryBackupItemCount == 1) "1 ITEM" else "$libraryBackupItemCount ITEMS"
             BackupActionCard(
-                title = "IPTV M3U Links Backup",
-                description = if (remoteM3uPlaylistCount > 0) {
-                    "Export or restore $remoteM3uPlaylistCount remote M3U playlist link(s) including EPG sources and headers (prismplay_m3u_links.json)."
+                title = "Playlists, IPTV & Library Backup",
+                description = if (libraryBackupItemCount > 0) {
+                    "Export or restore $libraryBackupItemCount item(s): remote & local IPTV playlists, cached local channels, IPTV favorites/recents, custom playlists, stream bookmarks, favorite videos, and watch history (prismplay_library_backup.json)."
                 } else {
-                    "No remote M3U playlist links saved yet. You can still import an existing prismplay_m3u_links.json file."
+                    "No playlists, IPTV channels, bookmarks, favorites, or watch history saved yet. You can still import a prismplay_library_backup.json, v1 M3U JSON, or plain-text link list."
                 },
-                badgeText = m3uBadge,
-                primaryLabel = "Export M3U Links",
-                secondaryLabel = "Import M3U Links",
+                badgeText = backupBadge,
+                primaryLabel = "Export Backup",
+                secondaryLabel = "Import Backup",
                 primaryTestTag = "backup_export_m3u_button",
                 secondaryTestTag = "backup_import_m3u_button",
                 onPrimaryClick = {
-                    if (remoteM3uPlaylistCount == 0) {
-                        val msg = "No remote M3U playlist links to export. Add an M3U link in IPTV first."
+                    if (libraryBackupItemCount == 0) {
+                        val msg = "No playlists, IPTV channels, bookmarks, favorites, or history to export yet."
                         statusBanner = false to msg
                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     } else {
-                        exportM3uLinksLauncher.launch("prismplay_m3u_links.json")
+                        exportM3uLinksLauncher.launch("prismplay_library_backup.json")
                     }
                 },
                 onSecondaryClick = {

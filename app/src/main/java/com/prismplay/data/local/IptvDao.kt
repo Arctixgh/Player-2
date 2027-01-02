@@ -231,6 +231,9 @@ interface IptvDao {
     @Query("SELECT * FROM iptv_favorites ORDER BY addedAt DESC")
     fun getAllFavorites(): Flow<List<IptvFavoriteEntity>>
 
+    @Query("SELECT * FROM iptv_favorites ORDER BY addedAt DESC")
+    suspend fun getAllFavoritesOnce(): List<IptvFavoriteEntity>
+
     @Query("SELECT EXISTS(SELECT 1 FROM iptv_favorites WHERE streamUrl = :streamUrl)")
     suspend fun isFavorite(streamUrl: String): Boolean
 
@@ -246,6 +249,9 @@ interface IptvDao {
 
     @Query("SELECT * FROM iptv_recent_channels ORDER BY watchedAt DESC LIMIT 50")
     fun getRecentChannels(): Flow<List<IptvRecentChannelEntity>>
+
+    @Query("SELECT * FROM iptv_recent_channels ORDER BY watchedAt DESC")
+    suspend fun getAllRecentChannelsOnce(): List<IptvRecentChannelEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertRecentChannel(recent: IptvRecentChannelEntity)

@@ -223,7 +223,8 @@ fun PrismProceduralThumbnail(
     title: String,
     uriString: String,
     kind: MediaThumbnailKind,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showMonogramBadge: Boolean = true
 ) {
     val seed = remember(title, uriString) { resolveThumbnailSeed(title, uriString) }
     val palette = remember(kind, seed) {
@@ -257,7 +258,7 @@ fun PrismProceduralThumbnail(
                     isCompact = isCompact,
                     modifier = Modifier.fillMaxSize()
                 )
-                if (!isCompact) {
+                if (!isCompact && showMonogramBadge) {
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
@@ -298,7 +299,7 @@ fun PrismProceduralThumbnail(
                     isCompact = isCompact,
                     modifier = Modifier.fillMaxSize()
                 )
-                if (!isCompact) {
+                if (!isCompact && showMonogramBadge) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
@@ -326,7 +327,7 @@ fun PrismProceduralThumbnail(
                     isCompact = isCompact,
                     modifier = Modifier.fillMaxSize()
                 )
-                if (!isCompact) {
+                if (!isCompact && showMonogramBadge) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomStart)

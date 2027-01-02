@@ -46,9 +46,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
@@ -56,6 +59,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prismplay.R
@@ -68,12 +72,20 @@ import com.prismplay.ui.components.PrismBadge
 import com.prismplay.ui.components.PrismButton
 import com.prismplay.ui.components.PrismButtonStyle
 import com.prismplay.ui.components.PrismCard
+import com.prismplay.ui.components.PrismGlassTier
 import com.prismplay.ui.components.VideoThumbnailPreview
+import com.prismplay.ui.components.prismGlassAmbientGlow
+import com.prismplay.ui.components.prismGlassSheen
+import com.prismplay.ui.components.prismVisualShadow
+import com.prismplay.ui.components.styledBorderStroke
+import com.prismplay.ui.components.styledBrutalShadowColor
+import com.prismplay.ui.components.styledSurfaceColor
 import com.prismplay.ui.theme.JetBrainsMonoFontFamily
 import com.prismplay.ui.theme.OutfitFontFamily
 import com.prismplay.ui.theme.PlayerPalette
-import com.prismplay.ui.theme.PrismTheme
 import com.prismplay.ui.theme.PlusJakartaFontFamily
+import com.prismplay.ui.theme.PrismTheme
+import com.prismplay.ui.theme.PrismVisualStyle
 import kotlin.math.roundToInt
 
 internal fun launchContinueWatchingEntry(
@@ -209,35 +221,137 @@ internal fun ResumeLastHeroCard(
     isMissing: Boolean = false
 ) {
     val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val layoutDirection = LocalLayoutDirection.current
+    val isRtl = layoutDirection == LayoutDirection.Rtl
     var showDetails by remember(entry.uri) { mutableStateOf(false) }
     val metrics = remember(entry.title, entry.lastPositionMs, entry.durationMs, entry.isStream, entry.updatedAt, isMissing) {
         buildContinueWatchingMetrics(entry, isMissing)
     }
     val restartIcon = ImageVector.vectorResource(R.drawable.ic_m_restart_alt)
+    val heroShape = RoundedCornerShape(22.dp)
+    val accentColor = if (isMissing) colors.danger else colors.accent
+    val heroBorderColor = accentColor.copy(alpha = if (colors.isDark) 0.52f else 0.44f)
+    val heroBaseColor = styledSurfaceColor(
+        baseColor = colors.surfaceElevated,
+        visualStyle = visualStyle,
+        isDark = colors.isDark,
+        glassTier = PrismGlassTier.ELEVATED
+    )
+    val scrimStartAlpha = if (colors.isDark) {
+        if (visualStyle == PrismVisualStyle.GLASSY) 0.84f else 0.90f
+    } else {
+        if (visualStyle == PrismVisualStyle.GLASSY) 0.90f else 0.94f
+    }
+    val scrimMidAlpha = if (colors.isDark) {
+        if (visualStyle == PrismVisualStyle.GLASSY) 0.62f else 0.72f
+    } else {
+        if (visualStyle == PrismVisualStyle.GLASSY) 0.78f else 0.85f
+    }
+    val scrimEndAlpha = if (colors.isDark) {
+        if (visualStyle == PrismVisualStyle.GLASSY) 0.24f else 0.36f
+    } else {
+        if (visualStyle == PrismVisualStyle.GLASSY) 0.46f else 0.58f
+    }
+    val actionSurfaceColor = styledSurfaceColor(
+        baseColor = colors.surfaceContainer.copy(alpha = if (colors.isDark) 0.90f else 0.94f),
+        visualStyle = visualStyle,
+        isDark = colors.isDark,
+        glassTier = PrismGlassTier.FLOATING
+    )
 
-    PrismCard(
+    Surface(
+        onClick = onResume,
         modifier = modifier
             .fillMaxWidth()
+            .prismVisualShadow(
+                visualStyle = visualStyle,
+                shape = heroShape,
+                shadowColor = styledBrutalShadowColor(colors.isDark, colors.textPrimary),
+                offsetDp = 4.dp
+            )
             .testTag("home_resume_last_card"),
-        shape = RoundedCornerShape(20.dp),
-        containerColor = colors.surfaceElevated,
-        borderColor = if (isMissing) colors.danger.copy(alpha = 0.45f) else colors.accent.copy(alpha = 0.40f),
-        glassTier = com.prismplay.ui.components.PrismGlassTier.ELEVATED,
-        ambientGlowColor = if (isMissing) colors.danger else colors.accent,
-        onClick = onResume
+        shape = heroShape,
+        color = heroBaseColor,
+        border = styledBorderStroke(
+            baseBorderColor = heroBorderColor,
+            visualStyle = visualStyle,
+            isDark = colors.isDark,
+            brutalInkColor = colors.textPrimary,
+            emphasizeBorder = true,
+            glassTier = PrismGlassTier.ELEVATED
+        ),
+        shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else if (colors.isDark) 10.dp else 6.dp
     ) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .clip(heroShape)
         ) {
-            val isLandscapeOrWide = maxWidth >= 500.dp
+            // Layer 1: Full-bleed edge-to-edge hero media artwork (no corner monogram text)
+            VideoThumbnailPreview(
+                uriString = entry.uri,
+                isStream = entry.isStream,
+                isAudio = false,
+                title = metrics.displayTitle,
+                contentDescription = null,
+                showMonogramBadge = false,
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        alpha = when {
+                            visualStyle == PrismVisualStyle.NEO_BRUTALISM -> if (colors.isDark) 0.42f else 0.24f
+                            colors.isDark -> 0.88f
+                            else -> 0.56f
+                        }
+                    }
+            )
 
-            if (isLandscapeOrWide) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+            // Layer 2: Directional theme-adaptive frosted veil (RTL-aware) + ambient glow + specular glass sheen
+            val startColor = colors.surfaceElevated.copy(alpha = scrimStartAlpha)
+            val midColor = colors.surfaceElevated.copy(alpha = scrimMidAlpha)
+            val endColor = colors.surfaceElevated.copy(alpha = scrimEndAlpha)
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            colorStops = if (isRtl) {
+                                arrayOf(0f to endColor, 0.48f to midColor, 1f to startColor)
+                            } else {
+                                arrayOf(0f to startColor, 0.52f to midColor, 1f to endColor)
+                            }
+                        )
+                    )
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = if (colors.isDark) 0.08f else 0.34f),
+                            0.36f to Color.Transparent,
+                            1f to colors.surfaceElevated.copy(alpha = if (colors.isDark) 0.62f else 0.72f)
+                        )
+                    )
+                    .prismGlassAmbientGlow(
+                        glowColor = accentColor,
+                        isDark = colors.isDark,
+                        intensity = if (visualStyle == PrismVisualStyle.GLASSY) 1.15f else 0.65f,
+                        centerFraction = if (isRtl) Offset(0.18f, 0.14f) else Offset(0.82f, 0.14f)
+                    )
+                    .prismGlassSheen(visualStyle, colors.isDark, PrismGlassTier.ELEVATED)
+            )
+
+            // Layer 3: Foreground content & floating glass controls
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                val isLandscapeOrWide = maxWidth >= 500.dp
+
+                if (isLandscapeOrWide) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -340,17 +454,19 @@ internal fun ResumeLastHeroCard(
                                 icon = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                 contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
                                 tint = if (isFavorite) colors.danger else colors.textSecondary,
-                                containerColor = colors.surfaceContainer,
+                                containerColor = actionSurfaceColor,
                                 onClick = onToggleFavorite,
-                                testTag = "home_favorite_last_button"
+                                testTag = "home_favorite_last_button",
+                                borderColor = if (isFavorite) colors.danger.copy(alpha = 0.45f) else Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.72f)
                             )
                             CompactActionCircleButton(
                                 icon = Icons.Default.Close,
                                 contentDescription = "Dismiss from Continue Watching",
                                 tint = colors.textSecondary,
-                                containerColor = colors.surfaceContainer,
+                                containerColor = actionSurfaceColor,
                                 onClick = onDismiss,
-                                testTag = "home_dismiss_last_button"
+                                testTag = "home_dismiss_last_button",
+                                borderColor = Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.72f)
                             )
                         }
                     }
@@ -521,21 +637,24 @@ internal fun ResumeLastHeroCard(
                             icon = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                             contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
                             tint = if (isFavorite) colors.danger else colors.textSecondary,
-                            containerColor = colors.surfaceContainer,
+                            containerColor = actionSurfaceColor,
                             onClick = onToggleFavorite,
-                            testTag = "home_favorite_last_button"
+                            testTag = "home_favorite_last_button",
+                            borderColor = if (isFavorite) colors.danger.copy(alpha = 0.45f) else Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.72f)
                         )
                         CompactActionCircleButton(
                             icon = Icons.Default.Close,
                             contentDescription = "Dismiss from Continue Watching",
                             tint = colors.textSecondary,
-                            containerColor = colors.surfaceContainer,
+                            containerColor = actionSurfaceColor,
                             onClick = onDismiss,
-                            testTag = "home_dismiss_last_button"
+                            testTag = "home_dismiss_last_button",
+                            borderColor = Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.72f)
                         )
                     }
                 }
             }
+        }
         }
     }
 }
@@ -866,7 +985,13 @@ private fun ResumeThumbnailPoster(
             .clip(RoundedCornerShape(12.dp))
             .border(
                 width = 1.dp,
-                color = colors.borderSubtle.copy(alpha = 0.7f),
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (colors.isDark) 0.36f else 0.85f),
+                        colors.borderSubtle.copy(alpha = 0.6f),
+                        Color.White.copy(alpha = if (colors.isDark) 0.14f else 0.45f)
+                    )
+                ),
                 shape = RoundedCornerShape(12.dp)
             )
     ) {
@@ -977,7 +1102,8 @@ private fun CompactActionCircleButton(
     tint: Color,
     containerColor: Color,
     onClick: () -> Unit,
-    testTag: String
+    testTag: String,
+    borderColor: Color = Color.Transparent
 ) {
     Box(
         modifier = Modifier
@@ -992,7 +1118,12 @@ private fun CompactActionCircleButton(
             modifier = Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(containerColor),
+                .background(containerColor)
+                .then(
+                    if (borderColor != Color.Transparent) {
+                        Modifier.border(1.dp, borderColor, CircleShape)
+                    } else Modifier
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1038,17 +1169,31 @@ private fun ResumeDetailsStrip(
     testTag: String
 ) {
     val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val detailsShape = RoundedCornerShape(12.dp)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag),
-        shape = RoundedCornerShape(12.dp),
-        color = colors.surfaceContainer.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, colors.borderSubtle)
+        shape = detailsShape,
+        color = styledSurfaceColor(
+            baseColor = colors.surfaceContainer.copy(alpha = 0.90f),
+            visualStyle = visualStyle,
+            isDark = colors.isDark,
+            glassTier = PrismGlassTier.FLOATING
+        ),
+        border = styledBorderStroke(
+            baseBorderColor = colors.borderSubtle,
+            visualStyle = visualStyle,
+            isDark = colors.isDark,
+            brutalInkColor = colors.textPrimary,
+            glassTier = PrismGlassTier.FLOATING
+        )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .prismGlassSheen(visualStyle, colors.isDark, PrismGlassTier.FLOATING)
                 .padding(horizontal = 10.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically

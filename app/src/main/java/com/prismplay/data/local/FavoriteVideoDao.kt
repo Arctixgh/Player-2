@@ -12,6 +12,9 @@ interface FavoriteVideoDao {
     @Query("SELECT * FROM favorite_videos ORDER BY addedAt DESC")
     fun getAllFavorites(): Flow<List<FavoriteVideoEntity>>
 
+    @Query("SELECT * FROM favorite_videos ORDER BY addedAt DESC")
+    suspend fun getAllFavoritesOnce(): List<FavoriteVideoEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(favorite: FavoriteVideoEntity)
 

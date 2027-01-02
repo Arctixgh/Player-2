@@ -233,15 +233,17 @@ internal fun MiniAudioPlayerBar(
     val exitTransition = remember { miniAudioExitTransition() }
 
     val glassSurfaceColor = styledSurfaceColor(
-        baseColor = colors.surfaceElevated.copy(alpha = if (isDark) 0.88f else 0.92f),
-        visualStyle = PrismVisualStyle.GLASSY,
-        isDark = isDark
-    )
-    val glassBorder = styledBorderStroke(
-        baseBorderColor = colors.accent.copy(alpha = if (playerState.isPlaying) 0.50f else 0.30f),
+        baseColor = colors.surfaceElevated.copy(alpha = if (isDark) 0.90f else 0.94f),
         visualStyle = PrismVisualStyle.GLASSY,
         isDark = isDark,
-        emphasizeBorder = false
+        glassTier = PrismGlassTier.FLOATING
+    )
+    val glassBorder = styledBorderStroke(
+        baseBorderColor = colors.accent.copy(alpha = if (playerState.isPlaying) 0.54f else 0.34f),
+        visualStyle = PrismVisualStyle.GLASSY,
+        isDark = isDark,
+        emphasizeBorder = false,
+        glassTier = PrismGlassTier.FLOATING
     )
 
     AnimatedVisibility(
@@ -272,7 +274,7 @@ internal fun MiniAudioPlayerBar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .prismGlassSheen(visualStyle = PrismVisualStyle.GLASSY, isDark = isDark)
+                    .prismGlassSheen(visualStyle = PrismVisualStyle.GLASSY, isDark = isDark, glassTier = PrismGlassTier.FLOATING)
             ) {
                 // Soft blurred aurora glow behind the thumbnail (decorative layer only; text stays sharp)
                 Box(

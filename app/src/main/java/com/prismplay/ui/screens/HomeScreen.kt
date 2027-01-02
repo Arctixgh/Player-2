@@ -14,17 +14,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -34,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,7 +45,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -68,16 +76,20 @@ import com.prismplay.ui.components.PrismButtonStyle
 import com.prismplay.ui.components.PrismCard
 import com.prismplay.ui.components.PrismDialog
 import com.prismplay.ui.components.PrismEmptyState
+import com.prismplay.ui.components.PrismGlassTier
 import com.prismplay.ui.components.PrismIconButton
 import com.prismplay.ui.components.PrismMediaCard
 import com.prismplay.ui.components.PrismMediaSectionShimmerRow
 import com.prismplay.ui.components.PrismSectionHeader
 import com.prismplay.ui.components.PrismShimmerBar
+import com.prismplay.ui.components.VideoThumbnailPreview
 import com.prismplay.ui.components.captureThemeRevealOrigin
+import com.prismplay.ui.components.prismGlassBackdropBlur
 import com.prismplay.ui.theme.JetBrainsMonoFontFamily
 import com.prismplay.ui.theme.OutfitFontFamily
 import com.prismplay.ui.theme.PrismColorTheme
 import com.prismplay.ui.theme.PrismTheme
+import com.prismplay.ui.theme.PrismVisualStyle
 import com.prismplay.ui.theme.QuickThemeSlot
 import com.prismplay.ui.theme.ThemeProvider
 
@@ -144,17 +156,41 @@ fun HomeScreen(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .testTag("home_screen"),
-        contentPadding = PaddingValues(
-            top = topNavClearance + 16.dp,
-            bottom = bottomNavClearance + 40.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
-    ) {
+    val heroBackdropEntry = continueWatching.firstOrNull()
+    val listState = rememberLazyListState()
+    val statusBarTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val reducedMotion = PrismTheme.prefersReducedMotion
+    val scrollProgress by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / 520f).coerceIn(0f, 1f)
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Full-bleed edge-to-edge hero atmospheric backdrop behind status bar, header, and top hero card
+        HomeFullBleedHeroBackdrop(
+            heroEntry = heroBackdropEntry,
+            scrollProgress = scrollProgress,
+            reducedMotion = reducedMotion,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(420.dp + statusBarTopInset)
+                .align(Alignment.TopCenter)
+                .testTag("home_full_bleed_hero_backdrop")
+        )
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("home_screen"),
+            contentPadding = PaddingValues(
+                top = statusBarTopInset + topNavClearance + 16.dp,
+                bottom = bottomNavClearance + 40.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
         // 1. Responsive Editorial Header (Logo + Brand + Quick File Open + Theme + Settings)
         item(key = "home_header", contentType = "home_header") {
             HomeScreenHeader(
@@ -722,6 +758,7 @@ fun HomeScreen(
                 }
             }
         }
+        }
     }
 
     if (showClearContinueWatchingDialog && continueWatching.isNotEmpty() && onClearContinueWatching != null) {
@@ -786,6 +823,7 @@ private fun OverviewMetricCard(
     PrismCard(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
+        glassTier = PrismGlassTier.SUBTLE,
         ambientGlowColor = accent,
         onClick = onClick
     ) {
@@ -933,7 +971,8 @@ internal fun HomeScreenHeader(
                         onClick = onOpenFile,
                         containerColor = colors.accentSoft,
                         contentColor = colors.accent,
-                        borderColor = colors.accent.copy(alpha = 0.3f),
+                        borderColor = colors.accent.copy(alpha = 0.35f),
+                        glassTier = PrismGlassTier.ELEVATED,
                         modifier = Modifier.testTag("home_open_file_button")
                     )
                     PrismIconButton(
@@ -942,7 +981,8 @@ internal fun HomeScreenHeader(
                         onClick = onToggleTheme,
                         containerColor = if (isCustomSlot) colors.accentSoft else colors.surfaceElevated,
                         contentColor = if (isCustomSlot) colors.accent else colors.textPrimary,
-                        borderColor = if (isCustomSlot) colors.accent.copy(alpha = 0.35f) else colors.borderSubtle,
+                        borderColor = if (isCustomSlot) colors.accent.copy(alpha = 0.38f) else colors.borderSubtle,
+                        glassTier = PrismGlassTier.ELEVATED,
                         modifier = Modifier
                             .captureThemeRevealOrigin(revealController)
                             .testTag("home_theme_toggle")
@@ -951,6 +991,8 @@ internal fun HomeScreenHeader(
                         icon = Icons.Default.Settings,
                         contentDescription = "Open Settings",
                         onClick = onNavigateToSettings,
+                        containerColor = colors.surfaceElevated,
+                        glassTier = PrismGlassTier.ELEVATED,
                         modifier = Modifier.testTag("home_settings_button")
                     )
                 }
@@ -1008,7 +1050,8 @@ internal fun HomeScreenHeader(
                         onClick = onOpenFile,
                         containerColor = colors.accentSoft,
                         contentColor = colors.accent,
-                        borderColor = colors.accent.copy(alpha = 0.3f),
+                        borderColor = colors.accent.copy(alpha = 0.35f),
+                        glassTier = PrismGlassTier.ELEVATED,
                         modifier = Modifier.testTag("home_open_file_button")
                     )
                     PrismIconButton(
@@ -1017,7 +1060,8 @@ internal fun HomeScreenHeader(
                         onClick = onToggleTheme,
                         containerColor = if (isCustomSlot) colors.accentSoft else colors.surfaceElevated,
                         contentColor = if (isCustomSlot) colors.accent else colors.textPrimary,
-                        borderColor = if (isCustomSlot) colors.accent.copy(alpha = 0.35f) else colors.borderSubtle,
+                        borderColor = if (isCustomSlot) colors.accent.copy(alpha = 0.38f) else colors.borderSubtle,
+                        glassTier = PrismGlassTier.ELEVATED,
                         modifier = Modifier
                             .captureThemeRevealOrigin(revealController)
                             .testTag("home_theme_toggle")
@@ -1026,6 +1070,8 @@ internal fun HomeScreenHeader(
                         icon = Icons.Default.Settings,
                         contentDescription = "Open Settings",
                         onClick = onNavigateToSettings,
+                        containerColor = colors.surfaceElevated,
+                        glassTier = PrismGlassTier.ELEVATED,
                         modifier = Modifier.testTag("home_settings_button")
                     )
                 }
@@ -1034,3 +1080,88 @@ internal fun HomeScreenHeader(
     }
 }
 
+@Composable
+private fun HomeFullBleedHeroBackdrop(
+    heroEntry: WatchHistoryEntity?,
+    scrollProgress: Float,
+    reducedMotion: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = PrismTheme.colors
+    val visualStyle = PrismTheme.visualStyle
+    val isDark = colors.isDark
+    val isGlassy = visualStyle == PrismVisualStyle.GLASSY
+
+    Box(
+        modifier = modifier.graphicsLayer {
+            alpha = (1f - scrollProgress * 0.72f).coerceIn(0f, 1f)
+            if (!reducedMotion) {
+                translationY = -scrollProgress * 64.dp.toPx()
+            }
+        }
+    ) {
+        if (heroEntry != null) {
+            VideoThumbnailPreview(
+                uriString = heroEntry.uri,
+                isStream = heroEntry.isStream,
+                isAudio = false,
+                title = heroEntry.title,
+                contentDescription = null,
+                showMonogramBadge = false,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .prismGlassBackdropBlur(radius = if (isGlassy) 26.dp else 18.dp)
+                    .graphicsLayer {
+                        alpha = when {
+                            visualStyle == PrismVisualStyle.NEO_BRUTALISM -> if (isDark) 0.16f else 0.10f
+                            isDark -> if (isGlassy) 0.46f else 0.30f
+                            else -> if (isGlassy) 0.24f else 0.16f
+                        }
+                    }
+            )
+        } else {
+            // Signature full-bleed prism aurora wash when no resume media is queued
+            val primaryGlow = colors.accent.copy(alpha = if (isDark) (if (isGlassy) 0.30f else 0.18f) else (if (isGlassy) 0.22f else 0.12f))
+            val secondaryGlow = colors.secondaryAccent.copy(alpha = if (isDark) (if (isGlassy) 0.24f else 0.14f) else (if (isGlassy) 0.16f else 0.10f))
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .prismGlassBackdropBlur(radius = 36.dp)
+                    .drawBehind {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(primaryGlow, Color.Transparent),
+                                center = Offset(size.width * 0.24f, size.height * 0.16f),
+                                radius = size.width * 0.85f
+                            ),
+                            radius = size.width * 0.85f,
+                            center = Offset(size.width * 0.24f, size.height * 0.16f)
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(secondaryGlow, Color.Transparent),
+                                center = Offset(size.width * 0.82f, size.height * 0.28f),
+                                radius = size.width * 0.72f
+                            ),
+                            radius = size.width * 0.72f,
+                            center = Offset(size.width * 0.82f, size.height * 0.28f)
+                        )
+                    }
+            )
+        }
+
+        // Seamless vertical fade from subtle status-bar contrast veil into app background
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to colors.background.copy(alpha = if (isDark) 0.42f else 0.56f),
+                        0.28f to Color.Transparent,
+                        0.68f to colors.background.copy(alpha = if (isDark) 0.58f else 0.68f),
+                        1f to colors.background
+                    )
+                )
+        )
+    }
+}
