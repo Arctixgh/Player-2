@@ -3,6 +3,7 @@ package com.prismplay.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -42,7 +43,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,8 +62,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -98,6 +103,7 @@ import com.prismplay.ui.theme.PrismMotion
 import com.prismplay.ui.theme.PrismTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -111,6 +117,8 @@ import kotlin.math.sin
 
 @Stable
 class ThemeRevealController {
+    private val revealEasing = CubicBezierEasing(0.22f, 0.0f, 0.12f, 1.0f)
+
     internal var lastRootOrigin by mutableStateOf<Offset?>(null)
         private set
 
@@ -118,6 +126,9 @@ class ThemeRevealController {
         private set
 
     internal var activeOrigin by mutableStateOf<Offset?>(null)
+        private set
+
+    internal var activeAccentColor by mutableStateOf<Color?>(null)
         private set
 
     internal var snapshotBitmap by mutableStateOf<ImageBitmap?>(null)
@@ -141,7 +152,9 @@ class ThemeRevealController {
     /** Records exact root-window pointer coordinates before invoking a theme switch. */
     fun recordTapOrigin(rootOffset: Offset) {
         lastRootOrigin = rootOffset
-        lastLocalOrigin = rootOffset - hostPositionInRoot
+        if (lastLocalOrigin == null) {
+            lastLocalOrigin = rootOffset - hostPositionInRoot
+        }
     }
 
     /** Records exact ThemeRevealHost-local pointer coordinates (zero offset error under scroll/transforms). */
@@ -161,6 +174,12 @@ class ThemeRevealController {
         return resolved
     }
 
+    private suspend fun awaitNextFrameIfAvailable() {
+        if (coroutineContext[MonotonicFrameClock] != null) {
+            withFrameNanos { }
+        }
+    }
+
     /**
      * Triggers a circular reveal expanding from [origin] (in host-local coordinates) while
      * running [applyTheme]. Rapid repeated calls increment [revealGeneration] so the
@@ -169,6 +188,7 @@ class ThemeRevealController {
     suspend fun triggerReveal(
         origin: Offset?,
         prefersReducedMotion: Boolean,
+        accentColor: Color? = null,
         applyTheme: () -> Unit
     ) {
         val resolvedOrigin = origin
@@ -185,6 +205,7 @@ class ThemeRevealController {
         if (prefersReducedMotion || viewportSize.width <= 0 || viewportSize.height <= 0) {
             isAnimating = false
             snapshotBitmap = null
+            activeAccentColor = null
             revealProgress.snapTo(1f)
             applyTheme()
             return
@@ -193,13 +214,20 @@ class ThemeRevealController {
         // Compute dynamic radius to the farthest viewport corner from exact click origin.
         val maxX = max(resolvedOrigin.x, viewportSize.width.toFloat() - resolvedOrigin.x)
         val maxY = max(resolvedOrigin.y, viewportSize.height.toFloat() - resolvedOrigin.y)
-        targetMaxRadiusPx = hypot(maxX.toDouble(), maxY.toDouble()).toFloat() + 12f
+        targetMaxRadiusPx = hypot(maxX.toDouble(), maxY.toDouble()).toFloat() + 16f
 
         val layer = captureLayer
-        // Clear any prior active overlay before suspending to capture the new frame
-        // so rapid repeated taps never flash the old snapshot at the new origin/radius.
-        isAnimating = false
-        snapshotBitmap = null
+        // If interrupting an in-progress reveal, let one clean frame record the current
+        // theme into captureLayer before taking the new snapshot so we never capture
+        // a stale pre-animation frame or flash an old overlay at the new origin.
+        if (isAnimating) {
+            isAnimating = false
+            snapshotBitmap = null
+            activeAccentColor = null
+            awaitNextFrameIfAvailable()
+            if (myGen != revealGeneration) return
+        }
+
         val captured = if (layer != null && layer.size.width > 0 && layer.size.height > 0) {
             try {
                 layer.toImageBitmap()
@@ -212,32 +240,40 @@ class ThemeRevealController {
 
         if (myGen != revealGeneration) return
 
-        // Switch theme immediately; the old theme snapshot masks everything outside the expanding hole.
-        applyTheme()
-
         if (captured == null) {
             isAnimating = false
             snapshotBitmap = null
+            activeAccentColor = null
             revealProgress.snapTo(1f)
+            applyTheme()
             return
         }
 
+        // Place the full-screen old-theme snapshot BEFORE changing theme state so frame 0
+        // never flashes a mixed or unmasked frame.
+        activeAccentColor = accentColor
         snapshotBitmap = captured
-        isAnimating = true
         revealProgress.snapTo(0f)
+        isAnimating = true
+
+        applyTheme()
+        // Wait one frame for the incoming theme to compose and draw beneath the snapshot.
+        awaitNextFrameIfAvailable()
+        if (myGen != revealGeneration) return
 
         try {
             revealProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = 420,
-                    easing = FastOutSlowInEasing
+                    durationMillis = 480,
+                    easing = revealEasing
                 )
             )
         } finally {
             if (myGen == revealGeneration) {
                 isAnimating = false
                 snapshotBitmap = null
+                activeAccentColor = null
             }
         }
     }
@@ -248,6 +284,7 @@ class ThemeRevealController {
         }
         isAnimating = false
         snapshotBitmap = null
+        activeAccentColor = null
     }
 }
 
@@ -295,6 +332,9 @@ fun ThemeRevealHost(
         }
     }
     val clipPath = remember { Path() }
+    val density = LocalDensity.current
+    val ringStrokePx = remember(density) { with(density) { 2.dp.toPx() } }
+    val haloStrokePx = remember(density) { with(density) { 10.dp.toPx() } }
 
     Box(
         modifier = modifier
@@ -310,16 +350,17 @@ fun ThemeRevealHost(
                 }
             }
             .drawWithContent {
-                graphicsLayer.record {
-                    this@drawWithContent.drawContent()
-                }
-                drawLayer(graphicsLayer)
-
                 val bitmap = controller.snapshotBitmap
                 val origin = controller.activeOrigin
-                if (controller.isAnimating && bitmap != null && origin != null) {
-                    val radius = (controller.targetMaxRadiusPx * controller.revealProgress.value)
-                        .coerceAtLeast(0.5f)
+                val showOverlay = controller.isAnimating && bitmap != null && origin != null
+
+                if (showOverlay) {
+                    // Draw live new theme directly without re-recording the full-screen
+                    // captureLayer (and any RenderEffect blurs) on every animation frame.
+                    this@drawWithContent.drawContent()
+
+                    val progress = controller.revealProgress.value.coerceIn(0f, 1f)
+                    val radius = (controller.targetMaxRadiusPx * progress).coerceAtLeast(0.5f)
                     clipPath.reset()
                     clipPath.addOval(
                         Rect(
@@ -332,9 +373,37 @@ fun ThemeRevealHost(
                     clipPath(clipPath, clipOp = ClipOp.Difference) {
                         drawImage(
                             image = bitmap,
-                            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())
+                            srcSize = IntSize(bitmap.width, bitmap.height),
+                            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                            filterQuality = FilterQuality.Low
                         )
                     }
+
+                    // Subtle accent-tinted leading ring so transitions between similar
+                    // dark-to-dark or light-to-light themes read cleanly from the tap spot.
+                    val accent = controller.activeAccentColor
+                    if (accent != null && progress > 0.005f && progress < 0.995f) {
+                        val fadeInFactor = (progress / 0.08f).coerceIn(0f, 1f)
+                        val fadeOutFactor = (1f - progress).coerceIn(0f, 1f)
+                        val edgeAlpha = fadeInFactor * fadeOutFactor
+                        drawCircle(
+                            color = accent.copy(alpha = 0.16f * edgeAlpha),
+                            radius = radius,
+                            center = origin,
+                            style = Stroke(width = haloStrokePx)
+                        )
+                        drawCircle(
+                            color = accent.copy(alpha = 0.52f * edgeAlpha),
+                            radius = radius,
+                            center = origin,
+                            style = Stroke(width = ringStrokePx)
+                        )
+                    }
+                } else {
+                    graphicsLayer.record {
+                        this@drawWithContent.drawContent()
+                    }
+                    drawLayer(graphicsLayer)
                 }
             }
             .testTag("theme_reveal_host")

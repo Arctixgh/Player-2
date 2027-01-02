@@ -1021,13 +1021,14 @@ fun MainContent(
     val themeRevealController = LocalThemeRevealController.current
     val themeRevealScope = rememberCoroutineScope()
     val prefersReducedMotion = PrismTheme.prefersReducedMotion
-    val triggerThemeReveal: (() -> Unit) -> Unit = { applyBlock ->
+    val triggerThemeReveal: (Color?, () -> Unit) -> Unit = { accentColor, applyBlock ->
         if (themeRevealController != null) {
             val capturedOrigin = themeRevealController.consumePendingOrigin()
             themeRevealScope.launch {
                 themeRevealController.triggerReveal(
                     origin = capturedOrigin,
                     prefersReducedMotion = prefersReducedMotion,
+                    accentColor = accentColor,
                     applyTheme = applyBlock
                 )
             }
@@ -1248,7 +1249,12 @@ fun MainContent(
                             hasMediaPermission = hasMediaPermission,
                             onRequestMediaPermission = onRequestMediaPermission,
                             onToggleTheme = {
-                                triggerThemeReveal { viewModel.toggleThemeQuick() }
+                                val nextQuickTheme = when (com.prismplay.ui.theme.ThemeProvider.quickSlotForTheme(selectedColorTheme)) {
+                                    com.prismplay.ui.theme.QuickThemeSlot.LIGHT -> com.prismplay.ui.theme.PrismColorTheme.ClassicDark
+                                    com.prismplay.ui.theme.QuickThemeSlot.DARK -> com.prismplay.ui.theme.ThemeProvider.resolveStoreTheme(userStoreTheme)
+                                    com.prismplay.ui.theme.QuickThemeSlot.CUSTOM -> com.prismplay.ui.theme.PrismColorTheme.MinimalWhite
+                                }
+                                triggerThemeReveal(nextQuickTheme.palette.accent) { viewModel.toggleThemeQuick() }
                             },
                             onPlayMedia = { uri, title, startPos, isStream, dur ->
                                 viewModel.playMedia(
@@ -1840,13 +1846,19 @@ fun MainContent(
                                 viewModel.clearThemeError()
                             },
                             onResetDefaults = {
-                                triggerThemeReveal { viewModel.resetThemeDefaults() }
+                                triggerThemeReveal(com.prismplay.ui.theme.PrismColorTheme.default.palette.accent) {
+                                    viewModel.resetThemeDefaults()
+                                }
                             },
                             onSelectTheme = { theme ->
-                                triggerThemeReveal { viewModel.updateColorTheme(theme) }
+                                if (theme != selectedColorTheme) {
+                                    triggerThemeReveal(theme.palette.accent) { viewModel.updateColorTheme(theme) }
+                                }
                             },
-                            onSelectVisualStyle = {
-                                triggerThemeReveal { viewModel.updateVisualStyle(it) }
+                            onSelectVisualStyle = { style ->
+                                if (style != selectedVisualStyle) {
+                                    triggerThemeReveal(selectedColorTheme.palette.accent) { viewModel.updateVisualStyle(style) }
+                                }
                             },
                             onOpenThemeBuilder = {
                                 viewModel.navigateTo(AppDestination.CUSTOM_THEME_BUILDER)
@@ -1863,7 +1875,9 @@ fun MainContent(
                             selectedVisualStyle = selectedVisualStyle,
                             settings = settings,
                             onSelectTheme = { theme ->
-                                triggerThemeReveal { viewModel.updateColorTheme(theme) }
+                                if (theme != selectedColorTheme) {
+                                    triggerThemeReveal(theme.palette.accent) { viewModel.updateColorTheme(theme) }
+                                }
                             },
                             onUpdateSettings = {
                                 // settings updates if needed

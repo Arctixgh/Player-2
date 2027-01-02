@@ -130,22 +130,24 @@ class MicroInteractionsRobolectricTest {
             val expectedRadius = kotlin.math.hypot(
                 kotlin.math.max(pt.x, vw - pt.x).toDouble(),
                 kotlin.math.max(pt.y, vh - pt.y).toDouble()
-            ).toFloat() + 12f
+            ).toFloat() + 16f
             composeRule.runOnIdle {
                 val scope = kotlinx.coroutines.MainScope()
                 scope.launch {
                     controller.triggerReveal(
                         origin = pt,
                         prefersReducedMotion = false,
+                        accentColor = PrismColorTheme.MinimalWhite.palette.accent,
                         applyTheme = { theme = PrismColorTheme.MinimalWhite }
                     )
                 }
             }
-            composeRule.mainClock.advanceTimeBy(500L)
+            composeRule.mainClock.advanceTimeBy(600L)
             composeRule.waitForIdle()
             assertEquals("Radius mismatch for corner $pt", expectedRadius, controller.targetMaxRadiusPx, 1f)
             assertTrue("Expected overlay animation to finish cleanly", !controller.isAnimating)
             assertEquals("Expected snapshotBitmap to be cleared after finish", null, controller.snapshotBitmap)
+            assertEquals("Expected activeAccentColor to be cleared after finish", null, controller.activeAccentColor)
         }
 
         // Verify rapid repeated switches end cleanly on latest theme with no stuck overlay
@@ -155,6 +157,7 @@ class MicroInteractionsRobolectricTest {
                 controller.triggerReveal(
                     origin = Offset(390f, 12f),
                     prefersReducedMotion = false,
+                    accentColor = PrismColorTheme.MinimalWhite.palette.accent,
                     applyTheme = { theme = PrismColorTheme.MinimalWhite }
                 )
             }
@@ -162,16 +165,18 @@ class MicroInteractionsRobolectricTest {
                 controller.triggerReveal(
                     origin = Offset(12f, 880f),
                     prefersReducedMotion = false,
+                    accentColor = PrismColorTheme.AmoledMidnight.palette.accent,
                     applyTheme = { theme = PrismColorTheme.AmoledMidnight }
                 )
             }
         }
-        composeRule.mainClock.advanceTimeBy(600L)
+        composeRule.mainClock.advanceTimeBy(700L)
         composeRule.waitForIdle()
         assertEquals(PrismColorTheme.AmoledMidnight, theme)
         assertTrue("Expected dynamic radius to exceed viewport height", controller.targetMaxRadiusPx >= vh)
         assertTrue("Expected overlay to be cleared after rapid switch", !controller.isAnimating)
         assertEquals("Expected snapshotBitmap to be cleared after rapid switch", null, controller.snapshotBitmap)
+        assertEquals("Expected activeAccentColor to be cleared after rapid switch", null, controller.activeAccentColor)
 
         // Verify reduced motion skips animation and snaps immediately
         composeRule.runOnIdle {
@@ -180,6 +185,7 @@ class MicroInteractionsRobolectricTest {
                 controller.triggerReveal(
                     origin = Offset(12f, 12f),
                     prefersReducedMotion = true,
+                    accentColor = PrismColorTheme.PrismPlayBrand.palette.accent,
                     applyTheme = { theme = PrismColorTheme.PrismPlayBrand }
                 )
             }
@@ -188,6 +194,7 @@ class MicroInteractionsRobolectricTest {
         assertEquals(PrismColorTheme.PrismPlayBrand, theme)
         assertTrue("Expected reduced motion to skip animation", !controller.isAnimating)
         assertEquals("Expected snapshotBitmap null under reduced motion", null, controller.snapshotBitmap)
+        assertEquals("Expected activeAccentColor null under reduced motion", null, controller.activeAccentColor)
 
         // Verify resource cleanup helper clears layer reference cleanly
         val layerRef = controller.captureLayer

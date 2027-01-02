@@ -375,6 +375,7 @@ fun ColorThemeScreen(
                             selectedItem = selectedVisualStyle,
                             labelProvider = { it.label },
                             onSelect = onSelectVisualStyle,
+                            modifier = Modifier.captureThemeRevealOrigin(revealController),
                             testTagPrefix = "visual_style"
                         )
                     }
