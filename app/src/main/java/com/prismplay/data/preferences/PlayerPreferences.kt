@@ -56,7 +56,10 @@ enum class NavigationStyle(val label: String, val description: String) {
     EXPANDING_PILL("Expanding Active Pill", "Dynamic pill where the selected tab expands into an icon + label badge"),
     FLOATING_ROUNDED("Floating Rounded", "Sculpted soft-cornered bar with a smooth radial backdrop highlight"),
     COMPACT_ICON("Compact Icon Focus", "High-density icon-centric rail with crisp active ring & micro-dot"),
-    MODERN_FROST("Modern Frosted Glass", "Layered translucent frosted bar with dual specular borders & sliding lens")
+    MODERN_FROST("Modern Frosted Glass", "Layered translucent frosted bar with dual specular borders & sliding lens"),
+    LIQUID_NAVIGATION("Liquid Navigation", "Gooey metaball accent bridge that stretches and flows across tabs"),
+    MAGNETIC_UNDERLINE("Magnetic Underline", "Clean bar with an elastic stretching underline that snaps to the active tab"),
+    MACOS_FLOATING_DOCK("Floating Dock", "Raised dock tiles with an elevated active icon & floating tooltip badge")
 }
 
 enum class NavigationPosition(val label: String) {

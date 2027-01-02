@@ -16,8 +16,8 @@ android {
     applicationId = "com.prismplay"
     minSdk = 24
     targetSdk = 36
-    versionCode = 187
-    versionName = "4.27.1"
+    versionCode = 188
+    versionName = "4.28.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

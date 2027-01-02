@@ -34,6 +34,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.prismplay.data.preferences.DEFAULT_NAV_ORDER
+import com.prismplay.data.preferences.NavigationPosition
+import com.prismplay.data.preferences.NavigationStyle
 import com.prismplay.ui.components.ConnectedProgressState
 import com.prismplay.ui.components.LocalThemeRevealController
 import com.prismplay.ui.components.ParticleBurstController
@@ -41,6 +44,7 @@ import com.prismplay.ui.components.PrismConnectedProgressBar
 import com.prismplay.ui.components.PrismEmptyState
 import com.prismplay.ui.components.PrismHoldToConfirmButton
 import com.prismplay.ui.components.PrismMediaListRow
+import com.prismplay.ui.components.PrismNavigationBar
 import com.prismplay.ui.components.PrismParticleBurstOverlay
 import com.prismplay.ui.components.PrismSearchField
 import com.prismplay.ui.components.PrismSwipeToActionRow
@@ -51,6 +55,7 @@ import com.prismplay.ui.components.captureThemeRevealOrigin
 import com.prismplay.ui.screens.LibrarySelectionActionBar
 import com.prismplay.ui.theme.ApexPlayerTheme
 import com.prismplay.ui.theme.PrismColorTheme
+import com.prismplay.ui.viewmodel.AppDestination
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -385,5 +390,67 @@ class MicroInteractionsRobolectricTest {
         assertEquals("Expected pending origin cleared after consume", null, controller.consumePendingOrigin())
         assertTrue("Expected hostPositionInRoot offset to be non-zero", controller.hostPositionInRoot.x > 0f && controller.hostPositionInRoot.y > 0f)
     }
+
+    @Test
+    fun `liquid, magnetic underline, floating dock, and expanding pill nav bars switch destinations cleanly`() {
+        var currentDest by mutableStateOf(AppDestination.HOME)
+        var currentStyle by mutableStateOf(NavigationStyle.LIQUID_NAVIGATION)
+
+        composeRule.setContent {
+            ApexPlayerTheme(colorTheme = PrismColorTheme.PrismPlayBrand) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    PrismNavigationBar(
+                        currentDestination = currentDest,
+                        style = currentStyle,
+                        position = NavigationPosition.BOTTOM,
+                        compactMode = false,
+                        showLabels = true,
+                        navOrder = DEFAULT_NAV_ORDER,
+                        hiddenItems = emptySet(),
+                        onSelectDestination = { currentDest = it },
+                        applySystemInsets = false
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Liquid Navigation
+        composeRule.onNodeWithTag("prism_nav_liquid_navigation").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_library").performClick()
+        composeRule.mainClock.advanceTimeBy(350L)
+        composeRule.waitForIdle()
+        assertEquals(AppDestination.LIBRARY, currentDest)
+
+        // 2. Magnetic Underline
+        composeRule.runOnIdle { currentStyle = NavigationStyle.MAGNETIC_UNDERLINE }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("prism_nav_magnetic_underline").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_discover").performClick()
+        composeRule.mainClock.advanceTimeBy(350L)
+        composeRule.waitForIdle()
+        assertEquals(AppDestination.DISCOVER, currentDest)
+
+        // 3. macOS-style Floating Dock with floating tooltip badge
+        composeRule.runOnIdle { currentStyle = NavigationStyle.MACOS_FLOATING_DOCK }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("prism_nav_macos_floating_dock").assertIsDisplayed()
+        composeRule.onNodeWithTag("macos_dock_active_tooltip").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_iptv").performClick()
+        composeRule.mainClock.advanceTimeBy(350L)
+        composeRule.waitForIdle()
+        assertEquals(AppDestination.IPTV, currentDest)
+        composeRule.onNodeWithTag("macos_dock_active_tooltip").assertIsDisplayed()
+
+        // 4. Expanding Active Pill
+        composeRule.runOnIdle { currentStyle = NavigationStyle.EXPANDING_PILL }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("prism_nav_expanding_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_home").performClick()
+        composeRule.mainClock.advanceTimeBy(350L)
+        composeRule.waitForIdle()
+        assertEquals(AppDestination.HOME, currentDest)
+    }
 }
+
 

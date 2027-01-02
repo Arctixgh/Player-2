@@ -1253,6 +1253,156 @@ internal fun NavStyleMiniPreviewGraphic(
                     }
                 }
             }
+
+            NavigationStyle.LIQUID_NAVIGATION -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(18.dp)
+                        .clip(CircleShape)
+                        .background(colors.surfaceElevated)
+                        .border(0.5.dp, colors.border, CircleShape)
+                        .padding(horizontal = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(22.dp)
+                                .height(13.dp)
+                                .clip(CircleShape)
+                                .background(activeAccent)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(6.dp)
+                                .height(6.dp)
+                                .offset(x = (-2).dp)
+                                .clip(CircleShape)
+                                .background(activeAccent.copy(alpha = 0.85f))
+                        )
+                    }
+                    repeat(3) {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .size(4.5.dp)
+                                .clip(CircleShape)
+                                .background(inactiveDot)
+                        )
+                    }
+                }
+            }
+
+            NavigationStyle.MAGNETIC_UNDERLINE -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(colors.surfaceElevated)
+                        .border(0.5.dp, colors.border, RoundedCornerShape(6.dp))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceAround
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.5.dp)
+                                .clip(CircleShape)
+                                .background(activeAccent)
+                        )
+                        repeat(3) {
+                            Box(
+                                modifier = Modifier
+                                    .size(4.5.dp)
+                                    .clip(CircleShape)
+                                    .background(inactiveDot)
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(horizontal = 6.dp, vertical = 2.5.dp)
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(colors.borderSubtle)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 7.dp, bottom = 2.dp)
+                            .width(24.dp)
+                            .height(2.4.dp)
+                            .clip(CircleShape)
+                            .background(activeAccent)
+                    )
+                }
+            }
+
+            NavigationStyle.MACOS_FLOATING_DOCK -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(22.dp),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(16.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(colors.surfaceElevated)
+                            .border(0.5.dp, colors.border, RoundedCornerShape(7.dp))
+                            .padding(horizontal = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceAround
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .offset(y = (-2).dp)
+                                .size(11.dp)
+                                .clip(RoundedCornerShape(3.5.dp))
+                                .background(colors.accentSoft)
+                                .border(0.7.dp, activeAccent, RoundedCornerShape(3.5.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(4.dp)
+                                    .clip(CircleShape)
+                                    .background(activeAccent)
+                            )
+                        }
+                        repeat(3) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(colors.surface)
+                                    .border(0.5.dp, colors.borderSubtle, RoundedCornerShape(3.dp))
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 8.dp)
+                            .width(16.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(activeAccent)
+                    )
+                }
+            }
         }
     }
 }

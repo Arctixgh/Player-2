@@ -128,10 +128,10 @@ fun resolveNearestSwipeNavIndex(continuousIndex: Float, itemCount: Int): Int {
     return continuousIndex.roundToInt().coerceIn(0, itemCount - 1)
 }
 
-private val LocalNavSwipeOverrideIndex = compositionLocalOf<Float?> { null }
+internal val LocalNavSwipeOverrideIndex = compositionLocalOf<Float?> { null }
 
 @Composable
-private fun rememberActiveNavSlideIndex(selectedIndex: Int, label: String): Float {
+internal fun rememberActiveNavSlideIndex(selectedIndex: Int, label: String): Float {
     val swipeOverride = LocalNavSwipeOverrideIndex.current
     val animatable = remember { Animatable(selectedIndex.toFloat()) }
 
@@ -182,6 +182,9 @@ fun prismNavClearance(
         NavigationStyle.FLOATING_ROUNDED -> if (compactMode || !showLabels) 88.dp else 96.dp
         NavigationStyle.COMPACT_ICON -> if (compactMode || !showLabels) 80.dp else 88.dp
         NavigationStyle.MODERN_FROST -> if (compactMode || !showLabels) 88.dp else 96.dp
+        NavigationStyle.LIQUID_NAVIGATION -> if (compactMode || !showLabels) 88.dp else 96.dp
+        NavigationStyle.MAGNETIC_UNDERLINE -> if (compactMode || !showLabels) 84.dp else 92.dp
+        NavigationStyle.MACOS_FLOATING_DOCK -> if (compactMode || !showLabels) 90.dp else 112.dp
     }
 }
 
@@ -444,6 +447,30 @@ fun PrismNavigationBar(
                     )
 
                     NavigationStyle.MODERN_FROST -> ModernFrostNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
+
+                    NavigationStyle.LIQUID_NAVIGATION -> LiquidNavigationNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
+
+                    NavigationStyle.MAGNETIC_UNDERLINE -> MagneticUnderlineNav(
+                        items = visibleItems,
+                        currentDestination = effectiveDestination,
+                        compactMode = compactMode,
+                        showLabels = showLabels,
+                        onSelectDestination = onSelectDestination
+                    )
+
+                    NavigationStyle.MACOS_FLOATING_DOCK -> MacosFloatingDockNav(
                         items = visibleItems,
                         currentDestination = effectiveDestination,
                         compactMode = compactMode,
@@ -2575,9 +2602,7 @@ private fun ExpandingPillNav(
 ) {
     val colors = PrismTheme.colors
     val visualStyle = PrismTheme.visualStyle
-    val height = if (compactMode) 52.dp else 58.dp
-    val selectedIndex = items.indexOfFirst { it.destination == currentDestination }.coerceAtLeast(0)
-    val animatedIndex = rememberActiveNavSlideIndex(selectedIndex, "expandingPillSlide")
+    val height = if (compactMode) 56.dp else 62.dp
 
     Surface(
         modifier = Modifier
@@ -2596,78 +2621,72 @@ private fun ExpandingPillNav(
         border = styledBorderStroke(colors.border, visualStyle, colors.isDark, colors.textPrimary),
         shadowElevation = if (visualStyle == PrismVisualStyle.NEO_BRUTALISM) 0.dp else 9.dp
     ) {
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(height)
+                .padding(horizontal = 6.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            if (items.isNotEmpty()) {
-                Canvas(
+            items.forEach { item ->
+                val selected = currentDestination == item.destination
+                val animatedWeight by animateFloatAsState(
+                    targetValue = if (selected && showLabels && !compactMode) 1.75f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = 0.8f,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "expPillWeight_${item.id}"
+                )
+                val pillBg by animateColorAsState(
+                    targetValue = if (selected) colors.accentSoft else Color.Transparent,
+                    animationSpec = tween(220),
+                    label = "expPillBg_${item.id}"
+                )
+                val fgColor by animateColorAsState(
+                    targetValue = if (selected) colors.accent else colors.textSecondary,
+                    animationSpec = tween(220),
+                    label = "expPillFg_${item.id}"
+                )
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(height)
-                        .padding(horizontal = 6.dp, vertical = 5.dp)
+                        .weight(animatedWeight.coerceAtLeast(0.5f))
+                        .heightIn(min = 48.dp)
+                        .height(height - 10.dp)
+                        .clip(CircleShape)
+                        .background(pillBg)
+                        .clickable { onSelectDestination(item.destination) }
+                        .testTag("nav_${item.id.lowercase()}"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    val slotWidth = size.width / items.size.toFloat()
-                    val left = slotWidth * animatedIndex
-                    val corner = size.height / 2f
-                    drawRoundRect(
-                        color = colors.accentSoft,
-                        topLeft = Offset(left + 2.dp.toPx(), 0f),
-                        size = Size((slotWidth - 4.dp.toPx()).coerceAtLeast(1f), size.height),
-                        cornerRadius = CornerRadius(corner, corner)
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(height)
-                    .padding(horizontal = 6.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                items.forEach { item ->
-                    val selected = currentDestination == item.destination
-                    val fgColor by animateColorAsState(
-                        targetValue = if (selected) colors.accent else colors.textSecondary,
-                        animationSpec = tween(220),
-                        label = "expPillFg_${item.id}"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(if (selected && showLabels && !compactMode) 1.45f else 1f)
-                            .height(height - 10.dp)
-                            .clip(CircleShape)
-                            .background(if (selected) colors.accentSoft else Color.Transparent)
-                            .clickable { onSelectDestination(item.destination) }
-                            .testTag("nav_${item.id.lowercase()}"),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(horizontal = 8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 8.dp)
+                        Icon(
+                            imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
+                            contentDescription = item.label,
+                            tint = fgColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        AnimatedVisibility(
+                            visible = selected && showLabels && !compactMode,
+                            enter = fadeIn(tween(180)) + expandHorizontally(tween(220, easing = FastOutSlowInEasing)),
+                            exit = fadeOut(tween(120)) + shrinkHorizontally(tween(160))
                         ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(if (selected) item.selectedIconRes else item.unselectedIconRes),
-                                contentDescription = item.label,
-                                tint = fgColor,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            AnimatedVisibility(visible = selected && showLabels && !compactMode) {
-                                Row {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = item.label,
-                                        color = fgColor,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = PlusJakartaFontFamily,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = item.label,
+                                    color = fgColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = PlusJakartaFontFamily,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }

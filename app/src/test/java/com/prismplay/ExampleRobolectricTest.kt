@@ -83,7 +83,7 @@ class ExampleRobolectricTest {
         assertEquals(StreamBufferMode.BALANCED, defaults.streamBufferMode)
         assertEquals(SubtitleFontOption.ARCHIVO_BLACK.id, defaults.subtitleFont)
         assertEquals(listOf("HOME", "DISCOVER", "LIBRARY", "PLAYLISTS", "ONLINE", "IPTV"), DEFAULT_NAV_ORDER)
-        assertEquals(18, NavigationStyle.entries.size)
+        assertEquals(21, NavigationStyle.entries.size)
         assertEquals(14, com.prismplay.data.preferences.SwipeScreenStyle.entries.size)
         assertEquals(com.prismplay.data.preferences.SwipeScreenStyle.DEPTH_ZOOM, defaults.swipeScreenStyle)
         NavigationStyle.entries.forEach { style ->
@@ -243,8 +243,8 @@ class ExampleRobolectricTest {
 
     @Test
     fun `test version metadata updated and audio booster clamps up to 200`() {
-        assertTrue(BuildConfig.VERSION_CODE >= 187)
-        assertEquals("4.27.1", BuildConfig.VERSION_NAME)
+        assertTrue(BuildConfig.VERSION_CODE >= 188)
+        assertEquals("4.28.0", BuildConfig.VERSION_NAME)
         assertEquals("4K UHD", com.prismplay.ui.screens.extractChannelQualityBadge("Cinema 4K Live"))
         assertEquals("FHD", com.prismplay.ui.screens.extractChannelQualityBadge("Sports 1080p Stream"))
         assertEquals("HD", com.prismplay.ui.screens.extractChannelQualityBadge("World News HD"))
