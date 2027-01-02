@@ -19,6 +19,42 @@
 
 ---
 
+## Screenshots
+
+### Core Tabs & Playback
+
+<div align="center">
+
+| Home | Discover | Library | Media Vault | IPTV Studio |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/home.png" alt="PrismPlay Home screen" width="160" /> | <img src="docs/screenshots/discover.png" alt="PrismPlay Discover screen" width="160" /> | <img src="docs/screenshots/library.png" alt="PrismPlay Library screen" width="160" /> | <img src="docs/screenshots/vault.png" alt="PrismPlay Media Vault screen" width="160" /> | <img src="docs/screenshots/iptv.png" alt="PrismPlay IPTV Studio screen" width="160" /> |
+
+</div>
+
+### Player, Themes & Navigation
+
+<div align="center">
+
+| Player HUD | Color Theme Studio | Navigation & Transitions | HUD & Quick Menu | PiP & Audio Hub |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/player.png" alt="PrismPlay Video Player HUD" width="160" /> | <img src="docs/screenshots/themes.png" alt="PrismPlay Color Theme Studio" width="160" /> | <img src="docs/screenshots/navbar-style.png" alt="PrismPlay Navigation Bar & Transitions" width="160" /> | <img src="docs/screenshots/hud-presets.png" alt="PrismPlay HUD Presets" width="160" /> | <img src="docs/screenshots/pip-hub.png" alt="PrismPlay PiP & Background Audio Hub" width="160" /> |
+
+</div>
+
+### Player Customization & Settings
+
+<div align="center">
+
+| Playback & Decoder | Gestures & Lock | Audio & Equalizer | Settings | Casting, Backup & FAQ |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/playback-settings.png" alt="PrismPlay Playback Settings" width="160" /> | <img src="docs/screenshots/gestures.png" alt="PrismPlay Gestures Settings" width="160" /> | <img src="docs/screenshots/equalizer.png" alt="PrismPlay Audio & Equalizer" width="160" /> | <img src="docs/screenshots/settings.png" alt="PrismPlay Settings" width="160" /> | <img src="docs/screenshots/settings-more.png" alt="PrismPlay Casting, Backup & About" width="160" /> |
+
+</div>
+
+> See [`docs/screenshots/README.md`](docs/screenshots/README.md) for descriptions of all 15 screens and ADB capture instructions.
+
+---
+
 ## Features
 
 ### Playback & Streaming Engine (`com.prismplay.player`, `com.prismplay.streaming`)
@@ -67,7 +103,8 @@ PrismPlay/
 │   └── index.test.mjs                   # Node test suite for the Worker
 ├── docs/
 │   ├── .well-known/assetlinks.json      # Digital Asset Links JSON
-│   └── open/, prismplay/open/           # Static fallback pages
+│   ├── open/, prismplay/open/           # Static fallback pages
+│   └── screenshots/                     # App screenshots for README & docs
 ├── .github/workflows/
 │   ├── build-apk.yml                    # CI release/debug APK & AAB build + GitHub Release publishing
 │   └── deploy-pages.yml                 # GitHub Pages fallback & assetlinks.json validation
